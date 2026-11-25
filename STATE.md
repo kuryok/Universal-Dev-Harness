@@ -14,15 +14,15 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Change 5 (gates offline + R2/F-02 `PASS` em `089530d`):** T1–T4 verificados (`225/225` complementares, `doctor` `READY`, `4/4` POCs, `50/50` AT `v1–v6`, R2/F-02 `PASS`; [resumo](openspec/changes/discover-plan-tickets/verification-summary.json)). Merge em `main` aguarda ensaio ao vivo `DISC-01` (OpenCode Zen deu `HTTP 429` em `deepseek-v4.1-flash-free`; Ollama local pendente).
+- **Change 5 (gates offline + R2/F-02 `PASS` em `77706af`):** T1–T4 verificados (`226/226` complementares, `doctor` `READY`, `4/4` POCs, `50/50` AT `v1–v6`, R2/F-02 `PASS`; [resumo](openspec/changes/discover-plan-tickets/verification-summary.json)). Merge em `main` aguarda ensaio ao vivo `DISC-01` (OpenCode Zen deu `HTTP 429` em `deepseek-v4.1-flash-free`/`beam-free`; `openrouter_free` pronto para ensaio no terminal do operador; Ollama local pendente).
 - **Restante do produto:** perfil `provision` (`B2.4`), execução protegida persistente (`B3.8`) e exportação (`B3.9`), `DOC-01/02`, `SKILL-01/02`, `UX-04`, terceiro agente (Codex), WSL2 (`B1.1b`), Chromium/Chrome, Memorix, Judge consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Na branch `feat/change5-discover-plan-tickets`, destravar e executar o ensaio ao vivo de `DISC-01` (outro modelo `-free`/provedor de API no Gateway ou Ollama local) para fechar e integrar o Change 5 em `main`. T3-org adiada.
+Na branch `feat/change5-discover-plan-tickets`, executar o ensaio ao vivo de `DISC-01` via `--run-openrouter-trial` (ou outro modelo `-free` / Ollama local) no terminal do operador para fechar e integrar o Change 5 em `main`. T3-org adiada.
 
 ## Verificação
 
-- Em `089530d`/`27b58a8`: `225/225` complementares (`UDH_TEST_DISCOVERY_PI=1` + OpenSpec 2.1.1), `doctor --conformance` (`READY`), `4/4` POCs, `50/50` AT `v1–v6` (714 chamadas, 0 infra) e R2/F-02 `PASS`. `DISC-01` ao vivo: bloqueado por `HTTP 429`.
+- Em `77706af`/`27b58a8`: `226/226` complementares (`UDH_TEST_DISCOVERY_PI=1` + OpenSpec 2.1.1), `doctor --conformance` (`READY`), `4/4` POCs, `50/50` AT `v1–v6` (714 chamadas, 0 infra) e R2/F-02 `PASS`. `DISC-01` ao vivo: aguardando ensaio em `openrouter_free`.
 - `PYTHONDONTWRITEBYTECODE=1 python3 -m udh doctor --conformance` (`READY`: `['pi', 'opencode']`), `PYTHONDONTWRITEBYTECODE=1 python3 -m udh.poc` (4/4 PASS) e `python3 -m udh.web --db <path> --store <path>`.
 - [README](README.md) para entrada. Não abrir credenciais nem limpar `spike/slice0/workspace/` sem autorização.
