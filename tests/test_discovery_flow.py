@@ -16,11 +16,13 @@ from udh.discovery_flow import (
     DiscoveryConfig,
     DiscoveryFlowError,
     _resolve_cli_and_node_dir,
+    _resolve_openrouter_secret,
     _resolve_zen_secret,
     _validate_summary_out_path,
     _write_summary_file,
     main as discovery_flow_main,
     run_opencode_zen_trial,
+    run_openrouter_free_trial,
 )
 from tests.test_runtime_and_gateway import _FakeHTTPResponse, _FakeHTTPSConnection
 from udh.domain import CoreError
@@ -523,3 +525,232 @@ class DiscoveryFlowTests(unittest.TestCase):
                 connection_factory=lambda: _FakeHTTPSConnection([trial_responses_alt.pop(0)]),
             )
         self.assertEqual(summary_alt['verdict'], 'PASS')
+
+    def test_discovery_flow_openrouter_free_backend(self):
+        self.core.migrate(9)
+        cli = Path(os.environ.get('UDH_TEST_OPENSPEC', '/missing/openspec'))
+        secret = 'sk-or-v1-synthetic-discovery-0123456789'
+
+        # 1. Rejeições fail-closed de DiscoveryConfig para openrouter_free e ausência de env key
+        for bad_kwargs in (
+            dict(skill_path=SKILL, port=11434, model='acme/model:free', trust_store=self.trust,
+                 cli_path=cli, node_dir=cli.parent, backend='openrouter_free', secret_resolver=lambda: secret),
+            dict(skill_path=SKILL, port=None, model='acme/paid-model', trust_store=self.trust,
+                 cli_path=cli, node_dir=cli.parent, backend='openrouter_free', secret_resolver=lambda: secret),
+            dict(skill_path=SKILL, port=None, model='acme/model:free', trust_store=self.trust,
+                 cli_path=cli, node_dir=cli.parent, backend='openrouter_free', secret_resolver=None),
+            dict(skill_path=SKILL, port=None, model='acme/model:free', trust_store=self.trust,
+                 cli_path=cli, node_dir=cli.parent, backend='openrouter_free', secret_resolver=lambda: secret,
+                 timeout_seconds=91),
+        ):
+            with self.subTest(bad_model=bad_kwargs.get('model')), self.assertRaises(DiscoveryFlowError):
+                DiscoveryConfig(**bad_kwargs)
+        with patch.dict(os.environ, {}, clear=True), self.assertRaises(DiscoveryFlowError):
+            _resolve_openrouter_secret()
+        self.assertEqual(discovery_flow_main(['--list-openrouter-free-models', '--timeout', '0']), 2)
+        self.assertEqual(discovery_flow_main(['--run-openrouter-trial']), 2)
+
+        # 2. Fluxo completo discovery -> draft -> approve -> handoff com openrouter_free SSE
+        catalog = json.dumps({
+            'data': [{'id': 'acme/free-disc:free', 'pricing': {'prompt': '0', 'completion': '0'}}],
+        }).encode('utf-8')
+        def _sse(content_obj):
+            chunk = json.dumps({
+                'choices': [{'delta': {'role': 'assistant', 'content': json.dumps(content_obj, ensure_ascii=False)}, 'finish_reason': 'stop'}],
+                'usage': {'prompt_tokens': 12, 'completion_tokens': 8, 'total_tokens': 20, 'cost': 0},
+            }, ensure_ascii=False)
+            return f': OPENROUTER PROCESSING\ndata: {chunk}\n\ndata: [DONE]\n'.encode('utf-8')
+
+        or_responses = [
+            _FakeHTTPResponse(200, catalog),
+            _FakeHTTPResponse(200, _sse({'gaps': []}), {'Content-Type': 'text/event-stream; charset=utf-8'}),
+            _FakeHTTPResponse(200, catalog),
+            _FakeHTTPResponse(200, _sse(DRAFT), {'Content-Type': 'text/event-stream; charset=utf-8'}),
+        ]
+        seen_pi = []
+
+        def fake_pi(**kwargs):
+            seen_pi.append((
+                kwargs['max_output_tokens'],
+                kwargs['limits'].timeout_seconds,
+                kwargs['gateway'].config.backend,
+                kwargs['gateway'].config.openrouter_max_tokens_cap,
+            ))
+            return self.pi_boundary(**kwargs)
+
+        cfg = DiscoveryConfig.for_openrouter_free(
+            skill_path=SKILL,
+            model='acme/free-disc:free',
+            trust_store=self.trust,
+            cli_path=cli,
+            node_dir=cli.parent,
+            secret_resolver=lambda: secret,
+            connection_factory=lambda: _FakeHTTPSConnection([or_responses.pop(0)]),
+            timeout_seconds=60,
+        )
+        flow = self.core.discovery_flow(cfg)
+        with patch('udh.discovery_flow.PiAdapter.run', side_effect=fake_pi):
+            s = flow.create('or-sample', 'Restaurar a última tela ao reiniciar o app.')
+            s = flow.discover(s['session_id'], s['revision'])
+            self.assertTrue(s['ready_for_document_review'])
+            s = flow.draft(s['session_id'], s['revision'])
+            s = flow.approve(s['session_id'], s['revision'], s['snapshot_sha256'], 'human-or')
+            if os.environ.get('UDH_TEST_OPENSPEC'):
+                ready = flow.handoff(s['session_id'], s['revision'], 'req-or-ready')
+                self.assertEqual(ready['status'], 'SPEC_READY')
+            else:
+                with patch('udh.discovery_flow.validate_spec_snapshot', return_value=SpecValidationResult(
+                    'or-sample', s['approval']['revision'], s['snapshot_sha256'], 'VALIDATED', '2.1.1',
+                )):
+                    ready = flow.handoff(s['session_id'], s['revision'], 'req-or-ready')
+                    self.assertEqual(ready['status'], 'SPEC_READY')
+        self.assertEqual(seen_pi, [
+            (2048, 75, 'openrouter_free', 2048),
+            (2048, 75, 'openrouter_free', 2048),
+        ])
+
+        # 3. PiAdapter aceita openrouter_free em modo descoberta (allowed_tools=() + allow_tools=False) com 2048 tokens e timeout propagado
+        from udh.adapters.pi import PiAdapter
+        from udh.runtime import ContainerResult
+
+        captured_pi = {}
+
+        class _CaptureRuntime:
+            def load_manifest(self):
+                return SimpleNamespace(
+                    node_bin='/opt/udh/bin/node', pi_entrypoint='/opt/pi/cli.js',
+                    bridge_path='/opt/udh/bridge.mjs', image_ref='localhost/udh-runtime@sha256:' + 'e' * 64,
+                )
+
+            def run_developer(self, *, mounts, env, **kwargs):
+                settings_mount = next(m for m in mounts if m.destination == '/udh/agent-config/settings.json')
+                captured_pi['settings'] = json.loads(Path(settings_mount.source).read_text(encoding='utf-8'))
+                captured_pi['env'] = dict(env)
+                return ContainerResult(
+                    container_name='cap-or', profile='developer', image_ref=kwargs['image_ref'], returncode=0,
+                    stdout=(
+                        '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"{\\"gaps\\":[]}"}],"stopReason":"stop"}}\n'
+                        '{"type":"agent_end","messages":[{"role":"assistant","stopReason":"stop"}]}\n'
+                    ),
+                    stderr='', outcome=None, elapsed_seconds=0.01, inspection={}, cleanup_verified=True,
+                )
+
+        pi_gw_cfg = GatewayConfig(
+            run_id='or-pi-check', policy_sha256='0' * 64, audit_path=self.root / 'pi-or.jsonl',
+            backend='openrouter_free', allowed_models=('acme/free-disc:free',),
+            allow_tools=False, openrouter_max_tokens_cap=2048,
+            secret_resolver=lambda: secret, call_timeout_seconds=60,
+            openrouter_connection_factory=lambda: _FakeHTTPSConnection([_FakeHTTPResponse(200, catalog)]),
+        )
+        ws_pi = self.root / 'ws-pi-or'
+        ws_pi.mkdir()
+        with InferenceGateway(pi_gw_cfg) as pi_gw:
+            pi_res = PiAdapter(runtime_manager=_CaptureRuntime()).run(
+                workspace=ws_pi, gateway=pi_gw, prompt='hi', model='acme/free-disc:free',
+                allowed_tools=(), max_output_tokens=2048,
+            )
+            # Sem discovery_mode (allowed_tools não vazio), 2048 continua recusado
+            with self.assertRaises(CoreError):
+                PiAdapter(runtime_manager=_CaptureRuntime()).run(
+                    workspace=ws_pi, gateway=pi_gw, prompt='hi', model='acme/free-disc:free',
+                    profile='developer_python_stdlib', allowed_tools=('read',), max_output_tokens=2048,
+                )
+        self.assertTrue(pi_res.ok)
+        self.assertEqual(captured_pi['settings']['httpIdleTimeoutMs'], 70000)
+        self.assertEqual(captured_pi['env']['UDH_GATEWAY_TIMEOUT_MS'], '70000')
+
+        # 3b. Quando gateway.config.allow_tools=True em openrouter_free, 2048 é recusado e timeouts legados (8000/15000) são mantidos
+        captured_legacy = {}
+
+        class _CaptureLegacyRuntime(_CaptureRuntime):
+            def run_developer(self, *, mounts, env, **kwargs):
+                settings_mount = next(m for m in mounts if m.destination == '/udh/agent-config/settings.json')
+                captured_legacy['settings'] = json.loads(Path(settings_mount.source).read_text(encoding='utf-8'))
+                captured_legacy['env'] = dict(env)
+                return super().run_developer(mounts=mounts, env=env, **kwargs)
+
+        pi_gw_tools_cfg = GatewayConfig(
+            run_id='or-pi-tools', policy_sha256='0' * 64, audit_path=self.root / 'pi-or-tools.jsonl',
+            backend='openrouter_free', allowed_models=('acme/free-disc:free',),
+            allow_tools=True, allowed_tool_names=('read',),
+            secret_resolver=lambda: secret, call_timeout_seconds=60,
+            openrouter_connection_factory=lambda: _FakeHTTPSConnection([_FakeHTTPResponse(200, catalog)]),
+        )
+        with InferenceGateway(pi_gw_tools_cfg) as pi_gw_tools:
+            with self.assertRaises(CoreError):
+                PiAdapter(runtime_manager=_CaptureLegacyRuntime()).run(
+                    workspace=ws_pi, gateway=pi_gw_tools, prompt='hi', model='acme/free-disc:free',
+                    allowed_tools=(), max_output_tokens=2048,
+                )
+            legacy_res = PiAdapter(runtime_manager=_CaptureLegacyRuntime()).run(
+                workspace=ws_pi, gateway=pi_gw_tools, prompt='hi', model='acme/free-disc:free',
+                allowed_tools=(), max_output_tokens=512,
+            )
+        self.assertTrue(legacy_res.ok)
+        self.assertEqual(captured_legacy['settings']['httpIdleTimeoutMs'], 8000)
+        self.assertEqual(captured_legacy['env']['UDH_GATEWAY_TIMEOUT_MS'], '15000')
+
+        # 4. Runner interativo run_openrouter_free_trial gera resumo compacto <= 32 KiB sem vazar segredo
+        out_dir = tempfile.TemporaryDirectory(dir='/tmp', prefix='udh-or-out-')
+        self.addCleanup(out_dir.cleanup)
+        summary_path = Path(out_dir.name) / 'or-trial-summary.json'
+        trial_responses = [
+            _FakeHTTPResponse(200, catalog), _FakeHTTPResponse(200, _sse({'gaps': []}), {'Content-Type': 'text/event-stream'}),
+            _FakeHTTPResponse(200, catalog), _FakeHTTPResponse(200, _sse(DRAFT), {'Content-Type': 'text/event-stream'}),
+            _FakeHTTPResponse(200, catalog), _FakeHTTPResponse(200, _sse({'gaps': [GAP]}), {'Content-Type': 'text/event-stream'}),
+            _FakeHTTPResponse(200, catalog), _FakeHTTPResponse(200, _sse(DRAFT), {'Content-Type': 'text/event-stream'}),
+        ]
+        answers = iter(['s', 'Restaurar a última tela ao abrir.', 's'])
+
+        def trial_pi(**kwargs):
+            client = _UDSConnection(kwargs['gateway'].socket_path)
+            try:
+                body = {'model': kwargs['model'], 'stream': True, 'messages': [
+                    {'role': 'system', 'content': kwargs['system_prompt']}, {'role': 'user', 'content': kwargs['prompt']}]}
+                client.request('POST', '/v1/chat/completions', json.dumps(body).encode(),
+                               {'Authorization': 'Bearer ' + kwargs['gateway'].capability_token,
+                                'Content-Type': 'application/json', 'X-UDH-Purpose': 'inference'})
+                response = client.getresponse()
+                raw = response.read().decode()
+            finally:
+                client.close()
+            text = ''.join(json.loads(line[6:])['choices'][0]['delta'].get('content', '')
+                           for line in raw.splitlines() if line.startswith('data: {'))
+            return SimpleNamespace(ok=response.status == 200 and '[DONE]' in raw, assistant_text=text)
+
+        with patch.dict(os.environ, {'OPENROUTER_API_KEY': secret}, clear=False), patch(
+            'udh.discovery_flow.PiAdapter.run', side_effect=trial_pi
+        ):
+            if os.environ.get('UDH_TEST_OPENSPEC'):
+                summary = run_openrouter_free_trial(
+                    model='acme/free-disc:free',
+                    summary_out=summary_path,
+                    cli_path=cli,
+                    skill_path=SKILL,
+                    input_fn=lambda _p: next(answers),
+                    print_fn=lambda _m: None,
+                    connection_factory=lambda: _FakeHTTPSConnection([trial_responses.pop(0)]),
+                )
+            else:
+                with patch(
+                    'udh.discovery_flow.validate_spec_snapshot',
+                    side_effect=lambda cid, rev, art, *, approval, **kw: SpecValidationResult(cid, rev, approval[2], 'VALIDATED', '2.1.1'),
+                ):
+                    summary = run_openrouter_free_trial(
+                        model='acme/free-disc:free',
+                        summary_out=summary_path,
+                        cli_path=cli,
+                        skill_path=SKILL,
+                        input_fn=lambda _p: next(answers),
+                        print_fn=lambda _m: None,
+                        connection_factory=lambda: _FakeHTTPSConnection([trial_responses.pop(0)]),
+                    )
+        self.assertEqual(summary['verdict'], 'PASS')
+        self.assertEqual(summary['backend'], 'openrouter_free')
+        self.assertEqual(summary['profile'], 'openrouter_free_gateway_mediated')
+        self.assertEqual(summary['auth_mode'], 'env_api_key')
+        self.assertTrue(summary['cases']['complete_idea']['ok'])
+        self.assertTrue(summary['cases']['material_gap']['ok'])
+        raw_summary = summary_path.read_text(encoding='utf-8')
+        self.assertNotIn(secret, raw_summary)
+        self.assertLessEqual(summary_path.stat().st_size, 32768)

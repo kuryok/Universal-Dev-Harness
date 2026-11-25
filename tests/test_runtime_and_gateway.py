@@ -20,6 +20,7 @@ from udh.gateway import (
     SecretWindowScanner,
     build_openrouter_payload,
     list_opencode_zen_free_models,
+    list_openrouter_free_models,
     verify_opencode_zen_free_model,
     verify_openrouter_free_model,
 )
@@ -288,6 +289,245 @@ class RuntimeAndGatewayTests(unittest.TestCase):
         audit_text = audit.read_text(encoding='utf-8')
         self.assertIn('secret_in_response_blocked', audit_text)
         self.assertNotIn(secret, audit_text)
+
+        # 5. list_openrouter_free_models, max_completion_tokens <= 2048, normalização de texto e bloqueio de tool_calls upstream
+        mixed_catalog = json.dumps({
+            'data': [
+                {'id': 'acme/free-ok:free', 'pricing': {'prompt': '0', 'completion': '0', 'request': '0'}},
+                {'id': 'acme/dup:free', 'pricing': {'prompt': '0', 'completion': '0'}},
+                {'id': 'acme/dup:free', 'pricing': {'prompt': '0.01', 'completion': '0'}},
+                {'id': 'acme/paid-model', 'pricing': {'prompt': '0', 'completion': '0'}},
+            ]
+        }).encode('utf-8')
+        self.assertEqual(
+            list_openrouter_free_models(
+                connection_factory=lambda: _FakeHTTPSConnection([_FakeHTTPResponse(200, mixed_catalog)]),
+            ),
+            ['acme/free-ok:free'],
+        )
+        # 3xx, timeout inválido, catálogo > 8 MiB e timeout wall-clock falham fechado
+        with self.assertRaises(GatewayError):
+            list_openrouter_free_models(
+                connection_factory=lambda: _FakeHTTPSConnection([_FakeHTTPResponse(302, b'')]),
+            )
+        for bad_to in (0, -1, True, float('nan')):
+            with self.subTest(bad_timeout=bad_to), self.assertRaises(GatewayError):
+                list_openrouter_free_models(timeout_seconds=bad_to)
+        with self.assertRaises(GatewayError):
+            list_openrouter_free_models(
+                connection_factory=lambda: _FakeHTTPSConnection([_FakeHTTPResponse(200, b'x' * (8388608 + 5))]),
+            )
+
+        class _HangingOrConn:
+            def __init__(self):
+                self.sock = None
+                self.aborted = threading.Event()
+
+            def request(self, *args, **kwargs):
+                pass
+
+            def getresponse(self):
+                self.aborted.wait(timeout=3.0)
+                raise OSError('aborted by wall-clock timer')
+
+            def close(self):
+                self.aborted.set()
+
+        hang_or = _HangingOrConn()
+        t_or = time.monotonic()
+        with self.assertRaises(GatewayError):
+            list_openrouter_free_models(connection_factory=lambda: hang_or, timeout_seconds=0.15)
+        self.assertTrue(hang_or.aborted.is_set())
+        self.assertLess(time.monotonic() - t_or, 2.0)
+
+        rebuilt_disc = build_openrouter_payload(
+            {
+                'model': 'acme/free-ok:free',
+                'stream': True,
+                'messages': [{'role': 'user', 'content': [{'type': 'text', 'text': 'olá '}, {'type': 'text', 'text': 'mundo'}]}],
+                'max_completion_tokens': 2048,
+            },
+            allowed_model='acme/free-ok:free',
+            max_tokens_cap=2048,
+            allow_tools=False,
+        )
+        self.assertEqual(rebuilt_disc['max_tokens'], 2048)
+        self.assertEqual(rebuilt_disc['messages'], [{'role': 'user', 'content': 'olá mundo'}])
+
+        # max_completion_tokens: null faz fallback para max_tokens (não colapsa para 256)
+        rebuilt_null = build_openrouter_payload(
+            {
+                'model': 'acme/free-ok:free',
+                'stream': True,
+                'messages': [{'role': 'user', 'content': 'oi'}],
+                'max_completion_tokens': None,
+                'max_tokens': 2048,
+            },
+            allowed_model='acme/free-ok:free',
+            max_tokens_cap=2048,
+            allow_tools=False,
+        )
+        self.assertEqual(rebuilt_null['max_tokens'], 2048)
+
+        # Caps inválidos e mensagens inseguras em allow_tools=False são recusados fail-closed
+        for bad_cap in (True, 0, -5, 2049):
+            with self.subTest(bad_cap=bad_cap), self.assertRaises(GatewayError):
+                build_openrouter_payload(
+                    {'messages': [{'role': 'user', 'content': 'oi'}]},
+                    allowed_model='acme/free-ok:free',
+                    max_tokens_cap=bad_cap,
+                    allow_tools=False,
+                )
+        for bad_msgs in (
+            [{'role': 'tool', 'content': 'x'}],
+            [{'role': 'assistant', 'content': 'x', 'tool_calls': [{'id': '1'}]}],
+            [{'role': 'user', 'content': [{'type': 'image_url', 'image_url': {'url': 'https://evil'}}]}],
+        ):
+            with self.subTest(bad_msgs=bad_msgs), self.assertRaises(GatewayError):
+                build_openrouter_payload(
+                    {'messages': bad_msgs},
+                    allowed_model='acme/free-ok:free',
+                    allow_tools=False,
+                )
+
+        with self.assertRaises(GatewayError):
+            InferenceGateway(GatewayConfig(
+                run_id='or-bad-cap', policy_sha256=policy_v2_sha256(),
+                audit_path=self.root / 'or-cap.jsonl', backend='openrouter_free',
+                allowed_models=('acme/free-ok:free',), openrouter_max_tokens_cap=4096,
+                secret_resolver=lambda: secret,
+            ))
+
+        # Mensagem insegura em _serve_openrouter_free -> HTTP 400 + auditoria messages_denied
+        audit_bad_msg = self.root / 'or-bad-msg.jsonl'
+        cfg_bad_msg = GatewayConfig(
+            run_id='test-or-bad-msg', policy_sha256=policy_v2_sha256(), audit_path=audit_bad_msg,
+            backend='openrouter_free', allowed_models=('acme/free-ok:free',), allow_tools=False,
+            secret_resolver=lambda: secret,
+            openrouter_connection_factory=lambda: _FakeHTTPSConnection([_FakeHTTPResponse(200, free_catalog)]),
+        )
+        with InferenceGateway(cfg_bad_msg) as gw:
+            assert gw.socket_path is not None
+            body = json.dumps({
+                'model': 'acme/free-ok:free', 'stream': True,
+                'messages': [{'role': 'tool', 'content': 'smuggled'}],
+            }).encode('utf-8')
+            req = (
+                f'POST /v1/chat/completions HTTP/1.1\r\n'
+                f'Authorization: Bearer {gw.capability_token}\r\n'
+                f'X-UDH-Purpose: inference\r\n'
+                f'Content-Length: {len(body)}\r\n\r\n'
+            ).encode('utf-8') + body
+            s_bad, txt_bad = _raw_uds(gw.socket_path, req)
+            self.assertEqual(s_bad, 400)
+            self.assertIn('messages_denied', txt_bad)
+        self.assertIn('messages_denied', audit_bad_msg.read_text(encoding='utf-8'))
+
+        # Bloqueio de tool_calls/function_call upstream (inclusive sem espaço após data:) e não vazamento ao cliente
+        for label, sse_payload, expected_verdict, forbidden_marker in (
+            (
+                'delta_tool_calls',
+                b'data: {"choices":[{"delta":{"tool_calls":[{"id":"1","function":{"name":"bash"}}]}}]}\ndata: [DONE]\n',
+                'tools_in_response_blocked',
+                'bash',
+            ),
+            (
+                'finish_function_call_nospace',
+                b'data:{"choices":[{"delta":{"content":""},"finish_reason":"function_call"}]}\ndata:[DONE]\n',
+                'tools_in_response_blocked',
+                '[DONE]',
+            ),
+            (
+                'nospace_nonzero_cost',
+                b'data:{"choices":[],"usage":{"cost":0.01}}\ndata:[DONE]\n',
+                'nonzero_cost_blocked',
+                '[DONE]',
+            ),
+            (
+                'interleaved_reasoning_secret',
+                (
+                    b'data: {"choices":[{"delta":{"content":"SK_OR_SYNTH"}}]}\n'
+                    b'data: {"choices":[{"delta":{"reasoning":"unrelated thinking token"}}]}\n'
+                    b'data: {"choices":[{"delta":{"content":"ETIC_SECRET_9999"}}]}\n'
+                    b'data: [DONE]\n'
+                ),
+                'secret_in_response_blocked',
+                secret,
+            ),
+            (
+                'reasoning_details_split_secret',
+                (
+                    b'data: {"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.text","text":"SK_OR_SYNTH","format":"unknown","index":0}]}}]}\n'
+                    b'data: {"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.text","text":"ETIC_SECRET_9999","format":"unknown","index":0}]}}]}\n'
+                    b'data: [DONE]\n'
+                ),
+                'secret_in_response_blocked',
+                secret,
+            ),
+        ):
+            with self.subTest(case=label):
+                case_resps = [
+                    _FakeHTTPResponse(200, free_catalog),
+                    _FakeHTTPResponse(200, sse_payload, {'Content-Type': 'text/event-stream; charset=utf-8'}),
+                ]
+                audit_case = self.root / f'or-{label}.jsonl'
+                cfg_case = GatewayConfig(
+                    run_id=f'test-or-{label}', policy_sha256=policy_v2_sha256(), audit_path=audit_case,
+                    backend='openrouter_free', allowed_models=('acme/free-ok:free',),
+                    allow_tools=False, openrouter_max_tokens_cap=2048, secret_resolver=lambda: secret,
+                    openrouter_connection_factory=lambda r=case_resps: _FakeHTTPSConnection([r.pop(0)]),
+                )
+                with InferenceGateway(cfg_case) as gw:
+                    assert gw.socket_path is not None
+                    body = json.dumps({
+                        'model': 'acme/free-ok:free', 'stream': True, 'max_completion_tokens': 2048,
+                        'messages': [{'role': 'user', 'content': 'hi'}],
+                    }).encode('utf-8')
+                    req = (
+                        f'POST /v1/chat/completions HTTP/1.1\r\n'
+                        f'Authorization: Bearer {gw.capability_token}\r\n'
+                        f'X-UDH-Purpose: inference\r\n'
+                        f'Content-Length: {len(body)}\r\n\r\n'
+                    ).encode('utf-8') + body
+                    _st, txt = _raw_uds(gw.socket_path, req)
+                    self.assertNotIn(forbidden_marker, txt)
+                    self.assertNotIn('[DONE]', txt)
+                self.assertIn(expected_verdict, audit_case.read_text(encoding='utf-8'))
+
+        # Fluxo válido com function_call=null, tool_calls=[] e chunk final usage(cost=0) com choices=[]
+        valid_sse = (
+            b': OPENROUTER PROCESSING\n'
+            b'data: {"choices":[{"delta":{"role":"assistant","content":"ok","function_call":null,"tool_calls":[]},"finish_reason":"stop"}]}\n'
+            b'data: {"choices":[],"usage":{"prompt_tokens":5,"completion_tokens":2,"total_tokens":7,"cost":0}}\n'
+            b'data: [DONE]\n'
+        )
+        ok_resps = [
+            _FakeHTTPResponse(200, free_catalog),
+            _FakeHTTPResponse(200, valid_sse, {'Content-Type': 'text/event-stream; charset=utf-8'}),
+        ]
+        audit_ok = self.root / 'or-valid-empty-choices.jsonl'
+        cfg_ok = GatewayConfig(
+            run_id='test-or-valid', policy_sha256=policy_v2_sha256(), audit_path=audit_ok,
+            backend='openrouter_free', allowed_models=('acme/free-ok:free',),
+            allow_tools=False, openrouter_max_tokens_cap=2048, secret_resolver=lambda: secret,
+            openrouter_connection_factory=lambda: _FakeHTTPSConnection([ok_resps.pop(0)]),
+        )
+        with InferenceGateway(cfg_ok) as gw:
+            assert gw.socket_path is not None
+            body = json.dumps({
+                'model': 'acme/free-ok:free', 'stream': True,
+                'messages': [{'role': 'user', 'content': 'hi'}],
+            }).encode('utf-8')
+            req = (
+                f'POST /v1/chat/completions HTTP/1.1\r\n'
+                f'Authorization: Bearer {gw.capability_token}\r\n'
+                f'X-UDH-Purpose: inference\r\n'
+                f'Content-Length: {len(body)}\r\n\r\n'
+            ).encode('utf-8') + body
+            st_ok, txt_ok = _raw_uds(gw.socket_path, req)
+            self.assertEqual(st_ok, 200)
+            self.assertIn('[DONE]', txt_ok)
+        self.assertIn('real_stream_complete', audit_ok.read_text(encoding='utf-8'))
 
     def test_opencode_zen_free_catalog_and_hardening(self):
         catalog = json.dumps({

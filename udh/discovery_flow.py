@@ -1,4 +1,4 @@
-"""Orquestra descoberta e encaminhamento de um snapshot para SPEC (local ou OpenCode Zen gratuito)."""
+"""Orquestra descoberta e encaminhamento de um snapshot para SPEC (local, OpenCode Zen ou OpenRouter gratuito)."""
 
 import argparse
 from collections.abc import Callable
@@ -26,6 +26,7 @@ from .gateway import (
     InferenceGateway,
     OPENCODE_ZEN_PUBLIC_TOKEN,
     list_opencode_zen_free_models,
+    list_openrouter_free_models,
 )
 from .policy import policy_v2_sha256
 from .runtime import ResourceLimits
@@ -63,7 +64,7 @@ class DiscoveryConfig:
     timeout_seconds: int = 30
 
     def __post_init__(self):
-        if (self.backend not in ('local_discovery', 'opencode_zen_free')
+        if (self.backend not in ('local_discovery', 'opencode_zen_free', 'openrouter_free')
                 or type(self.model) is not str
                 or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}', self.model)
                 or not isinstance(self.trust_store, TrustStore)
@@ -74,12 +75,18 @@ class DiscoveryConfig:
                     or self.secret_resolver is not None or self.connection_factory is not None
                     or not 1 <= self.timeout_seconds <= 60):
                 raise DiscoveryFlowError('Configuração local de descoberta inválida.')
-        else:
+        elif self.backend == 'opencode_zen_free':
             if (self.port is not None or not self.model.endswith('-free')
                     or not callable(self.secret_resolver)
                     or (self.connection_factory is not None and not callable(self.connection_factory))
                     or not 1 <= self.timeout_seconds <= 90):
                 raise DiscoveryFlowError('Configuração opencode_zen_free de descoberta inválida.')
+        else:
+            if (self.port is not None or not self.model.endswith(':free')
+                    or not callable(self.secret_resolver)
+                    or (self.connection_factory is not None and not callable(self.connection_factory))
+                    or not 1 <= self.timeout_seconds <= 90):
+                raise DiscoveryFlowError('Configuração openrouter_free de descoberta inválida.')
         for name in ('skill_path', 'cli_path', 'node_dir'):
             path = Path(getattr(self, name))
             if not path.is_absolute():
@@ -110,6 +117,33 @@ class DiscoveryConfig:
             node_dir=node_dir,
             backend='opencode_zen_free',
             secret_resolver=resolver,
+            connection_factory=connection_factory,
+            timeout_seconds=timeout_seconds,
+        )
+
+    @classmethod
+    def for_openrouter_free(
+        cls,
+        *,
+        skill_path: Path,
+        model: str,
+        trust_store: TrustStore,
+        cli_path: Path,
+        node_dir: Path,
+        secret_resolver: Callable[[], str | None],
+        connection_factory: Callable[[], http.client.HTTPConnection] | None = None,
+        timeout_seconds: int = 60,
+    ) -> 'DiscoveryConfig':
+        """Construtor explícito para o backend endurecido openrouter_free (exige resolvedor de credencial)."""
+        return cls(
+            skill_path=skill_path,
+            port=None,
+            model=model,
+            trust_store=trust_store,
+            cli_path=cli_path,
+            node_dir=node_dir,
+            backend='openrouter_free',
+            secret_resolver=secret_resolver,
             connection_factory=connection_factory,
             timeout_seconds=timeout_seconds,
         )
@@ -278,18 +312,20 @@ class DiscoveryFlow:
     def _invoke(self, sid, key, phase, prompt, skill):
         config = self._config
         invocation_id = f'discovery-{sid}-{key}'
-        is_zen = config.backend == 'opencode_zen_free'
-        max_tokens = 2048 if (is_zen or phase == 'draft') else 512
-        call_timeout = config.timeout_seconds if is_zen else max(1, config.timeout_seconds - 1)
-        container_timeout = (config.timeout_seconds + 15) if is_zen else config.timeout_seconds
+        is_remote_free = config.backend in ('opencode_zen_free', 'openrouter_free')
+        max_tokens = 2048 if (is_remote_free or phase == 'draft') else 512
+        call_timeout = config.timeout_seconds if is_remote_free else max(1, config.timeout_seconds - 1)
+        container_timeout = (config.timeout_seconds + 15) if is_remote_free else config.timeout_seconds
         gateway_config = GatewayConfig(
             run_id=invocation_id, policy_sha256=policy_v2_sha256(),
             audit_path=config.trust_store.audit_path_for(invocation_id), backend=config.backend,
             allowed_models=(config.model,), local_discovery_port=config.port, max_calls=1, max_concurrency=1,
             call_timeout_seconds=call_timeout, max_response_bytes=262144,
             local_discovery_max_tokens=max_tokens,
+            openrouter_max_tokens_cap=max_tokens if config.backend == 'openrouter_free' else 1024,
             secret_resolver=config.secret_resolver,
-            opencode_zen_connection_factory=config.connection_factory,
+            opencode_zen_connection_factory=config.connection_factory if config.backend == 'opencode_zen_free' else None,
+            openrouter_connection_factory=config.connection_factory if config.backend == 'openrouter_free' else None,
         )
         try:
             with tempfile.TemporaryDirectory(prefix='udh-discovery-') as workspace, InferenceGateway(gateway_config) as gw:
@@ -415,6 +451,15 @@ def _resolve_zen_secret(*, use_env_api_key: bool) -> tuple[Callable[[], str | No
     return (lambda: token), 'env_api_key'
 
 
+def _resolve_openrouter_secret() -> tuple[Callable[[], str | None], str]:
+    token = os.environ.get('UDH_OPENROUTER_API_KEY') or os.environ.get('OPENROUTER_API_KEY')
+    if not isinstance(token, str) or not token:
+        raise DiscoveryFlowError(
+            'Variável de ambiente UDH_OPENROUTER_API_KEY ou OPENROUTER_API_KEY ausente para openrouter_free.'
+        )
+    return (lambda: token), 'env_api_key'
+
+
 def _validate_summary_out_path(raw_path: Path, *, repo_root: Path) -> Path:
     candidate = Path(raw_path)
     if candidate.is_symlink():
@@ -492,10 +537,12 @@ def _resolve_cli_and_node_dir(cli_path: Path | None, node_dir: Path | None) -> t
     return raw_cli, candidate_dir
 
 
-def run_opencode_zen_trial(
+def _run_remote_free_trial(
     *,
+    backend: str,
     model: str,
-    use_env_api_key: bool = False,
+    secret_resolver: Callable[[], str | None],
+    auth_mode: str,
     timeout_seconds: int = 60,
     summary_out: Path | None = None,
     cli_path: Path | None = None,
@@ -505,7 +552,7 @@ def run_opencode_zen_trial(
     print_fn: Callable[[str], None] = print,
     connection_factory: Callable[[], http.client.HTTPConnection] | None = None,
 ) -> dict:
-    """Executa interativamente os casos de C5-T3b.2b-03 via opencode_zen_free em ambiente temporário isolado."""
+    """Executa interativamente os casos de C5-T3b.2b-03 via backend gratuito endurecido em ambiente isolado."""
     from .discovery_flow import DiscoveryConfig as _CanonicalDiscoveryConfig
     from .service import CoreService
     from .store import SQLiteStore
@@ -513,28 +560,41 @@ def run_opencode_zen_trial(
     repo_root = Path(__file__).resolve().parent.parent
     resolved_skill = (skill_path or (repo_root / _DEFAULT_SKILL_REL)).resolve()
     resolved_cli, resolved_node_dir = _resolve_cli_and_node_dir(cli_path, node_dir)
-    secret_resolver, auth_mode = _resolve_zen_secret(use_env_api_key=use_env_api_key)
     validated_out = _validate_summary_out_path(summary_out, repo_root=repo_root) if summary_out is not None else None
 
     started = time.monotonic()
     cases: dict[str, dict] = {}
-    with tempfile.TemporaryDirectory(prefix='udh-zen-trial-') as tmp:
+    with tempfile.TemporaryDirectory(prefix='udh-disc01-trial-') as tmp:
         root = Path(tmp)
         core = CoreService(SQLiteStore(root / 'trial.db'))
         core.initialize(schema_version=4)
         for ver in range(5, 10):
             core.migrate(ver)
         trust = TrustStore(root / 'trust-store')
-        config = _CanonicalDiscoveryConfig.for_opencode_zen_free(
-            skill_path=resolved_skill,
-            model=model,
-            trust_store=trust,
-            cli_path=resolved_cli,
-            node_dir=resolved_node_dir,
-            secret_resolver=secret_resolver,
-            connection_factory=connection_factory,
-            timeout_seconds=timeout_seconds,
-        )
+        if backend == 'openrouter_free':
+            config = _CanonicalDiscoveryConfig.for_openrouter_free(
+                skill_path=resolved_skill,
+                model=model,
+                trust_store=trust,
+                cli_path=resolved_cli,
+                node_dir=resolved_node_dir,
+                secret_resolver=secret_resolver,
+                connection_factory=connection_factory,
+                timeout_seconds=timeout_seconds,
+            )
+        elif backend == 'opencode_zen_free':
+            config = _CanonicalDiscoveryConfig.for_opencode_zen_free(
+                skill_path=resolved_skill,
+                model=model,
+                trust_store=trust,
+                cli_path=resolved_cli,
+                node_dir=resolved_node_dir,
+                secret_resolver=secret_resolver,
+                connection_factory=connection_factory,
+                timeout_seconds=timeout_seconds,
+            )
+        else:
+            raise DiscoveryFlowError(f'Backend de ensaio remoto não suportado: {backend}.')
         flow = core.discovery_flow(config)
 
         # Caso 1: pedido completo sem lacuna material esperada
@@ -618,9 +678,9 @@ def run_opencode_zen_trial(
     usage_self = resource.getrusage(resource.RUSAGE_SELF)
     summary = {
         'schema_version': 1,
-        'profile': 'opencode_zen_free_gateway_mediated',
+        'profile': f'{backend}_gateway_mediated',
         'offline_local_ollama_status': 'PENDING_FUTURE_ENVIRONMENT',
-        'backend': 'opencode_zen_free',
+        'backend': backend,
         'auth_mode': auth_mode,
         'model': model,
         'skill_sha256': _SKILL_SHA256,
@@ -634,17 +694,86 @@ def run_opencode_zen_trial(
     return summary
 
 
+def run_opencode_zen_trial(
+    *,
+    model: str,
+    use_env_api_key: bool = False,
+    timeout_seconds: int = 60,
+    summary_out: Path | None = None,
+    cli_path: Path | None = None,
+    node_dir: Path | None = None,
+    skill_path: Path | None = None,
+    input_fn: Callable[[str], str] = input,
+    print_fn: Callable[[str], None] = print,
+    connection_factory: Callable[[], http.client.HTTPConnection] | None = None,
+) -> dict:
+    """Executa interativamente os casos de C5-T3b.2b-03 via opencode_zen_free em ambiente temporário isolado."""
+    secret_resolver, auth_mode = _resolve_zen_secret(use_env_api_key=use_env_api_key)
+    return _run_remote_free_trial(
+        backend='opencode_zen_free',
+        model=model,
+        secret_resolver=secret_resolver,
+        auth_mode=auth_mode,
+        timeout_seconds=timeout_seconds,
+        summary_out=summary_out,
+        cli_path=cli_path,
+        node_dir=node_dir,
+        skill_path=skill_path,
+        input_fn=input_fn,
+        print_fn=print_fn,
+        connection_factory=connection_factory,
+    )
+
+
+def run_openrouter_free_trial(
+    *,
+    model: str,
+    timeout_seconds: int = 60,
+    summary_out: Path | None = None,
+    cli_path: Path | None = None,
+    node_dir: Path | None = None,
+    skill_path: Path | None = None,
+    secret_resolver: Callable[[], str | None] | None = None,
+    input_fn: Callable[[str], str] = input,
+    print_fn: Callable[[str], None] = print,
+    connection_factory: Callable[[], http.client.HTTPConnection] | None = None,
+) -> dict:
+    """Executa interativamente os casos de C5-T3b.2b-03 via openrouter_free em ambiente temporário isolado."""
+    if secret_resolver is None:
+        resolved_secret, auth_mode = _resolve_openrouter_secret()
+    else:
+        resolved_secret, auth_mode = secret_resolver, 'custom_resolver'
+    return _run_remote_free_trial(
+        backend='openrouter_free',
+        model=model,
+        secret_resolver=resolved_secret,
+        auth_mode=auth_mode,
+        timeout_seconds=timeout_seconds,
+        summary_out=summary_out,
+        cli_path=cli_path,
+        node_dir=node_dir,
+        skill_path=skill_path,
+        input_fn=input_fn,
+        print_fn=print_fn,
+        connection_factory=connection_factory,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog='python3 -m udh.discovery_flow',
-        description='Ferramenta local do operador para ensaio real de DISC-01 via opencode_zen_free.',
+        description='Ferramenta local do operador para ensaio real de DISC-01 via opencode_zen_free ou openrouter_free.',
     )
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument('--list-free-models', action='store_true', help='Lista modelos -free em opencode.ai/zen/v1/models.')
-    group.add_argument('--run-opencode-zen-trial', action='store_true', help='Executa ensaio interativo C5-T3b.2b-03.')
-    parser.add_argument('--model', type=str, default=None, help='ID exato do modelo -free do catálogo OpenCode Zen.')
+    group.add_argument('--run-opencode-zen-trial', action='store_true', help='Executa ensaio interativo via opencode_zen_free.')
+    group.add_argument('--list-openrouter-free-models', action='store_true',
+                       help='Lista modelos :free com preço zero em openrouter.ai/api/v1/models.')
+    group.add_argument('--run-openrouter-trial', action='store_true',
+                       help='Executa ensaio interativo via openrouter_free (usa UDH_OPENROUTER_API_KEY/OPENROUTER_API_KEY).')
+    parser.add_argument('--model', type=str, default=None, help='ID exato do modelo gratuito no catálogo selecionado.')
     parser.add_argument('--use-env-api-key', action='store_true',
-                        help='Usa UDH_OPENCODE_ZEN_API_KEY ou OPENCODE_API_KEY (falha fechado se ausente; padrão: public).')
+                        help='Para OpenCode Zen: usa UDH_OPENCODE_ZEN_API_KEY ou OPENCODE_API_KEY (padrão: public).')
     parser.add_argument('--timeout', type=int, default=60, help='Timeout por chamada em segundos (1..90).')
     parser.add_argument('--summary-out', type=Path, default=None, help='Caminho seguro para gravar resumo JSON <= 32 KiB.')
     parser.add_argument('--openspec-cli', type=Path, default=None, help='Caminho absoluto da CLI openspec 2.1.1.')
@@ -658,6 +787,22 @@ def main(argv: list[str] | None = None) -> int:
             models = list_opencode_zen_free_models(timeout_seconds=min(15.0, float(args.timeout)))
             print(json.dumps({'models': models}, indent=2, ensure_ascii=False))
             return 0
+        if args.list_openrouter_free_models:
+            models = list_openrouter_free_models(timeout_seconds=min(15.0, float(args.timeout)))
+            print(json.dumps({'models': models}, indent=2, ensure_ascii=False))
+            return 0
+        if args.run_openrouter_trial:
+            if not args.model:
+                raise DiscoveryFlowError('--model <id:free> é obrigatório para --run-openrouter-trial.')
+            summary = run_openrouter_free_trial(
+                model=args.model,
+                timeout_seconds=args.timeout,
+                summary_out=args.summary_out,
+                cli_path=args.openspec_cli,
+                node_dir=args.node_dir,
+            )
+            print(json.dumps(summary, indent=2, ensure_ascii=False))
+            return 0 if summary['verdict'] == 'PASS' else 1
         if not args.model:
             raise DiscoveryFlowError('--model <id-free> é obrigatório para --run-opencode-zen-trial.')
         summary = run_opencode_zen_trial(

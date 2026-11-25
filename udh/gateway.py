@@ -6,6 +6,7 @@ from decimal import Decimal, InvalidOperation
 import hmac
 import http.client
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -148,7 +149,7 @@ def list_opencode_zen_free_models(
         return sorted(free_models)
     except GatewayError:
         raise
-    except (OSError, ValueError, UnicodeError, CoreError, http.client.HTTPException) as error:
+    except (OSError, ValueError, UnicodeError, CoreError, RecursionError, http.client.HTTPException) as error:
         raise GatewayError('Falha ao consultar catálogo gratuito do OpenCode Zen.') from error
     finally:
         timer.cancel()
@@ -173,43 +174,96 @@ def verify_opencode_zen_free_model(
         return False
 
 
+def list_openrouter_free_models(
+    *,
+    connection_factory: Callable[[], http.client.HTTPConnection] | None = None,
+    timeout_seconds: float = 15.0,
+) -> list[str]:
+    """Consulta https://openrouter.ai/api/v1/models (status 200 estrito) e retorna modelos :free com preço zero."""
+    if (isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float))
+            or not math.isfinite(timeout_seconds) or timeout_seconds <= 0):
+        raise GatewayError('Timeout inválido para consulta ao catálogo OpenRouter.')
+    started = time.monotonic()
+    max_catalog_bytes = 8388608
+    conn = (
+        connection_factory()
+        if connection_factory is not None
+        else http.client.HTTPSConnection(
+            OPENROUTER_HOST, timeout=timeout_seconds, context=ssl.create_default_context(),
+        )
+    )
+    timer = threading.Timer(timeout_seconds, _abort_http_connection, args=(conn,))
+    timer.daemon = True
+    timer.start()
+    try:
+        conn.request(
+            'GET',
+            OPENROUTER_MODELS_PATH,
+            headers={
+                'Accept': 'application/json',
+                'Accept-Encoding': 'identity',
+                'Connection': 'close',
+            },
+        )
+        resp = conn.getresponse()
+        if resp.status != 200:
+            raise GatewayError(f'Catálogo OpenRouter retornou HTTP {resp.status}.')
+        data = bytearray()
+        deadline = started + timeout_seconds
+        while len(data) <= max_catalog_bytes:
+            if time.monotonic() >= deadline:
+                raise GatewayError('Timeout ao ler catálogo OpenRouter.')
+            lim = min(65536, max_catalog_bytes + 1 - len(data))
+            chunk = resp.read1(lim) if hasattr(resp, 'read1') else resp.read(lim)
+            if not chunk:
+                break
+            data.extend(chunk)
+        if len(data) > max_catalog_bytes:
+            raise GatewayError('Catálogo OpenRouter excedeu 8 MiB.')
+        payload = strict_json_loads(data.decode('utf-8'), 'Catálogo OpenRouter')
+        if not isinstance(payload, dict) or not isinstance(payload.get('data'), list):
+            raise GatewayError('Formato inesperado no catálogo OpenRouter.')
+        free_models: set[str] = set()
+        rejected_models: set[str] = set()
+        for entry in payload['data']:
+            if not isinstance(entry, dict):
+                continue
+            mid = entry.get('id')
+            if not isinstance(mid, str) or not mid.endswith(':free'):
+                continue
+            pricing = entry.get('pricing')
+            if (not isinstance(pricing, dict) or not pricing
+                    or 'prompt' not in pricing or 'completion' not in pricing
+                    or not all(_is_zero_decimal(val) for val in pricing.values())):
+                rejected_models.add(mid)
+                continue
+            free_models.add(mid)
+        return sorted(free_models - rejected_models)
+    except GatewayError:
+        raise
+    except (OSError, ValueError, UnicodeError, CoreError, RecursionError, http.client.HTTPException) as error:
+        raise GatewayError('Falha ao consultar catálogo gratuito do OpenRouter.') from error
+    finally:
+        timer.cancel()
+        conn.close()
+
+
 def verify_openrouter_free_model(
     model_id: str,
     *,
     connection_factory: Callable[[], http.client.HTTPConnection] | None = None,
+    timeout_seconds: float = 15.0,
 ) -> bool:
     """Confirma que o modelo existe no catálogo OpenRouter com preço zero em todos os campos."""
     if not isinstance(model_id, str) or not model_id.endswith(':free'):
         return False
-    conn = (
-        connection_factory()
-        if connection_factory is not None
-        else http.client.HTTPSConnection(OPENROUTER_HOST, timeout=15, context=ssl.create_default_context())
-    )
     try:
-        conn.request('GET', OPENROUTER_MODELS_PATH, headers={'Accept': 'application/json'})
-        resp = conn.getresponse()
-        if resp.status != 200:
-            return False
-        raw = resp.read(4194305)
-        if len(raw) > 4194304:
-            return False
-        payload = strict_json_loads(raw.decode('utf-8'), 'Catálogo OpenRouter')
-        if not isinstance(payload, dict) or not isinstance(payload.get('data'), list):
-            return False
-        entry = next((item for item in payload['data'] if isinstance(item, dict) and item.get('id') == model_id), None)
-        if not isinstance(entry, dict):
-            return False
-        pricing = entry.get('pricing')
-        if not isinstance(pricing, dict) or not pricing:
-            return False
-        if 'prompt' not in pricing or 'completion' not in pricing:
-            return False
-        return all(_is_zero_decimal(val) for val in pricing.values())
-    except (OSError, ValueError, CoreError, http.client.HTTPException):
+        return model_id in list_openrouter_free_models(
+            connection_factory=connection_factory,
+            timeout_seconds=timeout_seconds,
+        )
+    except GatewayError:
         return False
-    finally:
-        conn.close()
 
 
 def _validate_tools_payload(
@@ -272,6 +326,8 @@ def build_openrouter_payload(
     allowed_tool_names: tuple[str, ...] = (),
 ) -> dict:
     """Reconstrói payload upstream por allowlist estrita (impede bypass de max_price/provider e sem strip silencioso)."""
+    if type(max_tokens_cap) is not int or not 1 <= max_tokens_cap <= 2048:
+        raise GatewayError('Teto de tokens inválido para OpenRouter (1..2048).')
     sanitized_tools: list[dict] = []
     if allow_tools:
         err_status, err_code, _tool_names, sanitized_tools = _validate_tools_payload(
@@ -279,15 +335,23 @@ def build_openrouter_payload(
         )
         if err_status is not None:
             raise GatewayError(f'Payload de ferramentas recusado ({err_status} {err_code}).')
-    req_max = body.get('max_tokens')
+    req_max = body.get('max_completion_tokens')
+    if req_max is None:
+        req_max = body.get('max_tokens')
     if type(req_max) is int and 1 <= req_max <= max_tokens_cap:
         max_tokens = req_max
     else:
         max_tokens = min(256, max_tokens_cap)
+    messages = body['messages']
+    if not allow_tools:
+        normalized = InferenceGateway._sanitize_discovery_messages(body)
+        if normalized is None:
+            raise GatewayError('Mensagens inválidas ou não permitidas para modo sem ferramentas.')
+        messages = normalized
     rebuilt = {
         'model': allowed_model,
         'stream': True,
-        'messages': body['messages'],
+        'messages': messages,
         'max_tokens': max_tokens,
         'provider': {'max_price': {'prompt': 0, 'completion': 0}},
     }
@@ -322,6 +386,7 @@ class GatewayConfig:
     ipc_base_dir: Path | None = None
     local_discovery_port: int | None = None
     local_discovery_max_tokens: int = 2048
+    openrouter_max_tokens_cap: int = 1024
 
     def __post_init__(self):
         if not isinstance(self.allowed_tool_names, tuple):
@@ -523,6 +588,9 @@ class InferenceGateway:
                 or config.allow_tools or config.allowed_tool_names or len(config.allowed_models) != 1
                 or not isinstance(config.allowed_models[0], str) or not config.allowed_models[0].endswith('-free')):
             raise GatewayError('Backend opencode_zen_free exige um único modelo -free e nenhuma ferramenta.')
+        if config.backend == 'openrouter_free' and (
+                type(config.openrouter_max_tokens_cap) is not int or not 1 <= config.openrouter_max_tokens_cap <= 2048):
+            raise GatewayError('Teto de tokens inválido para backend openrouter_free (1..2048).')
         if not config.allowed_models:
             raise GatewayError('Allowlist de modelos não pode ser vazia.')
         for tool_name in config.allowed_tool_names:
@@ -575,9 +643,12 @@ class InferenceGateway:
             secret = self.config.secret_resolver()
             if not isinstance(secret, str) or not re.fullmatch(r'[A-Za-z0-9._~+/-]{8,1024}=*', secret):
                 raise GatewayError('Credencial OpenRouter ausente ou inválida.')
+            cat_timeout = min(15.0, float(self.config.call_timeout_seconds))
             for model in self.config.allowed_models:
                 if not verify_openrouter_free_model(
-                    model, connection_factory=self.config.openrouter_connection_factory
+                    model,
+                    connection_factory=self.config.openrouter_connection_factory,
+                    timeout_seconds=cat_timeout,
                 ):
                     raise GatewayError(f'Modelo {model} não comprovado como gratuito (:free, preço zero).')
             self._secret = secret
@@ -1142,22 +1213,41 @@ class InferenceGateway:
         started: float,
     ) -> None:
         assert self._secret is not None
-        upstream_payload = json.dumps(
-            build_openrouter_payload(
-                body,
-                allowed_model=model,
-                allow_tools=self.config.allow_tools,
-                allowed_tool_names=self.config.allowed_tool_names,
-            ),
-            separators=(',', ':'), ensure_ascii=False,
-        ).encode('utf-8')
+        try:
+            upstream_payload = json.dumps(
+                build_openrouter_payload(
+                    body,
+                    allowed_model=model,
+                    max_tokens_cap=self.config.openrouter_max_tokens_cap,
+                    allow_tools=self.config.allow_tools,
+                    allowed_tool_names=self.config.allowed_tool_names,
+                ),
+                separators=(',', ':'), ensure_ascii=False,
+            ).encode('utf-8')
+        except (GatewayError, UnicodeError):
+            _send_json_response(conn, 400, 'Bad Request', {'error': 'messages_denied'})
+            self._audit(
+                status=400, verdict='messages_denied', peer_uid=peer_uid, model=model,
+                has_tools=has_tools, tool_names=tool_names, request_bytes=req_bytes,
+                elapsed_seconds=time.monotonic() - started,
+            )
+            return
         upstream = (
             self.config.openrouter_connection_factory()
             if self.config.openrouter_connection_factory is not None
-            else http.client.HTTPSConnection(OPENROUTER_HOST, timeout=30, context=ssl.create_default_context())
+            else http.client.HTTPSConnection(
+                OPENROUTER_HOST, timeout=self.config.call_timeout_seconds,
+                context=ssl.create_default_context(),
+            )
         )
         scanner = SecretWindowScanner(self._secret)
-        content_scanner = SecretWindowScanner(self._secret)
+        field_scanners = {
+            'content': SecretWindowScanner(self._secret),
+            'reasoning': SecretWindowScanner(self._secret),
+            'reasoning_content': SecretWindowScanner(self._secret),
+            'reasoning_details': SecretWindowScanner(self._secret),
+        }
+        detail_scanners: dict[str, SecretWindowScanner] = {}
         sent_headers = False
         resp_bytes = 0
         events = 0
@@ -1187,6 +1277,8 @@ class InferenceGateway:
                     'Authorization': 'Bearer ' + self._secret,
                     'Content-Type': 'application/json',
                     'Accept': 'text/event-stream',
+                    'Accept-Encoding': 'identity',
+                    'Connection': 'close',
                 },
             )
             resp = upstream.getresponse()
@@ -1194,7 +1286,7 @@ class InferenceGateway:
                 verdict = f'provider_http_{resp.status}'
                 _send_json_response(conn, 502, 'Bad Gateway', {'error': verdict})
                 return
-            if 'text/event-stream' not in resp.getheader('Content-Type', ''):
+            if 'text/event-stream' not in resp.getheader('Content-Type', '').lower():
                 verdict = 'provider_not_streaming'
                 _send_json_response(conn, 502, 'Bad Gateway', {'error': verdict})
                 return
@@ -1220,8 +1312,8 @@ class InferenceGateway:
                 if scanner.contains_secret(line):
                     verdict = 'secret_in_response_blocked'
                     break
-                if line.startswith(b'data: '):
-                    value = line[6:].strip()
+                if line.startswith(b'data:'):
+                    value = line[5:].strip()
                     if value == b'[DONE]':
                         verdict = 'real_stream_complete'
                         self._write_chunk(conn, line + b'\n')
@@ -1235,15 +1327,45 @@ class InferenceGateway:
                         verdict = 'secret_in_response_blocked'
                         break
                     for choice in parsed.get('choices', []) if isinstance(parsed.get('choices'), list) else ():
-                        if isinstance(choice, dict) and isinstance(choice.get('delta'), dict):
-                            for text_key in ('content', 'reasoning', 'reasoning_content'):
-                                piece = choice['delta'].get(text_key)
-                                if isinstance(piece, str) and content_scanner.contains_secret(piece.encode('utf-8')):
-                                    verdict = 'secret_in_response_blocked'
+                        if isinstance(choice, dict):
+                            if not self.config.allow_tools and choice.get('finish_reason') in ('tool_calls', 'function_call'):
+                                verdict = 'tools_in_response_blocked'
+                                break
+                            if isinstance(choice.get('delta'), dict):
+                                delta_obj = choice['delta']
+                                if not self.config.allow_tools and (
+                                    delta_obj.get('function_call') is not None
+                                    or delta_obj.get('tool_calls') not in (None, [])
+                                ):
+                                    verdict = 'tools_in_response_blocked'
                                     break
-                        if verdict == 'secret_in_response_blocked':
+                                for text_key in ('content', 'reasoning', 'reasoning_content'):
+                                    piece = delta_obj.get(text_key)
+                                    if isinstance(piece, str) and field_scanners[text_key].contains_secret(piece.encode('utf-8')):
+                                        verdict = 'secret_in_response_blocked'
+                                        break
+                                if verdict != 'secret_in_response_blocked':
+                                    details = delta_obj.get('reasoning_details')
+                                    if isinstance(details, list):
+                                        for item in details:
+                                            if isinstance(item, dict):
+                                                for det_key, det_val in item.items():
+                                                    if isinstance(det_key, str) and isinstance(det_val, str):
+                                                        if det_key in detail_scanners:
+                                                            det_scanner = detail_scanners[det_key]
+                                                        elif len(detail_scanners) < 32:
+                                                            det_scanner = SecretWindowScanner(self._secret)
+                                                            detail_scanners[det_key] = det_scanner
+                                                        else:
+                                                            det_scanner = field_scanners['reasoning_details']
+                                                        if det_scanner.contains_secret(det_val.encode('utf-8')):
+                                                            verdict = 'secret_in_response_blocked'
+                                                            break
+                                            if verdict == 'secret_in_response_blocked':
+                                                break
+                        if verdict in ('secret_in_response_blocked', 'tools_in_response_blocked'):
                             break
-                    if verdict == 'secret_in_response_blocked':
+                    if verdict in ('secret_in_response_blocked', 'tools_in_response_blocked'):
                         break
                     if 'error' in parsed:
                         verdict = 'provider_stream_error'
@@ -1268,7 +1390,7 @@ class InferenceGateway:
                     conn.shutdown(socket.SHUT_RDWR)
                 except OSError:
                     pass
-        except (OSError, ValueError, CoreError, http.client.HTTPException):
+        except (OSError, ValueError, CoreError, RecursionError, http.client.HTTPException):
             verdict = 'upstream_or_client_error'
             status_out = 502
             if sent_headers:
