@@ -124,7 +124,16 @@ class _MonotonicClock:
         return now
 
     def elapsed(self) -> float:
-        return self.last_ts - self.start_ts
+        diff = self.last_ts - self.start_ts
+        if not math.isfinite(diff) or diff < 0.0:
+            raise ExecutionLoopError('Intervalo decorrido do relógio monotônico fora do intervalo finito.')
+        return diff
+
+    def since(self, earlier_ts: float) -> float:
+        diff = self.last_ts - earlier_ts
+        if not math.isfinite(diff) or diff < 0.0:
+            raise ExecutionLoopError('Duração calculada do relógio monotônico fora do intervalo finito.')
+        return diff
 
 
 def _freeze_attempt(attempt: Mapping[str, object]) -> Mapping[str, object]:
@@ -404,7 +413,7 @@ def run_bounded_ticket_loop(
                 'summary': msg_pre,
                 'evidence_sha256': None,
                 'failed_checks': (),
-                'duration_seconds': post_pre_ts - pre_ts,
+                'duration_seconds': mono.since(pre_ts),
             }))
             return _tampering_result(
                 spec=spec,
@@ -440,7 +449,7 @@ def run_bounded_ticket_loop(
                 attempt_timeout,
             )
         except Exception as exc:  # noqa: BLE001
-            agent_end = mono.tick()
+            mono.tick()
             summary = _sanitize_text(str(exc), 'Erro interno ao acionar adaptador do agente.')
             attempts.append(_freeze_attempt({
                 'attempt': attempt_num,
@@ -449,7 +458,7 @@ def run_bounded_ticket_loop(
                 'summary': summary,
                 'evidence_sha256': None,
                 'failed_checks': (),
-                'duration_seconds': agent_end - attempt_start,
+                'duration_seconds': mono.since(attempt_start),
             }))
             return _blocked_result(
                 spec=spec,
@@ -464,8 +473,8 @@ def run_bounded_ticket_loop(
                 elapsed_seconds=mono.elapsed(),
             )
 
-        agent_end = mono.tick()
-        agent_duration = agent_end - attempt_start
+        mono.tick()
+        agent_duration = mono.since(attempt_start)
 
         if not isinstance(agent_raw, Mapping):
             attempts.append(_freeze_attempt({
@@ -575,7 +584,8 @@ def run_bounded_ticket_loop(
 
         # Integridade pós-agente é sempre verificada (inclusive após TIMEOUT) com precedência sobre orçamento.
         ok_post, msg_post = _check_protected_integrity(spec, integrity_check, f'post-agent-{attempt_num}')
-        post_agent_check_ts = mono.tick()
+        mono.tick()
+        post_agent_duration = mono.since(attempt_start)
         if not ok_post:
             attempts.append(_freeze_attempt({
                 'attempt': attempt_num,
@@ -584,7 +594,7 @@ def run_bounded_ticket_loop(
                 'summary': msg_post,
                 'evidence_sha256': None,
                 'failed_checks': (),
-                'duration_seconds': post_agent_check_ts - attempt_start,
+                'duration_seconds': post_agent_duration,
             }))
             return _tampering_result(
                 spec=spec,
@@ -610,7 +620,7 @@ def run_bounded_ticket_loop(
                 'summary': summary,
                 'evidence_sha256': None,
                 'failed_checks': (),
-                'duration_seconds': post_agent_check_ts - attempt_start,
+                'duration_seconds': post_agent_duration,
             }))
             previous_failure = {
                 'attempt': attempt_num,
@@ -634,7 +644,7 @@ def run_bounded_ticket_loop(
         try:
             verify_raw = verify_step(attempt_num)
         except Exception as exc:  # noqa: BLE001
-            verify_end = mono.tick()
+            mono.tick()
             summary = _sanitize_text(str(exc), 'Falha ao executar verificador confiável F-04.')
             attempts.append(_freeze_attempt({
                 'attempt': attempt_num,
@@ -643,7 +653,7 @@ def run_bounded_ticket_loop(
                 'summary': summary,
                 'evidence_sha256': None,
                 'failed_checks': (),
-                'duration_seconds': verify_end - attempt_start,
+                'duration_seconds': mono.since(attempt_start),
             }))
             return _blocked_result(
                 spec=spec,
@@ -660,8 +670,8 @@ def run_bounded_ticket_loop(
                 elapsed_seconds=mono.elapsed(),
             )
 
-        verify_end = mono.tick()
-        duration = verify_end - attempt_start
+        mono.tick()
+        duration = mono.since(attempt_start)
 
         if not isinstance(verify_raw, Mapping):
             attempts.append(_freeze_attempt({
@@ -762,8 +772,8 @@ def run_bounded_ticket_loop(
 
         # Integridade pós-verificação é checada tanto em PASS quanto em FAIL.
         ok_final, msg_final = _check_protected_integrity(spec, integrity_check, f'post-verify-{attempt_num}')
-        post_verify_ts = mono.tick()
-        final_duration = post_verify_ts - attempt_start
+        mono.tick()
+        final_duration = mono.since(attempt_start)
         if not ok_final:
             attempts.append(_freeze_attempt({
                 'attempt': attempt_num,
@@ -912,6 +922,18 @@ def run_bounded_ticket_loop(
             'failed_checks': failed_checks,
             'evidence_sha256': evidence_sha,
         }
+        if mono.elapsed() >= budget.max_total_seconds:
+            return _budget_exhausted_result(
+                spec=spec,
+                budget=budget,
+                attempts=attempts,
+                elapsed_seconds=mono.elapsed(),
+                what_happened=(
+                    f'O tempo total autorizado ({budget.max_total_seconds:.1f}s) foi esgotado '
+                    f'ao concluir a tentativa {attempt_num} do ticket {spec.ticket_id}.'
+                ),
+                final_evidence_sha256=evidence_sha,
+            )
 
     mono.tick()
     return _budget_exhausted_result(

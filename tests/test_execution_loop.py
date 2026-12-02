@@ -209,6 +209,8 @@ class ExecutionLoopTests(unittest.TestCase):
         self.assertEqual(len(res.attempts[0]['summary']), MAX_SUMMARY_CHARS)
         self.assertEqual(res.final_evidence_sha256, EVIDENCE_2)
         _assert_adr025_card(self, res.explanation, 'FUNCTIONAL_FAILURE', 'EXECUTION_BUDGET_EXHAUSTED')
+        as_dict = res.to_dict()
+        self.assertEqual(json.loads(json.dumps(as_dict, allow_nan=False)), as_dict)
         with self.assertRaises(TypeError):
             res.explanation['allows_bypass'] = True  # type: ignore[index]
 
@@ -339,6 +341,36 @@ class ExecutionLoopTests(unittest.TestCase):
         self.assertEqual(res_ver.reason_code, 'EXECUTION_BUDGET_EXHAUSTED')
         self.assertEqual(res_ver.final_evidence_sha256, EVIDENCE_1)
         self.assertEqual(res_ver.attempts[0]['outcome'], 'VERIFIED_PASS_OVER_BUDGET')
+
+        # 5. Corte pré-integridade na entrada da 2ª tentativa (remaining_pre <= 0) e corte imediato após TEST_FAILED em max_total_seconds
+        # Caso 5a: TEST_FAILED termina em t=10.0 (== max_total_seconds) -> para imediatamente sem tick extra
+        ticks_fail_end = iter([0.0, 0.0, 0.0, 2.0, 2.0, 9.0, 10.0])
+        res_fe = run_bounded_ticket_loop(
+            _spec(),
+            ExecutionBudget(max_attempts=3, max_total_seconds=10.0, max_attempt_seconds=5.0),
+            integrity_check=_intact,
+            agent_step=lambda a, prev, tout: {'status': 'COMPLETED'},
+            verify_step=lambda a: _fail_verify(EVIDENCE_1),
+            clock=lambda: next(ticks_fail_end),
+        )
+        self.assertEqual(res_fe.reason_code, 'EXECUTION_BUDGET_EXHAUSTED')
+        self.assertEqual(len(res_fe.attempts), 1)
+        self.assertEqual(res_fe.final_evidence_sha256, EVIDENCE_1)
+
+        # Caso 5b: TEST_FAILED termina em t=9.0 (< 10.0), mas na entrada da 2ª tentativa clock já está em 11.0 -> corta antes de integrity_check
+        ticks_pre2 = iter([0.0, 0.0, 0.0, 2.0, 2.0, 8.0, 9.0, 11.0])
+        integrity_calls = []
+        res_pre2 = run_bounded_ticket_loop(
+            _spec(),
+            ExecutionBudget(max_attempts=3, max_total_seconds=10.0, max_attempt_seconds=5.0),
+            integrity_check=lambda: integrity_calls.append(1) or _intact(),
+            agent_step=lambda a, prev, tout: {'status': 'COMPLETED'},
+            verify_step=lambda a: _fail_verify(EVIDENCE_1),
+            clock=lambda: next(ticks_pre2),
+        )
+        self.assertEqual(res_pre2.reason_code, 'EXECUTION_BUDGET_EXHAUSTED')
+        self.assertEqual(len(res_pre2.attempts), 1)
+        self.assertEqual(len(integrity_calls), 3)  # apenas pre/post-agent/post-verify da tentativa 1
 
     def test_integrity_checks_fail_closed_across_all_phases(self):
         # 1. pre-attempt sem chave intact ou intact=False ou exceção ou não-Mapping
@@ -482,6 +514,18 @@ class ExecutionLoopTests(unittest.TestCase):
                     verify_step=lambda a: _pass_verify(),
                     clock=bad_clock,  # type: ignore[arg-type]
                 )
+
+        # 3. Overflow de diferença de relógio extremo (-1e308 -> 1e308) falha fechado
+        ticks_extreme = iter([-1e308, 1e308])
+        with self.assertRaises(ExecutionLoopError):
+            run_bounded_ticket_loop(
+                _spec(),
+                ExecutionBudget(max_attempts=2, max_total_seconds=60, max_attempt_seconds=30),
+                integrity_check=_intact,
+                agent_step=lambda a, p, t: {'status': 'COMPLETED'},
+                verify_step=lambda a: _pass_verify(),
+                clock=lambda: next(ticks_extreme),
+            )
 
 
 if __name__ == '__main__':
