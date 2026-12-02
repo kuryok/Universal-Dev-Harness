@@ -1,10 +1,10 @@
 # Tarefas — Change 6 (`execution-loop-and-protected-delivery`)
 
-**Branch:** `feat/change6-execution-loop-and-protected-delivery`. **Estado:** Proposta aguardando aprovação humana antes de iniciar código.
+**Branch:** `feat/change6-execution-loop-and-protected-delivery`. **Estado:** Proposta revisada (5 ajustes incorporados + contrato fechado de T1), aguardando aprovação humana antes de iniciar código.
 
-- [ ] **Aprovação da proposta** — Confirmar recorte (`ADR-014` + `B3.8` + `B3.9` antes de `B2.4` e `UX-04`), arquivos permitidos e critérios `C6-01`–`C6-04`.
-- [ ] **T1 — Loop determinístico limitado de execução, verificação e correção (`ADR-014`, `C6-01`).** Definir módulo dedicado no Core, limites explícitos de tentativas/tempo/recursos, persistência de tentativas e bloqueio estruturado `ADR-025`.
-- [ ] **T2 — Orquestração multi-ticket do DAG até promoção e smoke `B3.4` (`C6-02`).** Conectar plano persistido (`TICKET-01`), handoff (`TICKET-02`), seleção `ADR-026`, Executor F-04 e promoção/smoke `ADR-028`.
-- [ ] **T3 — Execução protegida persistente (`B3.8`, `C6-03`).** Gerenciar instância persistente no perfil `artifact-only` com volume de dados do usuário segregado do código e do preview, preservando dados na remoção sem confirmação explícita.
-- [ ] **T4 — Exportação verificada, guia prático mínimo e `DELIVERED`/`STALE` por modalidade (`B3.9` + `DOC-01`, `C6-04`).** Exportar pacote rotulado com aviso de segurança, validar smoke fora do Harness no ambiente declarado e registrar `DELIVERED`/`STALE` por forma de entrega e digest.
+- [ ] **Aprovação da proposta e de T1** — Confirmar recorte (`ADR-014` + `B3.8` + `B3.9` antes de `B2.4` e `UX-04`), os 5 ajustes de coerência e o contrato fechado de T1 (`udh/execution_loop.py` + `tests/test_execution_loop.py`).
+- [ ] **T1 — Loop determinístico limitado por ticket (`ADR-014`, `C6-01`).** Implementar `udh/execution_loop.py` e `tests/test_execution_loop.py` (orçamento fail-closed, bloqueio imediato em violação de política/integridade, retry limitado em falha funcional, estado final `AWAITING_INDEPENDENT_REVIEW` preservando `F-02`, histórico completo e cartões `ADR-025` com `allows_bypass=False`).
+- [ ] **T2 — Orquestração persistida do DAG até promoção e smoke `B3.4` (`C6-02`).** Abrir delta de escopo/arquivos (migração opt-in `v9 → v10`, preservação `v1–v9`, espera explícita por `F-02` independente sem auto-aprovação, handoff `TICKET-02`/`ADR-026` e promoção/smoke `ADR-028`).
+- [ ] **T3 — Execução protegida persistente (`B3.8`, `C6-03`).** Abrir delta de escopo/arquivos (instância `artifact-only` com volume `/data` separado de `/artifact:ro` e do preview descartável, anti-symlink e preservação de dados na remoção sem confirmação explícita).
+- [ ] **T4 — Exportação verificada, guia `DOC-01` mínimo e `DELIVERED`/`STALE` por modalidade (`B3.9`, `C6-04`).** Abrir delta de escopo/arquivos (pacote exportável + aviso de segurança, smoke fora do Harness sem `preview_bridge.py` no ambiente declarado, extensão compatível de `deliver_run`/`delivery_summary` para `protected` vs `exported` e transição `STALE`).
 - [ ] **Fechamento** — Testes complementares, `doctor --conformance` `READY`, `4/4` POCs, `50/50` AT selados (`v1–v6`), revisão independente R2/F-02 `PASS`, `verification-summary.json` (`<= 32 KiB`) e merge em `main`.
