@@ -14,12 +14,12 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Change 6 (em andamento na branch `feat/change6-execution-loop-and-protected-delivery`):** T1 (`udh/execution_loop.py`, loop limitado `ADR-014`) verificado e revisado (`9/9` focados, `234/234` complementares PASS, R2/F-02 `PASS`). Pendentes: T2 (orquestração DAG `v9→v10` + `F-02` + `F-05` + smoke `B3.4`), T3 (`B3.8`) e T4 (`B3.9`).
+- **Change 6 (em andamento na branch `feat/change6-execution-loop-and-protected-delivery`):** T1 (`udh/execution_loop.py`, `ADR-014`) e T2 (`udh/plan_orchestrator.py`, SQLite `v10`, `F-02`/`F-05`/smoke `B3.4` E2E Podman) verificados e revisados (`247/247` complementares PASS, R2/F-02 `PASS`). Pendentes: T3 (`B3.8` execução protegida persistente) e T4 (`B3.9` exportação verificada).
 - **Restante do produto:** perfil `provision` (`B2.4`/`B2.5`), `DOC-01/02`, `SKILL-01/02`, `UX-04`, terceiro agente (Codex), WSL2 (`B1.1b`), Chromium/Chrome, Memorix, Judge consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Na branch `feat/change6-execution-loop-and-protected-delivery`, abrir e aprovar o delta de T2 (orquestração persistida do DAG + espera `F-02` + smoke `B3.4`) antes de implementar T2.
+Na branch `feat/change6-execution-loop-and-protected-delivery`, abrir, revisar e aprovar o delta de T3 (`B3.8` execução protegida persistente) antes de implementar T3.
 
 ## Verificação
 

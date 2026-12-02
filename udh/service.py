@@ -1,4 +1,5 @@
 """Casos de uso do Core; identidade e validação antes da persistência."""
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 import hashlib
 from pathlib import Path
@@ -402,6 +403,10 @@ class CoreService:
         )
 
     def migrate(self, target=2, *, context=None) -> dict:
+        if type(target) is int and target == 10:
+            if context is not None:
+                raise AuthorizationError('Contexto administrativo legado não autoriza migração para v10.')
+            return self.store.migrate_v10()
         if type(target) is int and target == 9:
             if context is not None:
                 raise AuthorizationError('Contexto administrativo legado não autoriza migração para v9.')
@@ -506,6 +511,59 @@ class CoreService:
     def managed_ticket_handoff_context(self, run_id: str, *, trust_store: TrustStore) -> dict:
         """Lê e revalida atomicamente estado persistido, contrato B4.2 e aceites/checkpoints F-03 das predecessoras."""
         return self._tickets.managed_handoff_context(run_id, trust_store=trust_store)
+
+    def record_ticket_execution_attempts(
+        self,
+        run_id: str,
+        *,
+        run_revision: int,
+        adapter: str,
+        attempts: Sequence[Mapping],
+        request_id_prefix: str | None = None,
+    ) -> list[dict]:
+        """Persiste em lote atômico append-only as tentativas de execução de um ticket."""
+        return self._tickets.record_execution_attempts(
+            run_id,
+            run_revision=run_revision,
+            adapter=adapter,
+            attempts=attempts,
+            created_at=_utc_now(),
+            request_id_prefix=request_id_prefix,
+        )
+
+    def list_ticket_execution_attempts(self, run_id: str, *, run_revision: int | None = None) -> list[dict]:
+        """Lista tentativas persistidas de execução de um ticket em ordem determinística."""
+        return self._tickets.list_execution_attempts(run_id, run_revision=run_revision)
+
+    def create_plan_integration_run(
+        self,
+        ref,
+        *,
+        approval_revision: int,
+        plan_sha256: str,
+        request_id: str,
+        mode: str = 'STANDARD',
+    ) -> Run:
+        """Cria e vincula o run único de integração F-05/B3.4 para a geração aprovada do plano."""
+        return self._tickets.create_plan_integration_run(
+            ref,
+            approval_revision=approval_revision,
+            plan_sha256=plan_sha256,
+            request_id=request_id,
+            mode=mode,
+            run_id=str(uuid4()),
+            created_at=_utc_now(),
+        )
+
+    def get_plan_integration_run(self, ref, *, approval_revision: int) -> dict | None:
+        """Consulta o run de integração vinculado à geração aprovada do plano."""
+        return self._tickets.get_plan_integration_run(ref, approval_revision=approval_revision)
+
+    def plan_execution_snapshot(self, ref, *, approval_revision: int, plan_sha256: str) -> dict:
+        """Lê em transação única o estado completo do plano para orquestração determinística."""
+        return self._tickets.plan_execution_snapshot(
+            ref, approval_revision=approval_revision, plan_sha256=plan_sha256,
+        )
 
     def block(self, run_id, expected_revision, request_id, reason, *, context):
         if not operator_context_valid(context) or 'BLOCK_PENDING' not in context['allowed_operations']:

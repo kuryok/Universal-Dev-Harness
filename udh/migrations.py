@@ -1,7 +1,15 @@
 """Esquemas v2–v4 e migrações explícitas, sem efeitos fora da transação SQLite."""
 import json
 
-from .domain import CoreError
+from .domain import (
+    CoreError,
+    require_sha256,
+    require_text,
+    require_timestamp,
+    strict_json_loads,
+)
+import math
+import re
 
 _NONEMPTY = "length(trim({field}, char(9)||char(10)||char(11)||char(12)||char(13)||' ')) > 0"
 _UTC = "length(created_at) >= 20 AND substr(created_at, -1) = 'Z' AND julianday(created_at) IS NOT NULL"
@@ -82,7 +90,7 @@ def migrate(store):
         connection.execute('BEGIN IMMEDIATE')
         try:
             version = store._validate_schema(connection)
-            if version in (3, 4):
+            if version >= 3:
                 raise CoreError(f'Migração v2 não permite downgrade de v{version}.')
             if version == 2:
                 connection.commit()
@@ -304,6 +312,83 @@ _DISCOVERY_SESSIONS_SQL = '''CREATE TABLE "discovery_sessions" (
 )'''
 _EXPECTED_V9 = {**_EXPECTED_V8, ('table', 'discovery_sessions'): _DISCOVERY_SESSIONS_SQL}
 
+_V10_OUTCOMES = (
+    "'VERIFIED_PASS', 'VERIFIED_PASS_OVER_BUDGET', 'TEST_FAILED', 'ATTEMPT_TIMEOUT', "
+    "'AGENT_POLICY_VIOLATION', 'AGENT_INTEGRITY_VIOLATION', 'AGENT_EXECUTION_ERROR', "
+    "'PROTECTED_TEST_TAMPERING', 'VERIFIER_CONTRACT_VIOLATION', 'VERIFIER_POLICY_VIOLATION'"
+)
+_V10_PHASES = (
+    "'pre_agent_integrity', 'agent_step', 'post_agent_integrity', "
+    "'verify_step', 'post_verify_integrity'"
+)
+_V10_REQUEST_ID_CHECK = (
+    f"{_NONEMPTY.format(field='request_id')} AND "
+    "request_id = trim(request_id, char(9)||char(10)||char(11)||char(12)||char(13)||' ')"
+)
+_V10_ADAPTER_RE = re.compile(r'^[a-z0-9][a-z0-9_-]{0,31}$')
+_V10_OUTCOMES_SET = frozenset({
+    'VERIFIED_PASS',
+    'VERIFIED_PASS_OVER_BUDGET',
+    'TEST_FAILED',
+    'ATTEMPT_TIMEOUT',
+    'AGENT_POLICY_VIOLATION',
+    'AGENT_INTEGRITY_VIOLATION',
+    'AGENT_EXECUTION_ERROR',
+    'PROTECTED_TEST_TAMPERING',
+    'VERIFIER_CONTRACT_VIOLATION',
+    'VERIFIER_POLICY_VIOLATION',
+})
+_V10_PHASES_SET = frozenset({
+    'pre_agent_integrity',
+    'agent_step',
+    'post_agent_integrity',
+    'verify_step',
+    'post_verify_integrity',
+})
+_V10_EVIDENCE_REQUIRED_OUTCOMES = frozenset({
+    'VERIFIED_PASS',
+    'VERIFIED_PASS_OVER_BUDGET',
+    'TEST_FAILED',
+    'VERIFIER_POLICY_VIOLATION',
+})
+
+_TICKET_EXECUTION_ATTEMPTS_SQL = f'''CREATE TABLE "ticket_execution_attempts" (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ run_id TEXT NOT NULL REFERENCES managed_ticket_runs (run_id),
+ run_revision INTEGER NOT NULL CHECK (typeof(run_revision) = 'integer' AND run_revision >= 1),
+ attempt_number INTEGER NOT NULL CHECK (typeof(attempt_number) = 'integer' AND attempt_number BETWEEN 1 AND 5),
+ request_id TEXT NOT NULL UNIQUE CHECK ({_V10_REQUEST_ID_CHECK}),
+ adapter TEXT NOT NULL CHECK (length(adapter) BETWEEN 1 AND 32 AND adapter NOT GLOB '*[^a-z0-9_-]*'),
+ outcome TEXT NOT NULL CHECK (outcome IN ({_V10_OUTCOMES})),
+ phase TEXT NOT NULL CHECK (phase IN ({_V10_PHASES})),
+ summary TEXT NOT NULL CHECK (length(summary) BETWEEN 1 AND 512),
+ evidence_sha256 TEXT CHECK (evidence_sha256 IS NULL OR ({_SHA256_FIELD.format(field='evidence_sha256')})),
+ failed_checks_json TEXT NOT NULL CHECK (json_valid(failed_checks_json) AND json_type(failed_checks_json) = 'array'),
+ duration_seconds REAL NOT NULL CHECK (typeof(duration_seconds) IN ('integer', 'real') AND duration_seconds >= 0.0),
+ created_at TEXT NOT NULL CHECK ({_UTC_FIELD.format(field='created_at')}),
+ UNIQUE (run_id, run_revision, attempt_number)
+)'''
+
+_PLAN_INTEGRATION_RUNS_SQL = f'''CREATE TABLE "plan_integration_runs" (
+ change_id TEXT NOT NULL,
+ spec_version TEXT NOT NULL,
+ spec_sha256 TEXT NOT NULL,
+ approval_revision INTEGER NOT NULL CHECK (typeof(approval_revision) = 'integer' AND approval_revision >= 1),
+ plan_sha256 TEXT NOT NULL,
+ integration_run_id TEXT NOT NULL UNIQUE REFERENCES runs (id),
+ request_id TEXT NOT NULL UNIQUE CHECK ({_V10_REQUEST_ID_CHECK}),
+ created_at TEXT NOT NULL CHECK ({_UTC_FIELD.format(field='created_at')}),
+ PRIMARY KEY (change_id, spec_version, spec_sha256, approval_revision),
+ FOREIGN KEY (change_id, spec_version, spec_sha256, plan_sha256)
+ REFERENCES ticket_plans (change_id, spec_version, spec_sha256, plan_sha256)
+)'''
+
+_EXPECTED_V10 = {
+    **_EXPECTED_V9,
+    ('table', 'ticket_execution_attempts'): _TICKET_EXECUTION_ATTEMPTS_SQL.strip(),
+    ('table', 'plan_integration_runs'): _PLAN_INTEGRATION_RUNS_SQL.strip(),
+}
+
 
 def init_v4(connection):
     for sql in (
@@ -350,6 +435,112 @@ def validate_schema_v8(connection):
 
 def validate_schema_v9(connection):
     _validate_ledger_schema(connection, _EXPECTED_V9, 9)
+
+
+def validate_schema_v10(connection):
+    _validate_ledger_schema(connection, _EXPECTED_V10, 10)
+
+
+def check_v10_integrity(connection, store) -> None:
+    """Confere disjunção de plan_integration_runs e integridade estrutural de v10."""
+    overlap = connection.execute(
+        'SELECT p.integration_run_id FROM "plan_integration_runs" AS p '
+        'JOIN "managed_ticket_runs" AS m ON m.run_id = p.integration_run_id'
+    ).fetchall()
+    if overlap:
+        raise CoreError('integration_run_id não pode existir em managed_ticket_runs.')
+
+    int_rows = connection.execute(
+        '''SELECT p.*, r.spec_id AS run_spec, r.spec_version AS run_version, r.ticket_id AS run_ticket,
+                  h.revision AS head_revision, h.spec_version AS head_version, h.spec_sha256 AS head_sha256
+           FROM "plan_integration_runs" AS p
+           JOIN "runs" AS r ON r.id = p.integration_run_id
+           LEFT JOIN "ticket_plan_heads" AS h ON h.change_id = p.change_id'''
+    ).fetchall()
+    for row in int_rows:
+        if (type(row['request_id']) is not str or not row['request_id'].strip()
+                or row['request_id'] != row['request_id'].strip()):
+            raise CoreError('request_id de plan_integration_runs inválido.')
+        require_sha256(row['spec_sha256'], 'spec_sha256 em plan_integration_runs')
+        require_sha256(row['plan_sha256'], 'plan_sha256 em plan_integration_runs')
+        require_timestamp(row['created_at'])
+        if type(row['approval_revision']) is not int or row['approval_revision'] < 1:
+            raise CoreError('approval_revision em plan_integration_runs inválido.')
+        if ((row['run_spec'], row['run_version']) != (row['change_id'], row['spec_version'])
+                or row['run_ticket'] is not None):
+            raise CoreError('Vínculo de run de integração incompatível com o plano ou ledger.')
+        if (row['head_revision'] is None or row['approval_revision'] > row['head_revision']
+                or (row['approval_revision'] == row['head_revision']
+                    and (row['spec_version'], row['spec_sha256']) != (row['head_version'], row['head_sha256']))):
+            raise CoreError('Vínculo de run de integração diverge da revisão aprovada do plano.')
+
+    attempt_rows = connection.execute(
+        'SELECT * FROM "ticket_execution_attempts" ORDER BY run_id, run_revision, attempt_number'
+    ).fetchall()
+    groups: dict[tuple[str, int], list] = {}
+    for row in attempt_rows:
+        groups.setdefault((row['run_id'], row['run_revision']), []).append(row)
+
+    for (run_id, run_rev), rows in groups.items():
+        run = store._load_v4(connection, run_id)
+        if type(run_rev) is not int or run_rev < 1 or run_rev > run.revision:
+            raise CoreError('run_revision de tentativa de execução incompatível com o ledger.')
+        if not any(ev.revision == run_rev and ev.operation == 'START_RUN' for ev in run.events):
+            raise CoreError('Tentativa de execução não corresponde a uma transição START_RUN válida.')
+        if len(rows) > 5 or [r['attempt_number'] for r in rows] != list(range(1, len(rows) + 1)):
+            raise CoreError('Numeração de tentativas em ticket_execution_attempts inconsistente.')
+        for row in rows:
+            req_id = row['request_id']
+            if type(req_id) is not str or not req_id.strip() or req_id != req_id.strip():
+                raise CoreError('request_id de tentativa de execução inválido.')
+            adapter = row['adapter']
+            if type(adapter) is not str or not _V10_ADAPTER_RE.fullmatch(adapter):
+                raise CoreError('adapter de tentativa de execução inválido.')
+            outcome = row['outcome']
+            if outcome not in _V10_OUTCOMES_SET or row['phase'] not in _V10_PHASES_SET:
+                raise CoreError('outcome ou phase de tentativa de execução inválido.')
+            require_text(row['summary'], 'Resumo da tentativa de execução')
+            if len(row['summary']) > 512:
+                raise CoreError('Resumo da tentativa de execução excede 512 caracteres.')
+            ev_sha = row['evidence_sha256']
+            if ev_sha is not None:
+                require_sha256(ev_sha, 'evidence_sha256 da tentativa')
+            elif outcome in _V10_EVIDENCE_REQUIRED_OUTCOMES:
+                raise CoreError('Tentativa verificada sem evidence_sha256 obrigatório.')
+            checks = strict_json_loads(row['failed_checks_json'], 'failed_checks_json')
+            if (type(checks) is not list or len(checks) > 32
+                    or any(type(item) is not str or not item.strip() or len(item) > 512 for item in checks)):
+                raise CoreError('failed_checks_json inválido em ticket_execution_attempts.')
+            dur = row['duration_seconds']
+            if type(dur) not in (int, float) or not math.isfinite(float(dur)) or float(dur) < 0.0:
+                raise CoreError('duration_seconds inválido em ticket_execution_attempts.')
+            require_timestamp(row['created_at'])
+
+
+def migrate_v10(store):
+    """Migração opt-in v9 → v10 para tentativas de execução e vínculo único de integração."""
+    with store._connection('rw') as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        try:
+            version = connection.execute('PRAGMA user_version').fetchone()[0]
+            if version not in (9, 10):
+                raise CoreError('Migração para v10 exige banco SQLite v9 válido.')
+            (validate_schema_v9 if version == 9 else validate_schema_v10)(connection)
+            check_integrity_v4(connection, store)
+            store._check_managed_integrity(connection, allow_started=True)
+            store._check_contract_integrity(connection)
+            store._check_acceptance_integrity(connection)
+            if version == 9:
+                connection.execute(_TICKET_EXECUTION_ATTEMPTS_SQL)
+                connection.execute(_PLAN_INTEGRATION_RUNS_SQL)
+                connection.execute('PRAGMA user_version = 10')
+                validate_schema_v10(connection)
+            check_v10_integrity(connection, store)
+            connection.commit()
+            return {'schema_version': 10, 'changed': version == 9}
+        except BaseException:
+            connection.rollback()
+            raise
 
 
 def migrate_v9(store):

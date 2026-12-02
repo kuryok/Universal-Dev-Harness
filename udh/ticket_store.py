@@ -1,10 +1,26 @@
 """Aprovação e persistência dos planos e vínculos com execuções gerenciadas."""
 
+from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
 import hashlib
 import json
+import math
 
-from .domain import CoreError, VALID_MODES, require_canonical_uuid, require_sha256, require_text, strict_json_loads
+from .domain import (
+    CoreError,
+    VALID_MODES,
+    require_canonical_uuid,
+    require_sha256,
+    require_text,
+    require_timestamp,
+    strict_json_loads,
+)
+from .migrations import (
+    _V10_ADAPTER_RE,
+    _V10_EVIDENCE_REQUIRED_OUTCOMES,
+    _V10_OUTCOMES_SET,
+    _V10_PHASES_SET,
+)
 from .ticket_contract import normalize_contract, verify_contract_seal
 from .ticket_plan import (
     TicketPlanError, _IDENTITY_FIELDS, _approved_pairs, _identity, _normalize_ticket,
@@ -26,6 +42,12 @@ def _reference(ref):
 def _revision(value):
     if type(value) is not int or not 1 <= value <= 2**63 - 1:
         raise CoreError('Revisão de aprovação inválida.')
+    return value
+
+
+def _require_clean_request_id(value, label='Identificador da requisição'):
+    if type(value) is not str or not value.strip() or value != value.strip():
+        raise CoreError(f'{label} deve ser texto não vazio sem espaços nas pontas.')
     return value
 
 
@@ -308,6 +330,11 @@ class TicketStore:
                              AND spec_sha256 = ? AND approval_revision = ? AND ticket_id = ?''',
                           binding[:-1]).fetchone() is not None:
                 raise ConflictError('Já existe uma execução gerenciada para este ticket e revisão.')
+            version = db.execute('PRAGMA user_version').fetchone()[0]
+            if version >= 10 and db.execute(
+                'SELECT 1 FROM plan_integration_runs WHERE integration_run_id = ?', (run_id,),
+            ).fetchone() is not None:
+                raise ConflictError('run_id já pertence a plan_integration_runs.')
 
             self.store._insert_ledger_run(db, run_id=run_id, request_id=request_id, spec_id=key[0],
                                           spec_version=key[1], created_at=created_at, ticket_id=ticket_id, mode=mode)
@@ -690,4 +717,391 @@ class TicketStore:
                 'contract_sha256': bound['contract_sha256'],
                 'ticket': ticket,
                 'predecessors': predecessors,
+            }
+
+    @staticmethod
+    def _attempt_row_to_dict(row) -> dict:
+        return {
+            'id': row['id'],
+            'run_id': row['run_id'],
+            'run_revision': row['run_revision'],
+            'attempt_number': row['attempt_number'],
+            'request_id': row['request_id'],
+            'adapter': row['adapter'],
+            'outcome': row['outcome'],
+            'phase': row['phase'],
+            'summary': row['summary'],
+            'evidence_sha256': row['evidence_sha256'],
+            'failed_checks': strict_json_loads(row['failed_checks_json'], 'failed_checks_json'),
+            'duration_seconds': float(row['duration_seconds']),
+            'created_at': row['created_at'],
+        }
+
+    def record_execution_attempts(
+        self,
+        run_id: str,
+        *,
+        run_revision: int,
+        adapter: str,
+        attempts: Sequence[Mapping],
+        created_at: str,
+        request_id_prefix: str | None = None,
+    ) -> list[dict]:
+        require_canonical_uuid(run_id, 'Identificador da execução')
+        if type(run_revision) is not int or not 1 <= run_revision <= 2**63 - 1:
+            raise CoreError('Revisão da execução inválida para tentativa.')
+        if type(adapter) is not str or not _V10_ADAPTER_RE.fullmatch(adapter):
+            raise CoreError('Adaptador inválido para tentativa de execução.')
+        if request_id_prefix is not None:
+            _require_clean_request_id(request_id_prefix, 'Prefixo de requisição')
+        if isinstance(attempts, (str, bytes)) or not isinstance(attempts, Sequence) or not 1 <= len(attempts) <= 5:
+            raise CoreError('Lote de tentativas deve conter entre 1 e 5 itens.')
+        require_timestamp(created_at)
+
+        normalized: list[dict] = []
+        seen_numbers: set[int] = set()
+        seen_req_ids: set[str] = set()
+        for item in attempts:
+            if not isinstance(item, Mapping):
+                raise CoreError('Entrada de tentativa deve ser um mapeamento.')
+            attempt_number = item.get('attempt_number', item.get('attempt'))
+            if type(attempt_number) is not int or not 1 <= attempt_number <= 5:
+                raise CoreError('attempt_number deve ser inteiro entre 1 e 5.')
+            if attempt_number in seen_numbers:
+                raise CoreError('attempt_number duplicado no lote de tentativas.')
+            seen_numbers.add(attempt_number)
+
+            if 'request_id' in item and item['request_id'] is not None:
+                req_id = _require_clean_request_id(item['request_id'], 'request_id da tentativa')
+            elif request_id_prefix is not None:
+                req_id = f'{request_id_prefix}:attempt:{attempt_number}'
+            else:
+                raise CoreError('Cada tentativa exige request_id ou request_id_prefix explícito.')
+            if req_id in seen_req_ids:
+                raise CoreError('request_id duplicado no lote de tentativas.')
+            seen_req_ids.add(req_id)
+
+            outcome = item.get('outcome')
+            phase = item.get('phase')
+            if outcome not in _V10_OUTCOMES_SET:
+                raise CoreError(f'outcome inválido na tentativa: {outcome!r}.')
+            if phase not in _V10_PHASES_SET:
+                raise CoreError(f'phase inválida na tentativa: {phase!r}.')
+
+            summary = item.get('summary')
+            if type(summary) is not str or not summary.strip() or len(summary) > 512:
+                raise CoreError('summary da tentativa deve ter entre 1 e 512 caracteres não vazios.')
+
+            ev_sha = item.get('evidence_sha256')
+            if ev_sha is not None:
+                require_sha256(ev_sha, 'evidence_sha256 da tentativa')
+            elif outcome in _V10_EVIDENCE_REQUIRED_OUTCOMES:
+                raise CoreError(f'outcome {outcome} exige evidence_sha256 válido.')
+
+            raw_fc = item.get('failed_checks', ())
+            if isinstance(raw_fc, (str, bytes)) or not isinstance(raw_fc, (list, tuple)) or len(raw_fc) > 32:
+                raise CoreError('failed_checks deve ser lista ou tupla com até 32 itens.')
+            fc_list: list[str] = []
+            for entry in raw_fc:
+                if type(entry) is not str or not entry.strip() or len(entry) > 512:
+                    raise CoreError('Item de failed_checks deve ser texto não vazio até 512 caracteres.')
+                fc_list.append(entry)
+            fc_json = json.dumps(fc_list, sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False)
+
+            dur = item.get('duration_seconds')
+            if type(dur) not in (int, float) or not math.isfinite(float(dur)) or float(dur) < 0.0:
+                raise CoreError('duration_seconds deve ser número finito não negativo.')
+            dur_val = float(dur)
+
+            normalized.append({
+                'attempt_number': attempt_number,
+                'request_id': req_id,
+                'outcome': outcome,
+                'phase': phase,
+                'summary': summary,
+                'evidence_sha256': ev_sha,
+                'failed_checks_json': fc_json,
+                'duration_seconds': dur_val,
+            })
+
+        with self._transaction(write=True, minimum_version=10) as db:
+            if self._binding(db, run_id) is None:
+                raise ConflictError('Tentativas de execução exigem vínculo em managed_ticket_runs.')
+            run = self.store._load_v4(db, run_id)
+            if run_revision > run.revision or not any(
+                ev.revision == run_revision and ev.operation == 'START_RUN' for ev in run.events
+            ):
+                raise ConflictError('run_revision da tentativa não corresponde a uma transição START_RUN válida.')
+
+            results: list[dict] = []
+            for entry in normalized:
+                existing_req = db.execute(
+                    'SELECT * FROM ticket_execution_attempts WHERE request_id = ?',
+                    (entry['request_id'],),
+                ).fetchone()
+                if existing_req is not None:
+                    expected = (
+                        run_id,
+                        run_revision,
+                        entry['attempt_number'],
+                        adapter,
+                        entry['outcome'],
+                        entry['phase'],
+                        entry['summary'],
+                        entry['evidence_sha256'],
+                        entry['failed_checks_json'],
+                        entry['duration_seconds'],
+                    )
+                    stored = (
+                        existing_req['run_id'],
+                        existing_req['run_revision'],
+                        existing_req['attempt_number'],
+                        existing_req['adapter'],
+                        existing_req['outcome'],
+                        existing_req['phase'],
+                        existing_req['summary'],
+                        existing_req['evidence_sha256'],
+                        existing_req['failed_checks_json'],
+                        float(existing_req['duration_seconds']),
+                    )
+                    if expected != stored:
+                        raise ConflictError('request_id de tentativa já utilizado com outro conteúdo.')
+                    results.append(self._attempt_row_to_dict(existing_req))
+                    continue
+
+                if run.state != 'IN_PROGRESS' or run.revision != run_revision:
+                    raise ConflictError('Gravação de nova tentativa exige execução IN_PROGRESS na revisão correspondente.')
+                if db.execute(
+                    'SELECT 1 FROM ticket_execution_attempts WHERE run_id = ? AND run_revision = ? AND attempt_number = ?',
+                    (run_id, run_revision, entry['attempt_number']),
+                ).fetchone() is not None:
+                    raise ConflictError('Já existe tentativa persistida para esta execução, revisão e número.')
+
+                cursor = db.execute(
+                    '''INSERT INTO ticket_execution_attempts (
+                           run_id, run_revision, attempt_number, request_id, adapter, outcome, phase,
+                           summary, evidence_sha256, failed_checks_json, duration_seconds, created_at
+                       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                    (
+                        run_id,
+                        run_revision,
+                        entry['attempt_number'],
+                        entry['request_id'],
+                        adapter,
+                        entry['outcome'],
+                        entry['phase'],
+                        entry['summary'],
+                        entry['evidence_sha256'],
+                        entry['failed_checks_json'],
+                        entry['duration_seconds'],
+                        created_at,
+                    ),
+                )
+                row = db.execute(
+                    'SELECT * FROM ticket_execution_attempts WHERE id = ?',
+                    (cursor.lastrowid,),
+                ).fetchone()
+                results.append(self._attempt_row_to_dict(row))
+
+            nums = [
+                r['attempt_number']
+                for r in db.execute(
+                    'SELECT attempt_number FROM ticket_execution_attempts WHERE run_id = ? AND run_revision = ? '
+                    'ORDER BY attempt_number ASC',
+                    (run_id, run_revision),
+                ).fetchall()
+            ]
+            if nums != list(range(1, len(nums) + 1)):
+                raise CoreError('Numeração de tentativas em ticket_execution_attempts deve ser contígua a partir de 1.')
+            return results
+
+    def list_execution_attempts(self, run_id: str, *, run_revision: int | None = None) -> list[dict]:
+        require_canonical_uuid(run_id, 'Identificador da execução')
+        if run_revision is not None and (type(run_revision) is not int or run_revision < 1):
+            raise CoreError('Revisão da execução inválida para listagem de tentativas.')
+        with self._transaction(write=False, minimum_version=10) as db:
+            self.store._load_v4(db, run_id)
+            if run_revision is not None:
+                rows = db.execute(
+                    'SELECT * FROM ticket_execution_attempts WHERE run_id = ? AND run_revision = ? '
+                    'ORDER BY attempt_number ASC',
+                    (run_id, run_revision),
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    'SELECT * FROM ticket_execution_attempts WHERE run_id = ? '
+                    'ORDER BY run_revision ASC, attempt_number ASC',
+                    (run_id,),
+                ).fetchall()
+            return [self._attempt_row_to_dict(row) for row in rows]
+
+    def create_plan_integration_run(
+        self,
+        ref,
+        *,
+        approval_revision: int,
+        plan_sha256: str,
+        request_id: str,
+        mode: str = 'STANDARD',
+        run_id: str,
+        created_at: str,
+    ):
+        with self._transaction(write=True, minimum_version=10) as db:
+            key, revision = _reference(ref), _revision(approval_revision)
+            require_sha256(plan_sha256, 'Digest do plano')
+            _require_clean_request_id(request_id)
+            if type(mode) is not str or mode not in VALID_MODES:
+                raise CoreError('Modo adaptativo inválido; use FAST, STANDARD ou DEEP.')
+            require_canonical_uuid(run_id, 'Identificador da execução')
+            require_timestamp(created_at)
+
+            existing_int = db.execute(
+                'SELECT * FROM plan_integration_runs WHERE request_id = ?',
+                (request_id,),
+            ).fetchone()
+            existing_run = db.execute(
+                'SELECT id, mode FROM runs WHERE request_id = ?',
+                (request_id,),
+            ).fetchone()
+            if existing_int is not None:
+                if self._binding(db, existing_int['integration_run_id']) is not None:
+                    raise CoreError('integration_run_id não pode estar em managed_ticket_runs.')
+                loaded = self.store._load_v4(db, existing_int['integration_run_id'])
+                stored = (
+                    existing_int['change_id'],
+                    existing_int['spec_version'],
+                    existing_int['spec_sha256'],
+                    existing_int['approval_revision'],
+                    existing_int['plan_sha256'],
+                    loaded.mode,
+                )
+                if stored != (*key, revision, plan_sha256, mode):
+                    raise ConflictError('Requisição de run de integração já utilizada com outro vínculo ou modo.')
+                return loaded
+            if existing_run is not None:
+                raise ConflictError('Requisição já utilizada para criar outra execução.')
+
+            if db.execute(
+                'SELECT 1 FROM plan_integration_runs WHERE change_id = ? AND spec_version = ? '
+                'AND spec_sha256 = ? AND approval_revision = ?',
+                (*key, revision),
+            ).fetchone() is not None:
+                raise ConflictError('Já existe um run de integração vinculado a esta geração aprovada.')
+
+            head = self._head(db, key[0])
+            self._require_current(head, key, revision)
+            if head['active_plan_sha256'] != plan_sha256:
+                raise ConflictError('O digest não identifica o plano ativo da revisão aprovada.')
+            plan_row = self._plan(db, key)
+            if plan_row is None or plan_row['plan_sha256'] != plan_sha256:
+                raise CoreError('Plano ativo não corresponde ao registro persistido.')
+            if self._binding(db, run_id) is not None:
+                raise ConflictError('integration_run_id nunca pode pertencer a managed_ticket_runs.')
+
+            self.store._insert_ledger_run(
+                db,
+                run_id=run_id,
+                request_id=request_id,
+                spec_id=key[0],
+                spec_version=key[1],
+                created_at=created_at,
+                ticket_id=None,
+                mode=mode,
+            )
+            db.execute(
+                '''INSERT INTO plan_integration_runs (
+                       change_id, spec_version, spec_sha256, approval_revision,
+                       plan_sha256, integration_run_id, request_id, created_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)''',
+                (*key, revision, plan_sha256, run_id, request_id, created_at),
+            )
+            return self.store._load_v4(db, run_id)
+
+    def get_plan_integration_run(self, ref, *, approval_revision: int) -> dict | None:
+        with self._transaction(write=False, minimum_version=10) as db:
+            key, revision = _reference(ref), _revision(approval_revision)
+            row = db.execute(
+                'SELECT * FROM plan_integration_runs WHERE change_id = ? AND spec_version = ? '
+                'AND spec_sha256 = ? AND approval_revision = ?',
+                (*key, revision),
+            ).fetchone()
+            if row is None:
+                return None
+            if self._binding(db, row['integration_run_id']) is not None:
+                raise CoreError('integration_run_id não pode estar em managed_ticket_runs.')
+            return {**dict(row), 'run': self.store._load_v4(db, row['integration_run_id'])}
+
+    def plan_execution_snapshot(self, ref, *, approval_revision: int, plan_sha256: str) -> dict:
+        """Lê plano aprovado, vínculos gerenciados, contratos, aceites, tentativas e integração em transação única."""
+        with self._transaction(write=False, minimum_version=10) as db:
+            key, revision = _reference(ref), _revision(approval_revision)
+            require_sha256(plan_sha256, 'Digest do plano')
+            head = self._head(db, key[0])
+            self._require_current(head, key, revision)
+            if head['active_plan_sha256'] != plan_sha256:
+                raise ConflictError('O digest não identifica o plano ativo da revisão aprovada.')
+
+            plan_row, input_row = self._plan(db, key), self._input(db, key)
+            if plan_row is None or plan_row['plan_sha256'] != plan_sha256 or input_row is None:
+                raise CoreError('Plano ativo ou entrada aprovada ausente.')
+            spec = _decode(input_row['input_json'], input_row['input_sha256'], key)
+            plan = _decode(plan_row['plan_json'], plan_row['plan_sha256'], key)
+            try:
+                validated = validate_ticket_plan({**dict(zip(_IDENTITY_FIELDS, key)), 'tasks': spec.get('tasks')}, plan)
+            except TicketPlanError as error:
+                raise CoreError(str(error)) from error
+
+            tickets_out: list[dict] = []
+            by_id: dict[str, dict] = {}
+            for ticket in validated['tickets']:
+                tid = ticket['id']
+                binding = db.execute(
+                    '''SELECT * FROM managed_ticket_runs
+                       WHERE change_id = ? AND spec_version = ? AND spec_sha256 = ?
+                       AND approval_revision = ? AND ticket_id = ?''',
+                    (*key, revision, tid),
+                ).fetchone()
+                if binding is None or binding['plan_sha256'] != plan_sha256:
+                    raise ConflictError(f'Ticket {tid} sem execução gerenciada vinculada ao plano ativo.')
+                run = self.store._load_v4(db, binding['run_id'])
+                bound = self.bound_contract(db, 10, run, require_current=True)
+                if bound is None:
+                    raise ConflictError(f'Ticket {tid} sem contrato protegido B4.2.')
+                acc_row = db.execute(
+                    'SELECT * FROM managed_ticket_acceptances WHERE run_id = ?',
+                    (run.run_id,),
+                ).fetchone()
+                attempt_rows = db.execute(
+                    'SELECT * FROM ticket_execution_attempts WHERE run_id = ? ORDER BY run_revision ASC, attempt_number ASC',
+                    (run.run_id,),
+                ).fetchall()
+                entry = {
+                    'ticket': ticket,
+                    'run': run,
+                    'contract': bound['contract'],
+                    'contract_sha256': bound['contract_sha256'],
+                    'acceptance': self._accepted(acc_row) if acc_row is not None else None,
+                    'attempts': [self._attempt_row_to_dict(r) for r in attempt_rows],
+                }
+                tickets_out.append(entry)
+                by_id[tid] = entry
+
+            int_row = db.execute(
+                'SELECT * FROM plan_integration_runs WHERE change_id = ? AND spec_version = ? '
+                'AND spec_sha256 = ? AND approval_revision = ?',
+                (*key, revision),
+            ).fetchone()
+            integration = None
+            if int_row is not None:
+                if self._binding(db, int_row['integration_run_id']) is not None:
+                    raise CoreError('integration_run_id não pode estar em managed_ticket_runs.')
+                integration = {**dict(int_row), 'run': self.store._load_v4(db, int_row['integration_run_id'])}
+
+            return {
+                'head': head,
+                'plan': validated,
+                'plan_sha256': plan_sha256,
+                'tickets': tickets_out,
+                'tickets_by_id': by_id,
+                'integration': integration,
             }

@@ -1,4 +1,4 @@
-"""Persistência transacional do Core em SQLite (v1–v9)."""
+"""Persistência transacional do Core em SQLite (v1–v10)."""
 
 from contextlib import contextmanager
 import json
@@ -23,7 +23,7 @@ from .transitions import ConflictError, EvidenceRequest
 
 
 _NONEMPTY = "length(trim({field}, char(9)||char(10)||char(11)||char(12)||char(13)||' ')) > 0"
-_LEDGER_VERSIONS = (4, 5, 6, 7, 8, 9)
+_LEDGER_VERSIONS = (4, 5, 6, 7, 8, 9, 10)
 _UTC = "length(created_at) >= 20 AND substr(created_at, -1) = 'Z' AND julianday(created_at) IS NOT NULL"
 _RUNS_SQL = f"""CREATE TABLE runs (
     id TEXT PRIMARY KEY NOT NULL,
@@ -103,6 +103,9 @@ class SQLiteStore:
         if version == 9 and not v1_only:
             migrations.validate_schema_v9(connection)
             return 9
+        if version == 10 and not v1_only:
+            migrations.validate_schema_v10(connection)
+            return 10
         if version in (2, 3) and not v1_only:
             migrations.validate_schema(connection, version)
             migrations.check_integrity(connection, SQLiteStore, version)
@@ -151,11 +154,17 @@ class SQLiteStore:
     def migrate_v9(self) -> dict:
         return migrations.migrate_v9(self)
 
+    def migrate_v10(self) -> dict:
+        return migrations.migrate_v10(self)
+
     _check_managed_integrity = staticmethod(check_managed_integrity)
     _check_contract_integrity = staticmethod(check_contract_integrity)
 
     def _check_acceptance_integrity(self, connection):
         TicketStore(self).check_acceptance_integrity(connection)
+
+    def _check_v10_integrity(self, connection):
+        migrations.check_v10_integrity(connection, self)
 
     def initialize(self, *, schema_version: int = 1) -> int:
         if type(schema_version) is not int or schema_version not in (1, 4):
@@ -417,6 +426,10 @@ class SQLiteStore:
                             'SELECT 1 FROM managed_ticket_runs WHERE run_id = ?', (existing['id'],),
                         ).fetchone() is not None:
                             raise ConflictError('Requisição já utilizada para criar uma execução gerenciada.')
+                        if version >= 10 and connection.execute(
+                            'SELECT 1 FROM plan_integration_runs WHERE integration_run_id = ?', (existing['id'],),
+                        ).fetchone() is not None:
+                            raise ConflictError('Requisição já utilizada para criar um run de integração do plano.')
                         if (existing['spec_id'], existing['spec_version'], existing['ticket_id'], existing['mode']) != (
                             spec_id, spec_version, ticket_id, effective_mode,
                         ):
@@ -503,6 +516,8 @@ class SQLiteStore:
                         self._check_contract_integrity(connection)
                     if version >= 8:
                         self._check_acceptance_integrity(connection)
+                    if version >= 10:
+                        self._check_v10_integrity(connection)
                 else:
                     raise CoreError('Banco não inicializado ou versão do esquema incompatível.')
                 connection.commit()
