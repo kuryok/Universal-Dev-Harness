@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Atualizado: 28/11/2026. Fase: **Change 5 (`discover-plan-tickets`) verificado e pronto para merge** — gates offline (225/225, 4/4 POCs, 50/50 AT v1–v6, R2/F-02 PASS) e ensaio ao vivo de `DISC-01` (`C5-T3b.2b-03`) verificado PASS com Pi 1.2.0, Ollama local (`qwen2.5:7b-instruct-q4_K_M`) e OpenSpec 2.1.1.
+Atualizado: 02/12/2026. Fase: **Change 5 (`discover-plan-tickets`) integrado em `main`** — gates offline (225/225, 4/4 POCs, 50/50 AT v1–v6, R2/F-02 PASS) e ensaio ao vivo de `DISC-01` (`C5-T3b.2b-03`) PASS com Pi 1.2.0, Ollama local (`qwen2.5:7b-instruct-q4_K_M`) e OpenSpec 2.1.1.
 
 Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativo: [baseline](Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) + [openspec/project.md](openspec/project.md); [v2.5.1](UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é nota derivada.
 
@@ -14,12 +14,12 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Integração em `main`:** merge da branch `feat/change5-discover-plan-tickets` em `main`.
-- **Restante do produto:** perfil `provision` (`B2.4`), execução protegida persistente (`B3.8`) e exportação (`B3.9`), `DOC-01/02`, `SKILL-01/02`, `UX-04`, terceiro agente (Codex), WSL2 (`B1.1b`), Chromium/Chrome, Memorix, Judge consultivo e instalador. Ainda não é MVP liberável completo.
+- **Change 6 (proposto, aguardando aprovação):** fechar o MVP funcional do backend — loop determinístico limitado de execução/correção por ticket (`ADR-014`) + execução protegida persistente (`B3.8`) + exportação verificada (`B3.9`), antes de expandir a UI (`UX-04`).
+- **Restante do produto:** perfil `provision` (`B2.4`/`B2.5`), `DOC-01/02`, `SKILL-01/02`, `UX-04`, terceiro agente (Codex), WSL2 (`B1.1b`), Chromium/Chrome, Memorix, Judge consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Realizar o merge da branch `feat/change5-discover-plan-tickets` em `main` com tag anotada de marco verificado e iniciar o próximo change aprovado no OpenSpec.
+Revisar e aprovar a proposta do Change 6 (`execution-loop-and-protected-delivery`) na branch `feat/change6-execution-loop-and-protected-delivery` antes de iniciar a implementação de T1.
 
 ## Verificação
 
