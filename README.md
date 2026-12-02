@@ -4,7 +4,18 @@ Projeto local-first para conduzir uma pessoa que não sabe programar de uma idei
 
 - [Baseline normativo](Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md): propósito (Seção 0), ADRs e invariantes. A [nota v2.5.1](UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é derivada para consulta.
 - [Estado atual](STATE.md), [memória curta](MEMORY.md) e [instruções de trabalho](AGENTS.md).
-- [Processo documental adaptado de OpenSpec e decisões ratificadas](openspec/project.md): requisitos dos incrementos em changes aprovados, sem CLI/validação canônica instalada.
+- [Processo documental adaptado de OpenSpec e decisões ratificadas](openspec/project.md): requisitos em changes aprovados. A CLI 2.1.1 foi exercitada com snapshots sintéticos; isso não valida automaticamente os changes existentes.
+
+## Onde fica cada coisa
+
+| Se você quer mexer em… | Comece por… |
+|---|---|
+| Painel local e preview | [`udh/web.py`](udh/web.py), [`udh/web_ui.py`](udh/web_ui.py) e [`udh/preview.py`](udh/preview.py) |
+| Estado, política e persistência | [`udh/service.py`](udh/service.py), [`udh/domain.py`](udh/domain.py), [`udh/policy.py`](udh/policy.py) e [`udh/store.py`](udh/store.py) |
+| Descoberta, especificações e tickets | [`udh/discovery.py`](udh/discovery.py), [`udh/discovery_session.py`](udh/discovery_session.py), [`udh/spec_handoff.py`](udh/spec_handoff.py), [`udh/ticket_plan.py`](udh/ticket_plan.py), [`udh/ticket_store.py`](udh/ticket_store.py) e [`udh/ticket_handoff.py`](udh/ticket_handoff.py) |
+| Agentes, contêineres e verificação | [`udh/adapters/`](udh/adapters/), [`udh/gateway.py`](udh/gateway.py), [`udh/runtime.py`](udh/runtime.py) e [`udh/executor.py`](udh/executor.py). As imagens e seus scripts ficam em [`runtime/`](runtime/). |
+| Testes e requisitos | [`tests/`](tests/) para testes complementares, [`openspec/changes/`](openspec/changes/) para requisitos e [`bootstrap/slice1/`](bootstrap/slice1/) para o recorte de aceite congelado. |
+| Histórico da Slice 0 | [`spike/`](spike/) e [`relatorio.md`](relatorio.md) |
 
 ## Verificar neste ambiente de desenvolvimento
 
@@ -18,3 +29,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m udh.web --db /tmp/udh-demo.db --store /tmp/
 Os testes usam Python 3 (stdlib-only), Podman rootless e as 3 imagens OCI locais construídas offline por `python3 runtime/build_image.py --target all` (digests fixados em `runtime/image-manifest.json`, `runtime/opencode-image-manifest.json` e `runtime/artifact-image-manifest.json`). Todo o fluxo padrão roda 100% offline com o backend `stub` do Gateway, sem credenciais reais de LLM.
 
 `DISCOVER`/`SPEC`/`PLAN`, multi-ticket DAG (`TICKET-01/02`), perfil `provision` (`B2.4`), execução persistente (`B3.8`), exportação (`B3.9`), `DOC`/`SKILL`/`UX-04`, terceiro agente (Codex), Chromium/Chrome e WSL2 continuam pendentes (`NOT_RUN`); o projeto ainda não é um MVP liberável completo.
+
+Na branch do [Change 5](openspec/changes/discover-plan-tickets/tasks.md), T1–T4 e todos os gates offline passaram (`089530d`: `225/225` complementares, `doctor --conformance` `READY`, `4/4` POCs, `50/50` AT selados `v1–v6` e revisão R2/F-02 `PASS`; [resumo](openspec/changes/discover-plan-tickets/verification-summary.json)). A [skill de descoberta adaptada](openspec/changes/discover-plan-tickets/skills/grill-with-docs-udh/SKILL.md) é usada pelo Pi durante a descoberta.
+
+O ensaio ao vivo de `DISC-01` (`C5-T3b.2b-03`) foi concluído com `PASS` via Ollama local (`qwen2.5:7b-instruct-q4_K_M` + OpenSpec 2.1.1 estrita), com a branch pronta para merge em `main`.
