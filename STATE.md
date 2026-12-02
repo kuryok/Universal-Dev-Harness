@@ -14,12 +14,12 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Change 6 (proposto, aguardando aprovação):** fechar o MVP funcional do backend — loop determinístico limitado de execução/correção por ticket (`ADR-014`) + execução protegida persistente (`B3.8`) + exportação verificada (`B3.9`), antes de expandir a UI (`UX-04`).
+- **Change 6 (em andamento na branch `feat/change6-execution-loop-and-protected-delivery`):** T1 (`udh/execution_loop.py`, loop limitado `ADR-014`) implementado e verificado (`7/7` focados, `232/232` complementares PASS). Pendentes: T2 (orquestração DAG/persistência `v9→v10` + `F-02` + smoke `B3.4`), T3 (`B3.8` execução protegida persistente) e T4 (`B3.9` exportação verificada).
 - **Restante do produto:** perfil `provision` (`B2.4`/`B2.5`), `DOC-01/02`, `SKILL-01/02`, `UX-04`, terceiro agente (Codex), WSL2 (`B1.1b`), Chromium/Chrome, Memorix, Judge consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Revisar e aprovar a proposta do Change 6 (`execution-loop-and-protected-delivery`) na branch `feat/change6-execution-loop-and-protected-delivery` antes de iniciar a implementação de T1.
+Na branch `feat/change6-execution-loop-and-protected-delivery`, abrir e aprovar o delta de T2 (orquestração persistida do DAG + espera `F-02` + smoke `B3.4`) antes de implementar T2.
 
 ## Verificação
 

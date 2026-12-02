@@ -8,7 +8,7 @@ Atualizado: 02/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e confe
 - Governança em [openspec/project.md](openspec/project.md) (`bootstrap/slice1/` congelado, resumos `<= 32 KiB`, 1 branch por change).
 
 ## Próximo passo
-- Revisar e aprovar a proposta do Change 6 (`execution-loop-and-protected-delivery`: `ADR-014` + `B3.8` + `B3.9`) na branch `feat/change6-execution-loop-and-protected-delivery` antes de implementar T1. Rascunho antigo de `openrouter_free` preservado na branch local `backup/openrouter-free-wip`.
+- Branch `feat/change6-execution-loop-and-protected-delivery`: T1 (`udh/execution_loop.py`, `ADR-014`) concluído e verificado (`7/7` focados, `232/232` complementares PASS). Próximo: abrir e aprovar o delta de T2 (orquestração DAG `v9→v10` + `F-02` + smoke `B3.4`). Rascunho antigo de `openrouter_free` preservado em `backup/openrouter-free-wip`.
 
 ## Cuidados
 - `DOC`/`SKILL`, `B2.4`, `B3.8`/`B3.9`, `UX-04`, Codex, Chromium/Chrome e WSL2 seguem `NOT_RUN`; ainda não declarar MVP liberável completo.
