@@ -1291,14 +1291,18 @@ class InferenceGateway:
                 _send_json_response(conn, 502, 'Bad Gateway', {'error': verdict})
                 return
 
-            conn.sendall(
-                b'HTTP/1.1 200 OK\r\n'
-                b'Content-Type: text/event-stream\r\n'
-                b'Transfer-Encoding: chunked\r\n'
-                b'Connection: close\r\n\r\n'
-            )
-            sent_headers = True
-            status_out = 200
+            coalesce_content = not self.config.allow_tools
+            content_parts: list[str] = []
+            last_finish_reason: str | None = None
+            if not coalesce_content:
+                conn.sendall(
+                    b'HTTP/1.1 200 OK\r\n'
+                    b'Content-Type: text/event-stream\r\n'
+                    b'Transfer-Encoding: chunked\r\n'
+                    b'Connection: close\r\n\r\n'
+                )
+                sent_headers = True
+                status_out = 200
 
             while True:
                 line = resp.readline(65537)
@@ -1315,9 +1319,41 @@ class InferenceGateway:
                 if line.startswith(b'data:'):
                     value = line[5:].strip()
                     if value == b'[DONE]':
-                        verdict = 'real_stream_complete'
-                        self._write_chunk(conn, line + b'\n')
-                        conn.sendall(b'0\r\n\r\n')
+                        if coalesce_content:
+                            full_content = ''.join(content_parts)
+                            finish = last_finish_reason if isinstance(last_finish_reason, str) and last_finish_reason else 'stop'
+                            frames = []
+                            for delta, stop in (({'role': 'assistant', 'content': full_content}, None), ({}, finish)):
+                                chunk_obj = {
+                                    'id': 'udh-or-chatcmpl',
+                                    'object': 'chat.completion.chunk',
+                                    'created': 1,
+                                    'model': model,
+                                    'choices': [{'index': 0, 'delta': delta, 'finish_reason': stop}],
+                                }
+                                frames.append(
+                                    ('data: ' + json.dumps(chunk_obj, separators=(',', ':'), ensure_ascii=False) + '\n\n').encode('utf-8')
+                                )
+                            frames.append(b'data: [DONE]\n\n')
+                            if sum(map(len, frames)) > self.config.max_response_bytes:
+                                verdict = 'response_budget_exceeded'
+                                break
+                            conn.sendall(
+                                b'HTTP/1.1 200 OK\r\n'
+                                b'Content-Type: text/event-stream\r\n'
+                                b'Transfer-Encoding: chunked\r\n'
+                                b'Connection: close\r\n\r\n'
+                            )
+                            sent_headers = True
+                            status_out = 200
+                            for frame in frames:
+                                self._write_chunk(conn, frame)
+                            conn.sendall(b'0\r\n\r\n')
+                            verdict = 'real_stream_complete'
+                        else:
+                            verdict = 'real_stream_complete'
+                            self._write_chunk(conn, line + b'\n')
+                            conn.sendall(b'0\r\n\r\n')
                         break
                     parsed = strict_json_loads(value.decode('utf-8'), 'Evento SSE upstream')
                     if not isinstance(parsed, dict):
@@ -1331,6 +1367,10 @@ class InferenceGateway:
                             if not self.config.allow_tools and choice.get('finish_reason') in ('tool_calls', 'function_call'):
                                 verdict = 'tools_in_response_blocked'
                                 break
+                            if coalesce_content and choice.get('index', 0) == 0:
+                                fr = choice.get('finish_reason')
+                                if isinstance(fr, str) and fr:
+                                    last_finish_reason = fr
                             if isinstance(choice.get('delta'), dict):
                                 delta_obj = choice['delta']
                                 if not self.config.allow_tools and (
@@ -1363,6 +1403,10 @@ class InferenceGateway:
                                                             break
                                             if verdict == 'secret_in_response_blocked':
                                                 break
+                                if verdict != 'secret_in_response_blocked' and coalesce_content and choice.get('index', 0) == 0:
+                                    content_piece = delta_obj.get('content')
+                                    if isinstance(content_piece, str) and content_piece:
+                                        content_parts.append(content_piece)
                         if verdict in ('secret_in_response_blocked', 'tools_in_response_blocked'):
                             break
                     if verdict in ('secret_in_response_blocked', 'tools_in_response_blocked'):
@@ -1382,14 +1426,18 @@ class InferenceGateway:
                             if isinstance(cand_usage.get(k), (int, float)) and not isinstance(cand_usage.get(k), bool)
                         }
                     events += 1
-                self._write_chunk(conn, line)
+                if not coalesce_content:
+                    self._write_chunk(conn, line)
 
             if verdict != 'real_stream_complete':
                 status_out = 502
-                try:
-                    conn.shutdown(socket.SHUT_RDWR)
-                except OSError:
-                    pass
+                if sent_headers:
+                    try:
+                        conn.shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass
+                else:
+                    _send_json_response(conn, 502, 'Bad Gateway', {'error': verdict})
         except (OSError, ValueError, CoreError, RecursionError, http.client.HTTPException):
             verdict = 'upstream_or_client_error'
             status_out = 502

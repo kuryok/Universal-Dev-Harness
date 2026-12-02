@@ -494,10 +494,12 @@ class RuntimeAndGatewayTests(unittest.TestCase):
                     self.assertNotIn('[DONE]', txt)
                 self.assertIn(expected_verdict, audit_case.read_text(encoding='utf-8'))
 
-        # Fluxo válido com function_call=null, tool_calls=[] e chunk final usage(cost=0) com choices=[]
+        # Fluxo válido com function_call=null, tool_calls=[], reasoning omitido, múltiplos chunks coalescidos e usage(cost=0) com choices=[]
         valid_sse = (
             b': OPENROUTER PROCESSING\n'
-            b'data: {"choices":[{"delta":{"role":"assistant","content":"ok","function_call":null,"tool_calls":[]},"finish_reason":"stop"}]}\n'
+            b'data: {"choices":[{"index":0,"delta":{"role":"assistant","reasoning":"INTERNAL_OR_REASONING_OMIT","reasoning_details":[{"type":"reasoning.text","text":"INTERNAL_DET_OMIT"}]}}]}\n'
+            b'data: {"choices":[{"index":0,"delta":{"content":"{\\"gaps\\":","function_call":null,"tool_calls":[]}}]}\n'
+            b'data: {"choices":[{"index":0,"delta":{"content":"[]}"},"finish_reason":"stop"}]}\n'
             b'data: {"choices":[],"usage":{"prompt_tokens":5,"completion_tokens":2,"total_tokens":7,"cost":0}}\n'
             b'data: [DONE]\n'
         )
@@ -527,6 +529,11 @@ class RuntimeAndGatewayTests(unittest.TestCase):
             st_ok, txt_ok = _raw_uds(gw.socket_path, req)
             self.assertEqual(st_ok, 200)
             self.assertIn('[DONE]', txt_ok)
+            self.assertIn('{\\"gaps\\":[]}', txt_ok)
+            self.assertNotIn('INTERNAL_OR_REASONING_OMIT', txt_ok)
+            self.assertNotIn('INTERNAL_DET_OMIT', txt_ok)
+            # Coalescido em apenas 2 eventos JSON (conteúdo + stop) + [DONE]
+            self.assertEqual(txt_ok.count('data: {'), 2)
         self.assertIn('real_stream_complete', audit_ok.read_text(encoding='utf-8'))
 
     def test_opencode_zen_free_catalog_and_hardening(self):

@@ -575,6 +575,7 @@ class DiscoveryFlowTests(unittest.TestCase):
                 kwargs['limits'].timeout_seconds,
                 kwargs['gateway'].config.backend,
                 kwargs['gateway'].config.openrouter_max_tokens_cap,
+                kwargs['gateway'].config.max_response_bytes,
             ))
             return self.pi_boundary(**kwargs)
 
@@ -605,8 +606,8 @@ class DiscoveryFlowTests(unittest.TestCase):
                     ready = flow.handoff(s['session_id'], s['revision'], 'req-or-ready')
                     self.assertEqual(ready['status'], 'SPEC_READY')
         self.assertEqual(seen_pi, [
-            (2048, 75, 'openrouter_free', 2048),
-            (2048, 75, 'openrouter_free', 2048),
+            (2048, 75, 'openrouter_free', 2048, 2097152),
+            (2048, 75, 'openrouter_free', 2048, 2097152),
         ])
 
         # 3. PiAdapter aceita openrouter_free em modo descoberta (allowed_tools=() + allow_tools=False) com 2048 tokens e timeout propagado
