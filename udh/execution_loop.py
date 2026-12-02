@@ -5,13 +5,15 @@ from dataclasses import dataclass
 import math
 import re
 import time
+from types import MappingProxyType
 from typing import Callable, Mapping
+import unicodedata
 
 from .explanations import make_explanation
 
 HEX64_RE = re.compile(r'^[0-9a-f]{64}$')
 IDENTIFIER_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$')
-REASON_CODE_RE = re.compile(r'^[A-Z][A-Z0-9_]{1,63}$')
+RUN_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$')
 
 MAX_ATTEMPTS_LIMIT = 5
 MAX_TOTAL_SECONDS_LIMIT = 3600.0
@@ -35,20 +37,23 @@ def _require_strict_int(value: object, field: str, minimum: int, maximum: int) -
 def _require_strict_positive_number(value: object, field: str, maximum: float) -> float:
     if type(value) not in (int, float):
         raise ExecutionLoopError(f'{field} deve ser número finito positivo.')
-    num = float(value)
+    try:
+        num = float(value)
+    except OverflowError as exc:
+        raise ExecutionLoopError(f'{field} excede o intervalo numérico suportado.') from exc
     if not math.isfinite(num) or num <= 0.0 or num > maximum:
         raise ExecutionLoopError(f'{field} deve estar em (0, {maximum}].')
     return num
 
 
-def _require_clean_id(value: object, field: str, *, max_len: int = 128) -> str:
-    if type(value) is not str or not value or value != value.strip() or len(value) > max_len:
+def _require_run_id(value: object, field: str) -> str:
+    if type(value) is not str or not RUN_ID_RE.fullmatch(value) or '..' in value:
         raise ExecutionLoopError(f'{field} inválido.')
     return value
 
 
 def _require_ticket_id(value: object, field: str) -> str:
-    if type(value) is not str or not IDENTIFIER_RE.fullmatch(value):
+    if type(value) is not str or not IDENTIFIER_RE.fullmatch(value) or '..' in value:
         raise ExecutionLoopError(f'{field} inválido.')
     return value
 
@@ -62,16 +67,19 @@ def _require_hex64(value: object, field: str) -> str:
 def _sanitize_text(value: object, default: str = '') -> str:
     if type(value) is not str:
         return default
-    cleaned = ' '.join(value.split())
+    # Preserva quebras/tabs como espaço e remove todos os caracteres de controle/formato (Cc, Cf, Cs, Co, Cn).
+    chars: list[str] = []
+    for ch in value:
+        if ch in ('\r', '\n', '\t'):
+            chars.append(' ')
+        elif unicodedata.category(ch)[0] == 'C':
+            continue
+        else:
+            chars.append(ch)
+    cleaned = ' '.join(''.join(chars).split())
     if not cleaned:
         return default
     return cleaned[:MAX_SUMMARY_CHARS]
-
-
-def _sanitize_reason_code(value: object, default: str) -> str:
-    if type(value) is str and REASON_CODE_RE.fullmatch(value):
-        return value
-    return default
 
 
 def _sanitize_failed_checks(value: object) -> tuple[str, ...]:
@@ -85,19 +93,52 @@ def _sanitize_failed_checks(value: object) -> tuple[str, ...]:
     return tuple(out)
 
 
-def _read_clock(clock: Callable[[], float], start: float | None = None) -> float:
-    try:
-        raw = clock()
-    except Exception as exc:  # noqa: BLE001
-        raise ExecutionLoopError('Relógio monotônico falhou.') from exc
-    if type(raw) not in (int, float):
-        raise ExecutionLoopError('Relógio monotônico retornou valor não numérico.')
-    now = float(raw)
-    if not math.isfinite(now):
-        raise ExecutionLoopError('Relógio monotônico retornou valor não finito.')
-    if start is not None and now < start:
-        raise ExecutionLoopError('Relógio monotônico retrocedeu durante a execução.')
-    return now
+class _MonotonicClock:
+    """Rastreador estritamente monotônico contra o último timestamp lido."""
+
+    def __init__(self, clock: Callable[[], float]) -> None:
+        self._clock = clock
+        self.start_ts = self._read_raw()
+        self.last_ts = self.start_ts
+
+    def _read_raw(self) -> float:
+        try:
+            raw = self._clock()
+        except Exception as exc:  # noqa: BLE001
+            raise ExecutionLoopError('Relógio monotônico falhou.') from exc
+        if type(raw) not in (int, float):
+            raise ExecutionLoopError('Relógio monotônico retornou valor não numérico.')
+        try:
+            now = float(raw)
+        except OverflowError as exc:
+            raise ExecutionLoopError('Relógio monotônico retornou valor fora do intervalo float.') from exc
+        if not math.isfinite(now):
+            raise ExecutionLoopError('Relógio monotônico retornou valor não finito.')
+        return now
+
+    def tick(self) -> float:
+        now = self._read_raw()
+        if now < self.last_ts:
+            raise ExecutionLoopError('Relógio monotônico retrocedeu durante a execução.')
+        self.last_ts = now
+        return now
+
+    def elapsed(self) -> float:
+        return self.last_ts - self.start_ts
+
+
+def _freeze_attempt(attempt: Mapping[str, object]) -> Mapping[str, object]:
+    frozen = dict(attempt)
+    fc = frozen.get('failed_checks', ())
+    frozen['failed_checks'] = tuple(fc) if isinstance(fc, (list, tuple)) else ()
+    return MappingProxyType(frozen)
+
+
+def _attempt_to_json_dict(attempt: Mapping[str, object]) -> dict:
+    out = dict(attempt)
+    fc = out.get('failed_checks', ())
+    out['failed_checks'] = list(fc) if isinstance(fc, (list, tuple)) else []
+    return out
 
 
 @dataclass(frozen=True)
@@ -133,7 +174,7 @@ class TicketExecutionSpec:
     at_sha256: str
 
     def __post_init__(self) -> None:
-        run_id = _require_clean_id(self.run_id, 'run_id')
+        run_id = _require_run_id(self.run_id, 'run_id')
         ticket_id = _require_ticket_id(self.ticket_id, 'ticket_id')
         contract_sha = _require_hex64(self.contract_sha256, 'contract_sha256')
         at_sha = _require_hex64(self.at_sha256, 'at_sha256')
@@ -152,12 +193,20 @@ class ExecutionLoopResult:
     ticket_id: str
     contract_sha256: str
     at_sha256: str
-    attempts: tuple[dict, ...]
+    attempts: tuple[Mapping[str, object], ...]
     final_evidence_sha256: str | None
     requires_independent_review: bool
     reason_code: str
-    explanation: dict | None
+    explanation: Mapping[str, object] | None
     elapsed_seconds: float
+
+    def __post_init__(self) -> None:
+        frozen_attempts = tuple(_freeze_attempt(a) for a in self.attempts)
+        frozen_explanation = (
+            MappingProxyType(dict(self.explanation)) if self.explanation is not None else None
+        )
+        object.__setattr__(self, 'attempts', frozen_attempts)
+        object.__setattr__(self, 'explanation', frozen_explanation)
 
     def to_dict(self) -> dict:
         return {
@@ -166,7 +215,7 @@ class ExecutionLoopResult:
             'ticket_id': self.ticket_id,
             'contract_sha256': self.contract_sha256,
             'at_sha256': self.at_sha256,
-            'attempts': [dict(a) for a in self.attempts],
+            'attempts': [_attempt_to_json_dict(a) for a in self.attempts],
             'final_evidence_sha256': self.final_evidence_sha256,
             'requires_independent_review': self.requires_independent_review,
             'reason_code': self.reason_code,
@@ -186,11 +235,16 @@ def _check_protected_integrity(
         return False, f'Falha ao verificar integridade protegida na fase {phase}.'
     if not isinstance(raw, Mapping):
         return False, f'Resposta de integridade inválida na fase {phase}.'
-    if 'intact' in raw and raw['intact'] is not True:
-        return False, f'Integridade marcada como violada na fase {phase}.'
+    if raw.get('intact') is not True:
+        return False, f'Integridade não confirmada como íntegra na fase {phase}.'
     got_contract = raw.get('contract_sha256')
     got_at = raw.get('at_sha256')
-    if got_contract != spec.contract_sha256 or got_at != spec.at_sha256:
+    if (
+        type(got_contract) is not str
+        or type(got_at) is not str
+        or got_contract != spec.contract_sha256
+        or got_at != spec.at_sha256
+    ):
         return (
             False,
             f'Divergência detectada no contrato ou teste de aceite protegido na fase {phase}.',
@@ -201,7 +255,7 @@ def _check_protected_integrity(
 def _blocked_result(
     *,
     spec: TicketExecutionSpec,
-    attempts: list[dict],
+    attempts: list[Mapping[str, object]],
     category: str,
     reason_code: str,
     what_happened: str,
@@ -236,6 +290,63 @@ def _blocked_result(
     )
 
 
+def _budget_exhausted_result(
+    *,
+    spec: TicketExecutionSpec,
+    budget: ExecutionBudget,
+    attempts: list[Mapping[str, object]],
+    elapsed_seconds: float,
+    what_happened: str,
+    final_evidence_sha256: str | None = None,
+) -> ExecutionLoopResult:
+    return _blocked_result(
+        spec=spec,
+        attempts=attempts,
+        category='FUNCTIONAL_FAILURE',
+        reason_code='EXECUTION_BUDGET_EXHAUSTED',
+        what_happened=what_happened,
+        why_it_matters=(
+            'Limites determinísticos (ADR-014) impedem loops infinitos e evitam mascarar falhas persistentes.'
+        ),
+        what_was_verified=(
+            f'{len(attempts)} tentativa(s) registrada(s) dentro do orçamento de {budget.max_attempts} '
+            f'tentativa(s) e {budget.max_total_seconds:.1f}s.'
+        ),
+        safe_next_action=(
+            'Revise as falhas registradas nas tentativas anteriores ou divida o ticket antes de iniciar nova rodada.'
+        ),
+        severity='error',
+        elapsed_seconds=elapsed_seconds,
+        final_evidence_sha256=final_evidence_sha256,
+    )
+
+
+def _tampering_result(
+    *,
+    spec: TicketExecutionSpec,
+    attempts: list[Mapping[str, object]],
+    what_happened: str,
+    what_was_verified: str,
+    elapsed_seconds: float,
+    final_evidence_sha256: str | None = None,
+) -> ExecutionLoopResult:
+    return _blocked_result(
+        spec=spec,
+        attempts=attempts,
+        category='POLICY_VIOLATION',
+        reason_code='PROTECTED_TEST_TAMPERING',
+        what_happened=what_happened,
+        why_it_matters=(
+            'Testes de aceite e contratos protegidos são a fonte de verdade da verificação e não podem mudar durante a execução.'
+        ),
+        what_was_verified=what_was_verified,
+        safe_next_action='Restaure o contrato e os testes protegidos a partir da fonte confiável e revalide o ambiente.',
+        severity='error',
+        elapsed_seconds=elapsed_seconds,
+        final_evidence_sha256=final_evidence_sha256,
+    )
+
+
 def run_bounded_ticket_loop(
     spec: TicketExecutionSpec,
     budget: ExecutionBudget,
@@ -248,8 +359,9 @@ def run_bounded_ticket_loop(
     """Executa o loop determinístico limitado ADR-014 para um único ticket autorizado.
 
     - Rejeita falhas de integridade ou política imediatamente (sem retry).
-    - Permite retry apenas para falhas funcionais dentro do orçamento.
-    - Em PASS íntegro do verificador F-04, retorna AWAITING_INDEPENDENT_REVIEW (nunca auto-aprova F-02).
+    - Nunca promove reason_code nem texto livre de agent_step para o veredito/cartão ADR-025.
+    - Enforça monotonicidade estrita do relógio e orçamento de tempo/tentativas em todas as fases.
+    - Em PASS íntegro do verificador F-04 dentro do orçamento, retorna AWAITING_INDEPENDENT_REVIEW.
     """
     if not isinstance(spec, TicketExecutionSpec):
         raise ExecutionLoopError('spec deve ser TicketExecutionSpec.')
@@ -260,66 +372,65 @@ def run_bounded_ticket_loop(
     if not callable(clock):
         raise ExecutionLoopError('clock deve ser chamável.')
 
-    start_ts = _read_clock(clock)
-    attempts: list[dict] = []
+    mono = _MonotonicClock(clock)
+    attempts: list[Mapping[str, object]] = []
     previous_failure: dict | None = None
 
     for attempt_num in range(1, budget.max_attempts + 1):
-        now = _read_clock(clock, start_ts)
-        elapsed = now - start_ts
-        remaining_total = budget.max_total_seconds - elapsed
-        if remaining_total <= 0.0:
-            return _blocked_result(
+        pre_ts = mono.tick()
+        remaining_pre = budget.max_total_seconds - (pre_ts - mono.start_ts)
+        if remaining_pre <= 0.0:
+            return _budget_exhausted_result(
                 spec=spec,
+                budget=budget,
                 attempts=attempts,
-                category='FUNCTIONAL_FAILURE',
-                reason_code='EXECUTION_BUDGET_EXHAUSTED',
+                elapsed_seconds=mono.elapsed(),
                 what_happened=(
                     f'O tempo total autorizado ({budget.max_total_seconds:.1f}s) foi esgotado '
                     f'antes da tentativa {attempt_num} do ticket {spec.ticket_id}.'
                 ),
-                why_it_matters=(
-                    'Limites determinísticos impedem loops infinitos e consumo descontrolado de recursos.'
+                final_evidence_sha256=(
+                    attempts[-1]['evidence_sha256'] if attempts else None  # type: ignore[arg-type]
                 ),
-                what_was_verified=(
-                    f'{len(attempts)} tentativa(s) registrada(s) sem aprovação integral no Executor F-04.'
-                ),
-                safe_next_action=(
-                    'Revise as falhas registradas nas tentativas anteriores ou divida o ticket antes de tentar novamente.'
-                ),
-                severity='error',
-                elapsed_seconds=elapsed,
-                final_evidence_sha256=(attempts[-1].get('evidence_sha256') if attempts else None),
             )
 
         ok_pre, msg_pre = _check_protected_integrity(spec, integrity_check, f'pre-attempt-{attempt_num}')
+        post_pre_ts = mono.tick()
         if not ok_pre:
-            elapsed = _read_clock(clock, start_ts) - start_ts
-            attempts.append({
+            attempts.append(_freeze_attempt({
                 'attempt': attempt_num,
                 'outcome': 'PROTECTED_TEST_TAMPERING',
                 'phase': 'pre_agent_integrity',
                 'summary': msg_pre,
                 'evidence_sha256': None,
                 'failed_checks': (),
-                'duration_seconds': 0.0,
-            })
-            return _blocked_result(
+                'duration_seconds': post_pre_ts - pre_ts,
+            }))
+            return _tampering_result(
                 spec=spec,
                 attempts=attempts,
-                category='POLICY_VIOLATION',
-                reason_code='PROTECTED_TEST_TAMPERING',
                 what_happened=msg_pre,
-                why_it_matters=(
-                    'Testes de aceite e contratos protegidos são a fonte de verdade da verificação e não podem mudar durante a execução.'
-                ),
                 what_was_verified='A conferência de SHA-256 do contrato/AT protegido falhou antes da execução do agente.',
-                safe_next_action='Restaure o contrato e os testes protegidos a partir da fonte confiável e revalide o ambiente.',
-                severity='error',
-                elapsed_seconds=elapsed,
+                elapsed_seconds=mono.elapsed(),
             )
 
-        attempt_start = _read_clock(clock, start_ts)
+        attempt_start = post_pre_ts
+        remaining_total = budget.max_total_seconds - (attempt_start - mono.start_ts)
+        if remaining_total <= 0.0:
+            return _budget_exhausted_result(
+                spec=spec,
+                budget=budget,
+                attempts=attempts,
+                elapsed_seconds=mono.elapsed(),
+                what_happened=(
+                    f'O tempo total autorizado ({budget.max_total_seconds:.1f}s) foi esgotado '
+                    f'após a conferência de integridade da tentativa {attempt_num} do ticket {spec.ticket_id}.'
+                ),
+                final_evidence_sha256=(
+                    attempts[-1]['evidence_sha256'] if attempts else None  # type: ignore[arg-type]
+                ),
+            )
+
         attempt_timeout = min(budget.max_attempt_seconds, remaining_total)
 
         try:
@@ -329,210 +440,231 @@ def run_bounded_ticket_loop(
                 attempt_timeout,
             )
         except Exception as exc:  # noqa: BLE001
-            attempt_end = _read_clock(clock, attempt_start)
-            elapsed = attempt_end - start_ts
-            summary = _sanitize_text(str(exc), 'Erro interno ao acionar agente.')
-            attempts.append({
+            agent_end = mono.tick()
+            summary = _sanitize_text(str(exc), 'Erro interno ao acionar adaptador do agente.')
+            attempts.append(_freeze_attempt({
                 'attempt': attempt_num,
                 'outcome': 'AGENT_EXECUTION_ERROR',
                 'phase': 'agent_step',
                 'summary': summary,
                 'evidence_sha256': None,
                 'failed_checks': (),
-                'duration_seconds': attempt_end - attempt_start,
-            })
+                'duration_seconds': agent_end - attempt_start,
+            }))
             return _blocked_result(
                 spec=spec,
                 attempts=attempts,
                 category='FUNCTIONAL_FAILURE',
                 reason_code='AGENT_EXECUTION_ERROR',
-                what_happened=f'Falha inesperada na execução do agente na tentativa {attempt_num}.',
+                what_happened=f'Falha inesperada na execução do agente na tentativa {attempt_num} do ticket {spec.ticket_id}.',
                 why_it_matters='O Core não continua nem mascara falhas operacionais do executor do agente.',
                 what_was_verified='A execução do agente foi interrompida antes da coleta oficial de evidências F-04.',
                 safe_next_action='Inspecione o erro operacional do runtime/agente e reinicie após corrigir a causa.',
                 severity='error',
-                elapsed_seconds=elapsed,
+                elapsed_seconds=mono.elapsed(),
             )
 
+        agent_end = mono.tick()
+        agent_duration = agent_end - attempt_start
+
         if not isinstance(agent_raw, Mapping):
-            attempt_end = _read_clock(clock, attempt_start)
-            elapsed = attempt_end - start_ts
-            attempts.append({
+            attempts.append(_freeze_attempt({
                 'attempt': attempt_num,
                 'outcome': 'AGENT_EXECUTION_ERROR',
                 'phase': 'agent_step',
                 'summary': 'Resposta estruturada inválida retornada pelo adaptador do agente.',
                 'evidence_sha256': None,
                 'failed_checks': (),
-                'duration_seconds': attempt_end - attempt_start,
-            })
+                'duration_seconds': agent_duration,
+            }))
             return _blocked_result(
                 spec=spec,
                 attempts=attempts,
                 category='FUNCTIONAL_FAILURE',
                 reason_code='AGENT_EXECUTION_ERROR',
-                what_happened=f'O adaptador do agente retornou formato inválido na tentativa {attempt_num}.',
+                what_happened=f'O adaptador do agente retornou formato inválido na tentativa {attempt_num} do ticket {spec.ticket_id}.',
                 why_it_matters='A saída do agente é não confiável e precisa obedecer ao envelope esperado pelo Core.',
                 what_was_verified='Nenhuma evidência F-04 foi aceita nesta tentativa.',
                 safe_next_action='Verifique a conformidade do adaptador com python3 -m udh doctor --conformance.',
                 severity='error',
-                elapsed_seconds=elapsed,
+                elapsed_seconds=mono.elapsed(),
             )
 
         agent_status = agent_raw.get('status')
-        if agent_status in ('POLICY_VIOLATION', 'INTEGRITY_VIOLATION'):
-            attempt_end = _read_clock(clock, attempt_start)
-            elapsed = attempt_end - start_ts
-            rc = _sanitize_reason_code(agent_raw.get('reason_code'), str(agent_status))
-            summary = _sanitize_text(agent_raw.get('summary'), f'Bloqueio imediato por {rc}.')
-            attempts.append({
+        if type(agent_status) is not str:
+            attempts.append(_freeze_attempt({
                 'attempt': attempt_num,
-                'outcome': rc,
+                'outcome': 'AGENT_EXECUTION_ERROR',
+                'phase': 'agent_step',
+                'summary': 'Status ausente ou não textual retornado pelo adaptador do agente.',
+                'evidence_sha256': None,
+                'failed_checks': (),
+                'duration_seconds': agent_duration,
+            }))
+            return _blocked_result(
+                spec=spec,
+                attempts=attempts,
+                category='FUNCTIONAL_FAILURE',
+                reason_code='AGENT_EXECUTION_ERROR',
+                what_happened=f'O adaptador do agente retornou status inválido na tentativa {attempt_num} do ticket {spec.ticket_id}.',
+                why_it_matters='Sem status estruturado válido, o Core interrompe a rodada em modo fail-closed.',
+                what_was_verified='Nenhuma evidência F-04 foi aceita nesta tentativa.',
+                safe_next_action='Verifique a conformidade do adaptador com python3 -m udh doctor --conformance.',
+                severity='error',
+                elapsed_seconds=mono.elapsed(),
+            )
+
+        # ADR-013/ADR-021/ADR-025: saída do agente nunca define reason_code oficial nem what_happened do Core.
+        if agent_status in ('POLICY_VIOLATION', 'INTEGRITY_VIOLATION'):
+            core_rc = (
+                'AGENT_POLICY_VIOLATION'
+                if agent_status == 'POLICY_VIOLATION'
+                else 'AGENT_INTEGRITY_VIOLATION'
+            )
+            summary = _sanitize_text(agent_raw.get('summary'), f'Bloqueio imediato reportado ({core_rc}).')
+            attempts.append(_freeze_attempt({
+                'attempt': attempt_num,
+                'outcome': core_rc,
                 'phase': 'agent_step',
                 'summary': summary,
                 'evidence_sha256': None,
                 'failed_checks': (),
-                'duration_seconds': attempt_end - attempt_start,
-            })
+                'duration_seconds': agent_duration,
+            }))
             return _blocked_result(
                 spec=spec,
                 attempts=attempts,
                 category='POLICY_VIOLATION',
-                reason_code=rc,
-                what_happened=summary,
+                reason_code=core_rc,
+                what_happened=(
+                    f'A tentativa {attempt_num} do ticket {spec.ticket_id} foi interrompida por violação de '
+                    f'{"política" if core_rc == "AGENT_POLICY_VIOLATION" else "integridade"} na etapa do agente.'
+                ),
                 why_it_matters='Violações de política ou integridade interrompem o loop imediatamente sem novas tentativas.',
                 what_was_verified='A tentativa foi barrada pela política de segurança antes da verificação F-04.',
-                safe_next_action='Revise o escopo do ticket e remova a ação bloqueada pela política.',
+                safe_next_action='Revise o escopo do ticket e remova a ação bloqueada pela política antes de retomar.',
                 severity='error',
-                elapsed_seconds=elapsed,
+                elapsed_seconds=mono.elapsed(),
             )
 
-        if agent_status == 'TIMEOUT':
-            attempt_end = _read_clock(clock, attempt_start)
-            elapsed = attempt_end - start_ts
-            summary = _sanitize_text(
-                agent_raw.get('summary'),
-                f'Tentativa {attempt_num} atingiu o limite de tempo ({attempt_timeout:.1f}s).',
-            )
-            attempts.append({
-                'attempt': attempt_num,
-                'outcome': 'ATTEMPT_TIMEOUT',
-                'phase': 'agent_step',
-                'summary': summary,
-                'evidence_sha256': None,
-                'failed_checks': (),
-                'duration_seconds': attempt_end - attempt_start,
-            })
-            previous_failure = {
-                'attempt': attempt_num,
-                'outcome': 'ATTEMPT_TIMEOUT',
-                'summary': summary,
-                'failed_checks': (),
-            }
-            if attempt_num < budget.max_attempts and (budget.max_total_seconds - elapsed) > 0.0:
-                continue
-            return _blocked_result(
-                spec=spec,
-                attempts=attempts,
-                category='FUNCTIONAL_FAILURE',
-                reason_code='EXECUTION_BUDGET_EXHAUSTED',
-                what_happened=f'O ticket {spec.ticket_id} esgotou o orçamento após timeout na tentativa {attempt_num}.',
-                why_it_matters='Limites de tentativa e tempo impedem execução sem fim e preservam previsibilidade.',
-                what_was_verified=f'{len(attempts)} tentativa(s) registrada(s) sem aprovação F-04.',
-                safe_next_action='Simplifique o ticket ou revise o motivo da lentidão antes de iniciar nova rodada.',
-                severity='error',
-                elapsed_seconds=elapsed,
-            )
-
-        if agent_status not in ('COMPLETED', 'OK'):
-            attempt_end = _read_clock(clock, attempt_start)
-            elapsed = attempt_end - start_ts
-            rc = _sanitize_reason_code(agent_raw.get('reason_code'), 'AGENT_EXECUTION_ERROR')
+        if agent_status not in ('COMPLETED', 'OK', 'TIMEOUT'):
             summary = _sanitize_text(agent_raw.get('summary'), 'Agente encerrado sem concluir a tentativa.')
-            attempts.append({
+            attempts.append(_freeze_attempt({
                 'attempt': attempt_num,
-                'outcome': rc,
+                'outcome': 'AGENT_EXECUTION_ERROR',
                 'phase': 'agent_step',
                 'summary': summary,
                 'evidence_sha256': None,
                 'failed_checks': (),
-                'duration_seconds': attempt_end - attempt_start,
-            })
+                'duration_seconds': agent_duration,
+            }))
             return _blocked_result(
                 spec=spec,
                 attempts=attempts,
                 category='FUNCTIONAL_FAILURE',
-                reason_code=rc,
-                what_happened=summary,
+                reason_code='AGENT_EXECUTION_ERROR',
+                what_happened=(
+                    f'A etapa do agente não foi concluída com sucesso na tentativa {attempt_num} do ticket {spec.ticket_id}.'
+                ),
                 why_it_matters='Erros operacionais do agente interrompem a rodada sem mascarar o estado do workspace.',
                 what_was_verified='A etapa do agente falhou antes da verificação oficial F-04.',
                 safe_next_action='Verifique os logs do runtime/adaptador e corrija o erro antes de tentar novamente.',
                 severity='error',
-                elapsed_seconds=elapsed,
+                elapsed_seconds=mono.elapsed(),
             )
 
+        # Integridade pós-agente é sempre verificada (inclusive após TIMEOUT) com precedência sobre orçamento.
         ok_post, msg_post = _check_protected_integrity(spec, integrity_check, f'post-agent-{attempt_num}')
+        post_agent_check_ts = mono.tick()
         if not ok_post:
-            attempt_end = _read_clock(clock, attempt_start)
-            elapsed = attempt_end - start_ts
-            attempts.append({
+            attempts.append(_freeze_attempt({
                 'attempt': attempt_num,
                 'outcome': 'PROTECTED_TEST_TAMPERING',
                 'phase': 'post_agent_integrity',
                 'summary': msg_post,
                 'evidence_sha256': None,
                 'failed_checks': (),
-                'duration_seconds': attempt_end - attempt_start,
-            })
-            return _blocked_result(
+                'duration_seconds': post_agent_check_ts - attempt_start,
+            }))
+            return _tampering_result(
                 spec=spec,
                 attempts=attempts,
-                category='POLICY_VIOLATION',
-                reason_code='PROTECTED_TEST_TAMPERING',
                 what_happened=msg_post,
-                why_it_matters=(
-                    'Qualquer alteração no contrato ou nos testes protegidos invalida imediatamente a tentativa.'
-                ),
                 what_was_verified='A conferência de integridade pós-agente detectou divergência de SHA-256.',
-                safe_next_action='Restaure os artefatos protegidos íntegros e investigue a tentativa de alteração.',
-                severity='error',
-                elapsed_seconds=elapsed,
+                elapsed_seconds=mono.elapsed(),
+            )
+
+        timed_out = (
+            agent_status == 'TIMEOUT'
+            or agent_duration > attempt_timeout
+            or mono.elapsed() > budget.max_total_seconds
+        )
+        if timed_out:
+            summary = (
+                f'Tentativa {attempt_num} excedeu o limite de tempo autorizado ({attempt_timeout:.1f}s).'
+            )
+            attempts.append(_freeze_attempt({
+                'attempt': attempt_num,
+                'outcome': 'ATTEMPT_TIMEOUT',
+                'phase': 'agent_step',
+                'summary': summary,
+                'evidence_sha256': None,
+                'failed_checks': (),
+                'duration_seconds': post_agent_check_ts - attempt_start,
+            }))
+            previous_failure = {
+                'attempt': attempt_num,
+                'outcome': 'ATTEMPT_TIMEOUT',
+                'summary': summary,
+                'failed_checks': (),
+            }
+            if attempt_num < budget.max_attempts and mono.elapsed() < budget.max_total_seconds:
+                continue
+            return _budget_exhausted_result(
+                spec=spec,
+                budget=budget,
+                attempts=attempts,
+                elapsed_seconds=mono.elapsed(),
+                what_happened=(
+                    f'O ticket {spec.ticket_id} esgotou o orçamento após timeout na tentativa {attempt_num}.'
+                ),
+                final_evidence_sha256=None,
             )
 
         try:
             verify_raw = verify_step(attempt_num)
         except Exception as exc:  # noqa: BLE001
-            attempt_end = _read_clock(clock, attempt_start)
-            elapsed = attempt_end - start_ts
+            verify_end = mono.tick()
             summary = _sanitize_text(str(exc), 'Falha ao executar verificador confiável F-04.')
-            attempts.append({
+            attempts.append(_freeze_attempt({
                 'attempt': attempt_num,
                 'outcome': 'VERIFIER_CONTRACT_VIOLATION',
                 'phase': 'verify_step',
                 'summary': summary,
                 'evidence_sha256': None,
                 'failed_checks': (),
-                'duration_seconds': attempt_end - attempt_start,
-            })
+                'duration_seconds': verify_end - attempt_start,
+            }))
             return _blocked_result(
                 spec=spec,
                 attempts=attempts,
                 category='POLICY_VIOLATION',
                 reason_code='VERIFIER_CONTRACT_VIOLATION',
-                what_happened=f'O verificador confiável falhou na tentativa {attempt_num}: {summary}',
+                what_happened=(
+                    f'O verificador confiável F-04 falhou inesperadamente na tentativa {attempt_num} do ticket {spec.ticket_id}.'
+                ),
                 why_it_matters='Sem evidência íntegra coletada fora do agente, o Core recusa concluir ou prosseguir.',
                 what_was_verified='Nenhuma evidência oficial válida foi registrada nesta tentativa.',
                 safe_next_action='Verifique a integridade do Executor Confiável F-04 e do TrustStore.',
                 severity='error',
-                elapsed_seconds=elapsed,
+                elapsed_seconds=mono.elapsed(),
             )
 
-        attempt_end = _read_clock(clock, attempt_start)
-        elapsed = attempt_end - start_ts
-        duration = attempt_end - attempt_start
+        verify_end = mono.tick()
+        duration = verify_end - attempt_start
 
         if not isinstance(verify_raw, Mapping):
-            attempts.append({
+            attempts.append(_freeze_attempt({
                 'attempt': attempt_num,
                 'outcome': 'VERIFIER_CONTRACT_VIOLATION',
                 'phase': 'verify_step',
@@ -540,7 +672,7 @@ def run_bounded_ticket_loop(
                 'evidence_sha256': None,
                 'failed_checks': (),
                 'duration_seconds': duration,
-            })
+            }))
             return _blocked_result(
                 spec=spec,
                 attempts=attempts,
@@ -551,13 +683,18 @@ def run_bounded_ticket_loop(
                 what_was_verified='Resultado descartado por violação de contrato do verificador.',
                 safe_next_action='Corrija a integração com o Executor Confiável F-04.',
                 severity='error',
-                elapsed_seconds=elapsed,
+                elapsed_seconds=mono.elapsed(),
             )
 
         got_contract = verify_raw.get('contract_sha256')
         got_at = verify_raw.get('at_sha256')
-        if got_contract != spec.contract_sha256 or got_at != spec.at_sha256:
-            attempts.append({
+        if (
+            type(got_contract) is not str
+            or type(got_at) is not str
+            or got_contract != spec.contract_sha256
+            or got_at != spec.at_sha256
+        ):
+            attempts.append(_freeze_attempt({
                 'attempt': attempt_num,
                 'outcome': 'PROTECTED_TEST_TAMPERING',
                 'phase': 'verify_step',
@@ -565,23 +702,18 @@ def run_bounded_ticket_loop(
                 'evidence_sha256': None,
                 'failed_checks': (),
                 'duration_seconds': duration,
-            })
-            return _blocked_result(
+            }))
+            return _tampering_result(
                 spec=spec,
                 attempts=attempts,
-                category='POLICY_VIOLATION',
-                reason_code='PROTECTED_TEST_TAMPERING',
                 what_happened='A evidência retornada pelo verificador não corresponde ao contrato ou AT protegido.',
-                why_it_matters='Aceitar evidência de outro contrato ou AT quebraria o gate B4.2.',
                 what_was_verified='Divergência de SHA-256 detectada no retorno do verificador.',
-                safe_next_action='Revalide o selo do contrato protegido e do conjunto de testes de aceite.',
-                severity='error',
-                elapsed_seconds=elapsed,
+                elapsed_seconds=mono.elapsed(),
             )
 
         evidence_sha = verify_raw.get('evidence_sha256')
         if type(evidence_sha) is not str or not HEX64_RE.fullmatch(evidence_sha):
-            attempts.append({
+            attempts.append(_freeze_attempt({
                 'attempt': attempt_num,
                 'outcome': 'VERIFIER_CONTRACT_VIOLATION',
                 'phase': 'verify_step',
@@ -589,7 +721,7 @@ def run_bounded_ticket_loop(
                 'evidence_sha256': None,
                 'failed_checks': (),
                 'duration_seconds': duration,
-            })
+            }))
             return _blocked_result(
                 spec=spec,
                 attempts=attempts,
@@ -600,45 +732,92 @@ def run_bounded_ticket_loop(
                 what_was_verified='O verificador não forneceu evidence_sha256 válido.',
                 safe_next_action='Verifique a gravação de evidências no TrustStore antes de reexecutar.',
                 severity='error',
-                elapsed_seconds=elapsed,
+                elapsed_seconds=mono.elapsed(),
             )
 
         verdict = verify_raw.get('verdict')
+        if type(verdict) is not str or verdict not in ('PASS', 'FAIL'):
+            attempts.append(_freeze_attempt({
+                'attempt': attempt_num,
+                'outcome': 'VERIFIER_CONTRACT_VIOLATION',
+                'phase': 'verify_step',
+                'summary': 'Veredito desconhecido retornado pelo verificador.',
+                'evidence_sha256': evidence_sha,
+                'failed_checks': (),
+                'duration_seconds': duration,
+            }))
+            return _blocked_result(
+                spec=spec,
+                attempts=attempts,
+                category='POLICY_VIOLATION',
+                reason_code='VERIFIER_CONTRACT_VIOLATION',
+                what_happened='O verificador retornou um veredito fora de PASS/FAIL.',
+                why_it_matters='Vereditos ambíguos falham fechado para evitar aprovação indevida.',
+                what_was_verified='Veredito descartado pelo Core.',
+                safe_next_action='Corrija o contrato de retorno do Executor Confiável F-04.',
+                severity='error',
+                elapsed_seconds=mono.elapsed(),
+                final_evidence_sha256=evidence_sha,
+            )
+
+        # Integridade pós-verificação é checada tanto em PASS quanto em FAIL.
+        ok_final, msg_final = _check_protected_integrity(spec, integrity_check, f'post-verify-{attempt_num}')
+        post_verify_ts = mono.tick()
+        final_duration = post_verify_ts - attempt_start
+        if not ok_final:
+            attempts.append(_freeze_attempt({
+                'attempt': attempt_num,
+                'outcome': 'PROTECTED_TEST_TAMPERING',
+                'phase': 'post_verify_integrity',
+                'summary': msg_final,
+                'evidence_sha256': evidence_sha,
+                'failed_checks': (),
+                'duration_seconds': final_duration,
+            }))
+            return _tampering_result(
+                spec=spec,
+                attempts=attempts,
+                what_happened=msg_final,
+                what_was_verified='Falha na conferência final de integridade após o verificador F-04.',
+                elapsed_seconds=mono.elapsed(),
+                final_evidence_sha256=evidence_sha,
+            )
+
         if verdict == 'PASS':
-            ok_final, msg_final = _check_protected_integrity(spec, integrity_check, f'post-verify-{attempt_num}')
-            if not ok_final:
-                attempts.append({
+            if mono.elapsed() > budget.max_total_seconds:
+                attempts.append(_freeze_attempt({
                     'attempt': attempt_num,
-                    'outcome': 'PROTECTED_TEST_TAMPERING',
-                    'phase': 'post_verify_integrity',
-                    'summary': msg_final,
+                    'outcome': 'VERIFIED_PASS_OVER_BUDGET',
+                    'phase': 'verify_step',
+                    'summary': _sanitize_text(
+                        verify_raw.get('summary'),
+                        'Verificação F-04 concluída após o limite de tempo total.',
+                    ),
                     'evidence_sha256': evidence_sha,
                     'failed_checks': (),
-                    'duration_seconds': duration,
-                })
-                return _blocked_result(
+                    'duration_seconds': final_duration,
+                }))
+                return _budget_exhausted_result(
                     spec=spec,
+                    budget=budget,
                     attempts=attempts,
-                    category='POLICY_VIOLATION',
-                    reason_code='PROTECTED_TEST_TAMPERING',
-                    what_happened=msg_final,
-                    why_it_matters='Um PASS seguido de divergência de integridade nos testes protegidos não pode ser aceito.',
-                    what_was_verified='Falha na conferência final de integridade após o verificador F-04.',
-                    safe_next_action='Restaure o contrato/AT protegido e reexecute a verificação do zero.',
-                    severity='error',
-                    elapsed_seconds=elapsed,
+                    elapsed_seconds=mono.elapsed(),
+                    what_happened=(
+                        f'A tentativa {attempt_num} do ticket {spec.ticket_id} excedeu o limite total de '
+                        f'{budget.max_total_seconds:.1f}s durante a verificação.'
+                    ),
                     final_evidence_sha256=evidence_sha,
                 )
 
-            attempts.append({
+            attempts.append(_freeze_attempt({
                 'attempt': attempt_num,
                 'outcome': 'VERIFIED_PASS',
                 'phase': 'verify_step',
                 'summary': _sanitize_text(verify_raw.get('summary'), 'Verificação F-04 aprovada.'),
                 'evidence_sha256': evidence_sha,
                 'failed_checks': (),
-                'duration_seconds': duration,
-            })
+                'duration_seconds': final_duration,
+            }))
             return ExecutionLoopResult(
                 status='AWAITING_INDEPENDENT_REVIEW',
                 run_id=spec.run_id,
@@ -650,34 +829,41 @@ def run_bounded_ticket_loop(
                 requires_independent_review=True,
                 reason_code='F04_VERIFIED_AWAITING_F02',
                 explanation=None,
-                elapsed_seconds=elapsed,
+                elapsed_seconds=mono.elapsed(),
             )
 
-        if verdict != 'FAIL':
-            attempts.append({
-                'attempt': attempt_num,
-                'outcome': 'VERIFIER_CONTRACT_VIOLATION',
-                'phase': 'verify_step',
-                'summary': 'Veredito desconhecido retornado pelo verificador.',
-                'evidence_sha256': evidence_sha,
-                'failed_checks': (),
-                'duration_seconds': duration,
-            })
-            return _blocked_result(
-                spec=spec,
-                attempts=attempts,
-                category='POLICY_VIOLATION',
-                reason_code='VERIFIER_CONTRACT_VIOLATION',
-                what_happened='O verificador retornou um veredito fora de PASS/FAIL.',
-                why_it_matters='Vereditos ambíguos falham fechado para evitar aprovação indevida.',
-                what_was_verified='Veredito descartado pelo Core.',
-                safe_next_action='Corrija o contrato de retorno do Executor Confiável F-04.',
-                severity='error',
-                elapsed_seconds=elapsed,
-                final_evidence_sha256=evidence_sha,
-            )
+        # verdict == 'FAIL'
+        if 'category' in verify_raw:
+            verify_category = verify_raw['category']
+            if type(verify_category) is not str or verify_category not in (
+                'FUNCTIONAL_FAILURE',
+                'POLICY_VIOLATION',
+            ):
+                attempts.append(_freeze_attempt({
+                    'attempt': attempt_num,
+                    'outcome': 'VERIFIER_CONTRACT_VIOLATION',
+                    'phase': 'verify_step',
+                    'summary': 'Categoria de falha inválida retornada pelo verificador.',
+                    'evidence_sha256': evidence_sha,
+                    'failed_checks': (),
+                    'duration_seconds': final_duration,
+                }))
+                return _blocked_result(
+                    spec=spec,
+                    attempts=attempts,
+                    category='POLICY_VIOLATION',
+                    reason_code='VERIFIER_CONTRACT_VIOLATION',
+                    what_happened='O verificador retornou uma categoria de falha fora do contrato permitido.',
+                    why_it_matters='Categorias desconhecidas falham fechado sem retry para não mascarar violações de segurança.',
+                    what_was_verified='Resultado descartado pelo Core em modo fail-closed.',
+                    safe_next_action='Corrija a classificação de categoria no Executor Confiável F-04.',
+                    severity='error',
+                    elapsed_seconds=mono.elapsed(),
+                    final_evidence_sha256=evidence_sha,
+                )
+        else:
+            verify_category = 'FUNCTIONAL_FAILURE'
 
-        verify_category = verify_raw.get('category', 'FUNCTIONAL_FAILURE')
         summary = _sanitize_text(
             verify_raw.get('summary'),
             f'Falha na verificação F-04 na tentativa {attempt_num}.',
@@ -685,39 +871,40 @@ def run_bounded_ticket_loop(
         failed_checks = _sanitize_failed_checks(verify_raw.get('failed_checks'))
 
         if verify_category == 'POLICY_VIOLATION':
-            rc = _sanitize_reason_code(verify_raw.get('reason_code'), 'POLICY_VIOLATION')
-            attempts.append({
+            attempts.append(_freeze_attempt({
                 'attempt': attempt_num,
-                'outcome': rc,
+                'outcome': 'VERIFIER_POLICY_VIOLATION',
                 'phase': 'verify_step',
                 'summary': summary,
                 'evidence_sha256': evidence_sha,
                 'failed_checks': failed_checks,
-                'duration_seconds': duration,
-            })
+                'duration_seconds': final_duration,
+            }))
             return _blocked_result(
                 spec=spec,
                 attempts=attempts,
                 category='POLICY_VIOLATION',
-                reason_code=rc,
-                what_happened=summary,
+                reason_code='VERIFIER_POLICY_VIOLATION',
+                what_happened=(
+                    f'A verificação F-04 na tentativa {attempt_num} do ticket {spec.ticket_id} detectou violação de política.'
+                ),
                 why_it_matters='Violações de política detectadas na verificação encerram o loop imediatamente.',
                 what_was_verified=f'Evidência oficial {evidence_sha[:12]} registrada com bloqueio de política.',
                 safe_next_action='Corrija a violação de política indicada antes de autorizar nova execução.',
                 severity='error',
-                elapsed_seconds=elapsed,
+                elapsed_seconds=mono.elapsed(),
                 final_evidence_sha256=evidence_sha,
             )
 
-        attempts.append({
+        attempts.append(_freeze_attempt({
             'attempt': attempt_num,
             'outcome': 'TEST_FAILED',
             'phase': 'verify_step',
             'summary': summary,
             'evidence_sha256': evidence_sha,
             'failed_checks': failed_checks,
-            'duration_seconds': duration,
-        })
+            'duration_seconds': final_duration,
+        }))
         previous_failure = {
             'attempt': attempt_num,
             'outcome': 'TEST_FAILED',
@@ -726,25 +913,16 @@ def run_bounded_ticket_loop(
             'evidence_sha256': evidence_sha,
         }
 
-    final_elapsed = _read_clock(clock, start_ts) - start_ts
-    return _blocked_result(
+    mono.tick()
+    return _budget_exhausted_result(
         spec=spec,
+        budget=budget,
         attempts=attempts,
-        category='FUNCTIONAL_FAILURE',
-        reason_code='EXECUTION_BUDGET_EXHAUSTED',
+        elapsed_seconds=mono.elapsed(),
         what_happened=(
             f'O ticket {spec.ticket_id} falhou nas {budget.max_attempts} tentativa(s) autorizadas.'
         ),
-        why_it_matters=(
-            'O loop limitado (ADR-014) impede mascarar falhas persistentes ou insistir indefinidamente.'
+        final_evidence_sha256=(
+            attempts[-1]['evidence_sha256'] if attempts else None  # type: ignore[arg-type]
         ),
-        what_was_verified=(
-            f'{len(attempts)} tentativa(s) verificada(s) no Executor F-04 com evidências preservadas.'
-        ),
-        safe_next_action=(
-            'Revise as falhas dos testes de aceite registradas e ajuste a especificação ou a abordagem antes de retomar.'
-        ),
-        severity='error',
-        elapsed_seconds=final_elapsed,
-        final_evidence_sha256=(attempts[-1].get('evidence_sha256') if attempts else None),
     )

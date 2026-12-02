@@ -14,7 +14,7 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Change 6 (em andamento na branch `feat/change6-execution-loop-and-protected-delivery`):** T1 (`udh/execution_loop.py`, loop limitado `ADR-014`) implementado e verificado (`7/7` focados, `232/232` complementares PASS). Pendentes: T2 (orquestração DAG/persistência `v9→v10` + `F-02` + smoke `B3.4`), T3 (`B3.8` execução protegida persistente) e T4 (`B3.9` exportação verificada).
+- **Change 6 (em andamento na branch `feat/change6-execution-loop-and-protected-delivery`):** T1 (`udh/execution_loop.py`, loop limitado `ADR-014`) verificado e revisado (`9/9` focados, `234/234` complementares PASS, R2/F-02 `PASS`). Pendentes: T2 (orquestração DAG `v9→v10` + `F-02` + `F-05` + smoke `B3.4`), T3 (`B3.8`) e T4 (`B3.9`).
 - **Restante do produto:** perfil `provision` (`B2.4`/`B2.5`), `DOC-01/02`, `SKILL-01/02`, `UX-04`, terceiro agente (Codex), WSL2 (`B1.1b`), Chromium/Chrome, Memorix, Judge consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
