@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Atualizado: 02/12/2026. Fase: **Change 5 (`discover-plan-tickets`) integrado em `main`** — gates offline (225/225, 4/4 POCs, 50/50 AT v1–v6, R2/F-02 PASS) e ensaio ao vivo de `DISC-01` (`C5-T3b.2b-03`) PASS com Pi 1.2.0, Ollama local (`qwen2.5:7b-instruct-q4_K_M`) e OpenSpec 2.1.1.
+Atualizado: 03/12/2026. Fase: **Change 5 integrado em `main`; Change 6 em andamento** (`feat/change6-execution-loop-and-protected-delivery` — T1–T2 R2/F-02 `PASS`, T3 implementado/verificado `257/257` PASS aguardando R2/F-02 de código, delta T4 validado R2/F-02 `PASS`).
 
 Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativo: [baseline](Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) + [openspec/project.md](openspec/project.md); [v2.5.1](UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é nota derivada.
 
@@ -14,16 +14,16 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Change 6 (em andamento na branch `feat/change6-execution-loop-and-protected-delivery`):** T1 (`udh/execution_loop.py`, `ADR-014`) e T2 (`udh/plan_orchestrator.py`, SQLite `v10`, `F-02`/`F-05`/smoke `B3.4` E2E Podman) verificados e revisados (`247/247` complementares PASS, R2/F-02 `PASS`). Pendentes: T3 (`B3.8` execução protegida persistente) e T4 (`B3.9` exportação verificada).
+- **Change 6 (em andamento na branch `feat/change6-execution-loop-and-protected-delivery`):** T1 (`udh/execution_loop.py`, `ADR-014`) e T2 (`udh/plan_orchestrator.py`, SQLite `v10`, `F-02`/`F-05`/smoke `B3.4`) concluídos e aprovados em R2/F-02 (`PASS`). **T3 (`B3.8` — `udh/protected_app.py`, `udh/runtime.py`, SQLite `v11`)** implementado e verificado (`10/10` focados com E2E Podman rootless, `257/257` complementares PASS), aguardando revisão independente R2/F-02 de código. **T4 (`B3.9`)** com [delta validado R2/F-02 `PASS`](openspec/changes/execution-loop-and-protected-delivery/t4-export-and-modality-delivery.md), pendente de código.
 - **Restante do produto:** perfil `provision` (`B2.4`/`B2.5`), `DOC-01/02`, `SKILL-01/02`, `UX-04`, terceiro agente (Codex), WSL2 (`B1.1b`), Chromium/Chrome, Memorix, Judge consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Na branch `feat/change6-execution-loop-and-protected-delivery`, abrir, revisar e aprovar o delta de T3 (`B3.8` execução protegida persistente) antes de implementar T3.
+Concluir a revisão independente R2/F-02 do código de T3 (`B3.8`) na branch `feat/change6-execution-loop-and-protected-delivery` e implementar T4 (`B3.9`) conforme [t4-export-and-modality-delivery.md](openspec/changes/execution-loop-and-protected-delivery/t4-export-and-modality-delivery.md).
 
 ## Verificação
 
-- `UDH_TEST_DISCOVERY_PI=1 UDH_TEST_OPENSPEC=/home/debian/.config/nvm/versions/node/v26.13.0/bin/openspec python3 -m unittest discover -s tests` (225 PASS).
+- `UDH_TEST_DISCOVERY_PI=1 UDH_TEST_OPENSPEC=/home/debian/.config/nvm/versions/node/v26.13.0/bin/openspec python3 -m unittest discover -s tests` (257 PASS em 03/12/2026).
 - Ensaio real de descoberta via Ollama local (`C5-T3b.2b-03`: `qwen2.5:7b-instruct-q4_K_M` PASS até `SPEC_READY`).
 - `PYTHONDONTWRITEBYTECODE=1 python3 -m udh.poc` (4/4 PASS).
 - [README](README.md) para entrada. Não abrir credenciais nem limpar o workspace sem autorização.

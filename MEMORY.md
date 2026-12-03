@@ -1,6 +1,6 @@
 # UDH — retomada curta
 
-Atualizado: 02/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e conferir Git. Memória não aprova requisitos nem substitui evidências.
+Atualizado: 03/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e conferir Git. Memória não aprova requisitos nem substitui evidências.
 
 ## Estado confirmado
 - **Change 5 (`discover-plan-tickets`) integrado em `main`:** SQLite v5–v9 (planos persistidos `TICKET-01`, contratos B4.2 e descoberta `DISC-01`), handoff gerenciado E2E offline `TICKET-02` (`Pi -> OpenCode + artifact-only`), gates offline completos (`225/225` complementares PASS, `4/4` POCs PASS, `50/50` AT selados `v1–v6` PASS, revisão R2/F-02 PASS em `089530d`).
@@ -8,7 +8,7 @@ Atualizado: 02/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e confe
 - Governança em [openspec/project.md](openspec/project.md) (`bootstrap/slice1/` congelado, resumos `<= 32 KiB`, 1 branch por change).
 
 ## Próximo passo
-- Branch `feat/change6-execution-loop-and-protected-delivery`: T1 (`udh/execution_loop.py`) e T2 (`udh/plan_orchestrator.py`, SQLite `v10`, `F-05`+`B3.4` E2E) verificados (`247/247` complementares PASS, R2/F-02 `PASS`). Próximo: abrir, revisar e aprovar o delta de T3 (`B3.8`). Rascunho antigo de `openrouter_free` preservado em `backup/openrouter-free-wip`.
+- Branch `feat/change6-execution-loop-and-protected-delivery`: T1 (`udh/execution_loop.py`) e T2 (`udh/plan_orchestrator.py`, SQLite `v10`) aprovados R2/F-02 `PASS`. **T3 (`B3.8`: `udh/protected_app.py`, `udh/runtime.py`, SQLite `v11`)** implementado e verificado (`10/10` focados Podman E2E, `257/257` complementares PASS), aguardando revisão R2/F-02 de código. **Delta T4 (`B3.9`)** validado R2/F-02 `PASS` ([spec](openspec/changes/execution-loop-and-protected-delivery/t4-export-and-modality-delivery.md)), pronto para implementar após fechamento de T3. Rascunho antigo de `openrouter_free` em `backup/openrouter-free-wip`.
 
 ## Cuidados
 - `DOC`/`SKILL`, `B2.4`, `B3.8`/`B3.9`, `UX-04`, Codex, Chromium/Chrome e WSL2 seguem `NOT_RUN`; ainda não declarar MVP liberável completo.
