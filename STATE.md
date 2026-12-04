@@ -7,7 +7,7 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 ## Funciona
 
 - **Core SQLite v1–v12:** ledger `transitions`, checkpoints F-03, leitura O(1), Política v2, planos/descoberta Change 5 (`v5–v9`), orquestração DAG (`v10`), execução protegida `B3.8` (`v11`) e entregas por modalidade `B3.9` (`v12`).
-- **3 imagens OCI dedicadas (`udh/runtime.py`, `runtime/`):** Pi 1.2.0, OpenCode 1.18.35 e `artifact-only` sem agentes (`localhost/udh-runtime-artifact`).
+- **Imagens OCI dedicadas (`udh/runtime.py`, `runtime/`):** Pi 1.2.0, OpenCode 1.18.35 e `artifact-only` em `main`; `provision` na branch do Change 7, com manifesto separado.
 - **Ciclo backend completo (`Change 5` + `Change 6`):** descoberta ao vivo (`DISC-01`), handoff `Pi -> OpenCode`, loop limitado `ADR-014` (`udh/execution_loop.py`), DAG até `F-05` + smoke `B3.4` (`udh/plan_orchestrator.py`), execução protegida persistente `B3.8` com `/data` separado (`udh/protected_app.py`) e exportação autocontida `B3.9` com `GUIDE.md` `ADR-028` e smoke standalone (`udh/export_delivery.py`).
 - **Verificação do Change 6 (`b52f719` em WSL2 Debian LF + Podman 5.4.2):** `263/263` complementares PASS (`0` skipped), `doctor --conformance` `READY` (`pi` + `opencode`), `4/4` POCs PASS (`161.396s`), `50/50` AT selados (`v1–v6` em `bd64764`; `714` chamadas, `0` infra) e R2/F-02 `PASS` ([resumo](openspec/changes/execution-loop-and-protected-delivery/verification-summary.json)).
 - **Change 7/T1 (`d062666`, na branch do change):** [`udh/dependency_policy.py`](udh/dependency_policy.py) valida manifestos, lockfiles e exceções de script e eleva `FAST → STANDARD` quando há pacotes novos.
@@ -16,12 +16,12 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Change 7 (`provision-profile-and-external-dependencies`):** T4 (consumo offline e SQLite `v13`) e fechamento seguem pendentes, com [contrato OpenSpec aprovado](openspec/changes/provision-profile-and-external-dependencies/tasks.md).
+- **Change 7:** T4 e [fechamento do change](openspec/changes/provision-profile-and-external-dependencies/tasks.md#L62) pendentes. A branch ainda não foi integrada a `main`: faltam os gates finais do Change 7.
 - **Demais itens do produto:** `UX-04` (Change 8), `DOC-01/02`, `SKILL-01/02`, terceiro agente (`Codex`), validação completa de navegador/interop `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Implementar T4: consumo offline, SQLite `v13` e evidências de dependências.
+Implementar o [T4 aprovado](openspec/changes/provision-profile-and-external-dependencies/t4-offline-install-and-persistence.md): consumo offline, SQLite `v13` e evidências de dependências.
 
 ## Verificação
 
