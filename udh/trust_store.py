@@ -25,6 +25,7 @@ FORBIDDEN_SHADOW_NAMES = frozenset({
 })
 AT_VERSION_RE = re.compile(r'^sha256:[0-9a-f]{64}$')
 ADAPTER_NAME_RE = re.compile(r'^[a-z0-9][a-z0-9_-]{0,31}$')
+PACKAGE_MAX_BYTES = 32 * 2**20
 
 
 class TrustStoreError(CoreError):
@@ -48,6 +49,50 @@ def default_store_dir() -> Path:
 
 def _canonical_json_bytes(obj) -> bytes:
     return json.dumps(obj, sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False).encode('utf-8')
+
+
+def _package_identity(digest, size):
+    require_sha256(digest, 'SHA-256 do pacote')
+    if type(size) is not int or not 0 < size <= PACKAGE_MAX_BYTES:
+        raise TrustStoreError('PACKAGE_CAS_SIZE_INVALID')
+    return f'{digest}.whl'
+
+
+def _hash_package(stream, size, destination=None):
+    digest = hashlib.sha256()
+    remaining = size
+    while remaining:
+        chunk = stream.read(min(65536, remaining))
+        if not chunk or len(chunk) > remaining:
+            raise TamperingError('PACKAGE_CAS_CONTENT_MISMATCH')
+        remaining -= len(chunk)
+        digest.update(chunk)
+        if destination is not None:
+            destination.write(chunk)
+    if stream.read(1):
+        raise TamperingError('PACKAGE_CAS_CONTENT_MISMATCH')
+    return digest.hexdigest()
+
+
+def _verify_package_at(directory, filename, digest, size):
+    try:
+        fd = os.open(filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    except FileNotFoundError:
+        raise
+    except OSError as exc:
+        raise TamperingError('PACKAGE_CAS_OBJECT_INVALID') from exc
+    with os.fdopen(fd, 'rb') as stream:
+        before = os.fstat(fd)
+        if (not stat.S_ISREG(before.st_mode) or stat.S_IMODE(before.st_mode) != 0o444
+                or before.st_nlink != 1 or before.st_size != size or before.st_uid != os.getuid()):
+            raise TamperingError('PACKAGE_CAS_OBJECT_INVALID')
+        if _hash_package(stream, size) != digest:
+            raise TamperingError('PACKAGE_CAS_CONTENT_MISMATCH')
+        after = os.stat(filename, dir_fd=directory, follow_symlinks=False)
+        if (not os.path.samestat(before, after) or before.st_ctime_ns != after.st_ctime_ns
+                or before.st_mtime_ns != after.st_mtime_ns or before.st_size != after.st_size
+                or after.st_nlink != 1):
+            raise TamperingError('PACKAGE_CAS_OBJECT_INVALID')
 
 
 def _read_regular_nofollow(path: Path) -> bytes:
@@ -138,6 +183,65 @@ class TrustStore:
                 or self.root.is_relative_to(other_resolved)
                 or other_resolved.is_relative_to(self.root)):
             raise TrustStoreError('TrustStore não pode se sobrepor ao workspace do agente.')
+
+    def _package_directory(self, digest, stack, *, create):
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        parent = os.open(self.root, flags)
+        stack.callback(os.close, parent)
+        for component in ('packages', 'sha256', digest[:2]):
+            if create:
+                try:
+                    os.mkdir(component, mode=0o700, dir_fd=parent)
+                except FileExistsError:
+                    pass
+                os.fsync(parent)
+            child = os.open(component, flags, dir_fd=parent)
+            stack.callback(os.close, child)
+            metadata = os.fstat(child)
+            if metadata.st_uid != os.getuid() or metadata.st_mode & 0o077:
+                raise TamperingError('PACKAGE_CAS_DIRECTORY_INVALID')
+            parent = child
+        return parent
+
+    def verify_package(self, sha256: str, size_bytes: int) -> Path:
+        """Verifica o objeto canônico, sem seguir links nem confiar no índice."""
+        filename = _package_identity(sha256, size_bytes)
+        try:
+            with ExitStack() as opened:
+                directory = self._package_directory(sha256, opened, create=False)
+                _verify_package_at(directory, filename, sha256, size_bytes)
+        except FileNotFoundError as exc:
+            raise TrustStoreError('PACKAGE_CAS_MISSING') from exc
+        except OSError as exc:
+            raise TamperingError('PACKAGE_CAS_OBJECT_INVALID') from exc
+        return self.root / 'packages' / 'sha256' / sha256[:2] / filename
+
+    def publish_package(self, sha256: str, size_bytes: int, source) -> Path:
+        """Publica o descritor de staging sem sobrescrita, reutilizando somente objetos íntegros."""
+        filename = _package_identity(sha256, size_bytes)
+        try:
+            with ExitStack() as opened:
+                directory = self._package_directory(sha256, opened, create=True)
+                try:
+                    _verify_package_at(directory, filename, sha256, size_bytes)
+                except FileNotFoundError:
+                    source.seek(0)
+                    # Arquivo anônimo no prefixo final: crash ou escrita parcial não deixa nome publicado.
+                    fd = os.open('.', os.O_TMPFILE | os.O_WRONLY, 0o600, dir_fd=directory)
+                    with os.fdopen(fd, 'wb') as temporary:
+                        if _hash_package(source, size_bytes, temporary) != sha256:
+                            raise TamperingError('PACKAGE_CAS_CONTENT_MISMATCH')
+                        temporary.flush()
+                        os.fchmod(fd, 0o444)
+                        os.fsync(fd)
+                        try:
+                            os.link(f'/proc/self/fd/{fd}', filename, dst_dir_fd=directory, follow_symlinks=True)
+                        except FileExistsError:
+                            _verify_package_at(directory, filename, sha256, size_bytes)
+                os.fsync(directory)
+        except OSError as exc:
+            raise TrustStoreError('PACKAGE_CAS_PUBLISH_FAILED') from exc
+        return self.root / 'packages' / 'sha256' / sha256[:2] / filename
 
     def audit_path_for(self, run_id: str) -> Path:
         safe_id = re.sub(r'[^A-Za-z0-9._-]', '_', require_text(run_id, 'Identificador da execução'))

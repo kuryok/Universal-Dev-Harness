@@ -1,0 +1,6 @@
+FROM scratch
+
+COPY --from=stage / /
+
+LABEL org.udh.runtime.profile="provision"
+WORKDIR /
