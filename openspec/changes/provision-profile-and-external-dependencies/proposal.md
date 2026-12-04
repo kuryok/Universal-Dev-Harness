@@ -1,6 +1,6 @@
 # Change 7 — Perfil `provision` e dependências externas mediadas (`B2.1`–`B2.5`, subcontrato `B2.7`, `ADR-018 A`)
 
-- **Estado:** Proposta e contrato fechado de T1 validados em 4 rodadas R2/F-02 (`0` bloqueantes técnicos) e aprovados pelo usuário em 04/12/2026; **em implementação de T1**.
+- **Estado:** Proposta e contrato de T1 aprovados pelo usuário em 04/12/2026. **T1 concluído e verificado** no candidato `d062666`, com `287/287` complementares e R2/F-02 de código `PASS` ([evidências](tasks.md)). T2–T4 aguardam deltas aprovados.
 - **Branch:** `feat/change7-provision-profile-and-external-dependencies`, a partir de `main` em `8ea8818` (`v0.6-change6-execution-loop-and-protected-delivery`).
 - **Base normativa:** [baseline rastreado](../../../Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) (Seção 0, ADR-001, ADR-005, ADR-007, ADR-011, ADR-013, ADR-017, ADR-018 + Emenda Aditiva A, ADR-020, ADR-021, ADR-023, ADR-025, B2.1–B2.5, subcontrato de política de dependências de B2.7, §21.3, F-06, DEF-04) e [governança do projeto](../../project.md).
 
