@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Atualizado: 04/12/2026. Fase: **Change 6 concluído, verificado e integrado em `main`** (`v0.6-change6-execution-loop-and-protected-delivery`).
+Atualizado: 04/12/2026. Fase: **Change 6 integrado em `main` (`v0.6-change6-execution-loop-and-protected-delivery`); Change 7 proposto em `feat/change7-provision-profile-and-external-dependencies` (aguarda aprovação humana)**.
 
 Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativo: [baseline](Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) + [openspec/project.md](openspec/project.md); [v2.5.1](UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é nota derivada.
 
@@ -13,12 +13,12 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Próxima fase (`Change 7`):** perfil `provision` e dependências externas (`B2.4`/`B2.5`) — aguarda proposta/delta e aprovação no OpenSpec antes de código.
+- **Change 7 (`provision-profile-and-external-dependencies`, em `feat/change7-provision-profile-and-external-dependencies`):** [proposta](openspec/changes/provision-profile-and-external-dependencies/proposal.md) e [tarefas](openspec/changes/provision-profile-and-external-dependencies/tasks.md) abertos para `B2.1`–`B2.5`/`B2.7`/`ADR-018 A` (recorte T1–T4 e contrato fechado de T1); **aguarda aprovação humana antes de código**.
 - **Demais itens do produto:** `UX-04` (Change 8), `DOC-01/02`, `SKILL-01/02`, terceiro agente (`Codex`), validação completa de navegador/interop `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Abrir proposta/especificação do **Change 7** (perfil `provision` / `B2.4`–`B2.5`) em nova branch dedicada a partir de `main` e submeter à aprovação humana antes de implementar.
+Revisar e aprovar a [proposta do Change 7](openspec/changes/provision-profile-and-external-dependencies/proposal.md) e o contrato fechado de T1 na branch `feat/change7-provision-profile-and-external-dependencies` antes de implementar `udh/dependency_policy.py`.
 
 ## Verificação
 

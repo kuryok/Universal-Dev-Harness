@@ -8,7 +8,7 @@ Atualizado: 04/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e confe
 - Governança em [openspec/project.md](openspec/project.md) (`bootstrap/slice1/` congelado, resumos `<= 32 KiB`, 1 branch por change).
 
 ## Próximo passo
-- Iniciar **Change 7** (perfil `provision` e dependências externas `B2.4`/`B2.5`): criar branch dedicada a partir de `main`, redigir proposta/contrato no OpenSpec e obter aprovação humana antes de escrever código. Rascunho antigo de `openrouter_free` em `backup/openrouter-free-wip`.
+- Branch `feat/change7-provision-profile-and-external-dependencies`: [proposta](openspec/changes/provision-profile-and-external-dependencies/proposal.md) e [tarefas](openspec/changes/provision-profile-and-external-dependencies/tasks.md) do **Change 7** (`B2.1`–`B2.5`/`B2.7`/`ADR-018 A`, recorte T1–T4 + contrato fechado de T1) abertos e aguardando aprovação humana antes de implementar `udh/dependency_policy.py`. Rascunho antigo de `openrouter_free` em `backup/openrouter-free-wip`.
 
 ## Cuidados
 - `B2.4`/`B2.5`, `UX-04`, `DOC-01/02`, `SKILL-01/02`, Codex, Chromium/Chrome, Memorix, Judge e validação completa de navegador/interop `WSL2 (B1.1b)` seguem `NOT_RUN`; ainda não declarar MVP liberável completo.
