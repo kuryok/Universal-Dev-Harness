@@ -1,4 +1,4 @@
-"""Persistência transacional do Core em SQLite (v1–v11)."""
+"""Persistência transacional do Core em SQLite."""
 
 from contextlib import contextmanager
 import json
@@ -18,12 +18,13 @@ from .domain import (
     strict_json_loads,
 )
 from . import migrations
+from .package_store import check_integrity as check_dependency_integrity, require_legacy_path
 from .ticket_store import TicketStore, check_contract_integrity, check_managed_integrity
 from .transitions import ConflictError, EvidenceRequest
 
 
 _NONEMPTY = "length(trim({field}, char(9)||char(10)||char(11)||char(12)||char(13)||' ')) > 0"
-_LEDGER_VERSIONS = (4, 5, 6, 7, 8, 9, 10, 11, 12)
+_LEDGER_VERSIONS = (4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
 _UTC = "length(created_at) >= 20 AND substr(created_at, -1) = 'Z' AND julianday(created_at) IS NOT NULL"
 _RUNS_SQL = f"""CREATE TABLE runs (
     id TEXT PRIMARY KEY NOT NULL,
@@ -112,6 +113,9 @@ class SQLiteStore:
         if version == 12 and not v1_only:
             migrations.validate_schema_v12(connection)
             return 12
+        if version == 13 and not v1_only:
+            migrations.validate_schema_v13(connection)
+            return 13
         if version in (2, 3) and not v1_only:
             migrations.validate_schema(connection, version)
             migrations.check_integrity(connection, SQLiteStore, version)
@@ -168,6 +172,9 @@ class SQLiteStore:
 
     def migrate_v12(self) -> dict:
         return migrations.migrate_v12(self)
+
+    def migrate_v13(self) -> dict:
+        return migrations.migrate_v13(self)
 
     _check_managed_integrity = staticmethod(check_managed_integrity)
     _check_contract_integrity = staticmethod(check_contract_integrity)
@@ -477,6 +484,19 @@ class SQLiteStore:
                 raise
         return result
 
+    def legacy_run(self, run_id: str, *, deny=False) -> tuple[Run, bool]:
+        """Lê adesão e estado no mesmo snapshot para os caminhos legados do serviço."""
+        with self._connection('ro') as db:
+            db.execute('BEGIN')
+            version = self._validate_schema(db)
+            try:
+                require_legacy_path(db, run_id, version)
+            except CoreError:
+                if deny:
+                    raise
+                return self._load(db, run_id, version=version), False
+            return self._load(db, run_id, version=version), True
+
     def list_runs(self, limit: int = 100) -> list[Run]:
         if type(limit) is not int or limit < 1 or limit > 1000:
             raise CoreError('Limite de listagem inválido (esperado inteiro entre 1 e 1000).')
@@ -540,6 +560,8 @@ class SQLiteStore:
                         self._check_v11_integrity(connection)
                     if version >= 12:
                         self._check_v12_integrity(connection)
+                    if version >= 13:
+                        check_dependency_integrity(connection)
                 else:
                     raise CoreError('Banco não inicializado ou versão do esquema incompatível.')
                 connection.commit()
@@ -792,6 +814,7 @@ class SQLiteStore:
                 version = self._validate_schema(connection)
                 if version not in _LEDGER_VERSIONS:
                     raise CoreError('Registro de evidência exige banco SQLite v4.')
+                require_legacy_path(connection, request.run_id, version)
                 if (version >= 6 and (request.kind == 'AT_RESULT' or request.verdict == 'PASS'
                                       or (version >= 8 and request.kind == 'REVIEW_REPORT'))
                         and TicketStore._binding(connection, request.run_id) is not None):
@@ -830,6 +853,7 @@ class SQLiteStore:
                 version = self._validate_schema(connection)
                 if version < 7:
                     raise CoreError('Relatório gerenciado exige banco SQLite v7.')
+                require_legacy_path(connection, report['run_id'], version)
                 run = self._load_v4(connection, report['run_id'])
                 passed = report['verdict'] == 'PASS'
                 if passed and (run.state != 'IN_PROGRESS' or run.revision != expected_revision
@@ -858,8 +882,10 @@ class SQLiteStore:
         with self._connection('rw') as connection:
             connection.execute('BEGIN IMMEDIATE')
             try:
-                if self._validate_schema(connection) not in _LEDGER_VERSIONS:
+                version = self._validate_schema(connection)
+                if version not in _LEDGER_VERSIONS:
                     raise CoreError('Operação complete exige banco SQLite v4.')
+                require_legacy_path(connection, request.run_id, version)
                 existing = connection.execute(
                     'SELECT * FROM "transitions" WHERE operation = ? AND request_id = ?',
                     ('COMPLETE_RUN', request.request_id),

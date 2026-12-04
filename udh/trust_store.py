@@ -1,6 +1,7 @@
 """Store oficial protegida fora do workspace (selo de AT, artefatos imutáveis, evidências e conformance)."""
 from collections.abc import Sequence
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
+import ctypes
 from datetime import datetime, timezone
 import fcntl
 import hashlib
@@ -10,6 +11,7 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import tempfile
 
 from .domain import CoreError, require_canonical_uuid, require_sha1, require_sha256, require_text, strict_json_loads
 
@@ -111,6 +113,123 @@ def _read_regular_nofollow(path: Path) -> bytes:
         return b''.join(chunks)
     finally:
         os.close(fd)
+
+
+@contextmanager
+def _dependency_directory(root, components, *, create=False, sealed_last=False):
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    with ExitStack() as stack:
+        parent = os.open(root, flags)
+        stack.callback(os.close, parent)
+        last_index = len(components) - 1
+        for index, field in enumerate(components):
+            if create:
+                try:
+                    os.mkdir(field, mode=0o700, dir_fd=parent)
+                except FileExistsError:
+                    pass
+                os.fsync(parent)
+            parent = os.open(field, flags, dir_fd=parent)
+            stack.callback(os.close, parent)
+            info = os.fstat(parent)
+            mode = stat.S_IMODE(info.st_mode)
+            if info.st_uid != os.getuid():
+                raise TamperingError('DEPENDENCY_STORE_DIRECTORY_INVALID')
+            if sealed_last and index == last_index:
+                if mode != 0o555:
+                    raise TamperingError('DEPENDENCY_STORE_DIRECTORY_INVALID')
+            elif index == 0:
+                if info.st_mode & 0o022:
+                    raise TamperingError('DEPENDENCY_STORE_DIRECTORY_INVALID')
+            elif mode != 0o700:
+                raise TamperingError('DEPENDENCY_STORE_DIRECTORY_INVALID')
+        yield parent
+
+
+def _read_dependency_file(directory, name, maximum):
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    with os.fdopen(fd, 'rb') as stream:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1
+                or stat.S_IMODE(info.st_mode) != 0o444 or info.st_size > maximum):
+            raise TamperingError('DEPENDENCY_STORE_FILE_INVALID')
+        data = stream.read(maximum + 1)
+        if len(data) != info.st_size or not _same_dependency_file(directory, name, info):
+            raise TamperingError('DEPENDENCY_STORE_FILE_CHANGED')
+        return data
+
+
+def _same_dependency_file(directory, name, before):
+    after = os.stat(name, follow_symlinks=False, dir_fd=directory)
+    return (os.path.samestat(before, after) and before.st_ctime_ns == after.st_ctime_ns
+            and before.st_mtime_ns == after.st_mtime_ns and before.st_nlink == after.st_nlink)
+
+
+def _rename_dependency_tree(directory, source, destination):
+    rename = ctypes.CDLL(None, use_errno=True).renameat2
+    rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+    rename.restype = ctypes.c_int
+    if rename(directory, os.fsencode(source), directory, os.fsencode(destination), 1):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
+
+
+def dependency_inventory(directory: Path | str, *, seal=False, dir_fd=None):
+    """Inventaria arquivos regulares por descritor; sela somente staging do Core."""
+    from .package_store import safe_path
+
+    inventory = []
+    folded = set()
+    remaining = 256 * 2**20
+
+    def walk(fd, prefix):
+        nonlocal remaining
+        info = os.fstat(fd)
+        if info.st_uid != os.getuid() or (not seal and stat.S_IMODE(info.st_mode) != 0o555):
+            raise TamperingError('DEPENDENCY_TREE_DIRECTORY_INVALID')
+        for name in os.listdir(fd):
+            rel = safe_path(f'{prefix}{name}')
+            if rel.casefold() in folded or len(folded) >= 65536:
+                raise TamperingError('DEPENDENCY_TREE_PATH_INVALID')
+            folded.add(rel.casefold())
+            entry = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+            try:
+                before = os.fstat(entry)
+                if stat.S_ISDIR(before.st_mode):
+                    walk(entry, rel + '/')
+                    if not os.path.samestat(before, os.stat(name, dir_fd=fd, follow_symlinks=False)):
+                        raise TamperingError('DEPENDENCY_TREE_DIRECTORY_INVALID')
+                    continue
+                if (not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or before.st_uid != os.getuid()
+                        or before.st_size > remaining or (not seal and stat.S_IMODE(before.st_mode) != 0o444)):
+                    raise TamperingError('DEPENDENCY_TREE_FILE_INVALID')
+                remaining -= before.st_size
+                with os.fdopen(os.dup(entry), 'rb') as stream:
+                    hashed = _hash_package(stream, before.st_size)
+                if not _same_dependency_file(fd, name, before):
+                    raise TamperingError('DEPENDENCY_TREE_FILE_CHANGED')
+                if seal:
+                    os.fchmod(entry, 0o444)
+                    os.fsync(entry)
+                inventory.append({'path': rel, 'size_bytes': before.st_size, 'sha256': hashed})
+            finally:
+                os.close(entry)
+        if seal:
+            os.fchmod(fd, 0o555)
+            os.fsync(fd)
+        elif before_walk_changed(info, os.fstat(fd)):
+            raise TamperingError('DEPENDENCY_TREE_DIRECTORY_INVALID')
+
+    def before_walk_changed(before, after):
+        return (before.st_ctime_ns, before.st_mtime_ns) != (after.st_ctime_ns, after.st_mtime_ns)
+
+    open_kwargs = {'dir_fd': dir_fd} if dir_fd is not None else {}
+    root = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, **open_kwargs)
+    try:
+        walk(root, '')
+    finally:
+        os.close(root)
+    return sorted(inventory, key=lambda file: file['path'])
 
 
 def _scan_and_collect_files(
@@ -242,6 +361,137 @@ class TrustStore:
         except OSError as exc:
             raise TrustStoreError('PACKAGE_CAS_PUBLISH_FAILED') from exc
         return self.root / 'packages' / 'sha256' / sha256[:2] / filename
+
+    @contextmanager
+    def open_dependency_package(self, sha256, size_bytes):
+        name = _package_identity(sha256, size_bytes)
+        with ExitStack() as stack:
+            directory = self._package_directory(sha256, stack, create=False)
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+            with os.fdopen(fd, 'rb') as stream:
+                before = os.fstat(fd)
+                if (not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or before.st_uid != os.getuid()
+                        or stat.S_IMODE(before.st_mode) != 0o444 or before.st_size != size_bytes
+                        or _hash_package(stream, size_bytes) != sha256
+                        or not _same_dependency_file(directory, name, before)):
+                    raise TamperingError('PACKAGE_CAS_CONTENT_MISMATCH')
+                stream.seek(0)
+                yield stream
+                if not _same_dependency_file(directory, name, before):
+                    raise TamperingError('PACKAGE_CAS_OBJECT_INVALID')
+
+    def save_dependency_evidence(self, run_id, kind, payload):
+        if kind not in ('decision', 'started', 'container_created', 'finished'):
+            raise TrustStoreError('DEPENDENCY_EVIDENCE_KIND_INVALID')
+        require_canonical_uuid(run_id, 'Run de evidência')
+        raw = _canonical_json_bytes(payload)
+        if len(raw) > 2**20:
+            raise TrustStoreError('DEPENDENCY_EVIDENCE_LIMIT')
+        digest = hashlib.sha256(raw).hexdigest()
+        parents = ('evidence', 'dependencies', run_id, kind)
+        name = f'{digest}.json'
+        with _dependency_directory(self.root, parents, create=True) as directory:
+            fd = os.open('.', os.O_TMPFILE | os.O_WRONLY, 0o600, dir_fd=directory)
+            with os.fdopen(fd, 'wb') as stream:
+                stream.write(raw)
+                stream.flush()
+                os.fchmod(fd, 0o444)
+                os.fsync(fd)
+                try:
+                    os.link(f'/proc/self/fd/{fd}', name, dst_dir_fd=directory, follow_symlinks=True)
+                except FileExistsError:
+                    if _read_dependency_file(directory, name, 2**20) != raw:
+                        raise TamperingError('DEPENDENCY_EVIDENCE_INVALID')
+            os.fsync(directory)
+        return '/'.join((*parents, name)), digest
+
+    def read_dependency_evidence(self, run_id, kind, reference, digest):
+        if kind not in ('decision', 'started', 'container_created', 'finished'):
+            raise TrustStoreError('DEPENDENCY_EVIDENCE_KIND_INVALID')
+        require_canonical_uuid(run_id, 'Run de evidência')
+        require_sha256(digest, 'Evidência de dependências')
+        parents = ('evidence', 'dependencies', run_id, kind)
+        name = f'{digest}.json'
+        if '/'.join((*parents, name)) != reference:
+            raise TamperingError('DEPENDENCY_EVIDENCE_INVALID')
+        try:
+            with _dependency_directory(self.root, parents) as directory:
+                raw = _read_dependency_file(directory, name, 2**20)
+        except OSError as error:
+            raise TamperingError('DEPENDENCY_EVIDENCE_UNAVAILABLE') from error
+        if hashlib.sha256(raw).hexdigest() != digest:
+            raise TamperingError('DEPENDENCY_EVIDENCE_INVALID')
+        try:
+            payload = strict_json_loads(raw.decode('utf-8'), 'Evidência de dependências')
+        except (UnicodeError, CoreError) as error:
+            raise TamperingError('DEPENDENCY_EVIDENCE_INVALID') from error
+        if _canonical_json_bytes(payload) != raw:
+            raise TamperingError('DEPENDENCY_EVIDENCE_INVALID')
+        return payload
+
+    def verify_dependency_tree(self, kind, digest):
+        self._dependency_tree_fields(kind, digest)
+        base = self.root / 'packages' / kind / digest
+        try:
+            with _dependency_directory(self.root, ('packages', kind, digest), sealed_last=True) as directory:
+                if set(os.listdir(directory)) != {'manifest.json', 'tree'}:
+                    raise TamperingError('DEPENDENCY_TREE_INVALID')
+                raw = _read_dependency_file(directory, 'manifest.json', 16 * 2**20)
+                if hashlib.sha256(raw).hexdigest() != digest:
+                    raise TamperingError('DEPENDENCY_TREE_INVALID')
+                payload = strict_json_loads(raw.decode('utf-8'), 'Inventário de dependências')
+                if (_canonical_json_bytes(payload) != raw
+                        or dependency_inventory('tree', dir_fd=directory) != payload['files']):
+                    raise TamperingError('DEPENDENCY_TREE_INVALID')
+        except (OSError, KeyError, UnicodeError, CoreError) as error:
+            if isinstance(error, TamperingError):
+                raise
+            raise TamperingError('DEPENDENCY_TREE_INVALID') from error
+        return base / 'tree', payload
+
+    @staticmethod
+    def _dependency_tree_fields(kind, digest):
+        if kind not in ('projections', 'artifacts'):
+            raise TrustStoreError('DEPENDENCY_TREE_KIND_INVALID')
+        require_sha256(digest, 'Árvore de dependências')
+
+    def publish_dependency_tree(self, kind, identity, source):
+        """Publica árvore selada por rename sem substituição no mesmo diretório privado."""
+        if kind not in ('projections', 'artifacts'):
+            raise TrustStoreError('DEPENDENCY_TREE_KIND_INVALID')
+        base = self.root / 'packages' / kind
+        with _dependency_directory(self.root, ('packages', kind), create=True) as directory:
+            stage = Path(tempfile.mkdtemp(prefix='.stage-', dir=base))
+            try:
+                # Copia sem seguir symlinks e sela apenas a árvore privada em stage.
+                shutil.copytree(source, stage / 'tree', symlinks=True)
+                files = dependency_inventory(stage / 'tree', seal=True)
+                full_identity = {**identity, 'files': files}
+                raw = _canonical_json_bytes(full_identity)
+                digest = hashlib.sha256(raw).hexdigest()
+                self._dependency_tree_fields(kind, digest)
+                with (stage / 'manifest.json').open('xb') as stream:
+                    stream.write(raw)
+                    stream.flush()
+                    os.fchmod(stream.fileno(), 0o444)
+                    os.fsync(stream.fileno())
+                fd = os.open(stage, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+                try:
+                    os.fchmod(fd, 0o555)
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
+                try:
+                    _rename_dependency_tree(directory, stage.name, digest)
+                except FileExistsError:
+                    self.verify_dependency_tree(kind, digest)
+                os.fsync(directory)
+            finally:
+                if stage.exists():
+                    for path, _, _ in os.walk(stage):
+                        os.chmod(path, 0o700)
+                    shutil.rmtree(stage)
+        return digest
 
     def audit_path_for(self, run_id: str) -> Path:
         safe_id = re.sub(r'[^A-Za-z0-9._-]', '_', require_text(run_id, 'Identificador da execução'))

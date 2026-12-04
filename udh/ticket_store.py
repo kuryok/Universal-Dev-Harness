@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
+from .package_store import DependencyWorkflowError, require_legacy_path
 import hashlib
 import json
 import math
@@ -424,6 +425,7 @@ class TicketStore:
     def verification_contract(self, run_id, *, expected_revision):
         with self._transaction(minimum_version=4) as db:
             version = db.execute('PRAGMA user_version').fetchone()[0]
+            require_legacy_path(db, run_id, version)
             run = self.store._load_v4(db, run_id)
             if run.state != 'IN_PROGRESS' or run.revision != expected_revision or run.has_unknown_pendencies:
                 raise ConflictError('Execução mudou antes da verificação oficial.')
@@ -498,6 +500,7 @@ class TicketStore:
         details = review_details(independent_context=independent_context, review_context_ref=review_context_ref,
                                  confirmation_ref=confirmation_ref, findings=findings)
         with self._transaction(write=True, minimum_version=8) as db:
+            require_legacy_path(db, run_id)
             run, bound, at = self._acceptance_at(db, run_id, expected_revision, at_evidence_id)
             snapshot = verified_snapshot(run, bound, at, trust_store)
             report = {**snapshot, **details, 'schema_version': 1, 'request_id': request_id,
@@ -541,6 +544,7 @@ class TicketStore:
         self._acceptance_inputs(run_id, expected_revision, request_id, at_evidence_id, trust_store)
         require_canonical_uuid(review_evidence_id, 'Identificador da evidência F-02')
         with self._transaction(write=True, minimum_version=8) as db:
+            require_legacy_path(db, run_id)
             row = db.execute('SELECT * FROM managed_ticket_acceptances WHERE request_id = ?', (request_id,)).fetchone()
             if row is not None:
                 if (row['run_id'], row['run_revision'], row['at_evidence_id'], row['review_evidence_id']) != (
@@ -601,6 +605,10 @@ class TicketStore:
         if not isinstance(trust_store, TrustStore):
             raise _tagged(CoreError, 'TrustStore confiável é obrigatória.', 'HANDOFF_INTEGRITY_VIOLATION')
         with self._transaction(minimum_version=8) as db:
+            try:
+                require_legacy_path(db, run_id)
+            except DependencyWorkflowError as error:
+                raise _tagged(ConflictError, str(error), error.reason_code) from error
             run = self.store._load_v4(db, run_id)
             if run.schema_version != 4 or run.state != 'IN_PROGRESS':
                 raise _tagged(ConflictError, 'Handoff gerenciado exige execução IN_PROGRESS.', 'HANDOFF_PRECONDITION_FAILED')

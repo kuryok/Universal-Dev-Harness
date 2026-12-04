@@ -13,12 +13,13 @@ import shutil
 import signal
 import subprocess
 import stat
+import struct
 import tempfile
 import threading
 import time
 import uuid
 
-from .domain import CoreError, require_sha256, require_text, strict_json_loads
+from .domain import CoreError, require_canonical_uuid, require_sha256, require_text, strict_json_loads
 
 DEFAULT_MANIFEST_PATH = Path(__file__).resolve().parent.parent / 'runtime' / 'image-manifest.json'
 DEFAULT_OPENCODE_MANIFEST_PATH = Path(__file__).resolve().parent.parent / 'runtime' / 'opencode-image-manifest.json'
@@ -504,7 +505,500 @@ def _provision_streams(process, output, deadline):
     return process.wait(timeout=remaining), bytes(diagnostic)
 
 
-def _check_provision_inspect(entry, image_ref, args, mounts, uid, gid):
+DEPENDENCY_BUILD_MAGIC = b'UDHBUILD1'
+DEPENDENCY_BUILD_BYTES = 64 * 2**20
+DEPENDENCY_HEADER_BYTES = 512 * 2**10
+_DEPENDENCY_DIAGNOSTIC_BYTES = 256 * 2**10
+_DEPENDENCY_IMAGES_PYTHON = {
+    # Imagens medidas em T3. Nova imagem requer confirmação da identidade de Python.
+    'sha256:bed9a71a98bb1bf224bd5e64bde7276f914867330229624384ce91cd7e72b8a3': '3.13.5',
+    'sha256:7af7a5d4922697c3fa8fca54a40d971b2b8f6e5bf2d625b34a26f3a6a773e770': '3.13.5',
+    'sha256:0eda589885348c6084ba1e3d028c77f3fd0096a2476cb5a242b70d929fe5af8f': '3.13.5',
+}
+_DEPENDENCY_APP = r'''
+import os, platform, runpy, sys
+from pathlib import Path
+
+root, entry, version = sys.argv[1:]
+if platform.python_version() != version:
+    raise SystemExit(125)
+package = Path('/package-cache/purelib')
+application = Path(root)
+expected = application.joinpath(*entry.split('/'))
+if expected.is_symlink() or not expected.is_file() or expected.resolve() != expected:
+    raise SystemExit(125)
+
+def import_names(directory):
+    return {path.name.split('.')[0].casefold() for path in directory.iterdir()
+            if not path.name.endswith('.dist-info')
+            and (path.is_dir() or path.suffix.lower() in ('.py', '.pyc', '.so'))}
+
+protected = {name.casefold() for name in sys.stdlib_module_names}
+protected.update(('udh', 'sitecustomize', 'usercustomize'))
+wheel_names, app_names = import_names(package), import_names(application)
+if wheel_names & app_names or (wheel_names | app_names) & protected:
+    raise SystemExit(125)
+sys.path.extend((str(package), root))
+sys.argv[:] = [str(expected)]
+runpy.run_path(str(expected), run_name='__main__')
+'''
+_DEPENDENCY_GATE = r'''
+import os, sys
+if sys.stdin.buffer.read(2) != b'1\n':
+    raise SystemExit(125)
+# O fd de attach é só do runtime. A aplicação recebe DEVNULL.
+with open('/dev/null', 'rb') as null:
+    os.dup2(null.fileno(), 0)
+'''
+_DEPENDENCY_ARTIFACT = _DEPENDENCY_GATE + r'''
+import ctypes
+if os.getpid() != 1 or ctypes.CDLL(None).prctl(4, 0, 0, 0, 0):
+    raise SystemExit(125)
+''' + _DEPENDENCY_APP
+_DEPENDENCY_BUILD = _DEPENDENCY_GATE + f'APP = {_DEPENDENCY_APP!r}\n' + r'''
+import ctypes, hashlib, json, re, signal, stat, struct, subprocess, time
+
+if os.getpid() != 1 or ctypes.CDLL(None).prctl(4, 0, 0, 0, 0):
+    raise SystemExit(125)
+protocol = os.dup(1)
+os.dup2(2, 1)
+entry, version = sys.argv[1:]
+child = subprocess.Popen(['/usr/bin/python3', '-I', '-B', '-c', APP, '/workspace', entry, version],
+                         stdin=subprocess.DEVNULL, close_fds=True)
+status = child.wait()
+if status:
+    raise SystemExit(status if status > 0 else 128 - status)
+
+deadline = time.monotonic() + 5
+while True:
+    pids = [int(name) for name in os.listdir('/proc') if name.isdecimal() and name != '1']
+    if not pids:
+        break
+    if time.monotonic() >= deadline:
+        raise SystemExit(125)
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    try:
+        while os.waitpid(-1, os.WNOHANG)[0]:
+            pass
+    except ChildProcessError:
+        pass
+    time.sleep(0.01)
+
+segment = re.compile(r'[A-Za-z0-9_.+-]{1,255}')
+entries = {}
+paths = set()
+total = 0
+
+def chunks(descriptor, size):
+    while size:
+        data = os.read(descriptor, min(size, 65536))
+        if not data:
+            raise ValueError
+        size -= len(data)
+        yield data
+    if os.read(descriptor, 1):
+        raise ValueError
+
+def scan(directory, prefix):
+    global total
+    for name in sorted(os.listdir(directory)):
+        path = prefix + name
+        if (name in ('.', '..') or not segment.fullmatch(name) or len(path) > 4095
+                or path.casefold() in paths or len(paths) >= 2048):
+            raise ValueError
+        paths.add(path.casefold())
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        try:
+            info = os.fstat(fd)
+            if stat.S_ISDIR(info.st_mode):
+                scan(fd, path + '/')
+                continue
+            total += info.st_size
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or total > 64 * 2**20:
+                raise ValueError
+            hashed = hashlib.sha256()
+            for data in chunks(fd, info.st_size):
+                hashed.update(data)
+            after = os.stat(name, dir_fd=directory, follow_symlinks=False)
+            if (not os.path.samestat(info, after) or info.st_ctime_ns != after.st_ctime_ns
+                    or info.st_size != after.st_size or after.st_nlink != 1):
+                raise ValueError
+            entries[path] = {'path': path, 'size_bytes': info.st_size, 'sha256': hashed.hexdigest()}
+        finally:
+            os.close(fd)
+
+root = os.open('/build-out', os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+scan(root, '')
+header = json.dumps({'schema_version': 1, 'files': [entries[name] for name in sorted(entries)]},
+                    sort_keys=True, separators=(',', ':')).encode('utf-8')
+if not 0 < len(header) <= 512 * 2**10:
+    raise ValueError
+with os.fdopen(protocol, 'wb') as output:
+    output.write(b'UDHBUILD1' + struct.pack('>I', len(header)) + header)
+    for name in sorted(entries):
+        parent = os.dup(root)
+        try:
+            *components, leaf = name.split('/')
+            for component in components:
+                fd = os.open(component, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+                os.close(parent)
+                parent = fd
+            fd = os.open(leaf, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+            try:
+                info = os.fstat(fd)
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size != entries[name]['size_bytes']:
+                    raise ValueError
+                hashed = hashlib.sha256()
+                for data in chunks(fd, info.st_size):
+                    hashed.update(data)
+                    output.write(data)
+                after = os.fstat(fd)
+                if hashed.hexdigest() != entries[name]['sha256'] or info.st_ctime_ns != after.st_ctime_ns:
+                    raise ValueError
+            finally:
+                os.close(fd)
+        finally:
+            os.close(parent)
+'''
+
+DEPENDENCY_ARTIFACT_TMPFS_BYTES = 16 * 2**20
+DEPENDENCY_BUILD_ENV = (
+    'HOME=/build-out',
+    'HOSTNAME=udh-dep',
+    'TMPDIR=/build-out',
+    'PATH=/usr/bin:/bin',
+    'PYTHONNOUSERSITE=1',
+    'PYTHONDONTWRITEBYTECODE=1',
+    'LC_ALL=C.UTF-8',
+    'LANG=C.UTF-8',
+)
+DEPENDENCY_ARTIFACT_ENV = (
+    'HOME=/work',
+    'HOSTNAME=udh-dep',
+    'TMPDIR=/work',
+    'PATH=/usr/bin:/bin',
+    'PYTHONNOUSERSITE=1',
+    'PYTHONDONTWRITEBYTECODE=1',
+    'LC_ALL=C.UTF-8',
+    'LANG=C.UTF-8',
+)
+
+
+def dependency_container_name(phase: str, run_id: str, attempt_id: str) -> str:
+    if phase not in ('PREPARE', 'BUILD', 'ARTIFACT'):
+        raise RuntimeIsolationError('DEPENDENCY_PHASE_INVALID')
+    require_canonical_uuid(run_id, 'Run de dependências')
+    require_canonical_uuid(attempt_id, 'Tentativa de dependências')
+    return f'udh-dep-{phase.lower()}-{run_id[:8]}-{attempt_id}'
+
+
+def dependency_container_labels(phase: str, run_id: str, attempt_id: str) -> dict[str, str]:
+    if phase not in ('PREPARE', 'BUILD', 'ARTIFACT'):
+        raise RuntimeIsolationError('DEPENDENCY_PHASE_INVALID')
+    require_canonical_uuid(run_id, 'Run de dependências')
+    require_canonical_uuid(attempt_id, 'Tentativa de dependências')
+    return {
+        'udh.dependency.phase': phase,
+        'udh.dependency.run_id': run_id,
+        'udh.dependency.attempt_id': attempt_id,
+    }
+
+
+def _dependency_call(podman_bin, args, *, lock_fd, timeout):
+    env = _provision_podman_env()
+    executable = shutil.which(podman_bin, path=env['PATH'])
+    if executable is None:
+        raise RuntimeIsolationError('RUNTIME_INFRA_ERROR')
+    return subprocess.run(
+        [executable, '--remote=false', *args], env=env, stdin=subprocess.DEVNULL,
+        capture_output=True, pass_fds=(lock_fd,), timeout=timeout, check=False,
+    )
+
+
+def _dependency_streams(process, output, deadline):
+    counts = {'stdout': 0, 'stderr': 0}
+    diagnostics = hashlib.sha256()
+    with selectors.DefaultSelector() as selector:
+        for channel in counts:
+            stream = getattr(process, channel)
+            os.set_blocking(stream.fileno(), False)
+            selector.register(stream, selectors.EVENT_READ, channel)
+        while selector.get_map():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise RuntimeIsolationError('DEPENDENCY_EXECUTION_TIMEOUT')
+            for key, _ in selector.select(remaining):
+                try:
+                    data = os.read(key.fd, 65536)
+                except BlockingIOError:
+                    continue
+                if not data:
+                    selector.unregister(key.fileobj)
+                    continue
+                counts[key.data] += len(data)
+                if output is not None and key.data == 'stdout':
+                    if counts['stdout'] > 65 * 2**20:
+                        raise RuntimeIsolationError('DEPENDENCY_OUTPUT_LIMIT')
+                    output.write(data)
+                else:
+                    size = counts['stderr'] if output is not None else sum(counts.values())
+                    if size > _DEPENDENCY_DIAGNOSTIC_BYTES:
+                        raise RuntimeIsolationError('DEPENDENCY_OUTPUT_LIMIT')
+                    diagnostics.update(data)
+    status = process.wait(timeout=max(0.001, deadline - time.monotonic()))
+    return {'attach_exit_code': status, 'stdout_bytes': counts['stdout'], 'stderr_bytes': counts['stderr'],
+            'diagnostics_sha256': diagnostics.hexdigest()}
+
+
+def _ensure_stage_dir(root_fd, parts):
+    parent = os.dup(root_fd)
+    try:
+        for part in parts:
+            try:
+                os.mkdir(part, mode=0o700, dir_fd=parent)
+            except FileExistsError:
+                pass
+            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+            os.close(parent)
+            parent = child
+        return parent
+    except BaseException:
+        os.close(parent)
+        raise
+
+
+def read_dependency_build(output, staging):
+    """Decodifica o stream binário não confiável sem carregar corpos em memória."""
+    from .package_store import safe_path
+
+    def exact(length):
+        data = output.read(length)
+        if len(data) != length:
+            raise RuntimeIsolationError('DEPENDENCY_BUILD_TRUNCATED')
+        return data
+
+    output.seek(0)
+    if exact(len(DEPENDENCY_BUILD_MAGIC)) != DEPENDENCY_BUILD_MAGIC:
+        raise RuntimeIsolationError('DEPENDENCY_BUILD_FRAME_INVALID')
+    size, = struct.unpack('>I', exact(4))
+    if not 0 < size <= DEPENDENCY_HEADER_BYTES:
+        raise RuntimeIsolationError('DEPENDENCY_BUILD_FRAME_INVALID')
+    raw_header = exact(size)
+    try:
+        header = strict_json_loads(raw_header.decode('utf-8'), 'Inventário binário do build')
+    except (UnicodeError, CoreError, RecursionError) as exc:
+        raise RuntimeIsolationError('DEPENDENCY_BUILD_FRAME_INVALID') from exc
+    if (type(header) is not dict or header.keys() != {'schema_version', 'files'}
+            or type(header['schema_version']) is not int or header['schema_version'] != 1
+            or type(header['files']) is not list or len(header['files']) > 2048):
+        raise RuntimeIsolationError('DEPENDENCY_BUILD_FRAME_INVALID')
+    previous = ''
+    folded = set()
+    dir_spelling: dict[str, str] = {}
+    remaining = DEPENDENCY_BUILD_BYTES
+    parsed_rows = []
+    for row in header['files']:
+        if type(row) is not dict or row.keys() != {'path', 'size_bytes', 'sha256'}:
+            raise RuntimeIsolationError('DEPENDENCY_BUILD_FRAME_INVALID')
+        try:
+            path = safe_path(row['path'])
+            checked = require_sha256(row['sha256'], 'Arquivo do build')
+        except CoreError as exc:
+            raise RuntimeIsolationError('DEPENDENCY_BUILD_FRAME_INVALID') from exc
+        amount = row['size_bytes']
+        key = path.casefold()
+        if (path <= previous or key in folded or key in dir_spelling
+                or type(amount) is not int or not 0 <= amount <= remaining):
+            raise RuntimeIsolationError('DEPENDENCY_BUILD_FRAME_INVALID')
+        parts = path.split('/')
+        for idx in range(1, len(parts)):
+            prefix = '/'.join(parts[:idx])
+            pkey = prefix.casefold()
+            if pkey in folded or (pkey in dir_spelling and dir_spelling[pkey] != prefix):
+                raise RuntimeIsolationError('DEPENDENCY_BUILD_FRAME_INVALID')
+            dir_spelling[pkey] = prefix
+        previous = path
+        folded.add(key)
+        remaining -= amount
+        parsed_rows.append((path, amount, checked))
+
+    root_fd = os.open(staging, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for path, amount, checked in parsed_rows:
+            *dirs, leaf = path.split('/')
+            try:
+                parent = _ensure_stage_dir(root_fd, dirs)
+            except OSError as exc:
+                raise RuntimeIsolationError('DEPENDENCY_BUILD_FRAME_INVALID') from exc
+            try:
+                fd = os.open(leaf, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=parent)
+            except OSError as exc:
+                raise RuntimeIsolationError('DEPENDENCY_BUILD_FRAME_INVALID') from exc
+            finally:
+                os.close(parent)
+            digest = hashlib.sha256()
+            with os.fdopen(fd, 'wb') as stream:
+                while amount:
+                    data = exact(min(amount, 65536))
+                    stream.write(data)
+                    digest.update(data)
+                    amount -= len(data)
+            if digest.hexdigest() != checked:
+                raise RuntimeIsolationError('DEPENDENCY_BUILD_HASH_MISMATCH')
+    finally:
+        os.close(root_fd)
+    if output.read(1):
+        raise RuntimeIsolationError('DEPENDENCY_BUILD_TRAILING_BYTES')
+    return header['files']
+
+
+def _check_dependency_inspect(
+    entry,
+    *,
+    image_ref,
+    args,
+    mounts,
+    tmpfs_dest,
+    tmpfs_bytes,
+    env_vars,
+    labels,
+    workdir,
+    memory_bytes,
+    pids_limit,
+    uid,
+    gid,
+):
+    config = entry['Config']
+    host = entry['HostConfig']
+    binds = entry['Mounts'] or []
+    declared = {
+        mount['Destination']: mount['Source'] for mount in binds
+        if mount['Type'] == 'bind' and mount['RW'] is False
+        and mount['Propagation'] == 'private'
+        and set(mount['Options']) == {'bind', 'nosuid', 'nodev'}
+    }
+    tmpfs = host.get('Tmpfs') or {}
+    expected_tmpfs = {tmpfs_dest: {
+        f'size={tmpfs_bytes}', 'mode=1777', 'nosuid', 'nodev', 'noexec', 'rw', 'rprivate',
+    }}
+    observed_labels = config.get('Labels') or {}
+    if (entry['ImageDigest'] != image_ref.split('@')[1]
+            or entry['Path'] != '/usr/bin/python3' or entry['Args'] != args
+            or config['User'] != f'{uid}:{gid}' or config['Tty'] or not config['OpenStdin']
+            or config.get('WorkingDir') != workdir
+            or sorted(config['Env']) != sorted(env_vars) or config.get('Volumes')
+            or any(observed_labels.get(k) != v for k, v in labels.items())
+            or host['NetworkMode'] != 'none' or not host['ReadonlyRootfs'] or host['Privileged']
+            or host.get('Devices') or host.get('PortBindings') or host['PublishAllPorts']
+            or host.get('GroupAdd') or host['PidMode'] != 'private' or host['IpcMode'] != 'none'
+            or host['CgroupMode'] != 'private' or host['LogConfig']['Type'] != 'none'
+            or 'no-new-privileges' not in (host.get('SecurityOpt') or ())
+            or (host.get('Annotations') or {}).get('io.podman.annotations.userns') != 'keep-id'
+            or host['Memory'] != memory_bytes or host['MemorySwap'] != memory_bytes
+            or host['PidsLimit'] != pids_limit or host['NanoCpus'] != 10**9
+            or len(binds) != len(mounts) or declared != mounts
+            or {path: set(options.split(',')) for path, options in tmpfs.items()} != expected_tmpfs):
+        raise RuntimeIsolationError('DEPENDENCY_INSPECT_MISMATCH')
+
+
+def _check_dependency_process(
+    pid,
+    container,
+    *,
+    mounts,
+    tmpfs_dest,
+    tmpfs_bytes,
+    env_vars,
+    memory_bytes,
+    pids_limit,
+    uid,
+    gid,
+):
+    proc = Path(f'/proc/{pid}')
+    environ = (proc / 'environ').read_bytes().rstrip(b'\0').split(b'\0')
+    status = dict(line.split(':', 1) for line in (proc / 'status').read_text().splitlines())
+    if (sorted(environ) != sorted(item.encode() for item in env_vars)
+            or status['Uid'].split() != [str(uid)] * 4 or status['Gid'].split() != [str(gid)] * 4
+            or status['NoNewPrivs'].strip() != '1' or status['NSpid'].split() != [str(pid), '1']
+            or any(int(status[key], 16) for key in ('CapInh', 'CapPrm', 'CapEff', 'CapBnd', 'CapAmb'))):
+        raise RuntimeIsolationError('DEPENDENCY_PROCESS_MISMATCH')
+
+    cgroup = (proc / 'cgroup').read_text().strip()
+    if not cgroup.startswith('0::/') or len(cgroup.splitlines()) != 1:
+        raise RuntimeIsolationError('DEPENDENCY_CGROUP_UNVERIFIED')
+    cgroup_path = Path('/sys/fs/cgroup') / cgroup.removeprefix('0::/')
+    for filename, expected in (
+        ('memory.max', str(memory_bytes)), ('memory.swap.max', '0'),
+        ('cpu.max', '100000 100000'), ('pids.max', str(pids_limit)),
+    ):
+        if (cgroup_path / filename).read_text().strip() != expected:
+            raise RuntimeIsolationError('DEPENDENCY_CGROUP_UNVERIFIED')
+
+    standard = {
+        '/proc': ('proc', '/', 'rw'),
+        '/dev': ('tmpfs', '/', 'ro'),
+        '/sys': ('sysfs', '/', 'ro'),
+        '/dev/pts': ('devpts', '/', 'rw'),
+        '/dev/mqueue': ('mqueue', '/', 'rw'),
+        '/sys/fs/cgroup': ('cgroup2', cgroup.removeprefix('0::'), 'ro'),
+    }
+    standard.update((f'/dev/{name}', ('devtmpfs', f'/{name}', 'rw'))
+                    for name in ('null', 'zero', 'full', 'tty', 'random', 'urandom'))
+    standard.update((f'/proc/{name}', ('proc', f'/{name}', 'ro'))
+                    for name in ('bus', 'fs', 'irq', 'sys', 'sysrq-trigger'))
+    null_masks = {'/proc/kcore', '/proc/keys', '/proc/timer_list', '/proc/latency_stats',
+                  '/proc/sched_debug', '/proc/interrupts'}
+    empty_masks = {'/proc/acpi', '/proc/asound', '/proc/scsi', '/sys/firmware',
+                   '/sys/devices/virtual/powercap'}
+    expected_size_opt = f'size={tmpfs_bytes // 1024}k'
+    observed = set()
+    for line in (proc / 'mountinfo').read_text().splitlines():
+        before, after = line.split(' - ', 1)
+        _, _, _, root, dest, options, *_ = before.split()
+        fstype, _, fs_options = after.split()
+        flags = set(options.split(','))
+        if dest in observed:
+            raise RuntimeIsolationError('DEPENDENCY_MOUNT_UNVERIFIED')
+        observed.add(dest)
+        if dest in mounts:
+            valid = {'ro', 'nosuid', 'nodev'} <= flags and os.path.samestat(
+                os.stat(mounts[dest]), (proc / 'root' / dest[1:]).stat(),
+            )
+        elif dest == tmpfs_dest:
+            valid = (fstype == 'tmpfs' and root == '/' and {'rw', 'nosuid', 'nodev', 'noexec'} <= flags
+                     and expected_size_opt in fs_options.split(',')
+                     and stat.S_IMODE((proc / 'root' / tmpfs_dest[1:]).stat().st_mode) == 0o1777)
+        elif dest == '/':
+            valid = 'ro' in flags
+        elif dest == '/run/.containerenv':
+            valid = ('ro' in flags and root.endswith(f'/{container}/userdata/.containerenv')
+                     and (proc / 'root/run/.containerenv').stat().st_size == 0)
+        elif dest in ('/etc/passwd', '/etc/group'):
+            filename = dest.rsplit('/', 1)[1]
+            identity = proc / 'root' / dest[1:]
+            valid = ('ro' in flags and root.endswith(f'/{container}/userdata/{filename}')
+                     and identity.stat().st_size <= 32768
+                     and all(line.split(':')[1] in ('', 'x', '*', '!', '!!')
+                             for line in identity.read_text().splitlines() if line))
+        elif dest in null_masks:
+            valid = fstype == 'devtmpfs' and root == '/null' and 'ro' in flags
+        elif dest in empty_masks:
+            valid = fstype == 'tmpfs' and root == '/' and 'ro' in flags and 'size=0k' in fs_options.split(',')
+        else:
+            expected = standard.get(dest)
+            valid = expected is not None and (fstype, root) == expected[:2] and expected[2] in flags
+        if not valid:
+            raise RuntimeIsolationError('DEPENDENCY_MOUNT_UNVERIFIED')
+    required = {'/', '/proc', '/dev', '/sys/fs/cgroup', tmpfs_dest, *mounts}
+    if not required <= observed:
+        raise RuntimeIsolationError('DEPENDENCY_MOUNT_UNVERIFIED')
+
+
+def _check_provision_inspect(entry, image_ref, args, mounts, uid, gid, *, labels=None):
     config = entry['Config']
     host = entry['HostConfig']
     binds = entry['Mounts'] or []
@@ -516,18 +1010,20 @@ def _check_provision_inspect(entry, image_ref, args, mounts, uid, gid):
     expected_tmpfs = {'/provision-out': {
         f'size={PROVISION_BYTES}', 'mode=1777', 'nosuid', 'nodev', 'noexec', 'rw', 'rprivate',
     }} if mounts else {}
+    observed_labels = config.get('Labels') or {}
     if (entry['ImageDigest'] != image_ref.split('@')[1]
             or entry['Path'] != '/usr/bin/python3' or entry['Args'] != args
             or config['User'] != f'{uid}:{gid}' or config['Tty'] or not config['OpenStdin']
             or sorted(config['Env']) != sorted(_PROVISION_ENV) or config.get('Volumes')
             or (image_ref.startswith(PROVISION_REPO + '@')
-                and (config.get('Labels') or {}).get(PROVISION_LABEL) != 'provision')
+                and observed_labels.get(PROVISION_LABEL) != 'provision')
+            or (labels and any(observed_labels.get(k) != v for k, v in labels.items()))
             or host['NetworkMode'] != 'none' or not host['ReadonlyRootfs'] or host['Privileged']
             or host.get('Devices') or host.get('PortBindings') or host['PublishAllPorts']
             or host.get('GroupAdd') or host['PidMode'] != 'private' or host['IpcMode'] != 'none'
             or host['CgroupMode'] != 'private' or host['LogConfig']['Type'] != 'none'
-            or 'no-new-privileges' not in host['SecurityOpt']
-            or host['Annotations'].get('io.podman.annotations.userns') != 'keep-id'
+            or 'no-new-privileges' not in (host.get('SecurityOpt') or ())
+            or (host.get('Annotations') or {}).get('io.podman.annotations.userns') != 'keep-id'
             or host['Memory'] != 256 * 2**20 or host['MemorySwap'] != 256 * 2**20
             or host['PidsLimit'] != 32 or host['NanoCpus'] != 10**9
             or len(binds) != len(mounts) or declared != mounts
@@ -933,7 +1429,8 @@ class RuntimeManager:
             output.seek(0)
             return output.read(PROVISION_JSON_BYTES)
 
-    def run_provision(self, *, manifest, snapshot, session, peer, output):
+    def run_provision(self, *, manifest, snapshot, session, peer, output,
+                      container_name=None, labels=None, lock_fd=None, on_created=None):
         """Executa somente o worker fixado, e só devolve o inventário final após cleanup."""
         try:
             if manifest != self.load_provision_manifest():
@@ -977,23 +1474,26 @@ class RuntimeManager:
                     manifest.image_ref, ['-I', '-B', PROVISION_WORKER],
                     {'/provision-input': str(input_path), '/provision-ipc': str(ipc.resolve(strict=True))},
                     grant, output, timeout=300, peer=peer, session=session,
+                    container_name=container_name, labels=labels, lock_fd=lock_fd, on_created=on_created,
                 )
         except BaseException:
             session.revoke()
             raise
 
     def _run_provision_process(self, image_ref, args, mounts, grant, output, *, timeout,
-                               peer=None, session=None):
+                               peer=None, session=None, container_name=None, labels=None,
+                               lock_fd=None, on_created=None):
         if not isinstance(image_ref, str) or not IMAGE_REF_RE.fullmatch(image_ref):
             raise RuntimeIsolationError('IMAGE_DIGEST_INVALID')
         uid, gid = os.getuid(), os.getgid()
         env = _provision_podman_env()
-        name = f'udh-provision-{uuid.uuid4().hex}'
+        name = container_name or f'udh-provision-{uuid.uuid4().hex}'
         deadline = time.monotonic() + timeout
         pid_binding = peer if peer is not None else ProvisionPeer()
         executable = shutil.which(self.podman_bin, path=env['PATH'])
         if executable is None:
             raise RuntimeIsolationError('PROVISION_PODMAN_UNAVAILABLE')
+        extra_fds = (lock_fd,) if lock_fd is not None else ()
         with tempfile.TemporaryDirectory(prefix='udh-provision-hooks-') as hooks:
             podman = [executable, '--remote=false', f'--hooks-dir={hooks}']
 
@@ -1002,7 +1502,8 @@ class RuntimeManager:
                 if remaining <= 0:
                     raise RuntimeIsolationError('PROVISION_TIMEOUT')
                 return subprocess.run(podman + list(arguments), env=env, stdin=subprocess.DEVNULL,
-                                      capture_output=True, check=False, timeout=min(remaining, max_seconds))
+                                      capture_output=True, check=False, timeout=min(remaining, max_seconds),
+                                      pass_fds=extra_fds)
 
             def inspect(container):
                 completed = call('inspect', '--type', 'container', container)
@@ -1028,6 +1529,8 @@ class RuntimeManager:
             ]
             for variable in _PROVISION_ENV:
                 cmd.extend(['--env', variable])
+            for key, value in (labels or {}).items():
+                cmd.extend(['--label', f'{key}={value}'])
             for destination, source in mounts.items():
                 _check_clean_path_string(source, 'Origem provision')
                 cmd.extend(['--mount', f'type=bind,source={source},destination={destination},'
@@ -1045,11 +1548,13 @@ class RuntimeManager:
                     raise RuntimeIsolationError('PROVISION_CREATE_FAILED')
                 container = identity
                 entry = inspect(container)
-                _check_provision_inspect(entry, image_ref, args, mounts, uid, gid)
+                _check_provision_inspect(entry, image_ref, args, mounts, uid, gid, labels=labels)
+                if on_created is not None:
+                    on_created(container)
                 process = subprocess.Popen(
                     podman + ['start', '--attach', '--interactive', container], env=env,
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                    start_new_session=True,
+                    start_new_session=True, pass_fds=extra_fds,
                 )
                 cmdline = b'\0'.join(os.fsencode(arg) for arg in ['/usr/bin/python3', *args]) + b'\0'
                 startup_deadline = min(deadline, time.monotonic() + 10)
@@ -1112,6 +1617,299 @@ class RuntimeManager:
                         for stream in (process.stdin, process.stdout, process.stderr):
                             with suppress(OSError):
                                 stream.close()
+
+    def resolve_consumer_python(self, developer_image_ref: str, artifact_image_ref: str, *, allow_cached: bool = False) -> tuple[str, frozenset[str] | None]:
+        """Resolve versão Python alvo das imagens consumidoras fixadas."""
+        dev_digest = developer_image_ref.split('@', 1)[1]
+        art_digest = artifact_image_ref.split('@', 1)[1]
+        if allow_cached and dev_digest in _DEPENDENCY_IMAGES_PYTHON and art_digest in _DEPENDENCY_IMAGES_PYTHON:
+            dev_ver = _DEPENDENCY_IMAGES_PYTHON[dev_digest]
+            art_ver = _DEPENDENCY_IMAGES_PYTHON[art_digest]
+            if dev_ver != art_ver:
+                raise RuntimeIsolationError('PROVISION_TARGET_PYTHON_MISMATCH')
+            return dev_ver, None
+        dev_ver, dev_stdlib = self.measure_consumer_python(developer_image_ref)
+        art_ver, art_stdlib = self.measure_consumer_python(artifact_image_ref)
+        if dev_ver != art_ver:
+            raise RuntimeIsolationError('PROVISION_TARGET_PYTHON_MISMATCH')
+        return dev_ver, dev_stdlib | art_stdlib
+
+    def _run_dependency_consumer(
+        self,
+        *,
+        image_ref: str,
+        args: Sequence[str],
+        mounts: Mapping[str, str],
+        tmpfs_dest: str,
+        tmpfs_bytes: int,
+        env_vars: Sequence[str],
+        labels: Mapping[str, str],
+        workdir: str,
+        memory_bytes: int,
+        pids_limit: int,
+        timeout: int,
+        container_name: str,
+        lock_fd: int | None = None,
+        on_created: Callable[[str], None] | None = None,
+        output=None,
+    ) -> dict:
+        if not isinstance(image_ref, str) or not IMAGE_REF_RE.fullmatch(image_ref):
+            raise RuntimeIsolationError('IMAGE_DIGEST_INVALID')
+        uid, gid = os.getuid(), os.getgid()
+        env = _provision_podman_env()
+        deadline = time.monotonic() + timeout
+        executable = shutil.which(self.podman_bin, path=env['PATH'])
+        if executable is None:
+            raise RuntimeIsolationError('RUNTIME_INFRA_ERROR')
+        extra_fds = (lock_fd,) if lock_fd is not None else ()
+        with tempfile.TemporaryDirectory(prefix='udh-dep-hooks-') as hooks:
+            podman = [executable, '--remote=false', f'--hooks-dir={hooks}']
+
+            def call(*arguments, max_seconds=5, cleanup=False):
+                remaining = max_seconds if cleanup else deadline - time.monotonic()
+                if remaining <= 0:
+                    raise RuntimeIsolationError('DEPENDENCY_EXECUTION_TIMEOUT')
+                return subprocess.run(
+                    podman + list(arguments), env=env, stdin=subprocess.DEVNULL,
+                    capture_output=True, check=False, timeout=min(remaining, max_seconds),
+                    pass_fds=extra_fds,
+                )
+
+            def inspect(container):
+                completed = call('inspect', '--type', 'container', container)
+                if completed.returncode:
+                    raise RuntimeIsolationError('DEPENDENCY_INSPECT_FAILED')
+                data = json.loads(completed.stdout)
+                if type(data) is not list or len(data) != 1 or data[0]['Id'] != container:
+                    raise RuntimeIsolationError('DEPENDENCY_INSPECT_FAILED')
+                return data[0]
+
+            mem_arg = f'{memory_bytes // (2**20)}m'
+            cmd = [
+                'create', '--name', container_name, '--pull=never', '--network=none',
+                '--read-only', '--read-only-tmpfs=false', '--cap-drop=ALL',
+                '--security-opt=no-new-privileges', '--userns=keep-id', f'--user={uid}:{gid}',
+                f'--timeout={timeout}', '--pid=private', '--uts=private', '--cgroups=enabled', '--init=false',
+                f'--pids-limit={pids_limit}', f'--memory={mem_arg}', f'--memory-swap={mem_arg}', '--cpus=1',
+                '--interactive', '--http-proxy=false', '--env-host=false', '--unsetenv-all',
+                '--hostname=udh-dep', '--no-hostname', '--no-hosts',
+                f'--passwd-entry=udh-dep:x:{uid}:{gid}:UDH:/:/sbin/nologin',
+                f'--group-entry=udh-dep:x:{gid}:',
+                '--log-driver=none', '--image-volume=ignore', '--systemd=false', '--ipc=none',
+                '--sdnotify=ignore', '--no-healthcheck', f'--workdir={workdir}', '--entrypoint=/usr/bin/python3',
+            ]
+            for variable in env_vars:
+                cmd.extend(['--env', variable])
+            for key, value in labels.items():
+                cmd.extend(['--label', f'{key}={value}'])
+            for destination, source in mounts.items():
+                _check_clean_path_string(source, 'Origem mount dependências')
+                cmd.extend([
+                    '--mount',
+                    f'type=bind,source={source},destination={destination},readonly=true,bind-nonrecursive',
+                ])
+            cmd.extend([
+                '--mount',
+                f'type=tmpfs,destination={tmpfs_dest},tmpfs-size={tmpfs_bytes},'
+                'tmpfs-mode=1777,nosuid,nodev,noexec,notmpcopyup',
+            ])
+            process = None
+            container = container_name
+            try:
+                created = call(*cmd, image_ref, *args, max_seconds=20)
+                identity = created.stdout.strip().decode('ascii')
+                if created.returncode or not re.fullmatch('[0-9a-f]{64}', identity):
+                    raise RuntimeIsolationError('DEPENDENCY_CREATE_FAILED')
+                container = identity
+                entry = inspect(container)
+                _check_dependency_inspect(
+                    entry, image_ref=image_ref, args=list(args), mounts=mounts,
+                    tmpfs_dest=tmpfs_dest, tmpfs_bytes=tmpfs_bytes, env_vars=env_vars,
+                    labels=labels, workdir=workdir, memory_bytes=memory_bytes,
+                    pids_limit=pids_limit, uid=uid, gid=gid,
+                )
+                if on_created is not None:
+                    on_created(container)
+                process = subprocess.Popen(
+                    podman + ['start', '--attach', '--interactive', container], env=env,
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    start_new_session=True, pass_fds=extra_fds,
+                )
+                cmdline = b'\0'.join(os.fsencode(arg) for arg in ['/usr/bin/python3', *args]) + b'\0'
+                startup_deadline = min(deadline, time.monotonic() + 10)
+                while True:
+                    if process.poll() is not None or time.monotonic() >= startup_deadline:
+                        raise RuntimeIsolationError('DEPENDENCY_START_FAILED')
+                    state = inspect(container)['State']
+                    pid = state['Pid']
+                    if state['Running'] and type(pid) is int and pid > 0:
+                        if Path(f'/proc/{pid}/cmdline').read_bytes() == cmdline:
+                            break
+                    time.sleep(0.02)
+                _check_dependency_process(
+                    pid, container, mounts=mounts, tmpfs_dest=tmpfs_dest, tmpfs_bytes=tmpfs_bytes,
+                    env_vars=env_vars, memory_bytes=memory_bytes, pids_limit=pids_limit, uid=uid, gid=gid,
+                )
+                process.stdin.write(b'1\n')
+                process.stdin.close()
+                metrics = _dependency_streams(process, output, deadline)
+                state = inspect(container)['State']
+                if deadline <= time.monotonic():
+                    raise RuntimeIsolationError('DEPENDENCY_EXECUTION_TIMEOUT')
+                return {
+                    'container_id': container,
+                    'container_name': container_name,
+                    'exit_code': state['ExitCode'],
+                    'oom_killed': bool(state['OOMKilled']),
+                    'running': bool(state['Running']),
+                    **metrics,
+                }
+            except BaseException as exc:
+                if isinstance(exc, subprocess.TimeoutExpired):
+                    raise RuntimeIsolationError('DEPENDENCY_EXECUTION_TIMEOUT') from None
+                if isinstance(exc, (OSError, IndexError, KeyError, TypeError, UnicodeError, json.JSONDecodeError)):
+                    raise RuntimeIsolationError('DEPENDENCY_LIFECYCLE_FAILED') from None
+                raise
+            finally:
+                try:
+                    if process is not None:
+                        with suppress(OSError, subprocess.TimeoutExpired):
+                            _stop_process_group(process)
+                    call('rm', '--force', '--time=0', container, max_seconds=10, cleanup=True)
+                    if call('container', 'exists', container, cleanup=True).returncode != 1:
+                        raise RuntimeIsolationError('DEPENDENCY_CLEANUP_UNVERIFIED')
+                except (OSError, subprocess.TimeoutExpired):
+                    raise RuntimeIsolationError('DEPENDENCY_CLEANUP_UNVERIFIED') from None
+                finally:
+                    if process is not None:
+                        for stream in (process.stdin, process.stdout, process.stderr):
+                            with suppress(OSError):
+                                stream.close()
+
+    def run_dependency_build(
+        self,
+        *,
+        image_ref: str,
+        workspace_snapshot: Path,
+        projection_tree: Path,
+        build_entrypoint: str,
+        target_python_version: str,
+        staging_dir: Path,
+        container_name: str,
+        labels: Mapping[str, str],
+        lock_fd: int | None = None,
+        on_created: Callable[[str], None] | None = None,
+        timeout: int = 120,
+    ) -> dict:
+        if type(timeout) is not int or not 1 <= timeout <= 120:
+            raise RuntimeIsolationError('DEPENDENCY_TIMEOUT_INVALID')
+        mounts = {
+            '/workspace': str(Path(workspace_snapshot).resolve(strict=True)),
+            '/package-cache': str(Path(projection_tree).resolve(strict=True)),
+        }
+        args = ['-I', '-B', '-c', _DEPENDENCY_BUILD, build_entrypoint, target_python_version]
+        with tempfile.TemporaryFile() as output:
+            result = self._run_dependency_consumer(
+                image_ref=image_ref, args=args, mounts=mounts,
+                tmpfs_dest='/build-out', tmpfs_bytes=DEPENDENCY_BUILD_BYTES,
+                env_vars=DEPENDENCY_BUILD_ENV, labels=labels, workdir='/build-out',
+                memory_bytes=256 * 2**20, pids_limit=32, timeout=timeout,
+                container_name=container_name, lock_fd=lock_fd, on_created=on_created, output=output,
+            )
+            ok = (result['attach_exit_code'] == 0 and result['exit_code'] == 0
+                  and not result['oom_killed'] and not result['running'])
+            if not ok:
+                reason = 'DEPENDENCY_BUILD_OOM' if result['oom_killed'] else 'DEPENDENCY_BUILD_FAILED'
+                return {**result, 'ok': False, 'cleanup_verified': True, 'files': [], 'reason_code': reason}
+            files = read_dependency_build(output, Path(staging_dir))
+            return {**result, 'ok': True, 'cleanup_verified': True, 'files': files, 'reason_code': 'PASS'}
+
+    def run_dependency_artifact(
+        self,
+        *,
+        image_ref: str,
+        artifact_tree: Path,
+        projection_tree: Path,
+        artifact_entrypoint: str,
+        target_python_version: str,
+        container_name: str,
+        labels: Mapping[str, str],
+        lock_fd: int | None = None,
+        on_created: Callable[[str], None] | None = None,
+        timeout: int = 60,
+    ) -> dict:
+        if type(timeout) is not int or not 1 <= timeout <= 60:
+            raise RuntimeIsolationError('DEPENDENCY_TIMEOUT_INVALID')
+        mounts = {
+            '/artifact': str(Path(artifact_tree).resolve(strict=True)),
+            '/package-cache': str(Path(projection_tree).resolve(strict=True)),
+        }
+        args = ['-I', '-B', '-c', _DEPENDENCY_ARTIFACT, '/artifact', artifact_entrypoint, target_python_version]
+        result = self._run_dependency_consumer(
+            image_ref=image_ref, args=args, mounts=mounts,
+            tmpfs_dest='/work', tmpfs_bytes=DEPENDENCY_ARTIFACT_TMPFS_BYTES,
+            env_vars=DEPENDENCY_ARTIFACT_ENV, labels=labels, workdir='/work',
+            memory_bytes=128 * 2**20, pids_limit=24, timeout=timeout,
+            container_name=container_name, lock_fd=lock_fd, on_created=on_created, output=None,
+        )
+        ok = (result['attach_exit_code'] == 0 and result['exit_code'] == 0
+              and not result['oom_killed'] and not result['running'])
+        reason = 'PASS' if ok else ('DEPENDENCY_ARTIFACT_OOM' if result['oom_killed'] else 'DEPENDENCY_ARTIFACT_FAILED')
+        return {**result, 'ok': ok, 'cleanup_verified': True, 'reason_code': reason}
+
+    def reconcile_dependency_container(
+        self,
+        *,
+        container_name: str,
+        expected_container_id: str | None,
+        expected_image_digest: str,
+        expected_labels: Mapping[str, str],
+        same_boot: bool,
+        lock_fd: int,
+    ) -> dict:
+        """Verifica identidade e quiescência antes de remover contêiner interrompido."""
+        target = expected_container_id or container_name
+        insp = _dependency_call(self.podman_bin, ['inspect', '--type', 'container', target], lock_fd=lock_fd, timeout=10)
+        if insp.returncode == 0:
+            try:
+                parsed = json.loads(insp.stdout)
+                if type(parsed) is not list or len(parsed) != 1 or type(parsed[0]) is not dict:
+                    raise ValueError
+                entry = parsed[0]
+            except ValueError as exc:
+                raise RuntimeIsolationError('DEPENDENCY_RECONCILE_INSPECT_INVALID') from exc
+            observed_name = str(entry.get('Name') or '').lstrip('/')
+            observed_id = entry.get('Id')
+            observed_digest = entry.get('ImageDigest')
+            observed_labels = (entry.get('Config') or {}).get('Labels') or {}
+            if (observed_name != container_name
+                    or type(observed_id) is not str or not re.fullmatch('[0-9a-f]{64}', observed_id)
+                    or observed_digest != f'sha256:{expected_image_digest}'
+                    or (expected_container_id is not None and observed_id != expected_container_id)
+                    or any(observed_labels.get(k) != v for k, v in expected_labels.items())):
+                raise RuntimeIsolationError('DEPENDENCY_RECONCILE_IDENTITY_MISMATCH')
+            _dependency_call(self.podman_bin, ['rm', '--force', '--time=0', observed_id], lock_fd=lock_fd, timeout=15)
+            exists_id = _dependency_call(self.podman_bin, ['container', 'exists', observed_id], lock_fd=lock_fd, timeout=5)
+            exists_name = _dependency_call(self.podman_bin, ['container', 'exists', container_name], lock_fd=lock_fd, timeout=5)
+            if exists_id.returncode != 1 or exists_name.returncode != 1:
+                raise RuntimeIsolationError('DEPENDENCY_CLEANUP_UNVERIFIED')
+            return {'status': 'REMOVED', 'observed_container_id': observed_id}
+
+        exists_name = _dependency_call(self.podman_bin, ['container', 'exists', container_name], lock_fd=lock_fd, timeout=5)
+        if exists_name.returncode == 0:
+            raise RuntimeIsolationError('DEPENDENCY_RECONCILE_IDENTITY_MISMATCH')
+        if exists_name.returncode != 1:
+            raise RuntimeIsolationError('RUNTIME_INFRA_ERROR')
+        if expected_container_id is not None:
+            exists_id = _dependency_call(self.podman_bin, ['container', 'exists', expected_container_id], lock_fd=lock_fd, timeout=5)
+            if exists_id.returncode == 0:
+                raise RuntimeIsolationError('DEPENDENCY_RECONCILE_IDENTITY_MISMATCH')
+            if exists_id.returncode != 1:
+                raise RuntimeIsolationError('RUNTIME_INFRA_ERROR')
+            return {'status': 'ABSENT', 'observed_container_id': expected_container_id}
+        if not same_boot:
+            return {'status': 'ABSENT', 'observed_container_id': None}
+        raise RuntimeIsolationError('RUN_DEPENDENCY_UNKNOWN')
 
     def verify_image_present(self, image_ref: str) -> dict:
         if not isinstance(image_ref, str) or not IMAGE_REF_RE.fullmatch(image_ref):
