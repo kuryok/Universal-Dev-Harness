@@ -1,6 +1,6 @@
 # Tarefas — Change 7 (`provision-profile-and-external-dependencies`)
 
-**Branch:** `feat/change7-provision-profile-and-external-dependencies`. **Estado:** T1–T3 concluídos; deltas de T2–T4 aprovados pelo usuário em 04/12/2026. Próximo incremento: T4.
+**Branch:** `feat/change7-provision-profile-and-external-dependencies`. **Estado:** Concluído (T1–T4 verificados, R2/F-02 `PASS`, gates finais `PASS`, pronto para integração em `main`).
 
 - [x] **Aprovação da proposta e do contrato fechado de T1** — Validada em 4 rodadas R2/F-02 (`0` bloqueantes técnicos) e aprovada pelo usuário em 04/12/2026 ([proposta](proposal.md): recorte T1–T4, subcontrato de política de dependências de `B2.7`, perfil pure-wheel `python3-wheels-web-v1`, transporte UDS `/provision-ipc:ro` zero-egress-IP, worker stdlib wheel-only na imagem `provision`, contrato fechado e arquivos permitidos de T1).
 - [x] **T1 — Política determinística de dependências, lockfile, scripts e elevação `FAST → STANDARD` (`B2.4`/`B2.5`/subcontrato `B2.7`/`ADR-023`/`ADR-025`, `C7-01`).** `udh/dependency_policy.py` e `tests/test_dependency_policy.py` implementados em Python 3 stdlib (zero rede, zero Podman, zero migração SQLite). Candidato `d062666`, verificado com `24/24` focados e `287/287` complementares (`0` skipped, `132,856 s`, com Pi local e OpenSpec 2.1.1), revisão independente R2/F-02 `PASS`.
@@ -49,7 +49,7 @@
   | `runtime/provision-image-manifest.json` | `b9b785ab807c79b33df046cc0cc4481dd5b19b4081d9a2fa0799fc2ce379db74` |
   | `tests/test_provision.py` | `0ece262e5ff7437fbf1511e40483d9fc4c490221bbd38594ce13b74bd62b01fd` |
 
-- [ ] **T4 — Consumo offline, SQLite `v13` e evidências (`C7-04`).** [Delta de contrato e verificação](t4-offline-install-and-persistence.md); depende de T3 verificado.
+- [x] **T4 — Consumo offline, SQLite `v13` e evidências (`C7-04`).** [Delta de contrato e verificação](t4-offline-install-and-persistence.md). Candidato `bef127e`.
 
   **R2/F-02 documental T2–T4 — `PASS` na rodada 4**, em contexto independente sobre a base `f9e0387`. Encerrados os achados de vínculo de sessão e recibo final, recuperação concorrente, identidade de build/artefato, limites e gates de promoção/handoff legados. A revisão confirmou os hashes abaixo. Checagem de links e whitespace concluída; sondagens locais de viabilidade feitas em Podman rootless. O usuário aprovou os três contratos em 04/12/2026.
 
@@ -59,4 +59,18 @@
   | T3 | `cf5ba0ead483659e63e90e3bdfe93c423a7f899f2a1d5bea0390e8c4e085f869` |
   | T4 | `7a1f3fc9c86e8ae8fd6bdab57334107b33c64ecdc1f954eb7bc7305c4f765b70` |
 
-- [ ] **Fechamento** — Suíte complementar completa (`0` skipped), `doctor --conformance` `READY`, `4/4` POCs `PASS`, `50/50` AT selados (`v1–v6`) `PASS`, revisão independente R2/F-02 `PASS`, `verification-summary.json` (`<= 32 KiB`), sincronização documental e integração em `main`.
+  **R2/F-02 de código T4:** rodada 1 (`CHANGES_REQUESTED`: 2 BLOCKER, 6 MAJOR, 6 MINOR) corrigiu manutenção de `UNKNOWN` quando cleanup não é verificado, enquadramento/colisões e erros em `read_dependency_build`, publicação de projeção/artefato somente após `binding_ok` em `BEGIN IMMEDIATE`, revalidação de `route_policy_sha256`/`target_python_version`, ordem hash-antes-de-decode em `read_dependency_evidence`, elegibilidade de retry em revisão anterior, checagens de integridade `deep_check` e cobertura de testes. Rodada 2 (`CHANGES_REQUESTED`: 0 BLOCKER, 1 MAJOR, 4 MINOR) moveu a checagem de `mediator.trust_store` para antes de `run_lock`/`STARTED`, protegeu `RecursionError` e truncamento em `read_dependency_build`, endureceu colisões casefold em `_materialize_commit_snapshot`, checou `projection_sha256 IS NULL` em `PREPARE/ERROR` e removeu imports sem uso. Rodada 3 (`PASS`: `0 BLOCKER / 0 MAJOR / 0 MINOR`, contexto independente `e75d5032-cca1-4d61-a8ba-a1dc12980be0`) confirmou os 9 arquivos do candidato `bef127e`.
+
+  | Arquivo do candidato T4 revisado (`bef127e`) | SHA-256 |
+  |---|---|
+  | `udh/dependency_workflow.py` | `ea8a0ea88060295d0801477076247a92a5f8f927b9a5a816b999b6b4f7f1b304` |
+  | `udh/package_store.py` | `c7fa5f4b36bd164c669c9b2845db830041bc650450d0ddc1422273216a2d0b9c` |
+  | `udh/migrations.py` | `3a693465fa430b00c91993c6fa1877cae8298090a84a2a95dd06d054e435c92c` |
+  | `udh/store.py` | `d1735f33dea6b0888b326dc659c222e03e62761850f53ebd4074725d01a98cc3` |
+  | `udh/service.py` | `20547cf6f3b567633388a0165ff69ee1adb65e018236a19cc38767d5d701d068` |
+  | `udh/ticket_store.py` | `303fd0e928f967b49ca9371874c39f7f0b61e870283a7335935bed6c7db7f668` |
+  | `udh/trust_store.py` | `542f2d8b18e2f9f4b06a0603680d3c8eaaa1cd2b18d79d0c13518e9df19def58` |
+  | `udh/runtime.py` | `5bd89cd770c55f105eaaec91a30be7978420e9ed16fa2a0c4c2a6425511ce6b5` |
+  | `tests/test_offline_dependencies.py` | `1e6c08cbcfc1321690fec97532e205d7904e453e7348df3aaf693fe6cdbd8913` |
+
+- [x] **Fechamento** — Verificado sobre `bef127e` em Linux nativo Debian com Podman rootless 5.4.2: `15/15` focados de T4 (`20,289 s`), `341/341` complementares (`0` skipped, `164,432 s`, Pi local + OpenSpec 2.1.1), `doctor --conformance` `READY` (`pi` 1.2.0 + `opencode` 1.18.35), `4/4` POCs `PASS` (`23,607 s`), `50/50` AT selados (`v1–v6`: `10/10`, `11/11`, `13/13`, `16/16` com `0` infra na reexecução limpa de `v6_unblock`), R2/F-02 `PASS`, [resumo compacto](verification-summary.json) (`<= 32 KiB`), sincronização documental e integração em `main`. Change 7 não foi exercitado em WSL2 nem contra o PyPI público.
