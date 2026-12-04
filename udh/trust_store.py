@@ -1,6 +1,8 @@
 """Store oficial protegida fora do workspace (selo de AT, artefatos imutáveis, evidências e conformance)."""
 from collections.abc import Sequence
+from contextlib import ExitStack
 from datetime import datetime, timezone
+import fcntl
 import hashlib
 import json
 import os
@@ -140,6 +142,63 @@ class TrustStore:
     def audit_path_for(self, run_id: str) -> Path:
         safe_id = re.sub(r'[^A-Za-z0-9._-]', '_', require_text(run_id, 'Identificador da execução'))
         return self.root / 'audit' / f'{safe_id}.jsonl'
+
+    def append_package_audit(self, run_id: str, record: dict) -> int:
+        """Persiste uma linha redigida do mediador, sem seguir links ou sobrescrever."""
+        require_canonical_uuid(run_id, 'Run da auditoria de pacotes')
+        if record.get('run_id') != run_id or record.get('purpose') != 'pacotes':
+            raise TrustStoreError('Registro de auditoria de pacotes não pertence ao run.')
+        directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        with ExitStack() as stack:
+            root_fd = os.open(self.root, directory_flags)
+            stack.callback(os.close, root_fd)
+            audit_fd = os.open('audit', directory_flags, dir_fd=root_fd)
+            stack.callback(os.close, audit_fd)
+            try:
+                os.mkdir(run_id, 0o700, dir_fd=audit_fd)
+            except FileExistsError:
+                pass
+            run_fd = os.open(run_id, directory_flags, dir_fd=audit_fd)
+            stack.callback(os.close, run_fd)
+            run_info = os.fstat(run_fd)
+            if run_info.st_uid != os.getuid() or stat.S_IMODE(run_info.st_mode) != 0o700:
+                raise TamperingError('Diretório de auditoria de pacotes não é privado.')
+            flags = os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK
+            log_fd = os.open('packages.jsonl', flags, 0o600, dir_fd=run_fd)
+            stack.callback(os.close, log_fd)
+            info = os.fstat(log_fd)
+            if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.getuid()
+                    or stat.S_IMODE(info.st_mode) != 0o600):
+                raise TamperingError('Arquivo de auditoria de pacotes não é privado e regular.')
+            fcntl.flock(log_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            length = os.fstat(log_fd).st_size
+            sequence = 1
+            if length:
+                start = max(0, length - 4097)
+                tail = os.pread(log_fd, length - start, start)
+                previous_boundary = tail.rfind(b'\n', 0, len(tail) - 1)
+                if not tail.endswith(b'\n') or (start and previous_boundary < 0):
+                    raise TamperingError('Auditoria de pacotes possui linha incompleta.')
+                try:
+                    previous = json.loads(tail[previous_boundary + 1:])
+                    if (type(previous) is not dict or previous.get('run_id') != run_id
+                            or previous.get('purpose') != 'pacotes'
+                            or type(previous.get('sequence')) is not int or previous['sequence'] < 1):
+                        raise ValueError
+                except ValueError as exc:
+                    raise TamperingError('Sequência inválida na auditoria de pacotes.') from exc
+                sequence = previous['sequence'] + 1
+            line = _canonical_json_bytes({**record, 'sequence': sequence}) + b'\n'
+            if len(line) > 4096:
+                raise TrustStoreError('Registro de auditoria de pacotes excede 4 KiB.')
+            if os.write(log_fd, line) != len(line):
+                os.ftruncate(log_fd, length)
+                os.fsync(log_fd)
+                raise TrustStoreError('Gravação incompleta da auditoria de pacotes.')
+            os.fsync(log_fd)
+            os.fsync(run_fd)
+            os.fsync(audit_fd)
+            return sequence
 
     def seal_at_suite(self, source_dir: Path, *, scenarios: Sequence[str] = ()) -> dict:
         self.assert_disjoint_from(source_dir)
