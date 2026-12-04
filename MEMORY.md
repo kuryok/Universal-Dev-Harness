@@ -8,9 +8,9 @@ Atualizado: 04/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e confe
 - Governança em [openspec/project.md](openspec/project.md) (`bootstrap/slice1/` congelado, resumos `<= 32 KiB`, 1 branch por change).
 
 ## Próximo passo
-- Branch `feat/change7-provision-profile-and-external-dependencies`: [proposta](openspec/changes/provision-profile-and-external-dependencies/proposal.md) e [tarefas](openspec/changes/provision-profile-and-external-dependencies/tasks.md) do **Change 7** (`B2.1`–`B2.5`/`B2.7`/`ADR-018 A`, recorte T1–T4 + contrato fechado de T1) abertos e aguardando aprovação humana antes de implementar `udh/dependency_policy.py`. Rascunho antigo de `openrouter_free` em `backup/openrouter-free-wip`.
+- Branch `feat/change7-provision-profile-and-external-dependencies`: [proposta](openspec/changes/provision-profile-and-external-dependencies/proposal.md) e [tarefas](openspec/changes/provision-profile-and-external-dependencies/tasks.md) do **Change 7** (`B2.1`–`B2.5`/subcontrato `B2.7`/`ADR-018 A`) aprovados pelo usuário em 04/12/2026; implementando **T1** (`udh/dependency_policy.py` + `tests/test_dependency_policy.py`). T2–T4 exigem deltas aprovados antes de código. Rascunho antigo de `openrouter_free` em `backup/openrouter-free-wip`.
 
 ## Cuidados
 - `B2.4`/`B2.5`, `UX-04`, `DOC-01/02`, `SKILL-01/02`, Codex, Chromium/Chrome, Memorix, Judge e validação completa de navegador/interop `WSL2 (B1.1b)` seguem `NOT_RUN`; ainda não declarar MVP liberável completo.
 - No Windows com WSL2, rodar testes em clone LF dentro do ext4 (`/tmp`) — `core.autocrlf` CRLF no NTFS quebra digests/selos `v1` e sockets UDS. Manifests do Git permanecem intactos; manifests locais WSL2 diferem apenas em `image_digest`/`image_ref`.
-- Não alterar selos `v1–v6`, AT protegidos, `udh/operator.py`, `udh/policy.py`, `udh/__main__.py` nem `runtime/*-manifest.json`; zero arquivos não-`.py` em `udh/`.
+- Não alterar selos `v1–v6`, AT protegidos, `udh/operator.py`, `udh/policy.py`, `udh/__main__.py` nem os 3 manifests OCI existentes (`image-manifest.json`, `opencode-image-manifest.json`, `artifact-image-manifest.json`); zero arquivos não-`.py` em `udh/`.
