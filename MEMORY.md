@@ -8,7 +8,7 @@ Atualizado: 03/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e confe
 - Governança em [openspec/project.md](openspec/project.md) (`bootstrap/slice1/` congelado, resumos `<= 32 KiB`, 1 branch por change).
 
 ## Próximo passo
-- Branch `feat/change6-execution-loop-and-protected-delivery`: T1 (`udh/execution_loop.py`) e T2 (`udh/plan_orchestrator.py`, SQLite `v10`) aprovados R2/F-02 `PASS`. **T3 (`B3.8`: `udh/protected_app.py`, `udh/runtime.py`, SQLite `v11`)** implementado e verificado (`10/10` focados Podman E2E, `257/257` complementares PASS), aguardando revisão R2/F-02 de código. **Delta T4 (`B3.9`)** validado R2/F-02 `PASS` ([spec](openspec/changes/execution-loop-and-protected-delivery/t4-export-and-modality-delivery.md)), pronto para implementar após fechamento de T3. Rascunho antigo de `openrouter_free` em `backup/openrouter-free-wip`.
+- Branch `feat/change6-execution-loop-and-protected-delivery`: T1 (`udh/execution_loop.py`), T2 (`udh/plan_orchestrator.py`, SQLite `v10`), T3 (`udh/protected_app.py`, SQLite `v11`) e T4 (`udh/export_delivery.py`, SQLite `v12`) implementados e aprovados em R2/F-02 (`PASS`). Em WSL2 Debian sobre clone Windows CRLF, `test_execution_loop` (`9/9`), `test_protected_app` (`9/9`, `1` skipped) e `test_export_delivery` (`6/6`) passaram. Falta **Fechamento** em Linux x86_64 rootless completo (LF + Podman + imagens OCI): suíte completa, `doctor --conformance` `READY`, `4/4` POCs, `50/50` AT selados, `verification-summary.json` e merge em `main`. Rascunho antigo de `openrouter_free` em `backup/openrouter-free-wip`.
 
 ## Cuidados
 - `DOC`/`SKILL`, `B2.4`, `B3.8`/`B3.9`, `UX-04`, Codex, Chromium/Chrome e WSL2 seguem `NOT_RUN`; ainda não declarar MVP liberável completo.

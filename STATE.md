@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Atualizado: 03/12/2026. Fase: **Change 5 integrado em `main`; Change 6 em andamento** (`feat/change6-execution-loop-and-protected-delivery` — T1–T2 R2/F-02 `PASS`, T3 implementado/verificado `257/257` PASS aguardando R2/F-02 de código, delta T4 validado R2/F-02 `PASS`).
+Atualizado: 03/12/2026. Fase: **Change 5 integrado em `main`; Change 6 (`T1`–`T4` concluídos e R2/F-02 `PASS`, aguardando Fechamento)** (`feat/change6-execution-loop-and-protected-delivery`).
 
 Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativo: [baseline](Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) + [openspec/project.md](openspec/project.md); [v2.5.1](UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é nota derivada.
 
@@ -14,16 +14,15 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Change 6 (em andamento na branch `feat/change6-execution-loop-and-protected-delivery`):** T1 (`udh/execution_loop.py`, `ADR-014`) e T2 (`udh/plan_orchestrator.py`, SQLite `v10`, `F-02`/`F-05`/smoke `B3.4`) concluídos e aprovados em R2/F-02 (`PASS`). **T3 (`B3.8` — `udh/protected_app.py`, `udh/runtime.py`, SQLite `v11`)** implementado e verificado (`10/10` focados com E2E Podman rootless, `257/257` complementares PASS), aguardando revisão independente R2/F-02 de código. **T4 (`B3.9`)** com [delta validado R2/F-02 `PASS`](openspec/changes/execution-loop-and-protected-delivery/t4-export-and-modality-delivery.md), pendente de código.
+- **Change 6 (T1–T4 concluídos, aguardando Fechamento em Linux x86_64 rootless):** T1 (`udh/execution_loop.py`, `ADR-014`), T2 (`udh/plan_orchestrator.py`, SQLite `v10`, `F-02`/`F-05`/smoke `B3.4`), **T3 (`B3.8` — `udh/protected_app.py`, `udh/runtime.py`, SQLite `v11`)** e **T4 (`B3.9` — `udh/export_delivery.py`, SQLite `v12`, `GUIDE.md` `ADR-028`, smoke standalone e `DELIVERED`/`STALE`)** implementados e aprovados em revisão independente R2/F-02 (`PASS`). Falta rodar o fechamento completo em ambiente Linux x86_64 com Podman/imagens OCI e line endings LF (`doctor --conformance`, `4/4` POCs, `50/50` AT selados `v1–v6`, `verification-summary.json` e merge em `main`).
 - **Restante do produto:** perfil `provision` (`B2.4`/`B2.5`), `DOC-01/02`, `SKILL-01/02`, `UX-04`, terceiro agente (Codex), WSL2 (`B1.1b`), Chromium/Chrome, Memorix, Judge consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Concluir a revisão independente R2/F-02 do código de T3 (`B3.8`) na branch `feat/change6-execution-loop-and-protected-delivery` e implementar T4 (`B3.9`) conforme [t4-export-and-modality-delivery.md](openspec/changes/execution-loop-and-protected-delivery/t4-export-and-modality-delivery.md).
+Executar o **Fechamento** do Change 6 em Linux x86_64 rootless (com line endings LF e imagens OCI carregadas): suíte complementar completa, `doctor --conformance` `READY`, `4/4` POCs, `50/50` AT selados (`v1–v6`), `verification-summary.json` (`<= 32 KiB`) e merge em `main`.
 
 ## Verificação
 
-- `UDH_TEST_DISCOVERY_PI=1 UDH_TEST_OPENSPEC=/home/debian/.config/nvm/versions/node/v26.13.0/bin/openspec python3 -m unittest discover -s tests` (257 PASS em 03/12/2026).
-- Ensaio real de descoberta via Ollama local (`C5-T3b.2b-03`: `qwen2.5:7b-instruct-q4_K_M` PASS até `SPEC_READY`).
-- `PYTHONDONTWRITEBYTECODE=1 python3 -m udh.poc` (4/4 PASS).
+- `tests/test_execution_loop.py` (`9/9` PASS), `tests/test_protected_app.py` (`9/9` PASS, `1` skipped sem Podman) e `tests/test_export_delivery.py` (`6/6` PASS) em WSL2 Debian após limpeza final de T4 (03/12/2026).
+- Suíte completa no WSL2 sobre clone Windows CRLF apresentou 25 erros (`IMAGE_DIGEST_STALE`/selos `v1` por CRLF) e 1 falha (`doctor --conformance` `NOT_READY` sem imagens Podman locais).
 - [README](README.md) para entrada. Não abrir credenciais nem limpar o workspace sem autorização.

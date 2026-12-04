@@ -4,6 +4,7 @@ import json
 
 from .domain import (
     CoreError,
+    require_canonical_uuid,
     require_sha256,
     require_text,
     require_timestamp,
@@ -448,6 +449,85 @@ _EXPECTED_V11 = {
     ('table', 'protected_app_events'): _PROTECTED_APP_EVENTS_SQL.strip(),
 }
 
+_V12_TARGET_ENV_RE = re.compile(r'^[a-z0-9][a-z0-9._-]{0,127}$')
+_V12_REASON_CODE_RE = re.compile(r'^[A-Z][A-Z0-9_]{0,63}$')
+_V12_TRIM_SQL = "trim({field}, char(9)||char(10)||char(11)||char(12)||char(13)||' ')"
+_V12_PROTECTED_APP_ID_CHECK = (
+    "typeof(protected_app_id) = 'text' AND length(protected_app_id) BETWEEN 1 AND 64 "
+    "AND substr(protected_app_id, 1, 1) GLOB '[a-z0-9]' AND protected_app_id NOT GLOB '*[^a-z0-9._-]*' "
+    "AND instr(protected_app_id, '..') = 0"
+)
+_V12_TARGET_ENV_CHECK = (
+    "typeof(target_environment) = 'text' AND length(target_environment) BETWEEN 1 AND 128 "
+    "AND substr(target_environment, 1, 1) GLOB '[a-z0-9]' AND target_environment NOT GLOB '*[^a-z0-9._-]*' "
+    "AND instr(target_environment, '..') = 0"
+)
+_V12_REASON_CODE_CHECK = (
+    "typeof({field}) = 'text' AND length({field}) BETWEEN 1 AND 64 "
+    "AND substr({field}, 1, 1) GLOB '[A-Z]' AND {field} NOT GLOB '*[^A-Z0-9_]*'"
+)
+_V12_DETAIL_CHECK = (
+    "typeof({field}) = 'text' AND length({field}) BETWEEN 1 AND 512 "
+    "AND {field} = trim({field}, char(9)||char(10)||char(11)||char(12)||char(13)||' ') "
+    "AND length(trim({field}, char(9)||char(10)||char(11)||char(12)||char(13)||' ')) > 0"
+)
+
+_DELIVERY_RECORDS_SQL = f'''CREATE TABLE "delivery_records" (
+ delivery_id TEXT PRIMARY KEY NOT NULL CHECK (typeof(delivery_id) = 'text' AND length(delivery_id) = 36),
+ run_id TEXT NOT NULL REFERENCES runs (id) CHECK (typeof(run_id) = 'text'),
+ modality TEXT NOT NULL CHECK (typeof(modality) = 'text' AND modality IN ('protected', 'exported')),
+ target_environment TEXT NOT NULL CHECK ({_V12_TARGET_ENV_CHECK}),
+ environment_fingerprint_sha256 TEXT NOT NULL CHECK ({_V11_SHA256_FIELD.format(field='environment_fingerprint_sha256')}),
+ artifact_digest TEXT NOT NULL CHECK ({_V11_SHA256_FIELD.format(field='artifact_digest')}),
+ stack_profile TEXT NOT NULL CHECK ({_V11_STACK_PROFILE_CHECK}),
+ stack_profile_sha256 TEXT NOT NULL CHECK ({_V11_SHA256_FIELD.format(field='stack_profile_sha256')}),
+ status TEXT NOT NULL CHECK (typeof(status) = 'text' AND status IN ('DELIVERED', 'STALE')),
+ harness_protection_applies INTEGER NOT NULL CHECK (typeof(harness_protection_applies) = 'integer' AND ((modality = 'protected' AND harness_protection_applies = 1) OR (modality = 'exported' AND harness_protection_applies = 0))),
+ protected_app_id TEXT REFERENCES protected_apps (app_id) CHECK ((modality = 'protected' AND protected_app_id IS NOT NULL AND {_V12_PROTECTED_APP_ID_CHECK}) OR (modality = 'exported' AND protected_app_id IS NULL)),
+ bundle_sha256 TEXT CHECK ((modality = 'exported' AND bundle_sha256 IS NOT NULL AND {_V11_SHA256_FIELD.format(field='bundle_sha256')}) OR (modality = 'protected' AND bundle_sha256 IS NULL)),
+ guide_sha256 TEXT CHECK ((modality = 'exported' AND guide_sha256 IS NOT NULL AND {_V11_SHA256_FIELD.format(field='guide_sha256')}) OR (modality = 'protected' AND guide_sha256 IS NULL)),
+ smoke_spec_sha256 TEXT NOT NULL CHECK ({_V11_SHA256_FIELD.format(field='smoke_spec_sha256')}),
+ smoke_evidence_sha256 TEXT NOT NULL CHECK ({_V11_SHA256_FIELD.format(field='smoke_evidence_sha256')}),
+ smoke_summary_ref TEXT NOT NULL CHECK (typeof(smoke_summary_ref) = 'text' AND length(smoke_summary_ref) BETWEEN 1 AND 256 AND smoke_summary_ref = {_V12_TRIM_SQL.format(field='smoke_summary_ref')} AND substr(smoke_summary_ref, 1, 9) = 'evidence/' AND instr(smoke_summary_ref, '..') = 0 AND instr(smoke_summary_ref, char(92)) = 0),
+ unverified_integrations_json TEXT NOT NULL CHECK (typeof(unverified_integrations_json) = 'text' AND json_valid(unverified_integrations_json) AND json_type(unverified_integrations_json) = 'array'),
+ stale_reason_code TEXT CHECK ((status = 'DELIVERED' AND stale_reason_code IS NULL) OR (status = 'STALE' AND stale_reason_code IS NOT NULL AND {_V12_REASON_CODE_CHECK.format(field='stale_reason_code')})),
+ stale_detail TEXT CHECK ((status = 'DELIVERED' AND stale_detail IS NULL) OR (status = 'STALE' AND stale_detail IS NOT NULL AND {_V12_DETAIL_CHECK.format(field='stale_detail')})),
+ revision INTEGER NOT NULL CHECK (typeof(revision) = 'integer' AND ((status = 'DELIVERED' AND revision = 1) OR (status = 'STALE' AND revision = 2))),
+ created_at TEXT NOT NULL CHECK (typeof(created_at) = 'text' AND {_UTC_FIELD.format(field='created_at')}),
+ updated_at TEXT NOT NULL CHECK (typeof(updated_at) = 'text' AND {_UTC_FIELD.format(field='updated_at')})
+)'''
+
+_DELIVERY_RECORD_EVENTS_SQL = f'''CREATE TABLE "delivery_record_events" (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ delivery_id TEXT NOT NULL REFERENCES delivery_records (delivery_id) CHECK (typeof(delivery_id) = 'text' AND length(delivery_id) = 36),
+ revision INTEGER NOT NULL CHECK (typeof(revision) = 'integer' AND revision IN (1, 2)),
+ operation TEXT NOT NULL CHECK (typeof(operation) = 'text' AND ((revision = 1 AND operation = 'RECORD_DELIVERED') OR (revision = 2 AND operation = 'MARK_STALE'))),
+ request_id TEXT NOT NULL UNIQUE CHECK ({_V11_REQUEST_ID_CHECK}),
+ reason_code TEXT CHECK ((operation = 'RECORD_DELIVERED' AND reason_code IS NULL) OR (operation = 'MARK_STALE' AND reason_code IS NOT NULL AND {_V12_REASON_CODE_CHECK.format(field='reason_code')})),
+ detail TEXT CHECK ((operation = 'RECORD_DELIVERED' AND detail IS NULL) OR (operation = 'MARK_STALE' AND detail IS NOT NULL AND {_V12_DETAIL_CHECK.format(field='detail')})),
+ created_at TEXT NOT NULL CHECK (typeof(created_at) = 'text' AND {_UTC_FIELD.format(field='created_at')}),
+ UNIQUE (delivery_id, revision)
+)'''
+
+_IDX_DELIVERY_RECORDS_ACTIVE_EXPORTED_SQL = (
+    'CREATE UNIQUE INDEX "idx_delivery_records_active_exported_slot" '
+    'ON "delivery_records" (run_id, target_environment) '
+    "WHERE status = 'DELIVERED' AND modality = 'exported'"
+)
+_IDX_DELIVERY_RECORDS_ACTIVE_PROTECTED_SQL = (
+    'CREATE UNIQUE INDEX "idx_delivery_records_active_protected_app" '
+    'ON "delivery_records" (protected_app_id, target_environment) '
+    "WHERE status = 'DELIVERED' AND protected_app_id IS NOT NULL"
+)
+
+_EXPECTED_V12 = {
+    **_EXPECTED_V11,
+    ('table', 'delivery_records'): _DELIVERY_RECORDS_SQL.strip(),
+    ('table', 'delivery_record_events'): _DELIVERY_RECORD_EVENTS_SQL.strip(),
+    ('index', 'idx_delivery_records_active_exported_slot'): _IDX_DELIVERY_RECORDS_ACTIVE_EXPORTED_SQL.strip(),
+    ('index', 'idx_delivery_records_active_protected_app'): _IDX_DELIVERY_RECORDS_ACTIVE_PROTECTED_SQL.strip(),
+}
+
 
 def compute_purge_confirmation_sha256(app_id: str, data_volume_id: str, expected_revision: int) -> str:
     """Calcula SHA-256 canônico da confirmação explícita para exclusão permanente de /data."""
@@ -520,6 +600,10 @@ def validate_schema_v10(connection):
 
 def validate_schema_v11(connection):
     _validate_ledger_schema(connection, _EXPECTED_V11, 11)
+
+
+def validate_schema_v12(connection):
+    _validate_ledger_schema(connection, _EXPECTED_V12, 12)
 
 
 def _validate_v11_stack_profile(value: object) -> str:
@@ -709,6 +793,128 @@ def check_v10_integrity(connection, store) -> None:
             if type(dur) not in (int, float) or not math.isfinite(float(dur)) or float(dur) < 0.0:
                 raise CoreError('duration_seconds inválido em ticket_execution_attempts.')
             require_timestamp(row['created_at'])
+
+
+def check_v12_integrity(connection, store) -> None:
+    """Valida integridade estrutural e replay determinístico de delivery_records (v12)."""
+    record_rows = connection.execute('SELECT * FROM "delivery_records" ORDER BY delivery_id').fetchall()
+    event_rows = connection.execute('SELECT * FROM "delivery_record_events" ORDER BY delivery_id, revision').fetchall()
+
+    records_by_id: dict[str, object] = {}
+    for row in record_rows:
+        delivery_id = require_canonical_uuid(row['delivery_id'], 'delivery_id em delivery_records')
+        run = store._load_v4(connection, row['run_id'])
+        if run.state != 'DONE':
+            raise CoreError('delivery_records exige run em estado DONE.')
+        modality = row['modality']
+        if modality not in ('protected', 'exported'):
+            raise CoreError('modality inválido em delivery_records.')
+        target_env = row['target_environment']
+        if type(target_env) is not str or '..' in target_env or not _V12_TARGET_ENV_RE.fullmatch(target_env):
+            raise CoreError('target_environment inválido em delivery_records.')
+        require_sha256(row['environment_fingerprint_sha256'], 'environment_fingerprint_sha256 em delivery_records')
+        require_sha256(row['artifact_digest'], 'artifact_digest em delivery_records')
+        _validate_v11_stack_profile(row['stack_profile'])
+        require_sha256(row['stack_profile_sha256'], 'stack_profile_sha256 em delivery_records')
+        status = row['status']
+        if status not in ('DELIVERED', 'STALE'):
+            raise CoreError('status inválido em delivery_records.')
+        hpa = row['harness_protection_applies']
+        if type(hpa) is not int or hpa != (1 if modality == 'protected' else 0):
+            raise CoreError('harness_protection_applies inconsistente em delivery_records.')
+        if modality == 'protected':
+            app_id = row['protected_app_id']
+            if type(app_id) is not str or '..' in app_id or not _V11_APP_ID_RE.fullmatch(app_id):
+                raise CoreError('protected_app_id inválido em delivery_records.')
+            if row['bundle_sha256'] is not None or row['guide_sha256'] is not None:
+                raise CoreError('bundle_sha256/guide_sha256 devem ser NULL em modalidade protected.')
+        else:
+            if row['protected_app_id'] is not None:
+                raise CoreError('protected_app_id deve ser NULL em modalidade exported.')
+            require_sha256(row['bundle_sha256'], 'bundle_sha256 em delivery_records')
+            require_sha256(row['guide_sha256'], 'guide_sha256 em delivery_records')
+        require_sha256(row['smoke_spec_sha256'], 'smoke_spec_sha256 em delivery_records')
+        require_sha256(row['smoke_evidence_sha256'], 'smoke_evidence_sha256 em delivery_records')
+        ref = row['smoke_summary_ref']
+        ref_re = re.compile(rf'^evidence/{re.escape(run.run_id)}/[0-9a-f]{{16}}\.json$')
+        if type(ref) is not str or len(ref) > 256 or not ref_re.fullmatch(ref):
+            raise CoreError('smoke_summary_ref inválido em delivery_records.')
+        unverified = strict_json_loads(row['unverified_integrations_json'], 'unverified_integrations_json em delivery_records')
+        if (type(unverified) is not list or len(unverified) > 32
+                or any(type(item) is not str or not 1 <= len(item) <= 128 or item != item.strip() or not item.strip()
+                       for item in unverified)):
+            raise CoreError('unverified_integrations_json inválido em delivery_records.')
+        if status == 'DELIVERED':
+            if row['revision'] != 1 or row['stale_reason_code'] is not None or row['stale_detail'] is not None:
+                raise CoreError('Campos stale inconsistentes para registro DELIVERED.')
+        else:
+            rc = row['stale_reason_code']
+            det = row['stale_detail']
+            if (row['revision'] != 2
+                    or type(rc) is not str or not _V12_REASON_CODE_RE.fullmatch(rc)
+                    or type(det) is not str or not 1 <= len(det) <= 512 or det != det.strip() or not det.strip()):
+                raise CoreError('Campos stale inconsistentes para registro STALE.')
+        require_timestamp(row['created_at'])
+        require_timestamp(row['updated_at'])
+        records_by_id[delivery_id] = row
+
+    events_by_delivery: dict[str, list] = {}
+    for ev in event_rows:
+        delivery_id = require_canonical_uuid(ev['delivery_id'], 'delivery_id em delivery_record_events')
+        if delivery_id not in records_by_id:
+            raise CoreError('Evento órfão em delivery_record_events.')
+        req_id = ev['request_id']
+        if type(req_id) is not str or not req_id.strip() or req_id != req_id.strip():
+            raise CoreError('request_id inválido em delivery_record_events.')
+        require_timestamp(ev['created_at'])
+        events_by_delivery.setdefault(delivery_id, []).append(ev)
+
+    for delivery_id, row in records_by_id.items():
+        events = events_by_delivery.get(delivery_id, [])
+        expected_revisions = [1] if row['status'] == 'DELIVERED' else [1, 2]
+        if [ev['revision'] for ev in events] != expected_revisions:
+            raise CoreError('Sequência de revisões inválida em delivery_record_events.')
+        ev0 = events[0]
+        if ev0['operation'] != 'RECORD_DELIVERED' or ev0['reason_code'] is not None or ev0['detail'] is not None:
+            raise CoreError('Evento inicial inválido em delivery_record_events.')
+        if row['status'] == 'STALE':
+            ev1 = events[1]
+            if (ev1['operation'] != 'MARK_STALE'
+                    or ev1['reason_code'] != row['stale_reason_code']
+                    or ev1['detail'] != row['stale_detail']):
+                raise CoreError('Evento MARK_STALE divergente em delivery_record_events.')
+        if row['created_at'] != events[0]['created_at'] or row['updated_at'] != events[-1]['created_at']:
+            raise CoreError('Timestamps de delivery_records divergem do ledger de eventos.')
+
+
+def migrate_v12(store):
+    """Migração opt-in v11 → v12 para entregas por modalidade (protected vs exported/STALE)."""
+    with store._connection('rw') as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        try:
+            version = connection.execute('PRAGMA user_version').fetchone()[0]
+            if version not in (11, 12):
+                raise CoreError('Migração para v12 exige banco SQLite v11 válido.')
+            (validate_schema_v11 if version == 11 else validate_schema_v12)(connection)
+            check_integrity_v4(connection, store)
+            store._check_managed_integrity(connection, allow_started=True)
+            store._check_contract_integrity(connection)
+            store._check_acceptance_integrity(connection)
+            check_v10_integrity(connection, store)
+            check_v11_integrity(connection, store)
+            if version == 11:
+                connection.execute(_DELIVERY_RECORDS_SQL)
+                connection.execute(_DELIVERY_RECORD_EVENTS_SQL)
+                connection.execute(_IDX_DELIVERY_RECORDS_ACTIVE_EXPORTED_SQL)
+                connection.execute(_IDX_DELIVERY_RECORDS_ACTIVE_PROTECTED_SQL)
+                connection.execute('PRAGMA user_version = 12')
+                validate_schema_v12(connection)
+            check_v12_integrity(connection, store)
+            connection.commit()
+            return {'schema_version': 12, 'changed': version == 11}
+        except BaseException:
+            connection.rollback()
+            raise
 
 
 def migrate_v11(store):

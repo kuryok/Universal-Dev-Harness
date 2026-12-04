@@ -18,7 +18,6 @@ from .migrations import (
     _V11_APP_ID_RE,
     _V11_VOLUME_ID_RE,
     compute_purge_confirmation_sha256,
-    validate_schema_v11,
 )
 from .preview import (
     PreviewError,
@@ -540,15 +539,13 @@ class ProtectedAppStore:
         self.store = core_service.store
         self.data_root = Path(data_root)
 
-    @staticmethod
-    def _require_v11(connection) -> None:
-        version = connection.execute('PRAGMA user_version').fetchone()[0]
-        if version != 11:
+    def _require_v11(self, connection) -> None:
+        version = self.store._validate_schema(connection)
+        if version < 11:
             raise ProtectedAppError(
-                f'Execução protegida B3.8 exige banco SQLite v11 (atual: v{version}). Execute migrate(11) explicitamente.',
+                f'Execução protegida B3.8 exige banco SQLite v11+ (atual: v{version}). Execute migrate(11) explicitamente.',
                 reason_code='PROTECTED_APP_SCHEMA_REQUIRED',
             )
-        validate_schema_v11(connection)
 
     @staticmethod
     def _row_to_app(row, *, data_root: Path) -> dict:

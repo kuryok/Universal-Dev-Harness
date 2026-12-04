@@ -403,6 +403,10 @@ class CoreService:
         )
 
     def migrate(self, target=2, *, context=None) -> dict:
+        if type(target) is int and target == 12:
+            if context is not None:
+                raise AuthorizationError('Contexto administrativo legado não autoriza migração para v12.')
+            return self.store.migrate_v12()
         if type(target) is int and target == 11:
             if context is not None:
                 raise AuthorizationError('Contexto administrativo legado não autoriza migração para v11.')
