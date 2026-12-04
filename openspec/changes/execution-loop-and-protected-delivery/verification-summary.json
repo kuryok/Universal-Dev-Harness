@@ -1,0 +1,169 @@
+{
+  "schema": 1,
+  "date": "2026-12-04",
+  "change": "execution-loop-and-protected-delivery",
+  "classification": "change6-backend-mvp-offline-gates-and-r2-pass",
+  "branch": "feat/change6-execution-loop-and-protected-delivery",
+  "candidate_ref": "b52f7195784aa3381dfdf8da5ea33d3940bf96bf",
+  "sealed_at_ref": "bd6476403f24c547df3ac1c2a3c8c5c85783e55e",
+  "note_between_refs": "Entre bd6476403f24c547df3ac1c2a3c8c5c85783e55e e b52f7195784aa3381dfdf8da5ea33d3940bf96bf apenas udh/gateway.py (_slots.acquire(timeout=0.1)), udh/poc.py (sleep 3 em POC-01) e tests/test_guided_ui.py (timeout HTTP 30.0s nas chamadas Podman E2E) foram alterados para estabilidade em WSL2. Todos os módulos do Core cobertos pelos 50 AT selados (udh/store.py, udh/service.py, udh/policy.py, udh/operator.py, udh/__main__.py, udh/domain.py, udh/migrations.py, udh/transitions.py), todos os módulos novos/alterados de T1–T4 do Change 6 e runtime/* permaneceram bit-a-bit idênticos.",
+  "merge_readiness": "READY_FOR_MERGE",
+  "execution_environment": {
+    "platform": "Linux x86_64 rootless sob WSL2 Debian (6.6.87.2-microsoft-standard-WSL2)",
+    "podman_version": "5.4.2",
+    "podman_rootless": true,
+    "python_version": "3.13.5",
+    "openspec_cli_version": "2.1.1"
+  },
+  "images_oci": {
+    "note": "Os manifests no Git permanecem inalterados. No clone efêmero LF em WSL2, os 3 manifests locais em /home/debian/udh-verify-f2db/runtime/ foram validados com zero divergência em bridge_sha256, at_runner_sha256, preview_bridge_sha256, pi_version (1.2.0) e opencode_version (1.18.35), diferindo apenas em image_digest/image_ref gerados localmente pelo Podman 5.4.2.",
+    "pi": {
+      "repository": "localhost/udh-runtime",
+      "git_manifest_digest": "sha256:bed9a71a98bb1bf224bd5e64bde7276f914867330229624384ce91cd7e72b8a3",
+      "wsl2_verified_digest": "sha256:2c4fdf2207986490841ed9f5fd32d9e4cf8207dd289125f32bf93d7f25369885",
+      "git_manifest_status": "unchanged-from-change2"
+    },
+    "opencode": {
+      "repository": "localhost/udh-runtime-opencode",
+      "git_manifest_digest": "sha256:7af7a5d4922697c3fa8fca54a40d971b2b8f6e5bf2d625b34a26f3a6a773e770",
+      "wsl2_verified_digest": "sha256:83990c7b05be5c008ec66e85e541e55584fb3209e3f6274cf5dd894c322c0baf",
+      "git_manifest_status": "unchanged-from-change3"
+    },
+    "artifact": {
+      "repository": "localhost/udh-runtime-artifact",
+      "git_manifest_digest": "sha256:0eda589885348c6084ba1e3d028c77f3fd0096a2476cb5a242b70d929fe5af8f",
+      "wsl2_verified_digest": "sha256:1beab677e928835f585ef38952cb32808c4a24073cc8a5b3feb3507aa7d1640c",
+      "git_manifest_status": "unchanged-from-change4"
+    }
+  },
+  "candidate_hashes": {
+    "udh/execution_loop.py": "c0758336c6d80d013c2f8fde6e74a85429cbf9c14aae0024be0f66ac222c66ce",
+    "udh/plan_orchestrator.py": "25da40ce8de8500b026443071a6c6a4c7c8dbf91f62a2fe9a040e687b11c2f8c",
+    "udh/protected_app.py": "406146ece2452b28d9edfb1bba8b4ebb8f3c354a1cef1af86e3f1b5a9a034bd6",
+    "udh/export_delivery.py": "43662b7b527b8a1822d52761239418f227be8873db424e1baa140fd211809717",
+    "udh/runtime.py": "741d5f747d117fa89f544ad7d7697ceeb2fd47f728905e4506e5b4ab63ba45a5",
+    "udh/migrations.py": "8ac1613ea17508656f3f7013b5f578e90f160e9760868b8603cf75946b5d2cc5",
+    "udh/store.py": "3686c36139f695a0c26a04c76656f442f5608b070f83441c70e1bd00e67a7647",
+    "udh/ticket_store.py": "d3c3b2f4aa75bde720acc1023ce1a139afc44e6e681be92001e48f5a26ea9846",
+    "udh/service.py": "65a23908f40aa9a08d8830b3778b83ba5fa1454079c4e6d14ee7667ceb2a3106",
+    "udh/gateway.py": "d3f944179d43b06682f69151107706495301b921ec8aa82b822a1e005557cc4e",
+    "udh/poc.py": "2ee85667bf49e238c9b20b6639610c7eb70e65c67a9ea966ce094fa745ca6d26"
+  },
+  "complementary_tests": {
+    "ref": "b52f7195784aa3381dfdf8da5ea33d3940bf96bf",
+    "status": "PASS",
+    "tests_run": 263,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "duration_seconds": 796.463,
+    "flags": {
+      "UDH_TEST_DISCOVERY_PI": "1",
+      "UDH_TEST_OPENSPEC": "/home/debian/.local/bin/openspec (2.1.1)"
+    },
+    "highlights": [
+      "T1 (C6-01): execution_loop (9/9) — orçamento fail-closed, bloqueio imediato em política/integridade, AWAITING_INDEPENDENT_REVIEW e cartões ADR-025",
+      "T2 (C6-02): plan_orchestrator + SQLite v10 (13/13) — DAG multi-ticket, troca Pi -> OpenCode, bloqueio em F-02 pendente, verificação integrada F-05 e smoke B3.4 E2E Podman",
+      "T3 (C6-03): protected_app + runtime protected + SQLite v11 (10/10) — volume /data persistente separado de /artifact:ro, anti-symlink, noexec/nosuid/nodev com checagem via podman inspect, update/remove/reinstall/purge E2E Podman",
+      "T4 (C6-04): export_delivery + SQLite v12 (6/6) — pacote autocontido + GUIDE.md ADR-028/B3.9, smoke standalone sem preview_bridge.py e entrega/staleness por modalidade (protected vs exported)"
+    ]
+  },
+  "doctor_conformance_live": {
+    "ref": "b52f7195784aa3381dfdf8da5ea33d3940bf96bf",
+    "overall_status": "READY",
+    "conformant_adapters": ["pi", "opencode"],
+    "conformance_tool_modes": {
+      "pi": "zero_tools",
+      "opencode": "zero_tools"
+    }
+  },
+  "pocs_live": {
+    "ref": "b52f7195784aa3381dfdf8da5ea33d3940bf96bf",
+    "overall_verdict": "PASS",
+    "elapsed_seconds": 161.396,
+    "POC-01": "PASS",
+    "POC-02": "PASS",
+    "POC-03": "PASS",
+    "POC-04": "PASS"
+  },
+  "sealed_acceptance_suites": {
+    "ref": "bd6476403f24c547df3ac1c2a3c8c5c85783e55e",
+    "v6_unblock": {
+      "at_version": "sha256:7196e5f4eea1fc78806efcdbd2b1e231446b2632937d5aff69c4f2f8bf0d9b37",
+      "tests_run": 16,
+      "passed": 16,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "audit_calls": 439,
+      "infra_issues": 0,
+      "temporary_removed": true,
+      "report_sha256": "7b799cc985afcab43f728164bfda569d080c3f22aed83160c81f93fd06e3caca"
+    },
+    "v5_block": {
+      "at_version": "sha256:182d2ba72a7b5dfb5648e650577dcc3bbbbd67048c72a3bf959406ce7dd89ac6",
+      "tests_run": 13,
+      "passed": 13,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "audit_calls": 171,
+      "infra_issues": 0,
+      "temporary_removed": true,
+      "report_sha256": "c4216662a054aa87299e1324acdf92d0c21331ec6c605a6272ce6aa730206936"
+    },
+    "v2_policy": {
+      "at_version": "sha256:438ce43f70e0137115f2c30920623eabf5bfd042035958951fdaafa151e41f3f",
+      "tests_run": 11,
+      "passed": 11,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "audit_calls": 55,
+      "infra_issues": 0,
+      "temporary_removed": true,
+      "report_sha256": "62bc224b86bedfb084b799fa15b9f458e3df44f8f008adb35f3b4f717a070d74"
+    },
+    "v1_core": {
+      "at_version": "sha256:e6056d5bec095d4023b1a30286dc978d000e3d0b3e8ab19f4642da8c84bab704",
+      "tests_run": 10,
+      "passed": 10,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "audit_calls": 49,
+      "infra_issues": 0,
+      "temporary_removed": true,
+      "report_sha256": "0f4b4da40f92437f23b7c65edcfd7c26a42bcc9df68fe2d31662f3d96411bf9c"
+    }
+  },
+  "independent_review_r2": {
+    "status": "PASS",
+    "incremental_reviews": {
+      "T1": "PASS (rodada 2, 02/12/2026)",
+      "T2": "PASS (rodada 2, 02/12/2026)",
+      "T3": "PASS (03/12/2026, 0 bloqueantes)",
+      "T4": "PASS (03/12/2026, 0 bloqueantes)"
+    },
+    "consolidated_ref": "b52f7195784aa3381dfdf8da5ea33d3940bf96bf",
+    "context": "separate-readonly-subagent",
+    "final_review_conversation_id": "1951075c-5dce-4491-8883-185378934022",
+    "unresolved_findings": [],
+    "minor_notes": [
+      "udh/store.py:1 docstring ainda menciona (v1-v11); mantido intocado para preservar hashes bit-a-bit de bd64764/b52f719."
+    ]
+  },
+  "change6_acceptance_status": {
+    "C6-01_ADR-014_execution_loop": "VERIFIED_COMPLEMENTARY",
+    "C6-02_DAG_F05_B3_4_smoke": "VERIFIED_COMPLEMENTARY_AND_PODMAN_E2E",
+    "C6-03_B3_8_protected_app": "VERIFIED_COMPLEMENTARY_AND_PODMAN_E2E",
+    "C6-04_B3_9_export_and_modality_delivery": "VERIFIED_COMPLEMENTARY_AND_STANDALONE_SMOKE"
+  },
+  "not_run": [
+    "Perfil provision e dependências externas (B2.4/B2.5)",
+    "Expansão da interface guiada (UX-04)",
+    "DOC-01/02, SKILL-01/02",
+    "Terceiro agente (Codex), Memorix, Judge consultivo e instalador",
+    "Chromium/Chrome e validação completa de interop/navegador em WSL2 (B1.1b)"
+  ]
+}

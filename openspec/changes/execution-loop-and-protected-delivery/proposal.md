@@ -1,6 +1,6 @@
 # Change 6 — Loop de execução limitada e entrega protegida/exportável (`ADR-014`, `B3.8`, `B3.9`)
 
-- **Estado:** Proposta e T1 aprovados em 02/12/2026; T1 implementado e endurecido após revisão independente R2/F-02. T2–T4 aguardam deltas de contrato e aprovação antes de código.
+- **Estado:** Proposta e T1–T4 concluídos, aprovados em revisão independente R2/F-02 (`PASS`) e fechados após verificação completa em 04/12/2026 ([resumo](verification-summary.json)).
 - **Branch:** `feat/change6-execution-loop-and-protected-delivery`, a partir de `main` em `5413c37` (`v0.5-change5-discover-plan-tickets`).
 - **Base normativa:** [baseline rastreado](../../../Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) (Seção 0, ADR-005, ADR-013, ADR-014, ADR-025, ADR-026, ADR-028, B3.4, B3.8, B3.9, F-02, F-03, F-04, F-05) e [governança do projeto](../../project.md).
 
