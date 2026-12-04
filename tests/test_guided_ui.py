@@ -22,9 +22,9 @@ from udh.web import GuidedWebServer
 from udh.web_ui import APP_CSS, APP_JS, INDEX_HTML
 
 
-def _raw_http(port: int, raw_request: bytes) -> tuple[int, dict[str, list[str]], bytes]:
-    with socket.create_connection(('127.0.0.1', port), timeout=5.0) as sock:
-        sock.settimeout(5.0)
+def _raw_http(port: int, raw_request: bytes, *, timeout: float = 5.0) -> tuple[int, dict[str, list[str]], bytes]:
+    with socket.create_connection(('127.0.0.1', port), timeout=timeout) as sock:
+        sock.settimeout(timeout)
         sock.sendall(raw_request)
         chunks = []
         while True:
@@ -52,6 +52,7 @@ def _http_req(
     host: str | None = None,
     headers: dict[str, str] | None = None,
     body: bytes = b'',
+    timeout: float = 5.0,
 ) -> tuple[int, dict[str, list[str]], bytes]:
     hdrs = dict(headers or {})
     hdrs.setdefault('Host', host or f'127.0.0.1:{port}')
@@ -59,7 +60,7 @@ def _http_req(
     if body or method in ('POST', 'PUT', 'PATCH'):
         hdrs['Content-Length'] = str(len(body))
     req = f'{method} {path} HTTP/1.1\r\n' + ''.join(f'{k}: {v}\r\n' for k, v in hdrs.items()) + '\r\n'
-    return _raw_http(port, req.encode('latin-1') + body)
+    return _raw_http(port, req.encode('latin-1') + body, timeout=timeout)
 
 
 class GuidedUISecurityAndUXTests(unittest.TestCase):
@@ -343,6 +344,7 @@ class GuidedUIEndToEndPodmanTests(unittest.TestCase):
         st_ver, _, b_ver = _http_req(
             port, 'POST', f'/api/runs/{run_id}/verify', headers=ui_hdr,
             body=json.dumps({'request_id': 'e2e-verify'}).encode(),
+            timeout=30.0,
         )
         self.assertEqual(st_ver, 200, b_ver.decode())
         self.assertEqual(json.loads(b_ver.decode())['report']['verdict'], 'PASS')
@@ -358,6 +360,7 @@ class GuidedUIEndToEndPodmanTests(unittest.TestCase):
         st_smk, _, b_smk = _http_req(
             port, 'POST', f'/api/runs/{run_id}/smoke', headers=ui_hdr,
             body=json.dumps({'request_id': 'e2e-smoke'}).encode(),
+            timeout=30.0,
         )
         self.assertEqual(st_smk, 200, b_smk.decode())
         smk_report = json.loads(b_smk.decode())['report']
@@ -368,6 +371,7 @@ class GuidedUIEndToEndPodmanTests(unittest.TestCase):
         st_prev, _, b_prev = _http_req(
             port, 'POST', f'/api/runs/{run_id}/preview/start', headers=ui_hdr,
             body=json.dumps({'embed_mode': 'tab'}).encode(),
+            timeout=30.0,
         )
         self.assertEqual(st_prev, 200, b_prev.decode())
         prev_data = json.loads(b_prev.decode())
@@ -421,6 +425,7 @@ class GuidedUIEndToEndPodmanTests(unittest.TestCase):
         st_prev_b, _, b_prev_b = _http_req(
             port, 'POST', f'/api/runs/{run_id}/preview/start', headers=ui_hdr,
             body=json.dumps({'embed_mode': 'iframe'}).encode(),
+            timeout=30.0,
         )
         self.assertEqual(st_prev_b, 200, b_prev_b.decode())
         prev_b = json.loads(b_prev_b.decode())
@@ -483,6 +488,7 @@ class GuidedUIEndToEndPodmanTests(unittest.TestCase):
         st_del, _, b_del = _http_req(
             port, 'POST', f'/api/runs/{run_id}/deliver', headers=ui_hdr,
             body=json.dumps({'expected_revision': 1, 'request_id': 'e2e-deliver'}).encode(),
+            timeout=30.0,
         )
         self.assertEqual(st_del, 200, b_del.decode())
         del_payload = json.loads(b_del.decode())

@@ -170,6 +170,69 @@ class ResourceLimits:
 DEFAULT_DEVELOPER_LIMITS = ResourceLimits(memory_mb=512, pids_limit=96, cpus=1.0, timeout_seconds=60.0)
 DEFAULT_ARTIFACT_LIMITS = ResourceLimits(memory_mb=256, pids_limit=64, cpus=1.0, timeout_seconds=30.0)
 DEFAULT_PREVIEW_LIMITS = ResourceLimits(memory_mb=256, pids_limit=64, cpus=1.0, timeout_seconds=300.0)
+DEFAULT_PROTECTED_LIMITS = ResourceLimits(memory_mb=256, pids_limit=64, cpus=1.0, timeout_seconds=600.0)
+
+_MOUNT_OPT_REJECTION_MARKERS = (
+    'noexec',
+    'nosuid',
+    'nodev',
+    'mount option',
+    'invalid mount',
+    'remount',
+    'invalid argument',
+    'operation not permitted',
+    'einval',
+    'eperm',
+    'unsupported option',
+)
+
+
+def _is_mount_option_rejection(stderr: str) -> bool:
+    low = (stderr or '').lower()
+    return any(marker in low for marker in _MOUNT_OPT_REJECTION_MARKERS)
+
+
+def _extract_data_mount_options(inspection: dict | None) -> tuple[tuple[str, ...], bool]:
+    if not isinstance(inspection, dict):
+        return (), False
+    mounts = inspection.get('Mounts')
+    if not isinstance(mounts, list):
+        return (), False
+    target_mount: dict | None = None
+    for entry in mounts:
+        if isinstance(entry, dict) and entry.get('Destination') == '/data':
+            target_mount = entry
+            break
+    if target_mount is None:
+        return (), False
+
+    opts: list[str] = []
+    seen: set[str] = set()
+
+    def _add(opt: str) -> None:
+        clean = opt.strip().lower()
+        if clean and clean not in seen:
+            seen.add(clean)
+            opts.append(clean)
+
+    raw_opts = target_mount.get('Options')
+    if isinstance(raw_opts, (list, tuple)):
+        for item in raw_opts:
+            if isinstance(item, str):
+                for part in item.split(','):
+                    _add(part)
+    elif isinstance(raw_opts, str):
+        for part in raw_opts.split(','):
+            _add(part)
+
+    rw_flag = target_mount.get('RW')
+    if rw_flag is True:
+        _add('rw')
+    elif rw_flag is False:
+        _add('ro')
+
+    hardened = {'noexec', 'nosuid', 'nodev'}.issubset(seen)
+    return tuple(opts), hardened
 
 
 @dataclass(frozen=True)
@@ -454,6 +517,9 @@ class ArtifactPreviewProcess:
         data_dir: Path,
         podman_bin: str,
         max_lifetime_seconds: float,
+        preview_mode: str = 'demo',
+        data_mount_options: tuple[str, ...] = ('rw',),
+        data_mount_hardened: bool = False,
     ):
         self.container_name = container_name
         self.image_ref = image_ref
@@ -462,6 +528,9 @@ class ArtifactPreviewProcess:
         self.data_dir = Path(data_dir)
         self.podman_bin = podman_bin
         self.max_lifetime_seconds = max_lifetime_seconds
+        self.preview_mode = preview_mode
+        self.data_mount_options = tuple(data_mount_options)
+        self.data_mount_hardened = bool(data_mount_hardened)
         self.started_monotonic = time.monotonic()
         self._lock = threading.Lock()
         self._stopped = False
@@ -824,13 +893,19 @@ class RuntimeManager:
         bridge_path: str | None = None,
         ready_timeout: float = 12.0,
         forbidden_rw_roots: Sequence[Path] = (),
+        harden_data_mount: bool = False,
+        allow_mount_options_fallback: bool = True,
     ) -> ArtifactPreviewProcess:
         """Inicia contêiner isolado do perfil artifact com ponte reversa em /preview-ipc/preview.sock."""
-        if preview_mode not in ('demo', 'smoke'):
-            raise RuntimeIsolationError('preview_mode inválido; esperado "demo" ou "smoke".')
+        if preview_mode not in ('demo', 'smoke', 'protected'):
+            raise RuntimeIsolationError('preview_mode inválido; esperado "demo", "smoke" ou "protected".')
         if type(internal_port) is not int or internal_port < 1024 or internal_port > 65535:
             raise RuntimeIsolationError('internal_port inválido (esperado 1024..65535).')
         require_text(entrypoint, 'Entrypoint do artefato')
+
+        for label, raw_path in (('artifact_dir', artifact_dir), ('data_dir', data_dir), ('ipc_dir', ipc_dir)):
+            if Path(raw_path).is_symlink():
+                raise RuntimeIsolationError(f'SYMLINK_FORBIDDEN: {label} não pode ser symlink.')
 
         if image_ref is None or bridge_path is None:
             manifest = self.load_artifact_manifest()
@@ -841,7 +916,8 @@ class RuntimeManager:
             resolved_bridge_path = bridge_path
         self.verify_image_present(resolved_image_ref)
 
-        effective_limits = limits or DEFAULT_PREVIEW_LIMITS
+        default_limits = DEFAULT_PROTECTED_LIMITS if preview_mode == 'protected' else DEFAULT_PREVIEW_LIMITS
+        effective_limits = limits or default_limits
         mounts = (
             BindMount(Path(artifact_dir), '/artifact', readonly=True),
             BindMount(Path(data_dir), '/data', readonly=False),
@@ -849,9 +925,9 @@ class RuntimeManager:
         )
         validated_mounts = _validate_mounts(mounts, profile='artifact', forbidden_rw_roots=forbidden_rw_roots)
 
-        name = f'udh-artifact-prev-{uuid.uuid4().hex[:16]}'
         uid = os.getuid()
         gid = os.getgid()
+        name_prefix = 'udh-artifact-prot-' if preview_mode == 'protected' else 'udh-artifact-prev-'
 
         command = [
             'python3', '-I', '-B', resolved_bridge_path,
@@ -870,48 +946,70 @@ class RuntimeManager:
             'UDH_PREVIEW_MODE': preview_mode,
         }
 
-        create_cmd = [
-            self.podman_bin, 'create',
-            '--name', name,
-            '--pull=never',
-            '--network=none',
-            '--read-only',
-            '--read-only-tmpfs=false',
-            '--cap-drop=ALL',
-            '--security-opt=no-new-privileges',
-            '--userns=keep-id',
-            f'--user={uid}:{gid}',
-            f'--pids-limit={effective_limits.pids_limit}',
-            f'--memory={effective_limits.memory_mb}m',
-            f'--memory-swap={effective_limits.memory_mb}m',
-            f'--cpus={effective_limits.cpus}',
-            '--workdir=/data',
-        ]
-        for src, dst, readonly in validated_mounts:
-            spec = f'type=bind,source={src},destination={dst}'
-            if readonly:
-                spec += ',readonly=true'
-            create_cmd.extend(['--mount', spec])
-        for key, value in sorted(env.items()):
-            create_cmd.extend(['--env', f'{key}={value}'])
-        create_cmd.append(resolved_image_ref)
-        create_cmd.extend(command)
+        def _create_and_start(use_hardened_data: bool) -> tuple[str | None, str]:
+            container_name = f'{name_prefix}{uuid.uuid4().hex[:16]}'
+            create_cmd = [
+                self.podman_bin, 'create',
+                '--name', container_name,
+                '--pull=never',
+                '--network=none',
+                '--read-only',
+                '--read-only-tmpfs=false',
+                '--cap-drop=ALL',
+                '--security-opt=no-new-privileges',
+                '--userns=keep-id',
+                f'--user={uid}:{gid}',
+                f'--pids-limit={effective_limits.pids_limit}',
+                f'--memory={effective_limits.memory_mb}m',
+                f'--memory-swap={effective_limits.memory_mb}m',
+                f'--cpus={effective_limits.cpus}',
+                '--workdir=/data',
+            ]
+            for src, dst, readonly in validated_mounts:
+                if use_hardened_data and dst == '/data':
+                    create_cmd.extend(['--volume', f'{src}:{dst}:rw,noexec,nosuid,nodev'])
+                else:
+                    spec = f'type=bind,source={src},destination={dst}'
+                    if readonly:
+                        spec += ',readonly=true'
+                    create_cmd.extend(['--mount', spec])
+            for key, value in sorted(env.items()):
+                create_cmd.extend(['--env', f'{key}={value}'])
+            create_cmd.append(resolved_image_ref)
+            create_cmd.extend(command)
 
-        created = subprocess.run(create_cmd, capture_output=True, text=True, timeout=20, check=False)
-        if created.returncode != 0:
-            raise RuntimeIsolationError(f'Falha ao criar contêiner de preview artifact: {created.stderr.strip()[:400]}')
+            created = subprocess.run(create_cmd, capture_output=True, text=True, timeout=20, check=False)
+            if created.returncode != 0:
+                return None, created.stderr.strip()
+
+            started = subprocess.run(
+                [self.podman_bin, 'start', container_name],
+                capture_output=True, text=True, timeout=20, check=False,
+            )
+            if started.returncode != 0:
+                self._cleanup_container(container_name)
+                return None, started.stderr.strip()
+            return container_name, ''
+
+        used_fallback = False
+        name, err_detail = _create_and_start(bool(harden_data_mount))
+        if name is None:
+            if harden_data_mount and allow_mount_options_fallback and _is_mount_option_rejection(err_detail):
+                used_fallback = True
+                name, fallback_err = _create_and_start(False)
+                if name is None:
+                    raise RuntimeIsolationError(
+                        f'Falha ao iniciar contêiner {preview_mode} artifact após fallback: {fallback_err[:400]}'
+                    )
+            else:
+                prefix = 'DATA_MOUNT_HARDENING_FAILED: ' if (harden_data_mount and not allow_mount_options_fallback) else ''
+                raise RuntimeIsolationError(
+                    f'{prefix}Falha ao iniciar contêiner de preview artifact: {err_detail[:400]}'
+                )
 
         resolved_ipc = Path(ipc_dir).resolve(strict=True)
         resolved_data = Path(data_dir).resolve(strict=True)
         sock_path = resolved_ipc / 'preview.sock'
-
-        started = subprocess.run(
-            [self.podman_bin, 'start', name],
-            capture_output=True, text=True, timeout=20, check=False,
-        )
-        if started.returncode != 0:
-            self._cleanup_container(name)
-            raise RuntimeIsolationError(f'Falha ao iniciar contêiner de preview artifact: {started.stderr.strip()[:400]}')
 
         proc = ArtifactPreviewProcess(
             container_name=name,
@@ -921,11 +1019,23 @@ class RuntimeManager:
             data_dir=resolved_data,
             podman_bin=self.podman_bin,
             max_lifetime_seconds=effective_limits.timeout_seconds,
+            preview_mode=preview_mode,
+            data_mount_options=('rw',),
+            data_mount_hardened=False,
         )
 
         deadline = time.monotonic() + ready_timeout
         while time.monotonic() < deadline:
             if sock_path.exists() and not sock_path.is_symlink():
+                if harden_data_mount and not used_fallback:
+                    observed_opts, hardened = _extract_data_mount_options(proc.inspect())
+                    if not hardened and not allow_mount_options_fallback:
+                        proc.stop()
+                        raise RuntimeIsolationError(
+                            'DATA_MOUNT_HARDENING_FAILED: podman inspect não confirmou noexec/nosuid/nodev em /data.'
+                        )
+                    proc.data_mount_options = observed_opts or ('rw',)
+                    proc.data_mount_hardened = hardened
                 return proc
             if not proc.is_running():
                 logs = subprocess.run(

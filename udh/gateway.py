@@ -471,7 +471,8 @@ class _UDSGatewayServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServ
         super().__init__(server_address, _GatewayHandler)
 
     def process_request(self, request, client_address):
-        if not self.gateway._slots.acquire(blocking=False):
+        # Permite concluir o breve teardown do handler anterior sem enfraquecer o limite de concorrência.
+        if not self.gateway._slots.acquire(timeout=0.1):
             try:
                 request.setblocking(False)
                 try:

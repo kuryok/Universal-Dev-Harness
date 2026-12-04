@@ -1,29 +1,26 @@
 # Estado do projeto
 
-Atualizado: 02/12/2026. Fase: **Change 5 (`discover-plan-tickets`) integrado em `main`** — gates offline (225/225, 4/4 POCs, 50/50 AT v1–v6, R2/F-02 PASS) e ensaio ao vivo de `DISC-01` (`C5-T3b.2b-03`) PASS com Pi 1.2.0, Ollama local (`qwen2.5:7b-instruct-q4_K_M`) e OpenSpec 2.1.1.
+Atualizado: 04/12/2026. Fase: **Change 6 concluído, verificado e integrado em `main`** (`v0.6-change6-execution-loop-and-protected-delivery`).
 
 Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativo: [baseline](Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) + [openspec/project.md](openspec/project.md); [v2.5.1](UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é nota derivada.
 
 ## Funciona
 
-- **Core SQLite v1–v4 e extensões Change 5 (SQLite v5–v9):** ledger `transitions`, checkpoints F-03, leitura O(1), Política v2, entrega ADR-028, planos persistidos de tickets (`TICKET-01`), contratos de cobertura B4.2 e sessões de descoberta persistidas (`DISC-01`).
-- **3 imagens OCI dedicadas (`udh/runtime.py`, `runtime/`):** Pi 1.2.0, OpenCode e `artifact-only` sem agentes (`localhost/udh-runtime-artifact`).
-- **Gateway + Handoff F-03 + Troca de Agentes F-03/F-04 (`TICKET-02`):** handoff gerenciado E2E offline verificado PASS (`Pi -> OpenCode + artifact-only`), e 4/4 POCs PASS.
-- **Descoberta e Especificação (`DISC-01`):** fluxo completo validado ao vivo com Pi 1.2.0 em contêiner (`network=none`), skill `grill-with-docs-udh`, inferência local Ollama, bloqueio de respostas não confirmadas e validação de snapshots canônicos com CLI oficial OpenSpec 2.1.1 até `SPEC_READY`.
-- **Verificação geral:** 225/225 complementares, 50/50 AT selados (v1–v6; 714 chamadas, 0 infra), POC-01–04 4/4, revisão independente R2/F-02 PASS e ensaio ao vivo DISC-01 PASS ([resumo](openspec/changes/discover-plan-tickets/verification-summary.json)).
+- **Core SQLite v1–v12:** ledger `transitions`, checkpoints F-03, leitura O(1), Política v2, planos/descoberta Change 5 (`v5–v9`), orquestração DAG (`v10`), execução protegida `B3.8` (`v11`) e entregas por modalidade `B3.9` (`v12`).
+- **3 imagens OCI dedicadas (`udh/runtime.py`, `runtime/`):** Pi 1.2.0, OpenCode 1.18.35 e `artifact-only` sem agentes (`localhost/udh-runtime-artifact`).
+- **Ciclo backend completo (`Change 5` + `Change 6`):** descoberta ao vivo (`DISC-01`), handoff `Pi -> OpenCode`, loop limitado `ADR-014` (`udh/execution_loop.py`), DAG até `F-05` + smoke `B3.4` (`udh/plan_orchestrator.py`), execução protegida persistente `B3.8` com `/data` separado (`udh/protected_app.py`) e exportação autocontida `B3.9` com `GUIDE.md` `ADR-028` e smoke standalone (`udh/export_delivery.py`).
+- **Verificação do Change 6 (`b52f719` em WSL2 Debian LF + Podman 5.4.2):** `263/263` complementares PASS (`0` skipped), `doctor --conformance` `READY` (`pi` + `opencode`), `4/4` POCs PASS (`161.396s`), `50/50` AT selados (`v1–v6` em `bd64764`; `714` chamadas, `0` infra) e R2/F-02 `PASS` ([resumo](openspec/changes/execution-loop-and-protected-delivery/verification-summary.json)).
 
 ## Pendente
 
-- **Change 6 (proposto, aguardando aprovação):** fechar o MVP funcional do backend — loop determinístico limitado de execução/correção por ticket (`ADR-014`) + execução protegida persistente (`B3.8`) + exportação verificada (`B3.9`), antes de expandir a UI (`UX-04`).
-- **Restante do produto:** perfil `provision` (`B2.4`/`B2.5`), `DOC-01/02`, `SKILL-01/02`, `UX-04`, terceiro agente (Codex), WSL2 (`B1.1b`), Chromium/Chrome, Memorix, Judge consultivo e instalador. Ainda não é MVP liberável completo.
+- **Próxima fase (`Change 7`):** perfil `provision` e dependências externas (`B2.4`/`B2.5`) — aguarda proposta/delta e aprovação no OpenSpec antes de código.
+- **Demais itens do produto:** `UX-04` (Change 8), `DOC-01/02`, `SKILL-01/02`, terceiro agente (`Codex`), validação completa de navegador/interop `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Revisar e aprovar a proposta do Change 6 (`execution-loop-and-protected-delivery`) na branch `feat/change6-execution-loop-and-protected-delivery` antes de iniciar a implementação de T1.
+Abrir proposta/especificação do **Change 7** (perfil `provision` / `B2.4`–`B2.5`) em nova branch dedicada a partir de `main` e submeter à aprovação humana antes de implementar.
 
 ## Verificação
 
-- `UDH_TEST_DISCOVERY_PI=1 UDH_TEST_OPENSPEC=/home/debian/.config/nvm/versions/node/v26.13.0/bin/openspec python3 -m unittest discover -s tests` (225 PASS).
-- Ensaio real de descoberta via Ollama local (`C5-T3b.2b-03`: `qwen2.5:7b-instruct-q4_K_M` PASS até `SPEC_READY`).
-- `PYTHONDONTWRITEBYTECODE=1 python3 -m udh.poc` (4/4 PASS).
+- **WSL2 Debian (`6.6.87.2-microsoft-standard-WSL2 x86_64`, clone LF efêmero com manifests locais equivalentes em scripts/versões):** `263/263` complementares PASS (`796.463s`), `doctor --conformance` `READY`, `4/4` POCs PASS e `50/50` AT selados (`v1–v6`) PASS.
 - [README](README.md) para entrada. Não abrir credenciais nem limpar o workspace sem autorização.
