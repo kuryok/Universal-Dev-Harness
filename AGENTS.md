@@ -52,6 +52,8 @@ O `bootstrap/slice1/` permanece congelado (sem novos gates ou selo v7); evidênc
 
 O código da Slice 0 permanece **descartável**, com os limites registrados no relatório. Um Core só significa autoridade única, com módulos separados por responsabilidade (somente arquivos `.py` sob `udh/`); não concentrar todo o sistema em um arquivo.
 
+Os [deltas de T2–T4](openspec/changes/provision-profile-and-external-dependencies/tasks.md#L25) têm parecer documental R2/F-02 `PASS` e aguardam aprovação humana.
+
 ## Quando parar e perguntar
 
 - A tarefa exige tocar em testes de aceite, credenciais, rede ou fora da pasta do projeto.

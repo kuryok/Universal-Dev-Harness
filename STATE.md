@@ -14,12 +14,12 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Change 7 (`provision-profile-and-external-dependencies`):** T2–T4 aguardam deltas aprovados. A integração do mediador, do perfil `provision` e do consumo offline continua pendente.
+- **Change 7 (`provision-profile-and-external-dependencies`):** [deltas de T2–T4](openspec/changes/provision-profile-and-external-dependencies/tasks.md#L25) com R2/F-02 documental `PASS` na rodada 4; aguardam aprovação humana.
 - **Demais itens do produto:** `UX-04` (Change 8), `DOC-01/02`, `SKILL-01/02`, terceiro agente (`Codex`), validação completa de navegador/interop `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Preparar o delta OpenSpec de T2 — mediador para a finalidade `pacotes` — e submeter o contrato e os arquivos permitidos à aprovação antes de implementar.
+Submeter os contratos de T2–T4 à aprovação humana. Com aprovação, implementar primeiro T2 e verificar cada incremento antes de avançar.
 
 ## Verificação
 

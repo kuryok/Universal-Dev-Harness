@@ -1,6 +1,6 @@
 # Tarefas — Change 7 (`provision-profile-and-external-dependencies`)
 
-**Branch:** `feat/change7-provision-profile-and-external-dependencies`. **Estado:** T1 concluído em 04/12/2026; T2–T4 aguardam deltas aprovados.
+**Branch:** `feat/change7-provision-profile-and-external-dependencies`. **Estado:** T1 concluído em 04/12/2026; deltas de T2–T4 revisados e pendentes de aprovação humana.
 
 - [x] **Aprovação da proposta e do contrato fechado de T1** — Validada em 4 rodadas R2/F-02 (`0` bloqueantes técnicos) e aprovada pelo usuário em 04/12/2026 ([proposta](proposal.md): recorte T1–T4, subcontrato de política de dependências de `B2.7`, perfil pure-wheel `python3-wheels-web-v1`, transporte UDS `/provision-ipc:ro` zero-egress-IP, worker stdlib wheel-only na imagem `provision`, contrato fechado e arquivos permitidos de T1).
 - [x] **T1 — Política determinística de dependências, lockfile, scripts e elevação `FAST → STANDARD` (`B2.4`/`B2.5`/subcontrato `B2.7`/`ADR-023`/`ADR-025`, `C7-01`).** `udh/dependency_policy.py` e `tests/test_dependency_policy.py` implementados em Python 3 stdlib (zero rede, zero Podman, zero migração SQLite). Candidato `d062666`, verificado com `24/24` focados e `287/287` complementares (`0` skipped, `132,856 s`, com Pi local e OpenSpec 2.1.1), revisão independente R2/F-02 `PASS`.
@@ -22,7 +22,16 @@
   | `tests/test_dependency_policy.py` | `35266a46c10835ad5d9610d077976f7691b46b39d6e008a81b61eb4d97ed933c` |
   | `proposal.md` (contrato em `4db2cf4`) | `1025265141bd2fd06b748168553ed25ca9a5e95f31f86ab5e7b6ca9e3a17f77b` |
 
-- [ ] **T2 — Mediador de egress para a finalidade `pacotes` (`B2.1`–`B2.3`, `ADR-018 A`, `DEF-04`, `C7-02`).** Abrir e aprovar delta de contrato/arquivos (`t2-package-egress-mediator.md`) antes de codificar; implementar mediador UDS somente leitura separado do Gateway de inferência com allowlist, anti-DNS-rebinding, política de cache `B2.3`, limites por `run_id`, redação `DEF-04`, auditoria JSONL (`policy_sha256` + `response_sha256`) e matriz negativa `A4`/`POC-01` contra fixture PEP 503 local; validar em R2/F-02.
-- [ ] **T3 — Perfil `provision`, imagem OCI dedicada e cache CAS na `TrustStore` (`B2.4(b)(c)(d)`, `B2.5(a)`, `C7-03`).** Abrir e aprovar delta de contrato/arquivos (`t3-provision-runtime-and-cas.md`) antes de codificar; criar imagem `localhost/udh-runtime-provision` offline por digest (worker wheel-only), perfil `'provision'` fail-closed em `udh/runtime.py` (`/provision-input:ro`, `/provision-ipc:ro`, `/provision-out:rw`; sem workspace gravável/credenciais/rede direta) e ingestão confiável com cache CAS imutável anti-symlink/zip-slip/zip-bomb/sem `.pth`/sem shadowing; validar em Podman rootless e R2/F-02.
-- [ ] **T4 — Consumo offline da cache CAS, persistência SQLite `v12 → v13` e evidência de pacotes no run (`B2.4(e)(f)(g)(h)`, `B2.5(b)(d)(e)`, `C7-04`).** Abrir e aprovar delta de contrato/arquivos (`t4-offline-install-and-persistence.md`) antes de codificar; implementar migração opt-in `v12 → v13`, instalação/consumo offline em `developer`/`artifact` (`--network=none`) a partir da cache `:ro` sem scripts, evidência oficial de pacotes/hashes e E2E completo em Podman rootless; validar em R2/F-02.
+- [ ] **T2 — Mediador somente leitura `pacotes` (`C7-02`).** [Delta de contrato e verificação](t2-package-egress-mediator.md).
+- [ ] **T3 — Perfil `provision`, imagem OCI dedicada e cache CAS (`C7-03`).** [Delta de contrato e verificação](t3-provision-runtime-and-cas.md); depende de T2 verificado.
+- [ ] **T4 — Consumo offline, SQLite `v13` e evidências (`C7-04`).** [Delta de contrato e verificação](t4-offline-install-and-persistence.md); depende de T3 verificado.
+
+  **R2/F-02 documental T2–T4 — `PASS` na rodada 4**, em contexto independente sobre a base `f9e0387`. Encerrados os achados de vínculo de sessão e recibo final, recuperação concorrente, identidade de build/artefato, limites e gates de promoção/handoff legados. A revisão confirmou os hashes abaixo. Checagem de links e whitespace concluída; sondagens locais de viabilidade feitas em Podman rootless. Testes de implementação e de aceite dos deltas não executados. Aprovação humana pendente.
+
+  | Delta revisado | SHA-256 |
+  |---|---|
+  | T2 | `d9c9b06c80b4134e7150ee58121dd43af046bf915c5da5e145799861f20f74af` |
+  | T3 | `cf5ba0ead483659e63e90e3bdfe93c423a7f899f2a1d5bea0390e8c4e085f869` |
+  | T4 | `7a1f3fc9c86e8ae8fd6bdab57334107b33c64ecdc1f954eb7bc7305c4f765b70` |
+
 - [ ] **Fechamento** — Suíte complementar completa (`0` skipped), `doctor --conformance` `READY`, `4/4` POCs `PASS`, `50/50` AT selados (`v1–v6`) `PASS`, revisão independente R2/F-02 `PASS`, `verification-summary.json` (`<= 32 KiB`), sincronização documental e integração em `main`.

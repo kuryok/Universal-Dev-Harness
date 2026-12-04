@@ -9,7 +9,7 @@ Atualizado: 04/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e confe
 - Governança em [openspec/project.md](openspec/project.md) (`bootstrap/slice1/` congelado, resumos `<= 32 KiB`, 1 branch por change).
 
 ## Próximo passo
-- Branch `feat/change7-provision-profile-and-external-dependencies`: preparar o delta OpenSpec de **T2** (mediador `pacotes`) para aprovação. T2–T4 exigem deltas aprovados antes de código.
+- Branch `feat/change7-provision-profile-and-external-dependencies`: [deltas OpenSpec de T2–T4](openspec/changes/provision-profile-and-external-dependencies/tasks.md#L25) com R2/F-02 documental `PASS` (rodada 4); aguardam aprovação humana. Implementar primeiro T2 após aprovação.
 
 ## Cuidados
 - `B2.4`/`B2.5`, `UX-04`, `DOC-01/02`, `SKILL-01/02`, Codex, Chromium/Chrome, Memorix, Judge e validação completa de navegador/interop `WSL2 (B1.1b)` seguem `NOT_RUN`; ainda não declarar MVP liberável completo.
