@@ -1,6 +1,6 @@
 # Tarefas — Change 7 (`provision-profile-and-external-dependencies`)
 
-**Branch:** `feat/change7-provision-profile-and-external-dependencies`. **Estado:** T1 e T2 concluídos; deltas de T2–T4 aprovados pelo usuário em 04/12/2026. Próximo incremento: T3.
+**Branch:** `feat/change7-provision-profile-and-external-dependencies`. **Estado:** T1–T3 concluídos; deltas de T2–T4 aprovados pelo usuário em 04/12/2026. Próximo incremento: T4.
 
 - [x] **Aprovação da proposta e do contrato fechado de T1** — Validada em 4 rodadas R2/F-02 (`0` bloqueantes técnicos) e aprovada pelo usuário em 04/12/2026 ([proposta](proposal.md): recorte T1–T4, subcontrato de política de dependências de `B2.7`, perfil pure-wheel `python3-wheels-web-v1`, transporte UDS `/provision-ipc:ro` zero-egress-IP, worker stdlib wheel-only na imagem `provision`, contrato fechado e arquivos permitidos de T1).
 - [x] **T1 — Política determinística de dependências, lockfile, scripts e elevação `FAST → STANDARD` (`B2.4`/`B2.5`/subcontrato `B2.7`/`ADR-023`/`ADR-025`, `C7-01`).** `udh/dependency_policy.py` e `tests/test_dependency_policy.py` implementados em Python 3 stdlib (zero rede, zero Podman, zero migração SQLite). Candidato `d062666`, verificado com `24/24` focados e `287/287` complementares (`0` skipped, `132,856 s`, com Pi local e OpenSpec 2.1.1), revisão independente R2/F-02 `PASS`.
@@ -34,7 +34,21 @@
   | `udh/trust_store.py` | `2411373fda38d11d12eb6a806d920fcd72fbb9e4a8a2d035a43c3b8f4cf551b6` |
   | `tests/test_package_mediator.py` | `40891ff521607048c8c5f088e2a3ea09aeffa146e34b1410fece62ebdfd0e7f8` |
 
-- [ ] **T3 — Perfil `provision`, imagem OCI dedicada e cache CAS (`C7-03`).** [Delta de contrato e verificação](t3-provision-runtime-and-cas.md); depende de T2 verificado.
+- [x] **T3 — Perfil `provision`, imagem OCI dedicada e cache CAS (`C7-03`).** [Delta de contrato e verificação](t3-provision-runtime-and-cas.md). Candidato `8573f3e`.
+
+  **R2/F-02 de código T3 — `PASS`, candidato `8573f3e` sobre `cb7f0ab`:** corrigido o MAJOR de propagação do diagnóstico do mediador, sem achados remanescentes no recorte revisado. Verificação independente: `19/19` focados e `326/326` complementares PASS (`0` skipped, `148,304 s`, Pi local e OpenSpec 2.1.1). A imagem `sha256:dd3e93390c3363ed31f416f16bcbfb9561874edaf78ab48906b37da1e4addb68` foi construída offline e verificada em Linux com Podman rootless 5.4.2 e cgroups v2. T3 não foi executado em WSL2 nem contra o PyPI público.
+
+  | Arquivo do candidato T3 revisado | SHA-256 |
+  |---|---|
+  | `udh/runtime.py` | `cd7611392822ee526bc03f06711a74f25675356e6de82a47b69f00ebf527cbb3` |
+  | `udh/provision.py` | `fd95cb8dd5006cbee26e68b870191979f5ac739298d8d5e5aaf077ae37141632` |
+  | `udh/trust_store.py` | `6c9207a79799d20ae3f455cb247613d36696e3aca28e0fcfa8dcd5ff3bababf3` |
+  | `runtime/build_image.py` | `755b87969d9892d87f8d791153e1963f01825dbbe7436194089bcaa294bf9bf6` |
+  | `runtime/Containerfile.provision` | `cec2c5e9fd9674ab4b9bd9b795198ae4dd167bccf8c3e6784769cd4383a3294f` |
+  | `runtime/provision_worker.py` | `e0bb6dfd018ca489747eee4e72dd6f1515d2cc8ef2f9e1941c8b4b70ee7cc188` |
+  | `runtime/provision-image-manifest.json` | `b9b785ab807c79b33df046cc0cc4481dd5b19b4081d9a2fa0799fc2ce379db74` |
+  | `tests/test_provision.py` | `0ece262e5ff7437fbf1511e40483d9fc4c490221bbd38594ce13b74bd62b01fd` |
+
 - [ ] **T4 — Consumo offline, SQLite `v13` e evidências (`C7-04`).** [Delta de contrato e verificação](t4-offline-install-and-persistence.md); depende de T3 verificado.
 
   **R2/F-02 documental T2–T4 — `PASS` na rodada 4**, em contexto independente sobre a base `f9e0387`. Encerrados os achados de vínculo de sessão e recibo final, recuperação concorrente, identidade de build/artefato, limites e gates de promoção/handoff legados. A revisão confirmou os hashes abaixo. Checagem de links e whitespace concluída; sondagens locais de viabilidade feitas em Podman rootless. O usuário aprovou os três contratos em 04/12/2026.

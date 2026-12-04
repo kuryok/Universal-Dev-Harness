@@ -44,7 +44,7 @@ Um sistema local-first que leva uma pessoa que não sabe programar de uma ideia 
 - Se não conseguiu executar algo, escreva "não executado" e explique o motivo.
 - Resultado parcial é resultado válido. Resultado inventado não é.
 
-## Fase atual: Change 6 integrado em `main`; T1 e T2 do Change 7 concluídos
+## Fase atual: Change 6 integrado em `main`; T1–T3 do Change 7 concluídos
 
 A Slice 0 foi encerrada no perfil experimental Linux/API testado. Foram concluídos, verificados e integrados em `main`: Change 1 (Core SQLite v1–v4, leitura `O(1)`, checkpoints F-03, política v2 e `doctor`), Change 2 (Runtime Manager rootless, imagem OCI dedicada do Pi 1.2.0, Gateway stdlib, TrustStore + Executor F-04 e `POC-01`/`02`/`04` PASS), Change 3 (imagem OCI separada do OpenCode 1.18.35, Gateway `allowed_tool_names` fail-closed, handoff F-03 com `git_dir` externo + seleção ADR-026, `doctor --conformance` multi-agente `READY` e `POC-03` PASS), Change 4 (imagem OCI dedicada `artifact-only` sem agentes, transporte `/preview-ipc/preview.sock` anti-TOCTOU + `SO_PEERCRED`/netns, proxy isolado `p-<24hex>.localhost` + CSP restritiva + grant one-time/cookie host-only, smoke test `B3.4` + entrega `ADR-028`, interface guiada mínima `B1.7` e checagem offline em Firefox 153.7.0esr), Change 5 ([discover-plan-tickets](openspec/changes/discover-plan-tickets/tasks.md): `TICKET-01/02`, contrato B4.2 e ensaio ao vivo de `DISC-01` via Ollama local + OpenSpec 2.1.1) e **Change 6 ([execution-loop-and-protected-delivery](openspec/changes/execution-loop-and-protected-delivery/tasks.md))**: loop limitado `ADR-014` (`udh/execution_loop.py`), orquestrador DAG até `F-05` + smoke `B3.4` (`udh/plan_orchestrator.py`, SQLite `v10`), execução protegida persistente `B3.8` (`udh/protected_app.py`, `udh/runtime.py`, SQLite `v11`), exportação verificada `B3.9` + `GUIDE.md` `ADR-028` (`udh/export_delivery.py`, SQLite `v12`) e estabilização WSL2 (`b52f719`), fechando com **263/263** complementares (`0` skipped), `doctor --conformance` `READY`, `4/4` POCs PASS, `50/50` AT selados `v1–v6` (`714` chamadas, `0` infra) e revisão R2/F-02 `PASS` ([resumo](openspec/changes/execution-loop-and-protected-delivery/verification-summary.json)).
 
@@ -52,7 +52,7 @@ O `bootstrap/slice1/` permanece congelado (sem novos gates ou selo v7); evidênc
 
 O código da Slice 0 permanece **descartável**, com os limites registrados no relatório. Um Core só significa autoridade única, com módulos separados por responsabilidade (somente arquivos `.py` sob `udh/`); não concentrar todo o sistema em um arquivo.
 
-Os [deltas de T2–T4](openspec/changes/provision-profile-and-external-dependencies/tasks.md#L25) têm parecer documental R2/F-02 `PASS` e aprovação humana de 04/12/2026. T2 foi concluído em `a7b53a0` com `307/307` complementares e R2/F-02 de código `PASS`; seguir para T3.
+Os [deltas de T2–T4](openspec/changes/provision-profile-and-external-dependencies/tasks.md#L25) têm parecer documental R2/F-02 `PASS` e aprovação humana de 04/12/2026. T2 foi concluído em `a7b53a0` e T3 em `8573f3e`, ambos com R2/F-02 de código `PASS`; T3 passou `326/326` complementares. T4 é o próximo incremento.
 
 ## Quando parar e perguntar
 
