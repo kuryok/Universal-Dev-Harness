@@ -606,6 +606,43 @@ def validate_schema_v12(connection):
     _validate_ledger_schema(connection, _EXPECTED_V12, 12)
 
 
+def validate_schema_v13(connection):
+    from .package_store import DDL
+
+    _validate_ledger_schema(connection, {**_EXPECTED_V12, **DDL}, 13)
+
+
+def migrate_v13(store):
+    """Adesão explícita ao ledger de dependências, preservando o esquema anterior."""
+    from .package_store import DDL, check_integrity
+
+    with store._connection('rw') as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        try:
+            version = connection.execute('PRAGMA user_version').fetchone()[0]
+            if version not in (12, 13):
+                raise CoreError('Migração para v13 exige banco SQLite v12 válido.')
+            (validate_schema_v12 if version == 12 else validate_schema_v13)(connection)
+            check_integrity_v4(connection, store)
+            store._check_managed_integrity(connection, allow_started=True)
+            store._check_contract_integrity(connection)
+            store._check_acceptance_integrity(connection)
+            check_v10_integrity(connection, store)
+            check_v11_integrity(connection, store)
+            check_v12_integrity(connection, store)
+            if version == 12:
+                for sql in DDL.values():
+                    connection.execute(sql)
+                connection.execute('PRAGMA user_version = 13')
+                validate_schema_v13(connection)
+            check_integrity(connection)
+            connection.commit()
+            return {'schema_version': 13, 'changed': version == 12}
+        except BaseException:
+            connection.rollback()
+            raise
+
+
 def _validate_v11_stack_profile(value: object) -> str:
     if type(value) is not str or not 1 <= len(value) <= 128 or value != value.strip() or not value.strip():
         raise CoreError('stack_profile inválido em registro de aplicativo protegido.')

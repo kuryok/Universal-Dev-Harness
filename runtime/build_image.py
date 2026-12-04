@@ -588,9 +588,70 @@ def build_artifact_image(
     return manifest
 
 
+def build_provision_image() -> dict:
+    """Empacota Python stdlib e o worker, sem utilitários de uma imagem base."""
+    sys.path.insert(0, str(ROOT))
+    from udh.runtime import (
+        DEFAULT_PROVISION_MANIFEST_PATH, PROVISION_LIBRARY, PROVISION_REPO, PROVISION_WORKER,
+        ProvisionImageManifest, RuntimeManager, _provision_podman_env,
+    )
+    from dataclasses import asdict
+    from platform import python_version
+
+    tag_ref = f'{PROVISION_REPO}:change7'
+    with tempfile.TemporaryDirectory(prefix='udh-oci-provision-stage-') as tmpdir:
+        stage = Path(tmpdir)
+        python_real = Path(sys.executable).resolve(strict=True)
+        py_ver = f'python{sys.version_info.major}.{sys.version_info.minor}'
+        stdlib_dir = Path(f'/usr/lib/{py_ver}').resolve(strict=True)
+        for relative in ('provision-input', 'provision-ipc', 'provision-out', 'etc', 'run'):
+            (stage / relative).mkdir()
+        _stage_file(python_real, stage / 'usr/bin/python3', mode=0o755)
+        _copy_tree_safe(stdlib_dir, stage / f'usr/lib/{py_ver}',
+                        exclude_dirs=EXCLUDED_STDLIB_DIRS | {'site-packages', 'dist-packages', 'pip'},
+                        exclude_files=EXCLUDED_STDLIB_FILES)
+        for library in sorted(_ldd_paths([python_real, *sorted((stdlib_dir / 'lib-dynload').glob('*.so'))])):
+            _stage_library(library, stage)
+        for source in PROVISION_LIBRARY:
+            _stage_file(ROOT / 'udh' / source, stage / 'opt/udh/provision_lib/udh' / source, mode=0o444)
+        worker = stage / PROVISION_WORKER.lstrip('/')
+        _stage_file(RUNTIME_DIR / 'provision_worker.py', worker, mode=0o444)
+        worker_sha = _sha256_file(worker)
+        compile(worker.read_bytes(), PROVISION_WORKER, 'exec')
+        build = subprocess.run(
+            ['podman', '--remote=false', 'build', '--pull=never', '--network=none', '--http-proxy=false',
+             '--build-context', f'stage={stage}', '-f', str(RUNTIME_DIR / 'Containerfile.provision'),
+             '-t', tag_ref, str(RUNTIME_DIR)],
+            env=_provision_podman_env(), capture_output=True, text=True, timeout=300, check=False,
+        )
+        if build.returncode:
+            raise RuntimeError(f'PROVISION_BUILD_FAILED ({build.returncode}): {build.stderr}')
+
+    digest = _extract_digest(tag_ref, PROVISION_REPO)
+    manifest = ProvisionImageManifest(
+        1, 'provision', digest, f'{PROVISION_REPO}@{digest}', python_version(), PROVISION_WORKER, worker_sha,
+    )
+    runtime = RuntimeManager()
+    runtime.verify_provision_image(manifest)
+    smoke = runtime._provision_image_probe(
+        manifest.image_ref,
+        'import ast, importlib.util, pathlib, shutil; '
+        'import csv, email.parser, hashlib, http.client, socket, zipfile, zlib; '
+        f'ast.parse(pathlib.Path({PROVISION_WORKER!r}).read_bytes()); '
+        'assert importlib.util.find_spec("pip") is None; '
+        'assert all(shutil.which(x) is None for x in ("apk", "apt", "node", "opencode", "pi")); '
+        'print("PROVISION_STDLIB_OK")',
+    )
+    if smoke != b'PROVISION_STDLIB_OK\n':
+        raise RuntimeError('PROVISION_SMOKE_FAILED')
+    data = asdict(manifest)
+    DEFAULT_PROVISION_MANIFEST_PATH.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+    return data
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description='Construir imagem OCI local do UDH offline por digest.')
-    parser.add_argument('--target', choices=('pi', 'opencode', 'artifact', 'all'), default='pi')
+    parser.add_argument('--target', choices=('pi', 'opencode', 'artifact', 'all', 'provision'), default='pi')
     parser.add_argument('--node', type=Path, default=DEFAULT_NODE)
     parser.add_argument('--pi-modules', type=Path, default=DEFAULT_PI_MODULES)
     parser.add_argument('--opencode-bin', type=Path, default=DEFAULT_OPENCODE_BIN)
@@ -610,6 +671,8 @@ def main(argv=None) -> int:
         )
     elif args.target == 'artifact':
         result = build_artifact_image(repo=args.artifact_repo, tag=args.artifact_tag)
+    elif args.target == 'provision':
+        result = build_provision_image()
     else:
         result = {
             'pi': build_image(node_path=args.node, pi_modules=args.pi_modules, repo=args.repo, tag=args.tag),

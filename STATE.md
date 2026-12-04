@@ -1,26 +1,27 @@
 # Estado do projeto
 
-Atualizado: 04/12/2026. Fase: **Change 6 concluído, verificado e integrado em `main`** (`v0.6-change6-execution-loop-and-protected-delivery`).
+Atualizado: 04/12/2026. Fase: **Change 7 concluído, verificado e integrado em `main`** (`v0.7-change7-provision-profile-and-external-dependencies`).
 
 Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativo: [baseline](Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) + [openspec/project.md](openspec/project.md); [v2.5.1](UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é nota derivada.
 
 ## Funciona
 
-- **Core SQLite v1–v12:** ledger `transitions`, checkpoints F-03, leitura O(1), Política v2, planos/descoberta Change 5 (`v5–v9`), orquestração DAG (`v10`), execução protegida `B3.8` (`v11`) e entregas por modalidade `B3.9` (`v12`).
-- **3 imagens OCI dedicadas (`udh/runtime.py`, `runtime/`):** Pi 1.2.0, OpenCode 1.18.35 e `artifact-only` sem agentes (`localhost/udh-runtime-artifact`).
-- **Ciclo backend completo (`Change 5` + `Change 6`):** descoberta ao vivo (`DISC-01`), handoff `Pi -> OpenCode`, loop limitado `ADR-014` (`udh/execution_loop.py`), DAG até `F-05` + smoke `B3.4` (`udh/plan_orchestrator.py`), execução protegida persistente `B3.8` com `/data` separado (`udh/protected_app.py`) e exportação autocontida `B3.9` com `GUIDE.md` `ADR-028` e smoke standalone (`udh/export_delivery.py`).
-- **Verificação do Change 6 (`b52f719` em WSL2 Debian LF + Podman 5.4.2):** `263/263` complementares PASS (`0` skipped), `doctor --conformance` `READY` (`pi` + `opencode`), `4/4` POCs PASS (`161.396s`), `50/50` AT selados (`v1–v6` em `bd64764`; `714` chamadas, `0` infra) e R2/F-02 `PASS` ([resumo](openspec/changes/execution-loop-and-protected-delivery/verification-summary.json)).
+- **Core SQLite v1–v13:** ledger `transitions`, checkpoints F-03, leitura O(1), Política v2, descoberta/planos (`v5–v9`), DAG (`v10`), execução protegida `B3.8` (`v11`), entregas por modalidade `B3.9` (`v12`) e ledger opt-in de dependências (`v13`, [`udh/package_store.py`](udh/package_store.py)).
+- **Imagens OCI dedicadas (`udh/runtime.py`, `runtime/`):** Pi 1.2.0, OpenCode 1.18.35, `artifact-only` e `provision` (manifestos separados fixados por digest).
+- **Ciclo backend (`Change 5` + `Change 6`):** descoberta ao vivo (`DISC-01`), handoff `Pi → OpenCode`, loop limitado `ADR-014`, DAG até `F-05` + smoke `B3.4`, execução protegida `B3.8` e exportação `B3.9` com `GUIDE.md` `ADR-028`.
+- **Dependências externas e consumo offline (`Change 7` — T1–T4 integrados em `main`):** política determinística e elevação `FAST → STANDARD` ([`udh/dependency_policy.py`](udh/dependency_policy.py)), mediador somente leitura via UDS ([`udh/package_mediator.py`](udh/package_mediator.py)), perfil `provision` e CAS verificada ([`udh/provision.py`](udh/provision.py)), projeção offline imutável, lançador `python3 -I -B`, protocolo `UDHBUILD1`, exclusão por `flock`, recuperação F-03 e evidências em SQLite `v13` ([`udh/dependency_workflow.py`](udh/dependency_workflow.py)).
 
 ## Pendente
 
-- **Próxima fase (`Change 7`):** perfil `provision` e dependências externas (`B2.4`/`B2.5`) — aguarda proposta/delta e aprovação no OpenSpec antes de código.
-- **Demais itens do produto:** `UX-04` (Change 8), `DOC-01/02`, `SKILL-01/02`, terceiro agente (`Codex`), validação completa de navegador/interop `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` consultivo e instalador. Ainda não é MVP liberável completo.
+- **Próximo marco (`Change 8`):** propor e aprovar `UX-04` (expansão da interface guiada) no OpenSpec antes de implementar.
+- **Demais itens do produto:** `DOC-01/02`, `SKILL-01/02`, terceiro agente (`Codex`), validação completa do Change 7 e navegador/interop em `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Abrir proposta/especificação do **Change 7** (perfil `provision` / `B2.4`–`B2.5`) em nova branch dedicada a partir de `main` e submeter à aprovação humana antes de implementar.
+Especificar e aprovar o próximo change OpenSpec (ex.: `UX-04` — Change 8) em branch dedicada a partir de `main`.
 
 ## Verificação
 
-- **WSL2 Debian (`6.6.87.2-microsoft-standard-WSL2 x86_64`, clone LF efêmero com manifests locais equivalentes em scripts/versões):** `263/263` complementares PASS (`796.463s`), `doctor --conformance` `READY`, `4/4` POCs PASS e `50/50` AT selados (`v1–v6`) PASS.
+- **Change 7 completo (`bef127e`, Linux nativo Debian + Podman rootless 5.4.2):** `15/15` focados T4 (`20,289 s`), `341/341` complementares PASS (`0` skipped, `164,432 s`, Pi local + OpenSpec 2.1.1), `doctor --conformance` `READY` (`pi` + `opencode`), `4/4` POCs PASS (`23,607 s`), `50/50` AT selados (`v1–v6`: `10/10`, `11/11`, `13/13`, `16/16` com `0` infra na reexecução limpa de `v6_unblock`) e R2/F-02 `PASS` em T1–T4 ([resumo](openspec/changes/provision-profile-and-external-dependencies/verification-summary.json)).
+- **Limites honestos:** Change 7 foi validado em Linux nativo contra origem HTTPS fixture local (não executado em WSL2 nem contra o PyPI público).
 - [README](README.md) para entrada. Não abrir credenciais nem limpar o workspace sem autorização.

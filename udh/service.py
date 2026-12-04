@@ -85,7 +85,7 @@ class CoreService:
         commit_sha: str | None = None,
     ) -> dict:
         """Promove artefato imutável na TrustStore e registra ARTIFACT_PROMOTION oficial no SQLite v4."""
-        run = self.show(run_id)
+        run, _ = self.store.legacy_run(require_run_id(run_id), deny=True)
         if run.schema_version != 4:
             raise CoreError('Promoção oficial de artefato exige banco SQLite v4.')
         if run.state != 'IN_PROGRESS':
@@ -162,7 +162,7 @@ class CoreService:
 
     def delivery_summary(self, run_id: str, *, trust_store: TrustStore) -> dict:
         """Deriva estágio ADR-028 exclusivamente do SQLite v4 + verificação física na TrustStore."""
-        run = self.show(run_id)
+        run, _ = self.store.legacy_run(require_run_id(run_id), deny=True)
         ordered = sorted(run.evidence_refs, key=lambda e: (e.created_at, e.evidence_id))
         trusted_promos = [
             ev for ev in ordered
@@ -331,13 +331,22 @@ class CoreService:
         adapter: str = 'pi',
     ) -> dict:
         require_text(action, 'Ação da política')
-        return evaluate(
-            self.show(run_id),
+        run, legacy = (self.store.legacy_run(require_run_id(run_id)) if action == 'EXECUTE_AGENT'
+                       else (self.show(run_id), True))
+        decision = evaluate(
+            run,
             action,
             preflight_status=preflight_status,
             conformant_adapters=conformant_adapters,
             adapter=adapter,
         )
+        if not legacy:
+            decision.update(
+                decision='DENY', reason_code='DEPENDENCY_WORKFLOW_REQUIRED',
+                message='A execução aderiu ao fluxo protegido de dependências.',
+                next_action='Prepare e execute pelo fluxo de dependências do Core.',
+            )
+        return decision
 
     def authorize_agent_execution(
         self,
@@ -350,6 +359,9 @@ class CoreService:
         opencode_manifest_path=None,
         adapters=None,
     ) -> dict:
+        run, legacy = self.store.legacy_run(require_run_id(run_id))
+        if not legacy:
+            return self.policy(run.run_id, 'EXECUTE_AGENT', adapter=adapter)
         report = self.doctor(
             store_dir=store_dir,
             env_probes=env_probes,
@@ -403,6 +415,10 @@ class CoreService:
         )
 
     def migrate(self, target=2, *, context=None) -> dict:
+        if type(target) is int and target == 13:
+            if context is not None:
+                raise AuthorizationError('Contexto administrativo legado não autoriza migração para v13.')
+            return self.store.migrate_v13()
         if type(target) is int and target == 12:
             if context is not None:
                 raise AuthorizationError('Contexto administrativo legado não autoriza migração para v12.')
@@ -661,6 +677,189 @@ class CoreService:
             unknown_pendencies=tuple(unknown_pendencies),
         )
         return self.store.record_checkpoint_v4(request, checkpoint_id=str(uuid4()), created_at=_utc_now())
+
+    def register_dependency_build_contract(
+        self,
+        run_id: str,
+        *,
+        expected_revision: int,
+        request_id: str,
+        target_commit_sha: str,
+        requirements_path: str,
+        build_entrypoint: str,
+        artifact_entrypoint: str,
+        stack_profile: str,
+        user_mode: str,
+        developer_adapter: str,
+        git_dir: Path | str,
+        workspace: Path | str,
+        actor_route: str = 'OPERATOR_LOCAL',
+        clock=None,
+    ) -> dict:
+        from . import dependency_workflow
+
+        return dependency_workflow.register_dependency_build_contract(
+            self.store,
+            run_id,
+            expected_revision=expected_revision,
+            request_id=request_id,
+            target_commit_sha=target_commit_sha,
+            requirements_path=requirements_path,
+            build_entrypoint=build_entrypoint,
+            artifact_entrypoint=artifact_entrypoint,
+            stack_profile=stack_profile,
+            user_mode=user_mode,
+            developer_adapter=developer_adapter,
+            git_dir=git_dir,
+            workspace=workspace,
+            actor_route=actor_route,
+            clock=clock,
+        )
+
+    def record_dependency_script_approval(
+        self,
+        run_id: str,
+        *,
+        expected_revision: int,
+        request_id: str,
+        name: str,
+        version: str,
+        sha256: str,
+        reason: str,
+        actor_route: str = 'OPERATOR_LOCAL',
+        clock=None,
+    ) -> dict:
+        from . import dependency_workflow
+
+        return dependency_workflow.record_dependency_script_approval(
+            self.store,
+            run_id,
+            expected_revision=expected_revision,
+            request_id=request_id,
+            name=name,
+            version=version,
+            sha256=sha256,
+            reason=reason,
+            actor_route=actor_route,
+            clock=clock,
+        )
+
+    def prepare_run_dependencies(
+        self,
+        run_id: str,
+        *,
+        expected_revision: int,
+        request_id: str,
+        git_dir: Path | str,
+        workspace: Path | str,
+        trust_store: TrustStore,
+        runtime=None,
+        mediator=None,
+        retry_of_attempt_id: str | None = None,
+        clock=None,
+    ) -> dict:
+        from . import dependency_workflow
+
+        return dependency_workflow.prepare_run_dependencies(
+            self.store,
+            run_id,
+            expected_revision=expected_revision,
+            request_id=request_id,
+            git_dir=git_dir,
+            workspace=workspace,
+            trust_store=trust_store,
+            runtime=runtime,
+            mediator=mediator,
+            retry_of_attempt_id=retry_of_attempt_id,
+            clock=clock,
+        )
+
+    def get_run_dependencies(self, run_id: str, *, trust_store: TrustStore | None = None) -> dict:
+        from . import dependency_workflow
+
+        return dependency_workflow.get_run_dependencies(self.store, run_id, trust_store=trust_store)
+
+    def build_with_run_dependencies(
+        self,
+        run_id: str,
+        *,
+        expected_revision: int,
+        request_id: str,
+        git_dir: Path | str,
+        workspace: Path | str,
+        trust_store: TrustStore,
+        runtime=None,
+        timeout: int = 120,
+        clock=None,
+    ) -> dict:
+        from . import dependency_workflow
+
+        return dependency_workflow.build_with_run_dependencies(
+            self.store,
+            run_id,
+            expected_revision=expected_revision,
+            request_id=request_id,
+            git_dir=git_dir,
+            workspace=workspace,
+            trust_store=trust_store,
+            runtime=runtime,
+            timeout=timeout,
+            clock=clock,
+        )
+
+    def run_artifact_with_dependencies(
+        self,
+        run_id: str,
+        *,
+        expected_revision: int,
+        request_id: str,
+        artifact_digest: str,
+        trust_store: TrustStore,
+        runtime=None,
+        timeout: int = 60,
+        clock=None,
+    ) -> dict:
+        from . import dependency_workflow
+
+        return dependency_workflow.run_artifact_with_dependencies(
+            self.store,
+            run_id,
+            expected_revision=expected_revision,
+            request_id=request_id,
+            artifact_digest=artifact_digest,
+            trust_store=trust_store,
+            runtime=runtime,
+            timeout=timeout,
+            clock=clock,
+        )
+
+    def reconcile_run_dependency_operation(
+        self,
+        run_id: str,
+        *,
+        expected_revision: int,
+        request_id: str,
+        attempt_id: str,
+        reconciliation_key: str,
+        trust_store: TrustStore,
+        runtime=None,
+        actor_route: str = 'OPERATOR_LOCAL',
+        clock=None,
+    ) -> dict:
+        from . import dependency_workflow
+
+        return dependency_workflow.reconcile_run_dependency_operation(
+            self.store,
+            run_id,
+            expected_revision=expected_revision,
+            request_id=request_id,
+            attempt_id=attempt_id,
+            reconciliation_key=reconciliation_key,
+            trust_store=trust_store,
+            runtime=runtime,
+            actor_route=actor_route,
+            clock=clock,
+        )
 
     @staticmethod
     def doctor(

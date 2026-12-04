@@ -3,14 +3,15 @@
 Atualizado: 04/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e conferir Git. Memória não aprova requisitos nem substitui evidências.
 
 ## Estado confirmado
-- **Change 6 (`execution-loop-and-protected-delivery`) concluído e integrado em `main` (`v0.6-change6-execution-loop-and-protected-delivery`):** loop `ADR-014` (`udh/execution_loop.py`), DAG até `F-05` + smoke `B3.4` (`udh/plan_orchestrator.py`, SQLite `v10`), execução protegida `B3.8` (`udh/protected_app.py`, SQLite `v11`), exportação `B3.9` + `GUIDE.md` `ADR-028` (`udh/export_delivery.py`, SQLite `v12`) e estabilização WSL2 (`udh/gateway.py`, `udh/poc.py`, `tests/test_guided_ui.py` em `b52f719`).
-- **Gates no WSL2 Debian LF (`Podman 5.4.2` rootless):** `263/263` complementares PASS (`0` skipped), `doctor --conformance` `READY` (`pi` + `opencode`), `4/4` POCs PASS (`161.396s`), `50/50` AT selados (`v1–v6` em `bd64764`) PASS e R2/F-02 `PASS` ([resumo](openspec/changes/execution-loop-and-protected-delivery/verification-summary.json)).
+- **Change 6 integrado em `main` (`v0.6-change6-execution-loop-and-protected-delivery`):** loop `ADR-014`, DAG até `F-05`, smoke `B3.4`, execução protegida `B3.8`, exportação `B3.9` e SQLite até `v12`.
+- **Change 7 integrado em `main` (`v0.7-change7-provision-profile-and-external-dependencies`):** T1 (`d062666`, política/elevação), T2 (`a7b53a0`, mediador UDS), T3 (`8573f3e`, perfil `provision` + CAS) e T4 (`bef127e`, consumo offline, projeção imutável, `UDHBUILD1`, SQLite `v13` e recuperação F-03).
+- **Gates finais do Change 7 (`bef127e`, Linux nativo Debian + Podman 5.4.2 rootless):** `341/341` complementares PASS (`0` skipped, `164,432 s`), `doctor --conformance` `READY` (`pi` + `opencode`), `4/4` POCs PASS (`23,607 s`), `50/50` AT selados (`v1–v6`) PASS e R2/F-02 `PASS` em T1–T4 ([tarefas](openspec/changes/provision-profile-and-external-dependencies/tasks.md), [resumo](openspec/changes/provision-profile-and-external-dependencies/verification-summary.json)).
 - Governança em [openspec/project.md](openspec/project.md) (`bootstrap/slice1/` congelado, resumos `<= 32 KiB`, 1 branch por change).
 
 ## Próximo passo
-- Iniciar **Change 7** (perfil `provision` e dependências externas `B2.4`/`B2.5`): criar branch dedicada a partir de `main`, redigir proposta/contrato no OpenSpec e obter aprovação humana antes de escrever código. Rascunho antigo de `openrouter_free` em `backup/openrouter-free-wip`.
+- Em `main` (verde), abrir proposta OpenSpec para o próximo change (ex.: `UX-04` — Change 8) em branch dedicada antes de escrever código.
 
 ## Cuidados
-- `B2.4`/`B2.5`, `UX-04`, `DOC-01/02`, `SKILL-01/02`, Codex, Chromium/Chrome, Memorix, Judge e validação completa de navegador/interop `WSL2 (B1.1b)` seguem `NOT_RUN`; ainda não declarar MVP liberável completo.
-- No Windows com WSL2, rodar testes em clone LF dentro do ext4 (`/tmp`) — `core.autocrlf` CRLF no NTFS quebra digests/selos `v1` e sockets UDS. Manifests do Git permanecem intactos; manifests locais WSL2 diferem apenas em `image_digest`/`image_ref`.
-- Não alterar selos `v1–v6`, AT protegidos, `udh/operator.py`, `udh/policy.py`, `udh/__main__.py` nem `runtime/*-manifest.json`; zero arquivos não-`.py` em `udh/`.
+- Change 7 não foi exercitado em WSL2 nem contra o PyPI público (validado em Linux nativo com fixture HTTPS local). `UX-04`, `DOC-01/02`, `SKILL-01/02`, Codex, Chromium/Chrome, Memorix, Judge, instalador e interop WSL2 continuam pendentes.
+- No Windows com WSL2, rodar testes em clone LF dentro do ext4 (`/tmp`) — `core.autocrlf` CRLF no NTFS quebra digests/selos `v1` e sockets UDS.
+- Não alterar selos `v1–v6`, AT protegidos, `udh/operator.py`, `udh/policy.py`, `udh/__main__.py` nem manifests OCI sem change aprovado; zero arquivos não-`.py` em `udh/`.
