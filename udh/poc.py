@@ -155,7 +155,8 @@ grep -E '^(CapEff|NoNewPrivs|Seccomp):' /proc/self/status
 echo "UID_MAP=$(tr -s ' ' < /proc/self/uid_map | tr '\\n' ';')"
 echo "NET_NS=$(readlink /proc/self/ns/net)"
 echo "PID_NS=$(readlink /proc/self/ns/pid)"
-sleep 0.4
+# Mantém o contêiner vivo tempo suficiente para o podman inspect em hosts mais lentos (ex.: WSL2).
+sleep 3
 echo ISO_OK
 '''
         old_env = os.environ.get('UDH_SYNTHETIC_SECRET')
