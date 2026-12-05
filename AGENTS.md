@@ -50,7 +50,7 @@ A Slice 0 foi encerrada no perfil experimental Linux/API testado. Foram concluí
 
 O `bootstrap/slice1/` permanece congelado (sem novos gates ou selo v7); evidências pesadas não entram em JSON cru no Git (`<= 32 KiB`). O código da Slice 0 permanece **descartável**, com os limites registrados no relatório. Um Core só significa autoridade única, com módulos separados por responsabilidade (somente arquivos `.py` sob `udh/`); não concentrar todo o sistema em um arquivo.
 
-O **Change 8** está na branch `feat/change8-docs-and-authorized-skills`. T1 (`DOC-01` / `C8-01`) foi verificado em WSL2 e recebeu `PASS` na revisão independente de código sobre `36dd48b`. T2–T4 exigem deltas aprovados e os gates do change são registrados nas [tarefas do Change 8](openspec/changes/docs-and-authorized-skills/tasks.md). `UX-04` segue após o backend.
+O **Change 8** está na branch `feat/change8-docs-and-authorized-skills`. T1 (`DOC-01` / `C8-01`) foi verificado em WSL2 e recebeu `PASS` na revisão independente de código sobre `36dd48b`. O delta T2 (`DOC-02`) está proposto e aguarda revisão independente e aprovação humana. Os gates e deltas de T2–T4 são acompanhados nas [tarefas do Change 8](openspec/changes/docs-and-authorized-skills/tasks.md). `UX-04` segue após o backend.
 
 ## Quando parar e perguntar
 

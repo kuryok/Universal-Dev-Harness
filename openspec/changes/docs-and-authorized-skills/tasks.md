@@ -1,6 +1,6 @@
 # Tarefas — Change 8 (`docs-and-authorized-skills`)
 
-**Branch:** `feat/change8-docs-and-authorized-skills`. **Estado:** T1 verificado. Próximo item: preparar o delta de T2 para revisão e aprovação.
+**Branch:** `feat/change8-docs-and-authorized-skills`. **Estado:** T1 verificado. Próximo item: revisão independente e aprovação humana do delta T2 proposto.
 
 - [x] **Aprovação da proposta e do contrato fechado de T1** — Revisão R2/F-02 documental rodada 2 `PASS` (`0 BLOCKER`, `0 MAJOR`, `3 MINOR` incorporados; subagente `62cbd654-569f-4fd1-aa0d-d1b94484e5d7` sobre `54a1f19`, SHA-256 `proposal.md` `791611b36edceeaf07576af6a214a3c66359545696d6b7034d73db60da174acc` e `tasks.md` `f201a1d0884f7b6e4489109b3e41e78b38c336ac9d18ceaab76781f9925592f5`) e aprovação humana registrada em 05/12/2026 ([proposta](proposal.md): recorte T1–T4 cobrindo `DOC-01`/`02` e `SKILL-01`/`02`, priorização do backend antes de `UX-04`, custódia de `security-best-practices-corrigido.zip` até T4, e contrato fechado + arquivos permitidos de T1).
 
@@ -24,6 +24,8 @@
 
   **Teste com ajuste local do usuário:** após incluir `/sys/fs/selinux` entre as máscaras vazias de `provision`, o builder emitiu o manifesto local e `test_live_provision_profile` passou. `test_live_provision_build_and_artifact_offline` avançou até o build offline e falhou com `DEPENDENCY_MOUNT_UNVERIFIED`. O diagnóstico confirmou que o verificador dos consumidores rejeitou o mesmo `tmpfs` de tamanho zero e somente leitura. Resultado restrito ao checkout temporário com o ajuste local.
 - [ ] **T2 — Extração offline de PDF em `docs/` com proveniência por página (`DOC-02` / `C8-02`).** Exige delta de contrato e arquivos permitidos aprovado antes de implementar.
+
+  [Delta T2 proposto](t2-pdf-offline-extraction.md). Na preparação para revisão, o contrato passou a limitar a saída do zlib até o fim do stream, preservar as chaves JSON de T1, limitar o texto intermediário e documentar a abertura por plataforma. R2/F-02 documental e aprovação humana pendentes.
 - [ ] **T3 — Catálogo e carregador autorizado de skills sob allowlist e SHA-256 (`SKILL-01` / `C8-03`).** Exige delta de contrato e arquivos permitidos aprovado antes de implementar (incluindo unificação de `grill-with-docs-udh` em `udh/discovery_flow.py`).
 - [ ] **T4 — Incorporação verificada de `security-best-practices` corrigida, integração no contexto e achados médios (`SKILL-02` / `C8-04`).** Exige delta de contrato, reconciliação formal de proveniência e arquivos permitidos aprovados antes de implementar.
 - [ ] **Fechamento** — Regressão completa (`341+` complementares + novos testes do Change 8, `0` skipped), `doctor --conformance` `READY`, `4/4` POCs `PASS`, `50/50` AT selados (`v1–v6`) `PASS`, revisão independente R2/F-02 `PASS`, resumo compacto (`<= 32 KiB`) em `verification-summary.json`, sincronização documental e integração em `main`.

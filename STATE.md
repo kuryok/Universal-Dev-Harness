@@ -13,12 +13,12 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Change 8:** T1 (`DOC-01` / `C8-01`) verificado em `36dd48b` na branch `feat/change8-docs-and-authorized-skills`. T2–T4 exigem deltas aprovados. [Tarefas do Change 8](openspec/changes/docs-and-authorized-skills/tasks.md)
+- **Change 8:** T1 (`DOC-01` / `C8-01`) verificado em `36dd48b` na branch `feat/change8-docs-and-authorized-skills`. O delta T2 está proposto. T2–T4 exigem deltas aprovados. [Tarefas do Change 8](openspec/changes/docs-and-authorized-skills/tasks.md)
 - **Demais itens do produto:** `UX-04` (após backend), terceiro agente (`Codex`), validação completa do Change 7 e navegador/interop em `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Preparar o delta de T2 (`DOC-02`) e submetê-lo à revisão e aprovação antes da implementação.
+Submeter o [delta T2 (`DOC-02`)](openspec/changes/docs-and-authorized-skills/t2-pdf-offline-extraction.md) à revisão independente R2/F-02 e registrar aprovação humana antes da implementação. A correção OCI `aaff4cd` foi validada em WSL2 e integrada em `main` (`9371eea`), fora da base atual do Change 8.
 
 ## Verificação
 
