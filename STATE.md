@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Atualizado: 04/12/2026. Fase: **Change 7 concluído, verificado e integrado em `main`** (`v0.7-change7-provision-profile-and-external-dependencies`).
+Atualizado: 05/12/2026. **Change 7 integrado em `main`** (`v0.7-change7-provision-profile-and-external-dependencies`). **Change 8 em andamento na branch dedicada.**
 
 Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativo: [baseline](Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) + [openspec/project.md](openspec/project.md); [v2.5.1](UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é nota derivada.
 
@@ -13,15 +13,16 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Em proposta (`Change 8`):** [docs-and-authorized-skills](openspec/changes/docs-and-authorized-skills/proposal.md) (`DOC-01`/`02` e `SKILL-01`/`02`) na branch `feat/change8-docs-and-authorized-skills`, priorizando o fechamento do backend antes de `UX-04` — aguarda aprovação humana antes de código.
+- **Change 8:** T1 (`DOC-01` / `C8-01`) verificado em `36dd48b` na branch `feat/change8-docs-and-authorized-skills`. T2–T4 exigem deltas aprovados. As imagens OCI fixadas para o produto estão ausentes no Podman deste WSL2. [Tarefas do Change 8](openspec/changes/docs-and-authorized-skills/tasks.md)
 - **Demais itens do produto:** `UX-04` (após backend), terceiro agente (`Codex`), validação completa do Change 7 e navegador/interop em `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Revisar e aprovar [proposal.md](openspec/changes/docs-and-authorized-skills/proposal.md) e o contrato fechado de T1 (`C8-01` / `DOC-01`) na branch `feat/change8-docs-and-authorized-skills` antes de implementar `udh/project_docs.py`.
+Preparar o delta de T2 (`DOC-02`) e submetê-lo à revisão e aprovação antes da implementação.
 
 ## Verificação
 
 - **Change 7 completo (`bef127e`, Linux nativo Debian + Podman rootless 5.4.2):** `15/15` focados T4 (`20,289 s`), `341/341` complementares PASS (`0` skipped, `164,432 s`, Pi local + OpenSpec 2.1.1), `doctor --conformance` `READY` (`pi` + `opencode`), `4/4` POCs PASS (`23,607 s`), `50/50` AT selados (`v1–v6`: `10/10`, `11/11`, `13/13`, `16/16` com `0` infra na reexecução limpa de `v6_unblock`) e R2/F-02 `PASS` em T1–T4 ([resumo](openspec/changes/provision-profile-and-external-dependencies/verification-summary.json)).
 - **Limites honestos:** Change 7 foi validado em Linux nativo contra origem HTTPS fixture local (não executado em WSL2 nem contra o PyPI público).
+- **Change 8 T1 (`36dd48b`):** `16/16` focados em WSL2, `53/53` selecionados no Windows e R2/F-02 de código `PASS`.
 - [README](README.md) para entrada. Não abrir credenciais nem limpar o workspace sem autorização.

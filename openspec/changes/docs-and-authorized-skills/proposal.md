@@ -1,6 +1,6 @@
 # Change 8 — Documentos de referência (`docs/`) e carregamento autorizado de skills (`DOC-01`/`02`, `SKILL-01`/`02`)
 
-- **Estado:** Proposta e contrato fechado de T1 validados em R2/F-02 documental (rodada 2 `PASS`) e aprovados pelo usuário em 05/12/2026; implementação de T1 em andamento.
+- **Estado:** Contrato fechado de T1 validado em R2/F-02 documental (rodada 2 `PASS`) e aprovado pelo usuário em 05/12/2026. T1 foi verificado na branch dedicada. T2–T4 exigem seus deltas aprovados. [Tarefas do Change 8](tasks.md)
 - **Branch:** `feat/change8-docs-and-authorized-skills`, a partir de `main` em `a24efb8` (`v0.7-change7-provision-profile-and-external-dependencies`).
 - **Base normativa:** [baseline rastreado](../../../Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) (Seção 0, ADR-005, ADR-009, ADR-011, ADR-013, ADR-021, ADR-025, DELTA-01, DELTA-02, DELTA-03, Seção 6) e [governança do projeto](../../project.md).
 
