@@ -1,6 +1,6 @@
 # Delta T2 — Extração offline de PDF sob `docs/` com proveniência por página (`DOC-02` / `C8-02`)
 
-**Estado:** proposta revisada após os achados documentais. A implementação exige revisão independente R2/F-02 (`PASS`) e aprovação humana do contrato final.
+**Estado:** nova revisão proposta em resposta ao parecer R2/F-02 sobre `cfa7642`. O código depende de `PASS` e aprovação humana deste novo contrato.
 
 **Base:** [proposta do Change 8](proposal.md), T1 verificado em `36dd48b` (`udh/project_docs.py`), [baseline normativo rastreado](../../../Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) (`DELTA-01`, `ADR-011`, `ADR-021`, `ADR-025`, `DOC-02`) e [governança do projeto](../../project.md).
 
@@ -56,7 +56,7 @@ Todos os campos inteiros rejeitam `bool` (`type(v) is not int`) e valores fora d
 | `max_total_operations` | `200000` | `100..1000000`, `>= max_operations_per_page` | Teto cumulativo de operações na chamada |
 | `max_cmap_entries` | `65536` | `256..65536` | Teto de entradas expandidas por `/ToUnicode` CMap (anti-DoS em `bfrange`) |
 | `max_total_text_chars` | `1048576` | `1024..4194304` | Teto cumulativo de caracteres emitidos antes da normalização, incluindo espaços e quebras inseridos pelo extrator |
-| `timeout_seconds` | `2.0` | `0.05..10.0` | Prazo monotônico máximo da extração (`time.monotonic()`) |
+| `timeout_seconds` | `2.0` | `0.05..10.0` | Prazo monotônico cooperativo da extração, verificado em todas as fases (§5.1) |
 
 ### 3.2 Integração em `DocBudget` (`udh/project_docs.py`)
 
@@ -118,18 +118,22 @@ class DocExcerpt:
     total_pages: int | None = None
     page_start: int | None = None
     page_end: int | None = None
+    page_spans: tuple[DocPageSpan, ...] = ()
 ```
+
+`DocPageSpan` é um dataclass congelado com `page_number`, `start_char` e `end_char` inteiros. `start_char` e `end_char` delimitam um intervalo de caracteres Unicode em `content`, com início inclusivo, fim exclusivo e índices a partir de zero.
 
 - Invariantes em `__post_init__`:
   - `media_type` deve pertencer a `('text/markdown', 'text/plain', 'application/pdf')` → senão `UNSUPPORTED_DOC_FORMAT`.
-  - Para `'text/markdown'` e `'text/plain'`: todos os invariantes de T1 para `total_lines`, `line_start`, `line_end`, `section`, `content`, `content_chars` e `truncated` permanecem idênticos, **e** exige `total_pages is None and page_start is None and page_end is None` (senão `DOC_PAGE_RANGE_INVALID`).
+  - Para `'text/markdown'` e `'text/plain'`: todos os invariantes e códigos de erro de T1 permanecem idênticos. Exige adicionalmente `total_pages is None and page_start is None and page_end is None` e `page_spans` como tupla vazia (senão `DOC_PAGE_RANGE_INVALID`).
   - Para `'application/pdf'`:
     - Exige `total_lines is None and line_start is None and line_end is None` (senão `DOC_LINE_RANGE_INVALID`);
     - Exige `section is None` (senão `INVALID_DOC_QUERY`);
     - Exige `type(total_pages) is int and total_pages >= 1`, `type(page_start) is int`, `type(page_end) is int` e `1 <= page_start <= page_end <= total_pages` (senão `DOC_PAGE_RANGE_INVALID`);
     - Exige `type(content) is str`, `type(content_chars) is int`, `content_chars == len(content) >= 1` (senão `UNREADABLE_DOC_CONTENT`).
-  - Em todos os casos: `require_sha256`, `size_bytes >= 0`, `type(truncated) is bool` e imposição de `MappingProxyType(dict(DOC_TRUST_BOUNDARY))`.
-- `to_dict()` preserva as 12 chaves exatas de T1 para Markdown e TXT. Para `application/pdf`, retorna as 12 chaves de T1 mais `'total_pages'`, `'page_start'` e `'page_end'`, com os campos de linha e seção em `None`.
+    - Exige `page_spans` como tupla não vazia de `DocPageSpan` em ordem crescente de página. O primeiro span começa em `0`, o último termina em `content_chars` e o intervalo entre spans adjacentes contém exatamente `'\n\n'`. Cada span tem `0 <= start_char < end_char <= content_chars` e inclui texto não branco. Os números do primeiro e do último span correspondem a `page_start` e `page_end` (senão `DOC_PAGE_RANGE_INVALID`).
+  - Em todos os casos, preserva as validações de T1 para `relative_path`, SHA-256, `size_bytes` (inteiro estrito não negativo), `truncated` e `trust_boundary`. Uma fronteira de confiança divergente é recusada antes de armazenar a cópia imutável.
+- `to_dict()` preserva as 12 chaves exatas de T1 para Markdown e TXT. Para `application/pdf`, adiciona `'total_pages'`, `'page_start'`, `'page_end'` e `'page_spans'`, com os campos de linha e seção em `None`. `'page_spans'` é uma lista de objetos com `'page_number'`, `'start_char'` e `'end_char'`.
 
 ### 4.4 `read_project_doc` e `read_project_docs_batch`
 
@@ -152,16 +156,12 @@ class DocExcerpt:
      - Executa `extract_pdf_pages(raw, page_start=page_start if page_start is not None else 1, page_end=page_end, pdf_budget=budget.pdf_budget)` convertendo `PdfExtractionError` em `ProjectDocsError`;
      - Verifica ausência de `\x00` e de caracteres nas categorias Unicode `('Cc', 'Cf', 'Cs', 'Zl', 'Zp')` exceto `\n`, `\t` no texto normalizado de cada página extraída → `UNREADABLE_DOC_CONTENT`;
      - Verifica que ao menos uma página do intervalo extraído possui texto não-whitespace (`any(p.text.strip() for p in result.pages)`) → senão `PDF_NO_EXTRACTABLE_TEXT`;
-     - Formata o texto consolidado com cabeçalho de página determinístico ASCII (sem caracteres de controle proibidos como `\f`):
-       - Cada página `p` produz o bloco `f'[page {p.page_number}]\n{p.text}'` quando `p.text != ''`, ou `f'[page {p.page_number}]'` quando uma página vazia ocorre dentro de um intervalo que tem texto em outra página;
-       - Blocos são unidos por `'\n\n'`, registrando o índice inicial (`start_offset`) de cada página no `raw_excerpt`;
-     - Aplica `budget.max_excerpt_chars`:
-       - Se `len(raw_excerpt) <= budget.max_excerpt_chars`: `content = raw_excerpt`, `truncated = False`, `final_page_end = result.page_end`;
-       - Se `len(raw_excerpt) > budget.max_excerpt_chars`: `content = raw_excerpt[:budget.max_excerpt_chars]`, `truncated = True`, e `final_page_end` é a maior `page_number` cujo `start_offset < len(content)` (garantindo sempre `result.page_start <= final_page_end <= result.page_end`, inclusive para `max_excerpt_chars == 1`);
-     - Retorna `DocExcerpt` com `media_type='application/pdf'`, `sha256` dos bytes brutos do PDF, `total_lines=None`, `line_start=None`, `line_end=None`, `section=None`, `total_pages=result.total_pages`, `page_start=result.page_start`, `page_end=final_page_end`, `trust_boundary=DOC_TRUST_BOUNDARY`.
+     - Usa `p.text.strip()` de cada página solicitada, em ordem, omitindo páginas sem conteúdo. O texto de cada página fica em um `DocPageSpan` separado. Entre duas páginas com texto presente no retorno, insere `'\n\n'` fora dos spans. Rótulos de página são representados apenas pelos metadados dos spans.
+     - Aplica `budget.max_excerpt_chars` durante a composição. Adiciona o separador entre páginas somente se couberem os dois caracteres do separador e pelo menos um caractere da página seguinte. Para cada página incluída, insere o maior prefixo de seu texto que caiba e ajusta o fim do span ao texto efetivamente devolvido. Marca `truncated=True` exatamente quando algum texto de uma página não couber integralmente. Com `max_excerpt_chars == 1`, retorna o primeiro caractere do texto da primeira página não vazia e um único span.
+     - Retorna `DocExcerpt` com `media_type='application/pdf'`, `sha256` dos bytes brutos do PDF, `total_lines=None`, `line_start=None`, `line_end=None`, `section=None`, `total_pages=result.total_pages`, `page_start` e `page_end` iguais à primeira e última página com texto presente em `content`, `page_spans` e `trust_boundary=DOC_TRUST_BOUNDARY`.
 - **`read_project_docs_batch`:**
   - Aceita consultas heterogêneas (`.md`, `.txt`, `.pdf`) no mesmo lote sob o mesmo `budget.max_total_chars` e `budget.max_files_per_query`.
-  - Após validar o lote, a raiz e os caminhos, valida os seletores de todas as consultas PDF conforme 4.2 e 4.4 antes de deduplicar ou abrir arquivos. Um seletor PDF inválido retorna `INVALID_DOC_QUERY` mesmo quando sua chave normalizada coincidiria com a de outra consulta. A validação de Markdown e TXT preserva o fluxo de T1.
+  - Valida o lote e a raiz. Percorre as consultas na ordem de entrada e, para cada uma, valida o caminho e verifica duplicata na mesma iteração, como em T1. Para uma consulta PDF, valida seus seletores conforme 4.2 e 4.4 depois do caminho e antes de calcular sua chave. Um seletor PDF inválido retorna `INVALID_DOC_QUERY` mesmo quando sua chave coincidiria com uma já registrada. Para Markdown e TXT, preserva a precedência de erros de T1.
   - Chave de deduplicação normalizada antes de abrir arquivos:
     - Para `.pdf` (identificado por `_classify_filename(segments[-1])[0] == 'application/pdf'`): `(rel_posix, 1, None, None, q.page_start if q.page_start is not None else 1, q.page_end)` — detectando duplicata entre `DocReadQuery('a.pdf')` e `DocReadQuery('a.pdf', page_start=1)`;
     - Para demais formatos: `(rel_posix, q.line_start, q.line_end, section_key, q.page_start, q.page_end)`.
@@ -178,6 +178,8 @@ Onde:
 
 ### 5.1 Regras estruturais e fail-closed
 
+Após validar os parâmetros e antes de analisar o arquivo, calcula um único `deadline = clock() + pdf_budget.timeout_seconds` para toda a chamada. Usa `_clock` quando fornecido e `time.monotonic` nos demais casos. Verifica o prazo na entrada e saída de cada fase e durante a varredura de cabeçalho/rodapé, xref, análise léxica, resolução de objetos, árvore de páginas, processamento de streams, expansão de CMaps, interpretação e normalização do texto. Laços verificam no máximo a cada 256 registros ou a cada 4096 bytes/caracteres processados, conforme a unidade percorrida. Operações de biblioteca sobre blocos limitados verificam o prazo antes e depois da chamada. `clock() > deadline` retorna `PDF_EXTRACTION_LIMIT_EXCEEDED`.
+
 1. **Validação de entrada e cabeçalho anti-polyglot:**
    - Exige `isinstance(raw, bytes)` (rejeita `str`/`bytearray`/`memoryview`), `isinstance(pdf_budget, PdfBudget)`, `type(page_start) is int and page_start >= 1` e `page_end is None or (type(page_end) is int and page_end >= page_start)`.
    - Exige cabeçalho estrito no byte `0`: regex `\A%PDF-(?:1\.[0-7]|2\.0)(?:\r\n|\r|\n)` → caso contrário `PDF_CORRUPT_OR_INVALID` (impede arquivos polyglot prefixados).
@@ -185,10 +187,12 @@ Onde:
    - Localiza `%%EOF` e o último `startxref` nos últimos `2048` bytes do arquivo; exige offset inteiro válido dentro de `0 <= offset < len(raw)` → senão `PDF_CORRUPT_OR_INVALID`.
    - Percorre cadeia `/Prev` com detecção de ciclos por conjunto de offsets visitados (`PDF_CORRUPT_OR_INVALID`) e limite `pdf_budget.max_xref_sections` (`PDF_EXTRACTION_LIMIT_EXCEEDED`).
    - Suporta tabela `xref` tradicional (PDF 1.0–1.7, múltiplas subseções `first count`, entradas `n`/`f` de 20 bytes e `trailer << ... >>`) e Cross-Reference Stream (PDF 1.5+, `/Type /XRef`, `/Size`, `/W [w1 w2 w3]` com `w_i >= 0` e `1 <= sum(W) <= 16`, `/Index`, tipos `0` free / `1` offset direto / `2` comprimido em `ObjStm`).
+   - Antes de iterar registros, verifica que cada contagem da tabela tradicional cabe nos bytes remanescentes e que os intervalos do stream (`/Index` ou seu padrão a partir de `/Size`) são válidos dentro de `/Size` e correspondem ao número de registros disponível pelo comprimento do stream e `sum(W)`. Uma divergência retorna `PDF_CORRUPT_OR_INVALID`. Aloca apenas a partir de registros efetivamente lidos.
    - Entradas de revisão mais recente prevalecem sobre `/Prev`. Antes de resolver `/Root` ou extrair páginas, percorre a cadeia principal. Qualquer `/Encrypt` não nulo nessa cadeia retorna `PDF_ENCRYPTED_FORBIDDEN`. Se encontrar `/XRefStm` e a cadeia principal não indicar criptografia, retorna `PDF_UNSUPPORTED_FEATURE`, sem tentar ler a seção suplementar ou extrair texto.
    - Rejeita ausência de `/Root` ou referência inválida → `PDF_CORRUPT_OR_INVALID`.
 3. **Resolução de objetos indiretos e `ObjStm`:**
    - Suporta objetos indiretos diretos (`<num> <gen> obj ... endobj`) e objetos comprimidos em `/Type /ObjStm` (`/N`, `/First`, `/Extends` com detecção de ciclos).
+   - Exige `/First` inteiro dentro do stream e `/N` inteiro positivo compatível com o tamanho do cabeçalho anterior a `/First`. Lê o cabeçalho dentro desse intervalo e confirma que contém exatamente `/N` pares de inteiros completos antes de resolver qualquer objeto comprimido. Deriva estruturas de pares efetivamente validados, sem pré-alocar de acordo com `/N`. Cabeçalho inconsistente retorna `PDF_CORRUPT_OR_INVALID`.
    - Mantém cache de objetos resolvidos, conjunto de objetos em resolução ativa (ciclo → `PDF_CORRUPT_OR_INVALID`), controle de profundidade `<= pdf_budget.max_nesting_depth` (`PDF_EXTRACTION_LIMIT_EXCEEDED`) e contador global `<= pdf_budget.max_objects` (`PDF_EXTRACTION_LIMIT_EXCEEDED`).
    - Parser sintático iterativo/limitado (depth <= `max_nesting_depth`, nunca dependendo do limite de recursão do interpretador Python para segurança).
 4. **Descompressão em streaming anti-Flate-bomb:**
@@ -242,17 +246,18 @@ Onde:
 
 | Item | Comportamento observável | Evidência complementar |
 |---|---|---|
-| T2.1 | Extração offline de PDF 1.4 (`xref` clássico) e PDF 1.5 (`XRef` stream + `ObjStm` + PNG predictor) com `FlateDecode`, múltiplas páginas, `Tj`/`TJ`/`Td`/`T*`/`'`/`"`, herança de `/Resources`, Form XObject (`/Do`), `ToUnicode` CMap (`bfchar`/`bfrange` com caracteres pt-BR) e `/Encoding` + `/Differences`; cita `sha256` dos bytes brutos originais, `total_pages`, `page_start`/`page_end`, clamp de `page_end`, truncamento com `page_end` exato, `DOC_TRUST_BOUNDARY` imutável e `to_dict()` JSON-serializável. | `tests/test_pdf_extract.py` |
+| T2.1 | Extração offline de PDF 1.4 (`xref` clássico) e PDF 1.5 (`XRef` stream + `ObjStm` + PNG predictor) com `FlateDecode`, múltiplas páginas, `Tj`/`TJ`/`Td`/`T*`/`'`/`"`, herança de `/Resources`, Form XObject (`/Do`), `ToUnicode` CMap (`bfchar`/`bfrange` com caracteres pt-BR) e `/Encoding` + `/Differences`. Confere as páginas extraídas e o clamp do intervalo solicitado. | `tests/test_pdf_extract.py` |
 | T2.2 | Integração com `list_project_docs`, `read_project_doc` e `read_project_docs_batch`: `.pdf` listado como suportado sem parsing na listagem (mantendo precedência `DOC_SIZE_LIMIT_EXCEEDED` antes da extensão), lote misto `.md` + `.txt` + `.pdf` dentro de `max_total_chars`, deduplicação `DocReadQuery('a.pdf')` vs `page_start=1`, rejeição de mistura de parâmetros (`page_*` em `.md`/`.txt`, `line_*`/`section` em `.pdf`), `page_start > total_pages` → `DOC_PAGE_RANGE_INVALID` e preservação integral dos testes T1 de `.md`/`.txt`. | `tests/test_project_docs.py`, `tests/test_pdf_extract.py` |
 | T2.3 | Limites anti-Flate-bomb e anti-DoS (`PDF_EXTRACTION_LIMIT_EXCEEDED`): stream `FlateDecode` bomba de zeros (estourando `max_stream_bytes`, `max_total_decompressed_bytes` e `max_compression_ratio` em streaming), excesso de `max_pages`, `max_xref_sections`, `max_objects`, `max_nesting_depth`, `max_operations_per_page`, `max_total_operations`, `bfrange` gigante (`max_cmap_entries`) e prazo monotônico `timeout_seconds` via relógio controlado `_clock`. | `tests/test_pdf_extract.py` |
-| T2.4 | Falhas fechadas e fronteira não confiável: `/Encrypt` → `PDF_ENCRYPTED_FORBIDDEN`; sem `%PDF-`, polyglot prefixado, `startxref`/`xref`/zlib corrompido, ciclo em `/Pages`, `/Prev` ou Form XObject `/Do`, 0 páginas → `PDF_CORRUPT_OR_INVALID`; filtro/predictor não suportado → `PDF_UNSUPPORTED_FEATURE`; PDF digitalizado/somente imagem ou páginas sem texto → `PDF_NO_EXTRACTABLE_TEXT`; `\x00` ou bidi override `\u202e` no texto extraído → `UNREADABLE_DOC_CONTENT`; payload `/OpenAction`/`/JS`/`/URI` nunca executado e sempre `untrusted`; todos os erros via `ProjectDocsError` (`category='POLICY_VIOLATION'`, cartão `ADR-025` com `allows_bypass is False`). | `tests/test_pdf_extract.py`, `tests/test_project_docs.py` |
+| T2.4 | Falhas fechadas e fronteira não confiável: `/Encrypt` → `PDF_ENCRYPTED_FORBIDDEN`; sem `%PDF-`, polyglot prefixado, `startxref`/`xref`/zlib corrompido, ciclo em `/Pages`, `/Prev` ou Form XObject `/Do`, 0 páginas → `PDF_CORRUPT_OR_INVALID`; filtro/predictor não suportado → `PDF_UNSUPPORTED_FEATURE`; páginas vazias ou digitalização com XObjects de imagem, dentro do subconjunto suportado → `PDF_NO_EXTRACTABLE_TEXT`; `\x00` ou bidi override `\u202e` no texto extraído → `UNREADABLE_DOC_CONTENT`; payload `/OpenAction`/`/JS`/`/URI` nunca executado e sempre `untrusted`; todos os erros na API do leitor via `ProjectDocsError` (`category='POLICY_VIOLATION'`, cartão `ADR-025` com `allows_bypass is False`). | `tests/test_pdf_extract.py`, `tests/test_project_docs.py` |
+| T2.5 | `DocExcerpt` de PDF cita caminho, SHA-256 dos bytes originais, número total de páginas e spans ordenados de texto de origem. O JSON preserva as 12 chaves de T1 para Markdown/TXT e mantém a fronteira imutável. Confere primeira página vazia, primeira página com texto semelhante a rótulo, retorno de um caractere e truncamento no limite do separador entre páginas. | `tests/test_project_docs.py` |
 
 ## 7. Sequência de verificação ao implementar T2 (após aprovação)
 
-A regressão de T1 deve conferir o conjunto exato de chaves serializadas para Markdown e TXT. Os testes focados de T2 devem conferir o teto de saída do zlib até o fim do stream e o teto de caracteres intermediários com `max_excerpt_chars` menor, incluindo reuso de Form XObject.
+A regressão de T1 deve conferir o conjunto exato de chaves serializadas para Markdown e TXT e a precedência de uma duplicata antes de um caminho inválido quando ambos aparecem nessa ordem. Os testes focados de T2 devem conferir o teto de saída do zlib até o fim do stream e o teto de caracteres intermediários com `max_excerpt_chars` menor, incluindo reuso de Form XObject. Devem usar `_clock` para forçar o prazo durante análise estrutural e expansão de CMap, além dos casos de descompressão e operadores. Contagens `/Index` e `/N` incompatíveis com seus dados disponíveis devem falhar com `PDF_CORRUPT_OR_INVALID`.
 
 Os testes de `test_pdf_extract.py` devem cobrir a recusa de `/XRefStm`, imagens inline e códigos sem mapeamento, a precedência de `/Encrypt` em um trailer principal, a seleção integral de `/Resources` com escopos diferentes na página, no ancestral e em Forms aninhados, e a abertura delimitada de streams com `/Length` direto e indireto. Devem conferir o teto individual e cumulativo em streams sem filtro e a falha em `/Length` inconsistente, `endstream` ausente ou bytes após `eof` do zlib. `test_project_docs.py` deve verificar que o seletor PDF inválido precede uma chave duplicada e que um `timeout_seconds` inteiro grande produz `INVALID_DOC_BUDGET` na construção de `PdfBudget`.
 
-1. Testes focados de T2 e regressão de T1, em WSL2 Linux POSIX e Windows: `python -B -m unittest -v tests/test_project_docs.py tests/test_pdf_extract.py`.
+1. Testes focados de T2 e regressão de T1: `python3 -B -m unittest -v tests/test_project_docs.py tests/test_pdf_extract.py` no WSL2 Linux e `python -B -m unittest -v tests/test_project_docs.py tests/test_pdf_extract.py` no Windows.
 2. Revisão independente de código R2/F-02 (`PASS`) sobre o commit candidato restrito aos 4 arquivos permitidos.
 3. Gates completos do change ficam reservados ao fechamento após T4 (ou revalidação na branch sincronizada com `main`).

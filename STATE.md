@@ -13,12 +13,12 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Change 8:** T1 (`DOC-01` / `C8-01`) verificado em `36dd48b` na branch `feat/change8-docs-and-authorized-skills`. Delta T2 (`cfa7642`) aprovado pelo usuário. [Tarefas do Change 8](openspec/changes/docs-and-authorized-skills/tasks.md)
+- **Change 8:** T1 (`DOC-01` / `C8-01`) verificado em `36dd48b` na branch `feat/change8-docs-and-authorized-skills`. Delta T2 ajustado após R2/F-02 `CHANGES_REQUESTED`. [Tarefas do Change 8](openspec/changes/docs-and-authorized-skills/tasks.md)
 - **Demais itens do produto:** `UX-04` (após backend), terceiro agente (`Codex`), validação completa do Change 7 e navegador/interop em `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Obter R2/F-02 documental `PASS` para o [delta T2](openspec/changes/docs-and-authorized-skills/t2-pdf-offline-extraction.md) antes do código. A correção OCI `aaff4cd` foi validada em WSL2 e integrada em `main` (`9371eea`), fora da base do Change 8.
+Obter R2/F-02 documental `PASS` e aprovação do [delta T2 revisado](openspec/changes/docs-and-authorized-skills/t2-pdf-offline-extraction.md). Correção OCI `aaff4cd` validada em WSL2 e integrada em `main` (`9371eea`), fora da base do Change 8.
 
 ## Verificação
 
