@@ -1,6 +1,6 @@
 # Tarefas — Change 8 (`docs-and-authorized-skills`)
 
-**Branch:** `feat/change8-docs-and-authorized-skills`. **Estado:** T1 verificado. Próximo item: aprovação humana do delta T2 revisado com R2/F-02 `PASS`.
+**Branch:** `feat/change8-docs-and-authorized-skills`. **Estado:** T1 verificado. Candidato T2 `a3d40cb` com testes focados aprovados no Windows e no WSL2. Revisão independente de código pendente.
 
 - [x] **Aprovação da proposta e do contrato fechado de T1** — Revisão R2/F-02 documental rodada 2 `PASS` (`0 BLOCKER`, `0 MAJOR`, `3 MINOR` incorporados; subagente `62cbd654-569f-4fd1-aa0d-d1b94484e5d7` sobre `54a1f19`, SHA-256 `proposal.md` `791611b36edceeaf07576af6a214a3c66359545696d6b7034d73db60da174acc` e `tasks.md` `f201a1d0884f7b6e4489109b3e41e78b38c336ac9d18ceaab76781f9925592f5`) e aprovação humana registrada em 05/12/2026 ([proposta](proposal.md): recorte T1–T4 cobrindo `DOC-01`/`02` e `SKILL-01`/`02`, priorização do backend antes de `UX-04`, custódia de `security-best-practices-corrigido.zip` até T4, e contrato fechado + arquivos permitidos de T1).
 
@@ -41,7 +41,9 @@
 
   **R2/F-02 documental, rodada 2 (05/12/2026): `PASS`** no snapshot `382c48460fe0e9334d0ec9236b95e2db26a28cee`, blob `9be30b2785df69f5c2ca526c272c1d4f58328a32`, subagente independente `revisao_t2`. Cinco achados resolvidos. Sem bloqueantes ou maiores residuais. Observação editorial de T2.5: a imutabilidade se aplica ao objeto em memória; o JSON preserva os valores em cópia serializável. O revisor confirmou `git show --check` limpo e ausência de mudanças em código, testes, bootstrap, runtime e baseline. Testes não executados na revisão documental.
 
-  O campo PDF `page_spans` altera o contrato anterior aprovado em `cfa7642`. O código aguarda aprovação humana de `382c484`.
+  **Aprovação humana (05/12/2026):** após a confirmação de que o delta em `382c484` aguardava aprovação, o usuário pediu “implemente a t2”. A instrução autoriza esse snapshot revisado e seus quatro arquivos de código/teste.
+
+  **Candidato de implementação `a3d40cb`:** `udh/pdf_extract.py`, `udh/project_docs.py`, `tests/test_pdf_extract.py` e `tests/test_project_docs.py`. A regressão focada passou com 31 testes e zero skips no Windows/Python 3.13.14 e no Debian WSL2/Python 3.13.5. A revisão independente R2/F-02 de código está pendente. Os gates amplos ficam para o fechamento do change.
 - [ ] **T3 — Catálogo e carregador autorizado de skills sob allowlist e SHA-256 (`SKILL-01` / `C8-03`).** Exige delta de contrato e arquivos permitidos aprovado antes de implementar (incluindo unificação de `grill-with-docs-udh` em `udh/discovery_flow.py`).
 - [ ] **T4 — Incorporação verificada de `security-best-practices` corrigida, integração no contexto e achados médios (`SKILL-02` / `C8-04`).** Exige delta de contrato, reconciliação formal de proveniência e arquivos permitidos aprovados antes de implementar.
 - [ ] **Fechamento** — Regressão completa (`341+` complementares + novos testes do Change 8, `0` skipped), `doctor --conformance` `READY`, `4/4` POCs `PASS`, `50/50` AT selados (`v1–v6`) `PASS`, revisão independente R2/F-02 `PASS`, resumo compacto (`<= 32 KiB`) em `verification-summary.json`, sincronização documental e integração em `main`.
