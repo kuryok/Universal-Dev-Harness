@@ -11,6 +11,6 @@ Atualizado: 05/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e confe
 - `feat/change8-docs-and-authorized-skills` → preparar e obter aprovação do delta de T2 (`DOC-02`). T1 (`36dd48b`) fechado com `16/16` focados no WSL2 e R2/F-02 de código `PASS`. [Tarefas do Change 8](openspec/changes/docs-and-authorized-skills/tasks.md)
 
 ## Cuidados
-- WSL2, com diff local: `provision`, build offline e execução real do artefato de teste passaram. A suíte ampla inicial teve `358/359` com falha na observação ativa de `POC-01`. Preserve `security-best-practices-corrigido.zip` até o delta T4 aprovado. `UX-04` segue após o backend.
+- WSL2, com diff local: `provision`, build offline e artefato passaram. Selos `50/50`. Suíte ampla `358/359`, com falha reproduzida na observação ativa de `POC-01`. Preserve `security-best-practices-corrigido.zip` até o delta T4 aprovado. `UX-04` segue após o backend.
 - No Windows com WSL2, rodar testes em clone LF dentro do ext4 (`/tmp`) — `core.autocrlf` CRLF no NTFS quebra digests/selos `v1` e sockets UDS.
 - Não alterar selos `v1–v6`, AT protegidos, `udh/operator.py`, `udh/policy.py`, `udh/__main__.py` nem manifests OCI sem change aprovado; zero arquivos não-`.py` em `udh/`.

@@ -30,7 +30,7 @@
 
 ## Revalidação local de máscaras OCI no WSL2
 
-A verificação parte de `7881f7b` e usa um snapshot LF separado com as duas adições do usuário em `udh/runtime.py`. Ambiente: Debian WSL2 (`6.6.87.2-microsoft-standard-WSL2`), Podman rootless 5.4.2 e Python 3.13.5. O SHA-256 do arquivo verificado é `d2a4f420b0c0591a68e7b6952891d79d86363f2f29f81fd81ba135fd0dc7aeda`. Os quatro digests OCI são os do Podman local. Os manifestos rastreados mantêm os originais.
+A verificação parte de `7881f7b` e usa um snapshot LF separado com as duas adições do usuário em `udh/runtime.py`. O ambiente de teste foi Debian WSL2 (`6.6.87.2-microsoft-standard-WSL2`), com Podman rootless 5.4.2 e Python 3.13.5. O SHA-256 do arquivo verificado é `d2a4f420b0c0591a68e7b6952891d79d86363f2f29f81fd81ba135fd0dc7aeda`. Os quatro digests OCI são os do Podman local. Os manifestos rastreados mantêm os originais.
 
 - **Revisão de isolamento.** As duas allowlists duplicadas de pseudo-filesystems, máscaras nulas e máscaras vazias estão em `_check_provision_process` e `_check_dependency_process`. A busca por `mountinfo` e `*_masks` encontrou apenas esses dois validadores com esse padrão. Os verificadores de `podman inspect` também têm checagens comuns de rede, privilégios, raiz somente leitura e igualdade exata dos mounts declarados, com destinos, limites e ambientes próprios de cada perfil. Ambas as adições exigem destino exato, `tmpfs`, raiz `/`, flag `ro` da montagem e opção `size=0k`. Destinos desconhecidos ou duplicados continuam sendo rejeitados antes de liberar o processo. A revisão independente confirmou o diff e não encontrou achados bloqueantes.
 - **Regressão complementar focada.** `tests/test_oci_mount_masks.py` passou `2/2` em Windows e WSL2. Verificou presença e ausência da máscara e sete condições de rejeição em `provision`, build e artefato com respostas sintéticas de `/proc`. A revisão independente executou a positiva com o código de `7881f7b` e observou as três rejeições esperadas. A fixture verifica os metadados exigidos, sem medir o conteúdo de um tmpfs real.
@@ -45,8 +45,13 @@ A verificação parte de `7881f7b` e usa um snapshot LF separado com as duas adi
 | v1 | 10/10 | 49 | 0 | 325,515 s |
 | v2 | 11/11 | 55 | 0 | 381,095 s |
 | v5 | 13/13 | 171 | 0 | 1.197,813 s |
+| v6 | 16/16 | 439 | 0 | 3.098,208 s |
 
-V6 em execução. Os controladores v1/v2 usam `integrate_policy.run_candidate`, em modo legado para v1. V5/v6 usam `integrate_block.run_suite`. O lançador temporário em `/tmp/udh-sealed-verify.nWw7qA.runner.py` contém apenas a chamada a esses controladores e a coleta de resultados.
+A rodada terminou com `50/50`, 714 chamadas auditadas e zero erros, falhas, skips ou ocorrências de infraestrutura. A limpeza dos temporários foi confirmada para todos os selos. Os controladores v1/v2 usam `integrate_policy.run_candidate`, em modo legado para v1. V5/v6 usam `integrate_block.run_suite`. O lançador temporário em `/tmp/udh-sealed-verify.nWw7qA.runner.py` contém apenas a chamada a esses controladores e a coleta de resultados.
+
+Resumos locais temporários em `/tmp/udh-sealed-verify.nWw7qA.sealed-<versão>.summary.json`. SHA-256: v1 `d3fbd6e21a441591782754b41577fc023627c06654e650f829e1cc24c930c9d7`, v2 `0342140943f26b1eadab49ba9f57abbe8a282500c3b706f8e130f4089a99899b`, v5 `1767b22efa2cd62ba1973d0938e2cb8f2a70534f3edfa737a37a582aef552a59`, v6 `8f466f969d439fdb050a6a77ab644611e413371d0c863e19a6b2e508a5b7154c`.
+
+A aprovação global segue pendente da evidência de contêiner ativo na `POC-01`. Os resultados valem para o snapshot local e os digests WSL2 usados no ensaio. O código e os testes novos permanecem no working tree da branch de trabalho.
 
 Comandos de reprodução no checkout temporário Debian, com os quatro manifestos locais.
 
