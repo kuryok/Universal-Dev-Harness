@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import errno
 import hashlib
 import os
@@ -49,7 +49,7 @@ MAX_SCAN_ENTRIES_LIMIT = 1024
 MAX_REL_PATH_CHARS = 256
 MAX_SECTION_CHARS = 256
 
-_ATX_HEADING_RE = re.compile(r'\A {0,3}(#{1,6})[ \t]+(\S.*?)(?:[ \t]+#+)?[ \t]*\Z')
+_ATX_HEADING_RE = re.compile(r'\A {0,3}(#{1,6})[ \t]+(\S.*)\Z')
 _FENCE_OPEN_RE = re.compile(r'\A {0,3}(`{3,}|~{3,})(.*)\Z')
 _FENCE_CLOSE_RE = re.compile(r'\A {0,3}(`+|~+)[ \t]*\Z')
 _COLLAPSE_WS_RE = re.compile(r'[ \t]+')
@@ -305,7 +305,7 @@ class DocExcerpt:
     content: str
     content_chars: int
     truncated: bool
-    trust_boundary: MappingProxyType = DOC_TRUST_BOUNDARY
+    trust_boundary: MappingProxyType = field(default_factory=lambda: DOC_TRUST_BOUNDARY)
 
     def __post_init__(self) -> None:
         if type(self.relative_path) is not str or not self.relative_path:
@@ -339,6 +339,8 @@ class DocExcerpt:
                 _raise_error('DOC_LINE_RANGE_INVALID', 'Intervalo de linhas inconsistente com total_lines.')
         if type(self.content) is not str or type(self.content_chars) is not int or self.content_chars != len(self.content):
             _raise_error('UNREADABLE_DOC_CONTENT', 'content_chars deve corresponder ao tamanho de content.')
+        if self.section is not None and type(self.section) is not str:
+            _raise_error('INVALID_DOC_QUERY', 'section deve ser texto ou None.')
         if type(self.truncated) is not bool:
             _raise_error('INVALID_DOC_QUERY', 'truncated deve ser booleano.')
         if not isinstance(self.trust_boundary, Mapping) or dict(self.trust_boundary) != dict(DOC_TRUST_BOUNDARY):
@@ -368,7 +370,7 @@ class DocBatchResult:
 
     excerpts: tuple[DocExcerpt, ...]
     total_chars: int
-    trust_boundary: MappingProxyType = DOC_TRUST_BOUNDARY
+    trust_boundary: MappingProxyType = field(default_factory=lambda: DOC_TRUST_BOUNDARY)
 
     def __post_init__(self) -> None:
         if (
@@ -392,6 +394,12 @@ class DocBatchResult:
             'total_chars': self.total_chars,
             'trust_boundary': dict(self.trust_boundary),
         }
+
+
+def _is_doc_link(st: os.stat_result) -> bool:
+    return stat.S_ISLNK(st.st_mode) or bool(
+        getattr(st, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
 
 
 def validate_docs_root(docs_root: Path | str) -> Path:
@@ -425,7 +433,7 @@ def validate_docs_root(docs_root: Path | str) -> Path:
             st = os.lstat(candidate)
         except OSError:
             _raise_error('INVALID_DOCS_ROOT', 'A raiz docs/ ou um de seus diretórios pais não existe ou é inacessível.')
-        if stat.S_ISLNK(st.st_mode):
+        if _is_doc_link(st):
             _raise_error('DOC_SYMLINK_FORBIDDEN', 'Links simbólicos não são permitidos na raiz docs/ nem nos diretórios pais.')
         last_stat = st
 
@@ -561,11 +569,7 @@ def _read_regular_from_dir_fd(parent_fd: int, filename: str, max_file_bytes: int
 
 def _read_raw_posix(root_path: Path, segments: tuple[str, ...], max_file_bytes: int) -> tuple[bytes, int]:
     with ExitStack() as stack:
-        try:
-            current_fd = os.open(root_path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        except OSError as exc:
-            _map_open_os_error(exc, is_dir_step=True)
-        stack.callback(os.close, current_fd)
+        current_fd = _open_docs_root_fd(root_path, stack)
 
         for seg in segments[:-1]:
             try:
@@ -578,6 +582,25 @@ def _read_raw_posix(root_path: Path, segments: tuple[str, ...], max_file_bytes: 
         return _read_regular_from_dir_fd(current_fd, segments[-1], max_file_bytes)
 
 
+def _open_docs_root_fd(root_path: Path, stack: ExitStack) -> int:
+    """Abre cada componente a partir do descritor do diretório anterior."""
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    try:
+        current_fd = os.open(root_path.anchor, flags)
+        stack.callback(os.close, current_fd)
+        for name in root_path.parts[1:]:
+            entry = os.lstat(name, dir_fd=current_fd)
+            if _is_doc_link(entry):
+                _raise_error('DOC_SYMLINK_FORBIDDEN', 'Link simbólico detectado na abertura da raiz docs/.')
+            current_fd = os.open(name, flags, dir_fd=current_fd)
+            stack.callback(os.close, current_fd)
+            if not os.path.samestat(entry, os.fstat(current_fd)):
+                _raise_error('DOC_CONCURRENT_MODIFICATION', 'Diretório alterado durante a abertura da raiz docs/.')
+    except OSError as exc:
+        _map_open_os_error(exc, is_dir_step=True)
+    return current_fd
+
+
 def _read_raw_fallback(root_path: Path, segments: tuple[str, ...], max_file_bytes: int) -> tuple[bytes, int]:
     # Em plataformas sem dir_fd/O_NOFOLLOW, valida cada segmento por lstat sem alegar atomicidade POSIX.
     current = root_path
@@ -587,7 +610,7 @@ def _read_raw_fallback(root_path: Path, segments: tuple[str, ...], max_file_byte
             st = os.lstat(current)
         except OSError as exc:
             _map_open_os_error(exc, is_dir_step=True)
-        if stat.S_ISLNK(st.st_mode):
+        if _is_doc_link(st):
             _raise_error('DOC_SYMLINK_FORBIDDEN', 'Link simbólico proibido encontrado durante a travessia em docs/.')
         if not stat.S_ISDIR(st.st_mode):
             _raise_error('INVALID_DOC_PATH', 'Componente intermediário do caminho em docs/ não é um diretório.')
@@ -597,7 +620,7 @@ def _read_raw_fallback(root_path: Path, segments: tuple[str, ...], max_file_byte
         pre_st = os.lstat(target)
     except OSError as exc:
         _map_open_os_error(exc, is_dir_step=False)
-    if stat.S_ISLNK(pre_st.st_mode):
+    if _is_doc_link(pre_st):
         _raise_error('DOC_SYMLINK_FORBIDDEN', 'Link simbólico proibido no arquivo alvo em docs/.')
     if not stat.S_ISREG(pre_st.st_mode):
         _raise_error('DOC_NOT_REGULAR_FILE', 'O alvo em docs/ não é um arquivo regular.')
@@ -621,7 +644,7 @@ def _read_raw_fallback(root_path: Path, segments: tuple[str, ...], max_file_byte
             # No Windows, os.fstat e os.lstat divergem em st_ctime_ns (ChangeTime vs CreationTime);
             # por isso comparamos ctime entre pre_st e after (mesma syscall os.lstat).
             if (
-                stat.S_ISLNK(after.st_mode)
+                _is_doc_link(after)
                 or not os.path.samestat(before, after)
                 or not os.path.samestat(pre_st, after)
                 or before.st_size != len(raw)
@@ -681,7 +704,7 @@ def list_project_docs(
             except OSError:
                 _raise_error('UNREADABLE_DOC_CONTENT', 'Falha de permissão ou leitura ao inspecionar entrada em docs/.')
 
-            if stat.S_ISLNK(st.st_mode):
+            if _is_doc_link(st):
                 _raise_error('DOC_SYMLINK_FORBIDDEN', f'Link simbólico proibido detectado em docs/: {name}.')
             if name.startswith('.'):
                 continue
@@ -733,14 +756,9 @@ def list_project_docs(
             ))
 
     if _POSIX_DIR_FD:
-        try:
-            root_fd = os.open(root_path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        except OSError as exc:
-            _map_open_os_error(exc, is_dir_step=True)
-        try:
+        with ExitStack() as stack:
+            root_fd = _open_docs_root_fd(root_path, stack)
             _scan_dir(root_path, root_fd, '', 0)
-        finally:
-            os.close(root_fd)
     else:
         _scan_dir(root_path, None, '', 0)
 
@@ -775,7 +793,11 @@ def _extract_markdown_headings(lines: tuple[str, ...]) -> list[tuple[int, int, s
         heading_match = _ATX_HEADING_RE.fullmatch(line)
         if heading_match is not None:
             level = len(heading_match.group(1))
-            title = _normalize_heading_text(heading_match.group(2))
+            raw_title = heading_match.group(2).rstrip(' \t')
+            before_closing = raw_title.rstrip('#')
+            if before_closing.endswith((' ', '\t')):
+                raw_title = before_closing
+            title = _normalize_heading_text(raw_title)
             if title:
                 headings.append((idx, level, title))
 
@@ -866,7 +888,7 @@ def read_project_doc(
         if line_start > total_lines:
             _raise_error(
                 'DOC_LINE_RANGE_INVALID',
-                f'Linha inicial {line_start} excede o total de {total_lines} linha(s) do documento.',
+                f'Linha inicial excede o total de {total_lines} linha(s) do documento.',
             )
         slice_start = line_start
         end_line = total_lines if line_end is None else min(line_end, total_lines)

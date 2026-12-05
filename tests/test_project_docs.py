@@ -214,6 +214,34 @@ class TestRootAndPathValidation(unittest.TestCase):
 
 
 class TestReadProjectDoc(unittest.TestCase):
+    def test_reparse_directory_is_rejected_at_each_entry_point(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            reparse = root / 'redirected'
+            reparse.mkdir()
+            orig_lstat = os.lstat
+            link_info = SimpleNamespace(
+                st_mode=stat.S_IFDIR | 0o755,
+                st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT,
+            )
+
+            def lstat(path):
+                if Path(path) == reparse:
+                    return link_info
+                return orig_lstat(path)
+
+            with mock.patch('udh.project_docs._POSIX_DIR_FD', False), mock.patch(
+                'udh.project_docs.os.lstat', side_effect=lstat
+            ):
+                for operation in (
+                    lambda: validate_docs_root(reparse),
+                    lambda: list_project_docs(root),
+                    lambda: read_project_doc(root, 'redirected/doc.md'),
+                ):
+                    with self.assertRaises(ProjectDocsError) as ctx:
+                        operation()
+                    self.assertEqual(ctx.exception.reason_code, 'DOC_SYMLINK_FORBIDDEN')
+
     def test_reads_markdown_crlf_preserving_raw_sha256_and_untrusted_boundary(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -290,6 +318,9 @@ class TestReadProjectDoc(unittest.TestCase):
             with self.assertRaises(ProjectDocsError) as ctx2:
                 read_project_doc(root, 'two.txt', line_start=3)
             self.assertEqual(ctx2.exception.reason_code, 'DOC_LINE_RANGE_INVALID')
+            with self.assertRaises(ProjectDocsError) as ctx_large_line:
+                read_project_doc(root, 'two.txt', line_start=10**5000)
+            self.assertEqual(ctx_large_line.exception.reason_code, 'DOC_LINE_RANGE_INVALID')
 
     def test_markdown_headings_commonmark_fences_sections_and_truncation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -341,6 +372,12 @@ class TestReadProjectDoc(unittest.TestCase):
             trunc_mid = read_project_doc(root, 'spec.markdown', line_start=13, line_end=16, budget=DocBudget(max_excerpt_chars=9))
             self.assertTrue(trunc_mid.truncated)
             self.assertEqual(trunc_mid.content, 'Linha A\nL')
+
+            (root / 'long.md').write_bytes(b'# Titulo' + b' ' * 32000 + b' longo #\nCorpo\n')
+            long_heading = read_project_doc(root, 'long.md', section='Titulo longo')
+            self.assertEqual(long_heading.section, 'Titulo longo')
+            self.assertEqual(long_heading.line_end, 1)
+            self.assertTrue(long_heading.truncated)
             self.assertEqual(trunc_mid.line_end, 14)
 
     def test_validation_order_formats_queries_and_unreadable_content(self) -> None:
@@ -469,6 +506,7 @@ class TestReadProjectDoc(unittest.TestCase):
                     self.fd_paths: dict[int, Path] = {}
                     self.offsets: dict[int, int] = {}
                     self.opened: list[int] = []
+                    self.unanchored_opens: list[Path] = []
                     self.closed: list[int] = []
                     self.fstat_override = fstat_override
                     self.post_stat_override = post_stat_override
@@ -480,6 +518,8 @@ class TestReadProjectDoc(unittest.TestCase):
 
                 def open(self, p, flags, dir_fd=None):
                     resolved = self._resolve(p, dir_fd=dir_fd)
+                    if dir_fd is None:
+                        self.unanchored_opens.append(resolved)
                     if self.open_error and resolved == target:
                         raise self.open_error
                     self.next_fd += 1
@@ -543,6 +583,7 @@ class TestReadProjectDoc(unittest.TestCase):
             self.assertEqual(posix_ex.sha256, _sha256_bytes(raw))
             self.assertEqual(sorted(sim_ok.opened), sorted(sim_ok.closed))
             self.assertGreaterEqual(len(sim_ok.opened), 4)
+            self.assertEqual(sim_ok.unanchored_opens, [root, Path(root.anchor)])
 
             for open_error, expected_code in (
                 (OSError(errno.ENXIO, 'not a regular file'), 'DOC_NOT_REGULAR_FILE'),
@@ -574,6 +615,7 @@ class TestReadProjectDoc(unittest.TestCase):
             posix_cat = _run_with_sim(sim_list, lambda: list_project_docs(root))
             self.assertEqual([item.relative_path for item in posix_cat], ['sub/deep/doc.md'])
             self.assertEqual(sorted(sim_list.opened), sorted(sim_list.closed))
+            self.assertEqual(sim_list.unanchored_opens, [root, Path(root.anchor)])
 
             sim_perm_list = _PosixSim(listdir_error=True)
             with self.assertRaises(ProjectDocsError) as ctx_perm_list:
