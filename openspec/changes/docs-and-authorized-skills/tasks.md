@@ -27,3 +27,47 @@
 - [ ] **T3 — Catálogo e carregador autorizado de skills sob allowlist e SHA-256 (`SKILL-01` / `C8-03`).** Exige delta de contrato e arquivos permitidos aprovado antes de implementar (incluindo unificação de `grill-with-docs-udh` em `udh/discovery_flow.py`).
 - [ ] **T4 — Incorporação verificada de `security-best-practices` corrigida, integração no contexto e achados médios (`SKILL-02` / `C8-04`).** Exige delta de contrato, reconciliação formal de proveniência e arquivos permitidos aprovados antes de implementar.
 - [ ] **Fechamento** — Regressão completa (`341+` complementares + novos testes do Change 8, `0` skipped), `doctor --conformance` `READY`, `4/4` POCs `PASS`, `50/50` AT selados (`v1–v6`) `PASS`, revisão independente R2/F-02 `PASS`, resumo compacto (`<= 32 KiB`) em `verification-summary.json`, sincronização documental e integração em `main`.
+
+## Revalidação local de máscaras OCI no WSL2
+
+A verificação parte de `7881f7b` e usa um snapshot LF separado com as duas adições do usuário em `udh/runtime.py`. Ambiente: Debian WSL2 (`6.6.87.2-microsoft-standard-WSL2`), Podman rootless 5.4.2 e Python 3.13.5. O SHA-256 do arquivo verificado é `d2a4f420b0c0591a68e7b6952891d79d86363f2f29f81fd81ba135fd0dc7aeda`. Os quatro digests OCI são os do Podman local. Os manifestos rastreados mantêm os originais.
+
+- **Revisão de isolamento.** As duas allowlists duplicadas de pseudo-filesystems, máscaras nulas e máscaras vazias estão em `_check_provision_process` e `_check_dependency_process`. A busca por `mountinfo` e `*_masks` encontrou apenas esses dois validadores com esse padrão. Os verificadores de `podman inspect` também têm checagens comuns de rede, privilégios, raiz somente leitura e igualdade exata dos mounts declarados, com destinos, limites e ambientes próprios de cada perfil. Ambas as adições exigem destino exato, `tmpfs`, raiz `/`, flag `ro` da montagem e opção `size=0k`. Destinos desconhecidos ou duplicados continuam sendo rejeitados antes de liberar o processo. A revisão independente confirmou o diff e não encontrou achados bloqueantes.
+- **Regressão complementar focada.** `tests/test_oci_mount_masks.py` passou `2/2` em Windows e WSL2. Verificou presença e ausência da máscara e sete condições de rejeição em `provision`, build e artefato com respostas sintéticas de `/proc`. A revisão independente executou a positiva com o código de `7881f7b` e observou as três rejeições esperadas. A fixture verifica os metadados exigidos, sem medir o conteúdo de um tmpfs real.
+- **Execução real.** `test_live_provision_profile` e `test_live_provision_build_and_artifact_offline` passaram em `10,401 s` no Podman rootless. O segundo testou a decisão `ALLOW`, build offline `PASS`, conteúdo binário do artefato e execução do artefato `PASS` com dependências diretas e transitivas. O ensaio usa pacotes de fixture local.
+- **Suíte complementar completa.** `358/359` passaram em `1.159,642 s`, sem erros ou skips. `test_poc_01_live` falhou na suíte e na repetição isolada (`82,318 s`): o `inspect` observou `false:none:true` e o teste exigia `true:none:true` durante uma janela de três segundos. Rede desabilitada, raiz somente leitura, capacidades, seccomp, namespaces, limites de cgroup e limpeza tiveram os resultados esperados. A execução não demonstrou o estado ativo na observação exigida pela POC. `POC-02`, `POC-03`, `POC-04` e os casos reais de provisionamento e consumo passaram nessa rodada. Log local temporário em `/tmp/udh-oci-verify.4j7hMf.suite.log`, SHA-256 `d50c5a71484ea3c225952a73cc0dc3e5fadb1d0a2b851dd52624dff0c05daa76`.
+- **Diagnóstico do hook.** `git hook run pre-commit` reproduziu `exit 1` em Windows e WSL2 com `cannot find a hook named pre-commit`. Os diretórios de hooks têm só amostras e `core.hooksPath` está ausente. O commit normal do snapshot local `759f858` teve `exit 0` e o Trace2 não registrou processo de hook. O trecho enviado pelo usuário mostra um erro separado: `sl` no Bash retorna `127` (`command not found`) e o `exit` seguinte encerra a sessão. O comando não iniciou a suíte.
+
+**Regressão selada** no snapshot local imutável `759f858e463351a3207f4b0efcff05fd83b93e48`, com o mesmo SHA-256 de `udh/runtime.py`. Os controladores foram executados em série e verificaram os selos antes e depois dos testes.
+
+| Selo | Métodos aprovados | Chamadas auditadas | Falhas de infraestrutura | Duração |
+|---|---:|---:|---:|---:|
+| v1 | 10/10 | 49 | 0 | 325,515 s |
+| v2 | 11/11 | 55 | 0 | 381,095 s |
+| v5 | 13/13 | 171 | 0 | 1.197,813 s |
+
+V6 em execução. Os controladores v1/v2 usam `integrate_policy.run_candidate`, em modo legado para v1. V5/v6 usam `integrate_block.run_suite`. O lançador temporário em `/tmp/udh-sealed-verify.nWw7qA.runner.py` contém apenas a chamada a esses controladores e a coleta de resultados.
+
+Comandos de reprodução no checkout temporário Debian, com os quatro manifestos locais.
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v tests.test_oci_mount_masks
+PYTHONPATH=tests PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v \
+  tests.test_provision.ProvisionRuntimeTests.test_live_provision_profile \
+  tests.test_offline_dependencies.OfflineDependenciesTests.test_live_provision_build_and_artifact_offline
+PYTHONDONTWRITEBYTECODE=1 TMPDIR="$PWD/bootstrap/slice1" UDH_TEST_DISCOVERY_PI=1 \
+  UDH_TEST_OPENSPEC="$HOME/.local/bin/openspec" python3 -m unittest discover -s tests -v
+PYTHONDONTWRITEBYTECODE=1 TMPDIR="$PWD/bootstrap/slice1" python3 -m unittest -v \
+  tests.test_pocs_change2.Change2LivePodmanTests.test_poc_01_live
+git hook run pre-commit
+bash --noprofile --norc -c 'sl'
+```
+
+Comando da sequência selada no checkout temporário do snapshot local.
+
+```bash
+cd /tmp/udh-sealed-verify.nWw7qA
+for version in v1 v2 v5 v6; do
+  PYTHONDONTWRITEBYTECODE=1 python3 /tmp/udh-sealed-verify.nWw7qA.runner.py "$version"
+done
+```
