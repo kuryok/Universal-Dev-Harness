@@ -1,6 +1,6 @@
 # Tarefas — Change 8 (`docs-and-authorized-skills`)
 
-**Branch:** `feat/change8-docs-and-authorized-skills`. **Estado:** T1 verificado. Próximo item: segunda rodada de revisão independente do delta T2.
+**Branch:** `feat/change8-docs-and-authorized-skills`. **Estado:** T1 verificado. Próximo item: aprovação humana do delta T2 revisado com R2/F-02 `PASS`.
 
 - [x] **Aprovação da proposta e do contrato fechado de T1** — Revisão R2/F-02 documental rodada 2 `PASS` (`0 BLOCKER`, `0 MAJOR`, `3 MINOR` incorporados; subagente `62cbd654-569f-4fd1-aa0d-d1b94484e5d7` sobre `54a1f19`, SHA-256 `proposal.md` `791611b36edceeaf07576af6a214a3c66359545696d6b7034d73db60da174acc` e `tasks.md` `f201a1d0884f7b6e4489109b3e41e78b38c336ac9d18ceaab76781f9925592f5`) e aprovação humana registrada em 05/12/2026 ([proposta](proposal.md): recorte T1–T4 cobrindo `DOC-01`/`02` e `SKILL-01`/`02`, priorização do backend antes de `UX-04`, custódia de `security-best-practices-corrigido.zip` até T4, e contrato fechado + arquivos permitidos de T1).
 
@@ -39,7 +39,9 @@
 
   **R2/F-02 documental, rodada 1 (05/12/2026): `CHANGES_REQUESTED`** no snapshot `cfa76423ad3f62c96a24e344d915e5544d951d8f`, blob `5124b8669ac50a97129c9daf4b94de62b8b5fce8`, subagente independente `revisao_t2`, contexto sem histórico de elaboração. Três achados maiores: cobertura incompleta do prazo e contagens estruturais, truncamento que podia citar apenas rótulos, e precedência de erros de lote divergente de T1. Dois menores: invariantes de `DocExcerpt` incompletos e evidências de integração atribuídas à suíte do extrator. Revisão cruzou Git, proposta, tarefas, baseline e T1. Testes não executados nesta revisão documental.
 
-  A nova proposta define limites de trabalho em todas as fases, spans estruturados para citar somente texto devolvido, a ordem de validação de T1 e a separação das evidências unitárias e de integração. O campo PDF `page_spans` altera o contrato de `cfa7642`. O novo snapshot exige revisão independente e aprovação humana antes do código.
+  **R2/F-02 documental, rodada 2 (05/12/2026): `PASS`** no snapshot `382c48460fe0e9334d0ec9236b95e2db26a28cee`, blob `9be30b2785df69f5c2ca526c272c1d4f58328a32`, subagente independente `revisao_t2`. Cinco achados resolvidos. Sem bloqueantes ou maiores residuais. Observação editorial de T2.5: a imutabilidade se aplica ao objeto em memória; o JSON preserva os valores em cópia serializável. O revisor confirmou `git show --check` limpo e ausência de mudanças em código, testes, bootstrap, runtime e baseline. Testes não executados na revisão documental.
+
+  O campo PDF `page_spans` altera o contrato anterior aprovado em `cfa7642`. O código aguarda aprovação humana de `382c484`.
 - [ ] **T3 — Catálogo e carregador autorizado de skills sob allowlist e SHA-256 (`SKILL-01` / `C8-03`).** Exige delta de contrato e arquivos permitidos aprovado antes de implementar (incluindo unificação de `grill-with-docs-udh` em `udh/discovery_flow.py`).
 - [ ] **T4 — Incorporação verificada de `security-best-practices` corrigida, integração no contexto e achados médios (`SKILL-02` / `C8-04`).** Exige delta de contrato, reconciliação formal de proveniência e arquivos permitidos aprovados antes de implementar.
 - [ ] **Fechamento** — Regressão completa (`341+` complementares + novos testes do Change 8, `0` skipped), `doctor --conformance` `READY`, `4/4` POCs `PASS`, `50/50` AT selados (`v1–v6`) `PASS`, revisão independente R2/F-02 `PASS`, resumo compacto (`<= 32 KiB`) em `verification-summary.json`, sincronização documental e integração em `main`.
