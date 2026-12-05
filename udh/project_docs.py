@@ -59,6 +59,7 @@ _POSIX_DIR_FD = (
     and hasattr(os, 'O_NOFOLLOW')
     and (os.open in os.supports_dir_fd)
     and (os.stat in os.supports_dir_fd)
+    and (os.listdir in os.supports_fd)
 )
 
 _SAFE_NEXT_ACTIONS = {
@@ -336,7 +337,7 @@ class DocExcerpt:
         else:
             if not (1 <= self.line_start <= self.line_end <= self.total_lines):
                 _raise_error('DOC_LINE_RANGE_INVALID', 'Intervalo de linhas inconsistente com total_lines.')
-        if type(self.content) is not str or self.content_chars != len(self.content):
+        if type(self.content) is not str or type(self.content_chars) is not int or self.content_chars != len(self.content):
             _raise_error('UNREADABLE_DOC_CONTENT', 'content_chars deve corresponder ao tamanho de content.')
         if type(self.truncated) is not bool:
             _raise_error('INVALID_DOC_QUERY', 'truncated deve ser booleano.')
@@ -370,7 +371,10 @@ class DocBatchResult:
     trust_boundary: MappingProxyType = DOC_TRUST_BOUNDARY
 
     def __post_init__(self) -> None:
-        if isinstance(self.excerpts, (str, bytes, bytearray, memoryview, Mapping)):
+        if (
+            not isinstance(self.excerpts, Sequence)
+            or isinstance(self.excerpts, (str, bytes, bytearray, memoryview, Mapping))
+        ):
             _raise_error('INVALID_DOC_QUERY', 'excerpts deve ser sequência de DocExcerpt.')
         excerpts_tuple = tuple(self.excerpts)
         if not excerpts_tuple or any(not isinstance(item, DocExcerpt) for item in excerpts_tuple):
@@ -480,8 +484,9 @@ def _map_open_os_error(exc: OSError, *, is_dir_step: bool) -> None:
     if exc.errno == errno.ENOENT:
         _raise_error('DOC_NOT_FOUND', 'Documento ou diretório intermediário não encontrado em docs/.')
     if exc.errno == errno.ENOTDIR:
-        code = 'INVALID_DOC_PATH' if is_dir_step else 'DOC_NOT_REGULAR_FILE'
-        _raise_error(code, 'Componente intermediário do caminho em docs/ não é um diretório.')
+        if is_dir_step:
+            _raise_error('INVALID_DOC_PATH', 'Componente intermediário do caminho em docs/ não é um diretório.')
+        _raise_error('DOC_NOT_REGULAR_FILE', 'O alvo em docs/ não é um arquivo regular.')
     if exc.errno in (errno.EISDIR, getattr(errno, 'ENXIO', -1)):
         _raise_error('DOC_NOT_REGULAR_FILE', 'O alvo em docs/ não é um arquivo regular.')
     _raise_error('UNREADABLE_DOC_CONTENT', 'Falha de permissão ou leitura ao acessar arquivo em docs/.')
@@ -509,14 +514,8 @@ def _read_regular_from_dir_fd(parent_fd: int, filename: str, max_file_bytes: int
         _map_open_os_error(exc, is_dir_step=False)
 
     try:
-        stream = os.fdopen(file_fd, 'rb')
-    except Exception:
-        os.close(file_fd)
-        raise
-
-    with stream:
         try:
-            before = os.fstat(stream.fileno())
+            before = os.fstat(file_fd)
         except OSError as exc:
             _map_open_os_error(exc, is_dir_step=False)
         if not stat.S_ISREG(before.st_mode):
@@ -526,10 +525,18 @@ def _read_regular_from_dir_fd(parent_fd: int, filename: str, max_file_bytes: int
                 'DOC_SIZE_LIMIT_EXCEEDED',
                 f'Arquivo excede o limite de {max_file_bytes} bytes.',
             )
-        try:
-            raw = stream.read(max_file_bytes + 1)
-        except OSError:
-            _raise_error('UNREADABLE_DOC_CONTENT', 'Erro de leitura de entrada/saída ao ler documento.')
+        chunks: list[bytes] = []
+        remaining = max_file_bytes + 1
+        while remaining > 0:
+            try:
+                chunk = os.read(file_fd, min(65536, remaining))
+            except OSError as exc:
+                _map_open_os_error(exc, is_dir_step=False)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        raw = b''.join(chunks)
         if len(raw) > max_file_bytes:
             _raise_error(
                 'DOC_SIZE_LIMIT_EXCEEDED',
@@ -548,6 +555,8 @@ def _read_regular_from_dir_fd(parent_fd: int, filename: str, max_file_bytes: int
         ):
             _raise_error('DOC_CONCURRENT_MODIFICATION', 'Modificação concorrente detectada na validação pós-leitura.')
         return raw, before.st_size
+    finally:
+        os.close(file_fd)
 
 
 def _read_raw_posix(root_path: Path, segments: tuple[str, ...], max_file_bytes: int) -> tuple[bytes, int]:
@@ -609,6 +618,8 @@ def _read_raw_fallback(root_path: Path, segments: tuple[str, ...], max_file_byte
                 after = os.lstat(target)
             except OSError:
                 _raise_error('DOC_CONCURRENT_MODIFICATION', 'Documento alterado ou removido concorrentemente durante a leitura.')
+            # No Windows, os.fstat e os.lstat divergem em st_ctime_ns (ChangeTime vs CreationTime);
+            # por isso comparamos ctime entre pre_st e after (mesma syscall os.lstat).
             if (
                 stat.S_ISLNK(after.st_mode)
                 or not os.path.samestat(before, after)
