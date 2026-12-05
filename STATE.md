@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Atualizado: 04/12/2026. Fase: **Change 7 concluído, verificado e integrado em `main`** (`v0.7-change7-provision-profile-and-external-dependencies`).
+Atualizado: 05/12/2026. **Change 7 integrado em `main`** (`v0.7-change7-provision-profile-and-external-dependencies`).
 
 Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativo: [baseline](Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) + [openspec/project.md](openspec/project.md); [v2.5.1](UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é nota derivada.
 
@@ -13,12 +13,12 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Verificação OCI no WSL2:** ajuste implementado na branch `fix/wsl2-oci-live-verification`, com verificação ao vivo em andamento. O Change 8 de documentos e skills segue em branch própria. [Tarefas da verificação OCI](openspec/changes/wsl2-oci-live-verification/tasks.md)
+- **Verificação OCI no WSL2:** `aaff4cd` na branch `fix/wsl2-oci-live-verification` com `doctor --conformance` `READY`, quatro POCs aprovadas e `346/346` complementares. Integração pendente da regressão selada do candidato completo. Change 8 segue em branch própria. [Tarefas da verificação OCI](openspec/changes/wsl2-oci-live-verification/tasks.md)
 - **Demais itens do produto:** `DOC-01/02`, `SKILL-01/02`, terceiro agente (`Codex`), validação completa do Change 7 e navegador/interop em `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Validar o candidato OCI em WSL2 conforme o delta aprovado.
+Para integrar o ajuste OCI, executar e registrar os selos sobre o candidato completo. O desenvolvimento do Change 8 continua em sua branch dedicada.
 
 ## Verificação
 

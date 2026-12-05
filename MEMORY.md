@@ -1,6 +1,6 @@
 # UDH — retomada curta
 
-Atualizado: 04/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e conferir Git. Memória não aprova requisitos nem substitui evidências.
+Atualizado: 05/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e conferir Git. Memória não aprova requisitos nem substitui evidências.
 
 ## Estado confirmado
 - **Change 6 integrado em `main` (`v0.6-change6-execution-loop-and-protected-delivery`):** loop `ADR-014`, DAG até `F-05`, smoke `B3.4`, execução protegida `B3.8`, exportação `B3.9` e SQLite até `v12`.
@@ -9,7 +9,7 @@ Atualizado: 04/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e confe
 - Governança em [openspec/project.md](openspec/project.md) (`bootstrap/slice1/` congelado, resumos `<= 32 KiB`, 1 branch por change).
 
 ## Próximo passo
-- Em `fix/wsl2-oci-live-verification`, verificar o candidato com os digests locais WSL2. [Tarefas](openspec/changes/wsl2-oci-live-verification/tasks.md)
+- Em `fix/wsl2-oci-live-verification`, `aaff4cd` passou `346/346`, quatro POCs e `doctor --conformance` em WSL2. Para integração, falta a regressão selada do candidato completo. [Tarefas](openspec/changes/wsl2-oci-live-verification/tasks.md)
 
 ## Cuidados
 - Change 7 não foi exercitado em WSL2 nem contra o PyPI público (validado em Linux nativo com fixture HTTPS local). `UX-04`, `DOC-01/02`, `SKILL-01/02`, Codex, Chromium/Chrome, Memorix, Judge, instalador e interop WSL2 continuam pendentes.
