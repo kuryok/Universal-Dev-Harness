@@ -1,6 +1,6 @@
 # Verificação OCI ao vivo no WSL2
 
-**Estado** — aprovado em 05/12/2026 após revisão documental independente R2/F-02. O usuário autorizou a implementação após parecer favorável. Referências de contrato em Change 2 `C2-02` e `C2-06`, Change 7 `C7-03` e `C7-04`. Evidência inicial em `7881f7b`, `cc579a7` e `1825b90` na branch do Change 8. [Tarefas](tasks.md)
+**Estado** — integrado em `main` após verificação do candidato `5168093`. O usuário autorizou a implementação após parecer documental independente R2/F-02 favorável. Referências de contrato em Change 2 `C2-02` e `C2-06`, Change 7 `C7-03` e `C7-04`. Evidência inicial em `7881f7b`, `cc579a7` e `1825b90` na branch do Change 8. [Tarefas e evidências](tasks.md)
 
 O WSL2 apresenta `/sys/fs/selinux` como máscara protetiva `tmpfs`. O ajuste local já ensaiado aceita esse destino em `provision`, build e execução do artefato. A POC-01 ainda exige um segundo `podman inspect` enquanto seu processo de sonda fica ativo por três segundos. Duas execuções retornaram `false:none:true` nessa observação, apesar de as outras checagens de isolamento terem passado.
 

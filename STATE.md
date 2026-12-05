@@ -13,15 +13,16 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Verificação OCI no WSL2:** `aaff4cd` na branch `fix/wsl2-oci-live-verification` com `doctor --conformance` `READY`, quatro POCs aprovadas e `346/346` complementares. Integração pendente da regressão selada do candidato completo. Change 8 segue em branch própria. [Tarefas da verificação OCI](openspec/changes/wsl2-oci-live-verification/tasks.md)
+- **Change 8:** documentos e skills seguem em branch própria.
 - **Demais itens do produto:** `DOC-01/02`, `SKILL-01/02`, terceiro agente (`Codex`), validação completa do Change 7 e navegador/interop em `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Para integrar o ajuste OCI, executar e registrar os selos sobre o candidato completo. O desenvolvimento do Change 8 continua em sua branch dedicada.
+Retomar o Change 8 na branch dedicada, com o próximo incremento sujeito ao contrato OpenSpec aprovado.
 
 ## Verificação
 
 - **Change 7 completo (`bef127e`, Linux nativo Debian + Podman rootless 5.4.2):** `15/15` focados T4 (`20,289 s`), `341/341` complementares PASS (`0` skipped, `164,432 s`, Pi local + OpenSpec 2.1.1), `doctor --conformance` `READY` (`pi` + `opencode`), `4/4` POCs PASS (`23,607 s`), `50/50` AT selados (`v1–v6`: `10/10`, `11/11`, `13/13`, `16/16` com `0` infra na reexecução limpa de `v6_unblock`) e R2/F-02 `PASS` em T1–T4 ([resumo](openspec/changes/provision-profile-and-external-dependencies/verification-summary.json)).
 - **Limites honestos:** Change 7 foi validado em Linux nativo contra origem HTTPS fixture local (não executado em WSL2 nem contra o PyPI público).
+- **Correção OCI integrada em `main`:** `doctor --conformance` `READY`, quatro POCs e `346/346` testes complementares em WSL2 com os digests locais. O candidato `5168093` registrou `50/50` nos selos, com reexecução dos métodos afetados por infraestrutura. [Evidências](openspec/changes/wsl2-oci-live-verification/tasks.md)
 - [README](README.md) para entrada. Não abrir credenciais nem limpar o workspace sem autorização.

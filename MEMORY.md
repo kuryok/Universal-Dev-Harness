@@ -9,7 +9,7 @@ Atualizado: 05/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e confe
 - Governança em [openspec/project.md](openspec/project.md) (`bootstrap/slice1/` congelado, resumos `<= 32 KiB`, 1 branch por change).
 
 ## Próximo passo
-- Em `fix/wsl2-oci-live-verification`, `aaff4cd` passou `346/346`, quatro POCs e `doctor --conformance` em WSL2. Para integração, falta a regressão selada do candidato completo. [Tarefas](openspec/changes/wsl2-oci-live-verification/tasks.md)
+- A correção OCI está integrada em `main`, com `346/346`, quatro POCs e `doctor --conformance` em WSL2. Os selos consolidaram `50/50` sobre `5168093`. Retomar o Change 8 pela branch dedicada. [Evidências OCI](openspec/changes/wsl2-oci-live-verification/tasks.md)
 
 ## Cuidados
 - Change 7 não foi exercitado em WSL2 nem contra o PyPI público (validado em Linux nativo com fixture HTTPS local). `UX-04`, `DOC-01/02`, `SKILL-01/02`, Codex, Chromium/Chrome, Memorix, Judge, instalador e interop WSL2 continuam pendentes.

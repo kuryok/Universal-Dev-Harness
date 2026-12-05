@@ -8,6 +8,7 @@ Branch `fix/wsl2-oci-live-verification`. [Contrato aprovado](proposal.md)
 - [x] Revisar o código do candidato em contexto independente. Parecer favorável, com zero bloqueantes ou achados maiores e um achado menor de cobertura. Os cinco testes focados passaram na segunda execução do revisor. O teste de timeout da inspeção confirma a ausência do marcador. A sonda inteira sem confirmação e o timeout com confirmação tardia ainda não têm testes integrados dedicados.
 - [x] Verificar provisionamento, build e artefato real no Debian WSL2. No candidato `aaff4cd`, `doctor --conformance` retornou `READY` e a suíte complementar passou `346/346` em `1.169,339 s`, com zero falhas, erros ou skips. Inclui as quatro POCs reais e os testes de provisionamento, build e execução do artefato.
 - [x] Vincular os 50 AT selados e o parecer de código independente ao candidato exato. Registros consolidados das execuções de `5168093` abaixo. Os arquivos protegidos foram preservados.
+- [x] Integrar em `main` por fast-forward a `069729b`, com o código e os testes do candidato verificado preservados.
 
 ## Evidências locais
 

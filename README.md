@@ -28,7 +28,9 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m udh.poc
 PYTHONDONTWRITEBYTECODE=1 python3 -m udh.web --db /tmp/udh-demo.db --store /tmp/udh-demo-store
 ```
 
-Os testes usam Python 3 (stdlib-only), Podman rootless e quatro imagens OCI. `python3 runtime/build_image.py --target all` constrói Pi, OpenCode e `artifact-only`. `python3 runtime/build_image.py --target provision` constrói a imagem de provisionamento. Use um checkout de verificação quando os digests locais diferirem dos rastreados. O fluxo padrão usa o backend `stub` e uma fixture HTTPS local, sem credenciais reais. [Verificação OCI em WSL2](openspec/changes/wsl2-oci-live-verification/tasks.md)
+Os testes usam Python 3 (stdlib-only), Podman rootless e quatro imagens OCI. `python3 runtime/build_image.py --target all` constrói Pi, OpenCode e `artifact-only`. `python3 runtime/build_image.py --target provision` constrói a imagem de provisionamento. Use um checkout de verificação quando os digests locais diferirem dos rastreados. O fluxo padrão usa o backend `stub` e uma fixture HTTPS local, sem credenciais reais.
+
+A correção OCI para WSL2 está em `main`, com quatro POCs aprovadas, `346/346` testes complementares e `50/50` testes selados no candidato verificado. [Verificação OCI em WSL2](openspec/changes/wsl2-oci-live-verification/tasks.md)
 
 O Change 8 de documentos e skills (`DOC-01/02` e `SKILL-01/02`) segue em branch própria. `UX-04`, terceiro agente (Codex), Memorix, Judge consultivo, Chromium/Chrome e interop de navegador em WSL2 (`B1.1b`) continuam pendentes.
 

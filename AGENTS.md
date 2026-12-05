@@ -50,7 +50,7 @@ A Slice 0 foi encerrada no perfil experimental Linux/API testado. Foram concluí
 
 O `bootstrap/slice1/` permanece congelado (sem novos gates ou selo v7); evidências pesadas não entram em JSON cru no Git (`<= 32 KiB`). O código da Slice 0 permanece **descartável**, com os limites registrados no relatório. Um Core só significa autoridade única, com módulos separados por responsabilidade (somente arquivos `.py` sob `udh/`); não concentrar todo o sistema em um arquivo.
 
-O [delta de verificação OCI no WSL2](openspec/changes/wsl2-oci-live-verification/proposal.md) tem branch dedicada `fix/wsl2-oci-live-verification`. O Change 8 de documentos e skills tem sua própria branch e `UX-04` segue após o backend.
+O [delta de verificação OCI no WSL2](openspec/changes/wsl2-oci-live-verification/proposal.md) foi verificado em `fix/wsl2-oci-live-verification` e integrado em `main`. O Change 8 de documentos e skills tem sua própria branch e `UX-04` segue após o backend.
 
 ## Quando parar e perguntar
 
