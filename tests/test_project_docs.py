@@ -12,6 +12,7 @@ from types import MappingProxyType, SimpleNamespace
 import unittest
 from unittest import mock
 
+from tests.test_pdf_extract import classic_pdf, pages_pdf, stream
 from udh.domain import CoreError
 from udh.project_docs import (
     DOC_TRUST_BOUNDARY,
@@ -20,6 +21,7 @@ from udh.project_docs import (
     DocCatalogEntry,
     DocExcerpt,
     DocReadQuery,
+    PdfBudget,
     ProjectDocsError,
     _map_open_os_error,
     list_project_docs,
@@ -28,6 +30,7 @@ from udh.project_docs import (
     read_project_docs_batch,
     validate_docs_root,
 )
+from udh.pdf_extract import PdfExtractionError
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -405,7 +408,7 @@ class TestReadProjectDoc(unittest.TestCase):
                 ('notes.txt', {'section': 'Intro', 'line_start': 2}, 'INVALID_DOC_QUERY'),
                 ('notes.txt', {'section': 'Intro', 'line_end': 3}, 'INVALID_DOC_QUERY'),
                 ('notes.txt', {'section': 'Intro'}, 'INVALID_DOC_QUERY'),
-                ('manual.pdf', {}, 'PDF_EXTRACTION_NOT_ENABLED'),
+                ('manual.pdf', {}, 'PDF_CORRUPT_OR_INVALID'),
                 ('img.png', {}, 'UNSUPPORTED_DOC_FORMAT'),
                 ('noext', {}, 'UNSUPPORTED_DOC_FORMAT'),
                 ('missing.md', {}, 'DOC_NOT_FOUND'),
@@ -678,8 +681,8 @@ class TestListAndBatch(unittest.TestCase):
             self.assertTrue(by_name['a-b.md'].supported)
             self.assertIsNone(by_name['a-b.md'].reason_code)
             self.assertEqual(by_name['doc.pdf'].media_type, 'application/pdf')
-            self.assertFalse(by_name['doc.pdf'].supported)
-            self.assertEqual(by_name['doc.pdf'].reason_code, 'PDF_EXTRACTION_NOT_ENABLED')
+            self.assertTrue(by_name['doc.pdf'].supported)
+            self.assertIsNone(by_name['doc.pdf'].reason_code)
             self.assertIsNotNone(by_name['doc.pdf'].sha256)
 
             # Precedência: tamanho > max_file_bytes vem antes da extensão (.pdf), sem sha256
@@ -809,6 +812,104 @@ class TestListAndBatch(unittest.TestCase):
             with self.assertRaises(ProjectDocsError) as ctx_batch:
                 DocBatchResult(excerpts=bad_excerpts, total_chars=0, trust_boundary=DOC_TRUST_BOUNDARY)  # type: ignore[arg-type]
             self.assertEqual(ctx_batch.exception.reason_code, 'INVALID_DOC_QUERY')
+
+
+class ProjectPdfTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name) / 'docs'
+        self.root.mkdir()
+        self.raw = pages_pdf(
+            stream(b''),
+            stream(b'BT /F 12 Tf ([Pagina 2]) Tj ET'),
+            stream(b'BT /F 12 Tf (Segunda) Tj ET'),
+        )
+        (self.root / 'a.pdf').write_bytes(self.raw)
+        (self.root / 'a.md').write_text('Markdown', encoding='utf-8')
+        (self.root / 'a.txt').write_text('Texto', encoding='utf-8')
+
+    def assert_doc_error(self, code, call, *args, **kwargs):
+        with self.assertRaises(ProjectDocsError) as caught:
+            call(self.root, *args, **kwargs)
+        error = caught.exception
+        self.assertEqual(error.reason_code, code)
+        self.assertEqual(error.category, 'POLICY_VIOLATION')
+        self.assertFalse(error.explanation['allows_bypass'])
+
+    def test_pdf_spans_follow_returned_pages_and_characters(self):
+        result = read_project_doc(self.root, 'a.pdf')
+        self.assertEqual((result.total_pages, result.page_start, result.page_end), (3, 2, 3))
+        self.assertEqual(result.sha256, _sha256_bytes(self.raw))
+        self.assertEqual(result.content, '[Pagina 2]\n\nSegunda')
+        self.assertEqual(result.to_dict()['page_spans'], [
+            {'page_number': 2, 'start_char': 0, 'end_char': 10},
+            {'page_number': 3, 'start_char': 12, 'end_char': 19},
+        ])
+        self.assertEqual(result.trust_boundary, DOC_TRUST_BOUNDARY)
+        self.assertIsNone(result.total_lines)
+        with self.assertRaises(TypeError):
+            result.trust_boundary['execute_commands'] = True
+        for cap, content, end_page in ((1, '[', 2), (12, '[Pagina 2]', 2), (13, '[Pagina 2]\n\nS', 3)):
+            with self.subTest(cap=cap):
+                excerpt = read_project_doc(self.root, 'a.pdf', budget=DocBudget(max_excerpt_chars=cap))
+                self.assertEqual(excerpt.content, content)
+                self.assertTrue(excerpt.truncated)
+                self.assertEqual(excerpt.page_end, end_page)
+                self.assertEqual(excerpt.page_spans[-1].end_char, len(content))
+
+    def test_mixed_batch_and_query_precedence(self):
+        mixed = read_project_docs_batch(self.root, [
+            DocReadQuery('a.md'), DocReadQuery('a.txt'), DocReadQuery('a.pdf', page_start=3),
+        ], budget=DocBudget(max_excerpt_chars=20, max_total_chars=20))
+        self.assertEqual(mixed.total_chars, 20)
+        keys = {'relative_path', 'media_type', 'sha256', 'size_bytes', 'total_lines', 'line_start',
+                'line_end', 'section', 'content', 'content_chars', 'truncated', 'trust_boundary'}
+        for doc in mixed.excerpts[:2]:
+            self.assertEqual(set(doc.to_dict()), keys)
+        self.assert_doc_error('DUPLICATE_DOC_QUERY', read_project_docs_batch, [
+            DocReadQuery('a.pdf'), DocReadQuery('a.pdf', page_start=1),
+        ])
+        self.assert_doc_error('INVALID_DOC_QUERY', read_project_docs_batch, [
+            DocReadQuery('a.pdf'), DocReadQuery('a.pdf', line_end=2),
+        ])
+        self.assert_doc_error('DUPLICATE_DOC_QUERY', read_project_docs_batch, [
+            DocReadQuery('a.md'), DocReadQuery('a.md'), DocReadQuery('../invalid'),
+        ])
+        self.assert_doc_error('INVALID_DOC_QUERY', read_project_doc, 'a.pdf', section='Título')
+        self.assert_doc_error('INVALID_DOC_QUERY', read_project_doc, 'a.txt', page_end=1)
+        self.assert_doc_error('DOC_PAGE_RANGE_INVALID', read_project_doc, 'a.pdf', page_start=4)
+        self.assert_doc_error('PDF_NO_EXTRACTABLE_TEXT', read_project_doc, 'a.pdf', page_end=1)
+
+    def test_pdf_budget_and_active_content_stay_inside_reader_boundary(self):
+        with self.assertRaises(PdfExtractionError) as caught:
+            PdfBudget(timeout_seconds=10**400)
+        self.assertEqual(caught.exception.reason_code, 'INVALID_DOC_BUDGET')
+        self.assert_doc_error('PDF_ENCRYPTED_FORBIDDEN', self._read_fixture,
+                              pages_pdf(stream(b''), trailer=b'/Encrypt 77 0 R'))
+        self.assert_doc_error('PDF_EXTRACTION_LIMIT_EXCEEDED', self._read_fixture, classic_pdf([
+            b'<< /Type /Catalog /Pages 2 0 R /OpenAction 99 0 R >>',
+            b'<< /Type /Pages /Kids [3 0 R] /Resources '
+            b'<< /Font << /F 5 0 R >> /XObject << /A 6 0 R >> >> >>',
+            b'<< /Type /Page /Contents 4 0 R >>',
+            stream(b'/A Do ' * 33),
+            b'<< /Subtype /Type1 /BaseFont /Helvetica >>',
+            stream(b'BT /F 12 Tf (' + b'x' * 32 + b') Tj ET', b'/Subtype /Form'),
+        ]), budget=DocBudget(max_excerpt_chars=1, pdf_budget=PdfBudget(max_total_text_chars=1024)))
+        result = self._read_fixture(self.root, classic_pdf([
+            b'<< /Type /Catalog /Pages 2 0 R /OpenAction '
+            b'<< /S /JavaScript /JS 99 0 R /URI 98 0 R >> >>',
+            b'<< /Type /Pages /Kids [3 0 R] /Resources << /Font << /F 5 0 R >> >> >>',
+            b'<< /Type /Page /Contents 4 0 R /AA 97 0 R >>',
+            stream(b'BT /F 12 Tf (Fonte) Tj ET'),
+            b'<< /Subtype /Type1 /BaseFont /Helvetica >>',
+        ]))
+        self.assertEqual(result.content, 'Fonte')
+        self.assertEqual(result.trust_boundary, DOC_TRUST_BOUNDARY)
+
+    def _read_fixture(self, root, raw, **kwargs):
+        (root / 'fixture.pdf').write_bytes(raw)
+        return read_project_doc(root, 'fixture.pdf', **kwargs)
 
 
 if __name__ == '__main__':

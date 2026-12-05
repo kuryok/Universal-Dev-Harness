@@ -15,9 +15,12 @@ import unicodedata
 
 from .domain import CoreError, require_sha256
 from .explanations import make_explanation
+from .pdf_extract import PdfBudget, PdfExtractionError, extract_pdf_pages
 
 FORBIDDEN_UNICODE_CATEGORIES = frozenset({'Cc', 'Cf', 'Cs', 'Zl', 'Zp'})
 _CONTENT_ALLOWED_CONTROLS = frozenset({'\n', '\r', '\t'})
+_PDF_ALLOWED_CONTROLS = frozenset({'\n', '\t'})
+_PDF_FORBIDDEN_CATEGORIES = FORBIDDEN_UNICODE_CATEGORIES | {'Cs'}
 
 DOC_TRUST_BOUNDARY = MappingProxyType({
     'trust_level': 'untrusted',
@@ -32,6 +35,7 @@ SUPPORTED_DOC_MEDIA_TYPES = MappingProxyType({
     '.md': 'text/markdown',
     '.markdown': 'text/markdown',
     '.txt': 'text/plain',
+    '.pdf': 'application/pdf',
 })
 
 DEFAULT_MAX_FILE_BYTES = 262144
@@ -70,14 +74,14 @@ _SAFE_NEXT_ACTIONS = {
     'DOC_PATH_TRAVERSAL_FORBIDDEN': 'Informe apenas caminhos relativos dentro da raiz docs/ sem traversal, unidade ou barra invertida.',
     'DOC_HIDDEN_PATH_FORBIDDEN': 'Arquivos ou pastas ocultos iniciados por "." não são acessíveis pelo leitor de documentação.',
     'DOC_DEPTH_EXCEEDED': 'Reduza a profundidade de subdiretórios do caminho consultado para dentro do orçamento configurado.',
-    'PDF_EXTRACTION_NOT_ENABLED': 'A leitura offline de PDF ainda não está habilitada neste incremento; consulte arquivos .md ou .txt.',
-    'UNSUPPORTED_DOC_FORMAT': 'Converta ou referencie um documento de texto compatível (.md, .markdown ou .txt).',
+    'UNSUPPORTED_DOC_FORMAT': 'Converta ou referencie um documento compatível (.md, .markdown, .txt ou .pdf).',
+    'DOC_PAGE_RANGE_INVALID': 'Informe um intervalo de páginas compatível com o documento.',
     'DOC_NOT_FOUND': 'Confira a lista de documentos disponíveis em docs/ antes de solicitar a leitura.',
     'DOC_NOT_REGULAR_FILE': 'Garanta que o alvo solicitado em docs/ seja um arquivo regular e não pasta ou arquivo especial.',
     'DOC_SIZE_LIMIT_EXCEEDED': 'Reduza o tamanho do arquivo ou divida o documento para respeitar o limite configurado.',
     'DOC_CONCURRENT_MODIFICATION': 'Evite alterações concorrentes durante a leitura e repita a operação sobre o arquivo estável.',
     'UNREADABLE_DOC_CONTENT': 'Garanta que o arquivo esteja em UTF-8 válido, legível e sem bytes nulos ou controles ocultos.',
-    'INVALID_DOC_QUERY': 'Corrija o intervalo de linhas ou o título de seção solicitado (linhas e seção são mutuamente exclusivos).',
+    'INVALID_DOC_QUERY': 'Selecione um intervalo de linhas, um título de seção ou um intervalo de páginas compatível com o formato.',
     'DOC_SECTION_NOT_FOUND': 'Verifique os títulos de seção existentes no documento Markdown antes de consultar por seção.',
     'DOC_LINE_RANGE_INVALID': 'Informe um intervalo de linhas inicial compatível com a quantidade de linhas do arquivo.',
     'DOC_SCAN_LIMIT_EXCEEDED': 'Reduza a quantidade de arquivos em docs/ ou ajuste o orçamento de varredura dentro do teto.',
@@ -142,13 +146,14 @@ def _has_forbidden_unicode(
     text: str,
     *,
     allowed_controls: frozenset[str] = frozenset(),
+    forbidden_categories: frozenset[str] = FORBIDDEN_UNICODE_CATEGORIES,
 ) -> bool:
     for ch in text:
         if ch == '\x00':
             return True
         if ch in allowed_controls:
             continue
-        if unicodedata.category(ch) in FORBIDDEN_UNICODE_CATEGORIES:
+        if unicodedata.category(ch) in forbidden_categories:
             return True
     return False
 
@@ -175,6 +180,7 @@ class DocBudget:
     max_files_per_query: int = DEFAULT_MAX_FILES_PER_QUERY
     max_depth: int = DEFAULT_MAX_DEPTH
     max_scan_entries: int = DEFAULT_MAX_SCAN_ENTRIES
+    pdf_budget: PdfBudget = field(default_factory=PdfBudget)
 
     def __post_init__(self) -> None:
         _require_budget_int(self.max_file_bytes, 'max_file_bytes', 1, MAX_FILE_BYTES_LIMIT)
@@ -183,6 +189,8 @@ class DocBudget:
         _require_budget_int(self.max_files_per_query, 'max_files_per_query', 1, MAX_FILES_PER_QUERY_LIMIT)
         _require_budget_int(self.max_depth, 'max_depth', 1, MAX_DEPTH_LIMIT)
         _require_budget_int(self.max_scan_entries, 'max_scan_entries', 1, MAX_SCAN_ENTRIES_LIMIT)
+        if not isinstance(self.pdf_budget, PdfBudget):
+            _raise_error('INVALID_DOC_BUDGET', 'pdf_budget deve ser uma instância de PdfBudget.')
         if self.max_total_chars < self.max_excerpt_chars:
             _raise_error(
                 'INVALID_DOC_BUDGET',
@@ -252,11 +260,22 @@ def _validate_query_params(
     line_start: object,
     line_end: object,
     section: object,
+    page_start: object,
+    page_end: object,
 ) -> str | None:
     if type(line_start) is not int or line_start < 1:
         _raise_error('INVALID_DOC_QUERY', 'line_start deve ser um inteiro >= 1.')
     if line_end is not None and (type(line_end) is not int or line_end < line_start):
         _raise_error('INVALID_DOC_QUERY', 'line_end deve ser None ou inteiro >= line_start.')
+    if page_start is not None and (type(page_start) is not int or page_start < 1):
+        _raise_error('INVALID_DOC_QUERY', 'page_start deve ser None ou inteiro >= 1.')
+    first_page = 1 if page_start is None else page_start
+    if page_end is not None and (type(page_end) is not int or page_end < first_page):
+        _raise_error('INVALID_DOC_QUERY', 'page_end deve ser None ou inteiro >= primeira página.')
+    if (page_start is not None or page_end is not None) and (
+        line_start != 1 or line_end is not None or section is not None
+    ):
+        _raise_error('INVALID_DOC_QUERY', 'Consulta por páginas é exclusiva.')
     if section is None:
         return None
     if type(section) is not str or _has_forbidden_unicode(section):
@@ -283,11 +302,28 @@ class DocReadQuery:
     line_start: int = 1
     line_end: int | None = None
     section: str | None = None
+    page_start: int | None = None
+    page_end: int | None = None
 
     def __post_init__(self) -> None:
         if type(self.rel_path) is not str or not self.rel_path:
             _raise_error('INVALID_DOC_PATH', 'rel_path da consulta deve ser string não vazia.')
-        _validate_query_params(self.line_start, self.line_end, self.section)
+        _validate_query_params(self.line_start, self.line_end, self.section, self.page_start, self.page_end)
+
+
+@dataclass(frozen=True)
+class DocPageSpan:
+    page_number: int
+    start_char: int
+    end_char: int
+
+    def __post_init__(self) -> None:
+        if (
+            any(type(value) is not int for value in (self.page_number, self.start_char, self.end_char))
+            or self.page_number < 1
+            or not 0 <= self.start_char < self.end_char
+        ):
+            _raise_error('DOC_PAGE_RANGE_INVALID', 'Span de página inválido.')
 
 
 @dataclass(frozen=True)
@@ -298,19 +334,23 @@ class DocExcerpt:
     media_type: str
     sha256: str
     size_bytes: int
-    total_lines: int
-    line_start: int
-    line_end: int
+    total_lines: int | None
+    line_start: int | None
+    line_end: int | None
     section: str | None
     content: str
     content_chars: int
     truncated: bool
     trust_boundary: MappingProxyType = field(default_factory=lambda: DOC_TRUST_BOUNDARY)
+    total_pages: int | None = None
+    page_start: int | None = None
+    page_end: int | None = None
+    page_spans: tuple[DocPageSpan, ...] = ()
 
     def __post_init__(self) -> None:
         if type(self.relative_path) is not str or not self.relative_path:
             _raise_error('INVALID_DOC_PATH', 'relative_path do trecho é inválido.')
-        if self.media_type not in ('text/markdown', 'text/plain'):
+        if self.media_type not in ('text/markdown', 'text/plain', 'application/pdf'):
             _raise_error('UNSUPPORTED_DOC_FORMAT', 'media_type do trecho não é suportado.')
         try:
             require_sha256(self.sha256, 'SHA-256 do documento')
@@ -318,6 +358,26 @@ class DocExcerpt:
             _raise_error('UNREADABLE_DOC_CONTENT', str(exc))
         if type(self.size_bytes) is not int or self.size_bytes < 0:
             _raise_error('UNREADABLE_DOC_CONTENT', 'size_bytes do trecho deve ser inteiro >= 0.')
+        if self.media_type == 'application/pdf':
+            self._validate_pdf()
+        else:
+            self._validate_lines()
+            if (
+                any(value is not None for value in (self.total_pages, self.page_start, self.page_end))
+                or type(self.page_spans) is not tuple or self.page_spans
+            ):
+                _raise_error('DOC_PAGE_RANGE_INVALID', 'Metadados de página são exclusivos de PDF.')
+        if type(self.content) is not str or type(self.content_chars) is not int or self.content_chars != len(self.content):
+            _raise_error('UNREADABLE_DOC_CONTENT', 'content_chars deve corresponder ao tamanho de content.')
+        if self.section is not None and type(self.section) is not str:
+            _raise_error('INVALID_DOC_QUERY', 'section deve ser texto ou None.')
+        if type(self.truncated) is not bool:
+            _raise_error('INVALID_DOC_QUERY', 'truncated deve ser booleano.')
+        if not isinstance(self.trust_boundary, Mapping) or dict(self.trust_boundary) != dict(DOC_TRUST_BOUNDARY):
+            _raise_error('UNREADABLE_DOC_CONTENT', 'Fronteira de confiança DOC_TRUST_BOUNDARY violada.')
+        object.__setattr__(self, 'trust_boundary', MappingProxyType(dict(DOC_TRUST_BOUNDARY)))
+
+    def _validate_lines(self) -> None:
         if type(self.total_lines) is not int or self.total_lines < 0:
             _raise_error('DOC_LINE_RANGE_INVALID', 'total_lines deve ser inteiro >= 0.')
         if type(self.line_start) is not int or self.line_start < 1:
@@ -337,18 +397,45 @@ class DocExcerpt:
         else:
             if not (1 <= self.line_start <= self.line_end <= self.total_lines):
                 _raise_error('DOC_LINE_RANGE_INVALID', 'Intervalo de linhas inconsistente com total_lines.')
-        if type(self.content) is not str or type(self.content_chars) is not int or self.content_chars != len(self.content):
-            _raise_error('UNREADABLE_DOC_CONTENT', 'content_chars deve corresponder ao tamanho de content.')
-        if self.section is not None and type(self.section) is not str:
-            _raise_error('INVALID_DOC_QUERY', 'section deve ser texto ou None.')
-        if type(self.truncated) is not bool:
-            _raise_error('INVALID_DOC_QUERY', 'truncated deve ser booleano.')
-        if not isinstance(self.trust_boundary, Mapping) or dict(self.trust_boundary) != dict(DOC_TRUST_BOUNDARY):
-            _raise_error('UNREADABLE_DOC_CONTENT', 'Fronteira de confiança DOC_TRUST_BOUNDARY violada.')
-        object.__setattr__(self, 'trust_boundary', MappingProxyType(dict(DOC_TRUST_BOUNDARY)))
+
+    def _validate_pdf(self) -> None:
+        if any(value is not None for value in (self.total_lines, self.line_start, self.line_end)):
+            _raise_error('DOC_LINE_RANGE_INVALID', 'PDF não possui intervalo de linhas.')
+        if self.section is not None:
+            _raise_error('INVALID_DOC_QUERY', 'PDF não possui seletor de seção.')
+        if (
+            any(type(value) is not int for value in (self.page_start, self.page_end, self.total_pages))
+            or not 1 <= self.page_start <= self.page_end <= self.total_pages
+        ):
+            _raise_error('DOC_PAGE_RANGE_INVALID', 'Intervalo de páginas do trecho inválido.')
+        if type(self.content) is not str or type(self.content_chars) is not int or not (
+            self.content_chars == len(self.content) >= 1
+        ):
+            _raise_error('UNREADABLE_DOC_CONTENT', 'O trecho de PDF deve conter texto.')
+        if type(self.page_spans) is not tuple or not self.page_spans:
+            _raise_error('DOC_PAGE_RANGE_INVALID', 'Trecho de PDF exige spans de página.')
+        previous_end = 0
+        previous_page = self.page_start - 1
+        for index, span in enumerate(self.page_spans):
+            if (
+                type(span) is not DocPageSpan
+                or not previous_page < span.page_number <= self.page_end
+                or span.start_char != previous_end + (2 if index else 0)
+                or span.end_char > self.content_chars
+                or (index and self.content[previous_end:span.start_char] != '\n\n')
+                or not self.content[span.start_char:span.end_char].strip()
+            ):
+                _raise_error('DOC_PAGE_RANGE_INVALID', 'Span incompatível com o trecho de PDF.')
+            previous_page = span.page_number
+            previous_end = span.end_char
+        if (
+            self.page_spans[0].page_number != self.page_start
+            or previous_page != self.page_end or previous_end != self.content_chars
+        ):
+            _raise_error('DOC_PAGE_RANGE_INVALID', 'Spans não cobrem o intervalo de texto do trecho.')
 
     def to_dict(self) -> dict[str, object]:
-        return {
+        result = {
             'relative_path': self.relative_path,
             'media_type': self.media_type,
             'sha256': self.sha256,
@@ -362,6 +449,15 @@ class DocExcerpt:
             'truncated': self.truncated,
             'trust_boundary': dict(self.trust_boundary),
         }
+        if self.media_type == 'application/pdf':
+            result.update(
+                total_pages=self.total_pages, page_start=self.page_start, page_end=self.page_end,
+                page_spans=[
+                    {'page_number': span.page_number, 'start_char': span.start_char, 'end_char': span.end_char}
+                    for span in self.page_spans
+                ],
+            )
+        return result
 
 
 @dataclass(frozen=True)
@@ -481,8 +577,6 @@ def _classify_filename(filename: str) -> tuple[str | None, str | None]:
     suffix = filename[dot_idx:].lower()
     if suffix in SUPPORTED_DOC_MEDIA_TYPES:
         return SUPPORTED_DOC_MEDIA_TYPES[suffix], None
-    if suffix == '.pdf':
-        return 'application/pdf', 'PDF_EXTRACTION_NOT_ENABLED'
     return None, 'UNSUPPORTED_DOC_FORMAT'
 
 
@@ -804,6 +898,74 @@ def _extract_markdown_headings(lines: tuple[str, ...]) -> list[tuple[int, int, s
     return headings
 
 
+def _validate_format_selectors(
+    media_type: str, line_start: int, line_end: int | None, section: str | None,
+    page_start: int | None, page_end: int | None,
+) -> None:
+    if section is not None and media_type != 'text/markdown':
+        _raise_error('INVALID_DOC_QUERY', 'Consulta por seção é permitida apenas em arquivos Markdown.')
+    if media_type == 'application/pdf':
+        if line_start != 1 or line_end is not None:
+            _raise_error('INVALID_DOC_QUERY', 'Consulta por linhas é permitida apenas em arquivos de texto.')
+    elif page_start is not None or page_end is not None:
+        _raise_error('INVALID_DOC_QUERY', 'Consulta por páginas é permitida apenas em PDF.')
+
+
+def _read_pdf_excerpt(
+    raw: bytes, relative_path: str, digest: str, size_bytes: int,
+    page_start: int | None, page_end: int | None, budget: DocBudget,
+) -> DocExcerpt:
+    try:
+        result = extract_pdf_pages(
+            raw, page_start=1 if page_start is None else page_start,
+            page_end=page_end, pdf_budget=budget.pdf_budget,
+        )
+    except PdfExtractionError as exc:
+        raise ProjectDocsError(
+            str(exc), reason_code=exc.reason_code, category=exc.category, explanation=exc.explanation,
+        ) from exc
+
+    pages = []
+    for page in result.pages:
+        if _has_forbidden_unicode(
+            page.text, allowed_controls=_PDF_ALLOWED_CONTROLS, forbidden_categories=_PDF_FORBIDDEN_CATEGORIES,
+        ):
+            _raise_error('UNREADABLE_DOC_CONTENT', 'PDF contém caracteres Unicode proibidos.')
+        text = page.text.strip()
+        if text:
+            pages.append((page.page_number, text))
+    if not pages:
+        _raise_error('PDF_NO_EXTRACTABLE_TEXT', 'O intervalo do PDF não contém texto extraível.')
+    parts = []
+    spans = []
+    length = 0
+    truncated = False
+    for number, text in pages:
+        separator_length = 2 if spans else 0
+        room = budget.max_excerpt_chars - length - separator_length
+        if room <= 0:
+            truncated = True
+            break
+        if separator_length:
+            parts.append('\n\n')
+            length += separator_length
+        fragment = text[:room]
+        spans.append(DocPageSpan(number, length, length + len(fragment)))
+        parts.append(fragment)
+        length += len(fragment)
+        if len(fragment) < len(text):
+            truncated = True
+            break
+
+    return DocExcerpt(
+        relative_path=relative_path, media_type='application/pdf', sha256=digest,
+        size_bytes=size_bytes, total_lines=None, line_start=None, line_end=None,
+        section=None, content=''.join(parts), content_chars=length, truncated=truncated,
+        total_pages=result.total_pages, page_start=spans[0].page_number,
+        page_end=spans[-1].page_number, page_spans=tuple(spans),
+    )
+
+
 def read_project_doc(
     docs_root: Path | str,
     rel_path: str,
@@ -811,25 +973,28 @@ def read_project_doc(
     line_start: int = 1,
     line_end: int | None = None,
     section: str | None = None,
+    page_start: int | None = None,
+    page_end: int | None = None,
     budget: DocBudget = DocBudget(),
 ) -> DocExcerpt:
-    """Lê trecho de documento .md/.markdown/.txt sob docs/ com hash integral e fronteira untrusted."""
+    """Lê trecho de texto ou PDF sob docs/ com hash integral e fronteira untrusted."""
     budget = _require_budget(budget)
     root_path = validate_docs_root(docs_root)
     segments = normalize_doc_relpath(rel_path, max_depth=budget.max_depth)
     rel_posix = '/'.join(segments)
 
-    normalized_query_section = _validate_query_params(line_start, line_end, section)
+    normalized_query_section = _validate_query_params(line_start, line_end, section, page_start, page_end)
 
     media_type, format_reason = _classify_filename(segments[-1])
     if format_reason is not None:
         _raise_error(format_reason, f'Formato do documento "{rel_posix}" não é suportado nesta etapa.')
     assert media_type is not None
-    if normalized_query_section is not None and media_type != 'text/markdown':
-        _raise_error('INVALID_DOC_QUERY', 'Consulta por seção é permitida apenas em arquivos Markdown.')
+    _validate_format_selectors(media_type, line_start, line_end, section, page_start, page_end)
 
     raw, size_bytes = _open_and_read_raw(root_path, segments, budget.max_file_bytes)
     digest = hashlib.sha256(raw).hexdigest()
+    if media_type == 'application/pdf':
+        return _read_pdf_excerpt(raw, rel_posix, digest, size_bytes, page_start, page_end, budget)
 
     if b'\x00' in raw:
         _raise_error('UNREADABLE_DOC_CONTENT', 'Documento contém byte NUL e foi recusado.')
@@ -949,11 +1114,18 @@ def read_project_docs_batch(
 
     root_path = validate_docs_root(docs_root)
 
-    seen_keys: set[tuple[str, int, int | None, str | None]] = set()
+    seen_keys: set[tuple[str, int, int | None, str | None, int | None, int | None]] = set()
     for q in queries:
-        rel_posix = '/'.join(normalize_doc_relpath(q.rel_path, max_depth=budget.max_depth))
-        section_key = _normalize_heading_text(q.section).casefold() if q.section is not None else None
-        key = (rel_posix, q.line_start, q.line_end, section_key)
+        segments = normalize_doc_relpath(q.rel_path, max_depth=budget.max_depth)
+        rel_posix = '/'.join(segments)
+        media_type, _ = _classify_filename(segments[-1])
+        if media_type == 'application/pdf':
+            _validate_query_params(q.line_start, q.line_end, q.section, q.page_start, q.page_end)
+            _validate_format_selectors(media_type, q.line_start, q.line_end, q.section, q.page_start, q.page_end)
+            key = (rel_posix, 1, None, None, 1 if q.page_start is None else q.page_start, q.page_end)
+        else:
+            section_key = _normalize_heading_text(q.section).casefold() if q.section is not None else None
+            key = (rel_posix, q.line_start, q.line_end, section_key, q.page_start, q.page_end)
         if key in seen_keys:
             _raise_error('DUPLICATE_DOC_QUERY', f'Consulta duplicada no lote para "{rel_posix}".')
         seen_keys.add(key)
@@ -967,6 +1139,8 @@ def read_project_docs_batch(
             line_start=q.line_start,
             line_end=q.line_end,
             section=q.section,
+            page_start=q.page_start,
+            page_end=q.page_end,
             budget=budget,
         )
         total_chars += excerpt.content_chars
