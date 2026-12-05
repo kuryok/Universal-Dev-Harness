@@ -1,8 +1,15 @@
 # Tarefas — Change 8 (`docs-and-authorized-skills`)
 
-**Branch:** `feat/change8-docs-and-authorized-skills`. **Estado:** Proposto (aguarda revisão R2/F-02 documental e aprovação humana da proposta e do contrato fechado de T1 antes de escrever código).
+**Branch:** `feat/change8-docs-and-authorized-skills`. **Estado:** Em revisão R2/F-02 documental (rodada 1 `CHANGES_REQUESTED` corrigida; aguarda rodada 2 `PASS` e aprovação humana da proposta e do contrato fechado de T1 antes de escrever código).
 
-- [ ] **Aprovação da proposta e do contrato fechado de T1** — Revisão e aprovação humana de [proposal.md](proposal.md) (recorte T1–T4 cobrindo `DOC-01`/`02` e `SKILL-01`/`02`, priorização do backend antes de `UX-04`, e contrato fechado + arquivos permitidos de T1).
+- [ ] **Aprovação da proposta e do contrato fechado de T1** — Revisão R2/F-02 documental e aprovação humana de [proposal.md](proposal.md) (recorte T1–T4 cobrindo `DOC-01`/`02` e `SKILL-01`/`02`, priorização do backend antes de `UX-04`, custódia de `security-best-practices-corrigido.zip` até T4, e contrato fechado + arquivos permitidos de T1).
+
+  **R2/F-02 documental — rodada 1, 04/12/2026 (sobre `b256656`): `CHANGES_REQUESTED`** (`2 BLOCKER`, `6 MAJOR`, `2 MINOR`, revisor independente `23e409e3-ba5f-4829-98b0-c55e012f155f`). Achados endereçados na revisão seguinte da proposta:
+  - `BLOCKER`: assinatura de `DocCatalogEntry.sha256` (`str | None`) e remoção de texto deliberativo em `list_project_docs`.
+  - `BLOCKER`: contrato explícito de arquivo vazio (`0` bytes), contagem canônica de linhas após normalização `\n` em memória, clamp em `line_end > total_lines`, atualização de `line_end` em truncamento e `type(line_start) is int` antes da checagem de `section`.
+  - `MAJOR`: precedência `DOC_PATH_TRAVERSAL_FORBIDDEN > INVALID_DOC_PATH > DOC_HIDDEN_PATH_FORBIDDEN` e validação de `max_depth` em `normalize_doc_relpath`; mapeamento de `ENOENT`/`ENOTDIR`/`EACCES` e pós-leitura `st_ctime_ns`/`len(raw)` sem vazar `OSError` cru; validação prévia de `.`/`..`/`\x00`/controles e precedência symlink em `validate_docs_root`; regras completas de `max_scan_entries`, symlinks ocultos, precedência tamanho vs extensão e ordenação por `relative_path` em `list_project_docs`; normalização exata de `section`, regex ATX CommonMark (`^ {0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*\Z`) e ignorar blocos cercados (` ``` `/`~~~`); exclusão de `(bytearray, memoryview)` em `queries`, hashabilidade de `DocReadQuery`, imutabilidade em `__post_init__` e `to_dict()` JSON-serializável sem `dataclasses.asdict()`.
+  - `MINOR`: custódia explícita de `security-best-practices-corrigido.zip` untracked na raiz e alinhamentos residuais `DELTA-02` para o delta T4; assinatura/categoria explícitas de `ProjectDocsError` e validação `isinstance(budget, DocBudget)` nos 3 pontos de entrada.
+
 - [ ] **T1 — Leitor confiável de `docs/` (`MD`/`TXT`), proveniência SHA-256, orçamento e fronteira não confiável (`DOC-01` / `C8-01`).** Arquivos permitidos: `udh/project_docs.py` e `tests/test_project_docs.py` (100% Python 3 stdlib, zero rede, zero Podman, zero migração SQLite).
 - [ ] **T2 — Extração offline de PDF em `docs/` com proveniência por página (`DOC-02` / `C8-02`).** Exige delta de contrato e arquivos permitidos aprovado antes de implementar.
 - [ ] **T3 — Catálogo e carregador autorizado de skills sob allowlist e SHA-256 (`SKILL-01` / `C8-03`).** Exige delta de contrato e arquivos permitidos aprovado antes de implementar (incluindo unificação de `grill-with-docs-udh` em `udh/discovery_flow.py`).
