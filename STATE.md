@@ -13,12 +13,12 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Próximo marco (`Change 8`):** propor e aprovar `UX-04` (expansão da interface guiada) no OpenSpec antes de implementar.
+- **Verificação OCI no WSL2:** ajuste implementado na branch `fix/wsl2-oci-live-verification`, com verificação ao vivo em andamento. O Change 8 de documentos e skills segue em branch própria. [Tarefas da verificação OCI](openspec/changes/wsl2-oci-live-verification/tasks.md)
 - **Demais itens do produto:** `DOC-01/02`, `SKILL-01/02`, terceiro agente (`Codex`), validação completa do Change 7 e navegador/interop em `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Especificar e aprovar o próximo change OpenSpec (ex.: `UX-04` — Change 8) em branch dedicada a partir de `main`.
+Validar o candidato OCI em WSL2 conforme o delta aprovado.
 
 ## Verificação
 

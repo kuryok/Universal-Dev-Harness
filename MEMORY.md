@@ -9,7 +9,7 @@ Atualizado: 04/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e confe
 - Governança em [openspec/project.md](openspec/project.md) (`bootstrap/slice1/` congelado, resumos `<= 32 KiB`, 1 branch por change).
 
 ## Próximo passo
-- Em `main` (verde), abrir proposta OpenSpec para o próximo change (ex.: `UX-04` — Change 8) em branch dedicada antes de escrever código.
+- Em `fix/wsl2-oci-live-verification`, verificar o candidato com os digests locais WSL2. [Tarefas](openspec/changes/wsl2-oci-live-verification/tasks.md)
 
 ## Cuidados
 - Change 7 não foi exercitado em WSL2 nem contra o PyPI público (validado em Linux nativo com fixture HTTPS local). `UX-04`, `DOC-01/02`, `SKILL-01/02`, Codex, Chromium/Chrome, Memorix, Judge, instalador e interop WSL2 continuam pendentes.

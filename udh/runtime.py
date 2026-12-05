@@ -953,7 +953,7 @@ def _check_dependency_process(
     null_masks = {'/proc/kcore', '/proc/keys', '/proc/timer_list', '/proc/latency_stats',
                   '/proc/sched_debug', '/proc/interrupts'}
     empty_masks = {'/proc/acpi', '/proc/asound', '/proc/scsi', '/sys/firmware',
-                   '/sys/devices/virtual/powercap'}
+                   '/sys/devices/virtual/powercap', '/sys/fs/selinux'}
     expected_size_opt = f'size={tmpfs_bytes // 1024}k'
     observed = set()
     for line in (proc / 'mountinfo').read_text().splitlines():
@@ -1068,7 +1068,7 @@ def _check_provision_process(pid, container, mounts, uid, gid):
     null_masks = {'/proc/kcore', '/proc/keys', '/proc/timer_list', '/proc/latency_stats',
                   '/proc/sched_debug', '/proc/interrupts'}
     empty_masks = {'/proc/acpi', '/proc/asound', '/proc/scsi', '/sys/firmware',
-                   '/sys/devices/virtual/powercap'}
+                   '/sys/devices/virtual/powercap', '/sys/fs/selinux'}
     observed = set()
     for line in (proc / 'mountinfo').read_text().splitlines():
         before, after = line.split(' - ', 1)

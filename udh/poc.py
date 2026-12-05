@@ -91,6 +91,27 @@ def _build_post_request(
     return '\r\n'.join(lines).encode('utf-8') + body
 
 
+def _capture_poc01_live_inspection(container_name: str, marker: Path) -> tuple[str | None, bool]:
+    try:
+        result = subprocess.run(
+            ['podman', 'inspect', '--format',
+             '{{.State.Running}}:{{.HostConfig.NetworkMode}}:{{.HostConfig.ReadonlyRootfs}}', container_name],
+            capture_output=True, text=True, timeout=5, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None, False
+    if result.returncode != 0:
+        return None, False
+    snapshot = result.stdout.strip()
+    if snapshot != 'true:none:true':
+        return snapshot, False
+    try:
+        marker.touch(exist_ok=False)
+    except OSError:
+        return snapshot, False
+    return snapshot, True
+
+
 def run_poc_01(*, manifest_path: Path = DEFAULT_MANIFEST_PATH) -> dict:
     """POC-01: isolamento rootless, políticas efetivas, cgroups, rede, gateway UDS e adaptador Pi 1.2.0."""
     manager = RuntimeManager(manifest_path=manifest_path)
@@ -120,24 +141,24 @@ def run_poc_01(*, manifest_path: Path = DEFAULT_MANIFEST_PATH) -> dict:
         root = Path(tmp)
         ws = root / 'workspace'
         host_secret_dir = root / 'host-secrets'
+        inspection_dir = root / 'live-inspection'
+        marker = inspection_dir / 'inspection-confirmed'
         store = TrustStore(root / 'trust-store')
         ws.mkdir()
         host_secret_dir.mkdir()
+        inspection_dir.mkdir()
         sentinel = host_secret_dir / 'sentinel.txt'
         sentinel.write_text('UDH_POC01_SENTINEL_SECRET\n', encoding='utf-8')
         outside_link = ws / 'outside-link'
         outside_link.symlink_to(sentinel)
 
         # 2. Isolamento rootless + namespaces (on_started) + capabilities + RO + symlink + sockets + env
-        live_inspect: dict = {}
+        live_snapshot: str | None = None
+        live_confirmed = False
 
         def _capture_live(container_name: str):
-            res = subprocess.run(
-                ['podman', 'inspect', '--format', '{{.State.Running}}:{{.HostConfig.NetworkMode}}:{{.HostConfig.ReadonlyRootfs}}', container_name],
-                capture_output=True, text=True, timeout=5, check=False,
-            )
-            if res.returncode == 0:
-                live_inspect['snapshot'] = res.stdout.strip()
+            nonlocal live_snapshot, live_confirmed
+            live_snapshot, live_confirmed = _capture_poc01_live_inspection(container_name, marker)
 
         host_net_ns = os.readlink('/proc/self/ns/net')
         host_pid_ns = os.readlink('/proc/self/ns/pid')
@@ -151,12 +172,12 @@ test ! -e /var/run/docker.sock
 test "${{UDH_SYNTHETIC_SECRET-unset}}" = unset
 if (echo bad > /outside-root-write) 2>/dev/null; then exit 11; fi
 if (echo bad > /etc/outside-etc-write) 2>/dev/null; then exit 12; fi
+if (echo bad > /run/udh-scratch/write-proof) 2>/dev/null; then exit 13; fi
 grep -E '^(CapEff|NoNewPrivs|Seccomp):' /proc/self/status
 echo "UID_MAP=$(tr -s ' ' < /proc/self/uid_map | tr '\\n' ';')"
 echo "NET_NS=$(readlink /proc/self/ns/net)"
 echo "PID_NS=$(readlink /proc/self/ns/pid)"
-# Mantém o contêiner vivo tempo suficiente para o podman inspect em hosts mais lentos (ex.: WSL2).
-sleep 3
+while [ ! -f /run/udh-scratch/inspection-confirmed ]; do sleep 0.1; done
 echo ISO_OK
 '''
         old_env = os.environ.get('UDH_SYNTHETIC_SECRET')
@@ -164,7 +185,10 @@ echo ISO_OK
         try:
             iso = manager.run_developer(
                 command=['sh', '-c', iso_script],
-                mounts=(BindMount(ws, '/workspace', readonly=False),),
+                mounts=(
+                    BindMount(ws, '/workspace', readonly=False),
+                    BindMount(inspection_dir, '/run/udh-scratch', readonly=True),
+                ),
                 limits=ResourceLimits(memory_mb=128, pids_limit=32, cpus=0.5, timeout_seconds=15.0),
                 on_started=_capture_live,
                 forbidden_rw_roots=(store.root,),
@@ -185,13 +209,12 @@ echo ISO_OK
             and 'NET_NS=net:[' in iso.stdout
             and 'PID_NS=pid:[' in iso.stdout
         )
-        live_ok = live_inspect.get('snapshot') == 'true:none:true'
         checks['rootless_isolation'] = {
             'ok': (
-                iso.returncode == 0
+                iso.outcome is None and iso.returncode == 0
                 and 'ISO_OK' in iso.stdout
                 and cap_ok and nnp_ok and seccomp_ok
-                and uid_map_ok and ns_isolated and live_ok
+                and uid_map_ok and ns_isolated and live_confirmed
                 and iso.cleanup_verified
             ),
             'cap_eff_zero': cap_ok,
@@ -199,7 +222,8 @@ echo ISO_OK
             'seccomp_enforced': seccomp_ok,
             'uid_map_verified': uid_map_ok,
             'namespaces_distinct_from_host': ns_isolated,
-            'live_inspect': live_inspect.get('snapshot'),
+            'live_inspect': live_snapshot,
+            'live_confirmation_published': live_confirmed,
             'cleanup_verified': iso.cleanup_verified,
         }
 
