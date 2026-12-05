@@ -13,12 +13,12 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Próximo marco (`Change 8`):** propor e aprovar `UX-04` (expansão da interface guiada) no OpenSpec antes de implementar.
-- **Demais itens do produto:** `DOC-01/02`, `SKILL-01/02`, terceiro agente (`Codex`), validação completa do Change 7 e navegador/interop em `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` consultivo e instalador. Ainda não é MVP liberável completo.
+- **Em proposta (`Change 8`):** [docs-and-authorized-skills](openspec/changes/docs-and-authorized-skills/proposal.md) (`DOC-01`/`02` e `SKILL-01`/`02`) na branch `feat/change8-docs-and-authorized-skills`, priorizando o fechamento do backend antes de `UX-04` — aguarda aprovação humana antes de código.
+- **Demais itens do produto:** `UX-04` (após backend), terceiro agente (`Codex`), validação completa do Change 7 e navegador/interop em `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Especificar e aprovar o próximo change OpenSpec (ex.: `UX-04` — Change 8) em branch dedicada a partir de `main`.
+Revisar e aprovar [proposal.md](openspec/changes/docs-and-authorized-skills/proposal.md) e o contrato fechado de T1 (`C8-01` / `DOC-01`) na branch `feat/change8-docs-and-authorized-skills` antes de implementar `udh/project_docs.py`.
 
 ## Verificação
 

@@ -50,7 +50,7 @@ A Slice 0 foi encerrada no perfil experimental Linux/API testado. Foram concluí
 
 O `bootstrap/slice1/` permanece congelado (sem novos gates ou selo v7); evidências pesadas não entram em JSON cru no Git (`<= 32 KiB`). O código da Slice 0 permanece **descartável**, com os limites registrados no relatório. Um Core só significa autoridade única, com módulos separados por responsabilidade (somente arquivos `.py` sob `udh/`); não concentrar todo o sistema em um arquivo.
 
-Próximo marco planejado: propor e aprovar o Change 8 (`UX-04` — expansão da interface guiada) no OpenSpec antes de implementar.
+Próximo marco planejado: revisar e aprovar o **Change 8** ([docs-and-authorized-skills](openspec/changes/docs-and-authorized-skills/proposal.md) — `DOC-01`/`02` e `SKILL-01`/`02`) na branch `feat/change8-docs-and-authorized-skills` antes de implementar T1, mantendo `UX-04` para após o fechamento do backend.
 
 ## Quando parar e perguntar
 
