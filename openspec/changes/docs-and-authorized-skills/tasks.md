@@ -1,8 +1,8 @@
 # Tarefas — Change 8 (`docs-and-authorized-skills`)
 
-**Branch:** `feat/change8-docs-and-authorized-skills`. **Estado:** Em revisão R2/F-02 documental (rodada 1 `CHANGES_REQUESTED` corrigida; aguarda rodada 2 `PASS` e aprovação humana da proposta e do contrato fechado de T1 antes de escrever código).
+**Branch:** `feat/change8-docs-and-authorized-skills`. **Estado:** Proposta e contrato fechado de T1 aprovados (R2/F-02 documental rodada 2 `PASS`); T1 em implementação.
 
-- [ ] **Aprovação da proposta e do contrato fechado de T1** — Revisão R2/F-02 documental e aprovação humana de [proposal.md](proposal.md) (recorte T1–T4 cobrindo `DOC-01`/`02` e `SKILL-01`/`02`, priorização do backend antes de `UX-04`, custódia de `security-best-practices-corrigido.zip` até T4, e contrato fechado + arquivos permitidos de T1).
+- [x] **Aprovação da proposta e do contrato fechado de T1** — Revisão R2/F-02 documental rodada 2 `PASS` (`0 BLOCKER`, `0 MAJOR`, `3 MINOR` incorporados; subagente `62cbd654-569f-4fd1-aa0d-d1b94484e5d7` sobre `54a1f19`, SHA-256 `proposal.md` `791611b36edceeaf07576af6a214a3c66359545696d6b7034d73db60da174acc` e `tasks.md` `f201a1d0884f7b6e4489109b3e41e78b38c336ac9d18ceaab76781f9925592f5`) e aprovação humana registrada em 05/12/2026 ([proposta](proposal.md): recorte T1–T4 cobrindo `DOC-01`/`02` e `SKILL-01`/`02`, priorização do backend antes de `UX-04`, custódia de `security-best-practices-corrigido.zip` até T4, e contrato fechado + arquivos permitidos de T1).
 
   **R2/F-02 documental — rodada 1, 04/12/2026 (sobre `b256656`): `CHANGES_REQUESTED`** (`2 BLOCKER`, `6 MAJOR`, `2 MINOR`, revisor independente `23e409e3-ba5f-4829-98b0-c55e012f155f`). Achados endereçados na revisão seguinte da proposta:
   - `BLOCKER`: assinatura de `DocCatalogEntry.sha256` (`str | None`) e remoção de texto deliberativo em `list_project_docs`.
