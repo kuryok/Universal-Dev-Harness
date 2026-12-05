@@ -15,7 +15,7 @@ O uso de OpenSpec neste repositório é **documental adaptado**: requisitos e pl
 
 Antes de implementar: confirmar escopo/arquivos/critério de pronto no change, registrar aprovação humana e verificar o incremento. Mudança de requisito exige delta explícito. Não duplicar requisitos em README, STATE, MEMORY ou diagnósticos externos.
 
-O [delta T2 do Change 8 (`DOC-02`)](changes/docs-and-authorized-skills/t2-pdf-offline-extraction.md) está proposto na branch dedicada, com achados de reanálise nas [tarefas do change](changes/docs-and-authorized-skills/tasks.md). A implementação depende de revisão documental independente R2/F-02 `PASS` e aprovação humana explícita.
+O [delta T2 do Change 8 (`DOC-02`)](changes/docs-and-authorized-skills/t2-pdf-offline-extraction.md) foi ajustado após a reanálise registrada nas [tarefas do change](changes/docs-and-authorized-skills/tasks.md). A implementação depende de revisão documental independente R2/F-02 `PASS` e aprovação humana do contrato final.
 
 O [Change 6](changes/execution-loop-and-protected-delivery/tasks.md) (`execution-loop-and-protected-delivery`) e o [Change 7](changes/provision-profile-and-external-dependencies/tasks.md) (`provision-profile-and-external-dependencies`) foram **concluídos, verificados e integrados em `main`** (Change 6 com `263/263` complementares em WSL2 Debian rootless; Change 7 em `bef127e` com `341/341` complementares `0` skipped, `doctor --conformance` `READY`, `4/4` POCs `PASS`, `50/50` AT selados `v1–v6` `PASS` e revisão independente R2/F-02 `PASS` em Linux nativo Debian rootless; [resumo do Change 7](changes/provision-profile-and-external-dependencies/verification-summary.json)).
 

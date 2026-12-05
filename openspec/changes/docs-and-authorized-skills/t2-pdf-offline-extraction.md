@@ -1,6 +1,6 @@
 # Delta T2 — Extração offline de PDF sob `docs/` com proveniência por página (`DOC-02` / `C8-02`)
 
-**Estado:** proposto. A implementação exige revisão documental independente R2/F-02 (`PASS`) e aprovação humana explícita.
+**Estado:** proposta revisada após os achados documentais. A implementação exige revisão independente R2/F-02 (`PASS`) e aprovação humana do contrato final.
 
 **Base:** [proposta do Change 8](proposal.md), T1 verificado em `36dd48b` (`udh/project_docs.py`), [baseline normativo rastreado](../../../Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) (`DELTA-01`, `ADR-011`, `ADR-021`, `ADR-025`, `DOC-02`) e [governança do projeto](../../project.md).
 
@@ -33,15 +33,15 @@ Adota-se um **extrator determinístico offline 100% em Python 3 stdlib** (`udh/p
   - `DOC_PAGE_RANGE_INVALID`: `page_start > total_pages` ou violação dos invariantes de paginação em `DocExcerpt`;
   - `PDF_ENCRYPTED_FORBIDDEN`: PDF declara `/Encrypt` (não nulo) em qualquer trailer ou stream `XRef` da cadeia;
   - `PDF_CORRUPT_OR_INVALID`: cabeçalho `%PDF-` ausente/inválido, `startxref`/`xref`/trailer ausentes ou malformados, entrada/referência essencial quebrada, ciclo de objetos/páginas/`/Prev`/Form XObject, árvore `/Pages` ausente ou com `0` páginas, ou stream `zlib`/sintaxe corrompida;
-  - `PDF_UNSUPPORTED_FEATURE`: filtro não suportado ou cadeia de múltiplos filtros em stream necessário à extração (`XRef`, `ObjStm`, `/Contents`, `/ToUnicode`, Form XObject), ou `/DecodeParms` fora do conjunto suportado;
+  - `PDF_UNSUPPORTED_FEATURE`: referências híbridas (`/XRefStm`), imagens inline, texto sem mapeamento Unicode suportado, filtro não suportado ou cadeia de múltiplos filtros em stream necessário à extração (`XRef`, `ObjStm`, `/Contents`, `/ToUnicode`, Form XObject), ou `/DecodeParms` fora do conjunto suportado;
   - `PDF_EXTRACTION_LIMIT_EXCEEDED`: violação de qualquer limite de `PdfBudget` (`max_pages`, `max_stream_bytes`, `max_total_decompressed_bytes`, `max_compression_ratio`, `max_xref_sections`, `max_objects`, `max_nesting_depth`, `max_operations_per_page`, `max_total_operations`, `max_cmap_entries`, `max_total_text_chars` ou `timeout_seconds`);
-  - `PDF_NO_EXTRACTABLE_TEXT`: PDF estruturalmente válido cujo intervalo de páginas solicitado não contém nenhum caractere de texto visível além de espaços/quebras de linha (ex.: documento digitalizado/somente imagem ou páginas vazias).
+  - `PDF_NO_EXTRACTABLE_TEXT`: intervalo de um PDF estruturalmente válido e dentro do subconjunto suportado que só produz espaços, quebras de linha ou texto vazio (ex.: páginas vazias ou digitalização que usa apenas XObjects de imagem).
 
 ## 3. Orçamento determinístico (`PdfBudget` e integração em `DocBudget`)
 
 ### 3.1 `PdfBudget` (`@dataclass(frozen=True)` em `udh/pdf_extract.py`, re-exportado em `udh/project_docs.py`)
 
-Todos os campos inteiros rejeitam `bool` (`type(v) is not int`) e valores fora da faixa em `__post_init__` com `PdfExtractionError(..., reason_code='INVALID_DOC_BUDGET')`; `timeout_seconds` rejeita `bool`, não-numéricos, não-finitos (`not math.isfinite(v)`) e valores fora da faixa, sendo normalizado para `float`:
+Todos os campos inteiros rejeitam `bool` (`type(v) is not int`) e valores fora da faixa em `__post_init__` com `PdfExtractionError(..., reason_code='INVALID_DOC_BUDGET')`. Para `timeout_seconds`, aceita apenas `int` e `float` nativos, valida `0.05 <= v <= 10.0` antes de converter para `float` e devolve o mesmo erro se a validação falhar. A comparação também exclui `NaN` e infinitos, sem converter inteiros grandes antecipadamente:
 
 | Campo | Padrão | Faixa fechada | Finalidade |
 |---|---:|---|---|
@@ -63,7 +63,7 @@ Todos os campos inteiros rejeitam `bool` (`type(v) is not int`) e valores fora d
 - `DocBudget` mantém inalterados todos os 6 campos, padrões e faixas de T1 (`max_file_bytes` padrão `262144`, faixa `1..1048576`, etc.) e adiciona ao final:
   `pdf_budget: PdfBudget = field(default_factory=PdfBudget)`.
 - `DocBudget.__post_init__` exige `isinstance(self.pdf_budget, PdfBudget)` → `ProjectDocsError(..., reason_code='INVALID_DOC_BUDGET')`.
-- O tamanho em disco do `.pdf` bruto permanece regido por `DocBudget.max_file_bytes`, preservando integralmente a precedência de T1 (`DOC_SIZE_LIMIT_EXCEEDED` antes da classificação de formato).
+- `DocBudget.max_file_bytes` limita os bytes brutos do PDF. Na listagem, o limite determina `supported` e `reason_code` antes de qualquer leitura. Na leitura direta, aplica-se a ordem da seção 4.4.
 
 ## 4. Evolução retrocompatível da API de `udh/project_docs.py`
 
@@ -161,6 +161,7 @@ class DocExcerpt:
      - Retorna `DocExcerpt` com `media_type='application/pdf'`, `sha256` dos bytes brutos do PDF, `total_lines=None`, `line_start=None`, `line_end=None`, `section=None`, `total_pages=result.total_pages`, `page_start=result.page_start`, `page_end=final_page_end`, `trust_boundary=DOC_TRUST_BOUNDARY`.
 - **`read_project_docs_batch`:**
   - Aceita consultas heterogêneas (`.md`, `.txt`, `.pdf`) no mesmo lote sob o mesmo `budget.max_total_chars` e `budget.max_files_per_query`.
+  - Após validar o lote, a raiz e os caminhos, valida os seletores de todas as consultas PDF conforme 4.2 e 4.4 antes de deduplicar ou abrir arquivos. Um seletor PDF inválido retorna `INVALID_DOC_QUERY` mesmo quando sua chave normalizada coincidiria com a de outra consulta. A validação de Markdown e TXT preserva o fluxo de T1.
   - Chave de deduplicação normalizada antes de abrir arquivos:
     - Para `.pdf` (identificado por `_classify_filename(segments[-1])[0] == 'application/pdf'`): `(rel_posix, 1, None, None, q.page_start if q.page_start is not None else 1, q.page_end)` — detectando duplicata entre `DocReadQuery('a.pdf')` e `DocReadQuery('a.pdf', page_start=1)`;
     - Para demais formatos: `(rel_posix, q.line_start, q.line_end, section_key, q.page_start, q.page_end)`.
@@ -184,7 +185,7 @@ Onde:
    - Localiza `%%EOF` e o último `startxref` nos últimos `2048` bytes do arquivo; exige offset inteiro válido dentro de `0 <= offset < len(raw)` → senão `PDF_CORRUPT_OR_INVALID`.
    - Percorre cadeia `/Prev` com detecção de ciclos por conjunto de offsets visitados (`PDF_CORRUPT_OR_INVALID`) e limite `pdf_budget.max_xref_sections` (`PDF_EXTRACTION_LIMIT_EXCEEDED`).
    - Suporta tabela `xref` tradicional (PDF 1.0–1.7, múltiplas subseções `first count`, entradas `n`/`f` de 20 bytes e `trailer << ... >>`) e Cross-Reference Stream (PDF 1.5+, `/Type /XRef`, `/Size`, `/W [w1 w2 w3]` com `w_i >= 0` e `1 <= sum(W) <= 16`, `/Index`, tipos `0` free / `1` offset direto / `2` comprimido em `ObjStm`).
-   - Entradas de revisão mais recente prevalecem sobre `/Prev`; se `/Encrypt` aparecer (não `null`) em **qualquer** trailer ou dicionário `XRef` da cadeia → falha fechada imediata `PDF_ENCRYPTED_FORBIDDEN`.
+   - Entradas de revisão mais recente prevalecem sobre `/Prev`. Antes de resolver `/Root` ou extrair páginas, percorre a cadeia principal. Qualquer `/Encrypt` não nulo nessa cadeia retorna `PDF_ENCRYPTED_FORBIDDEN`. Se encontrar `/XRefStm` e a cadeia principal não indicar criptografia, retorna `PDF_UNSUPPORTED_FEATURE`, sem tentar ler a seção suplementar ou extrair texto.
    - Rejeita ausência de `/Root` ou referência inválida → `PDF_CORRUPT_OR_INVALID`.
 3. **Resolução de objetos indiretos e `ObjStm`:**
    - Suporta objetos indiretos diretos (`<num> <gen> obj ... endobj`) e objetos comprimidos em `/Type /ObjStm` (`/N`, `/First`, `/Extends` com detecção de ciclos).
@@ -192,8 +193,10 @@ Onde:
    - Parser sintático iterativo/limitado (depth <= `max_nesting_depth`, nunca dependendo do limite de recursão do interpretador Python para segurança).
 4. **Descompressão em streaming anti-Flate-bomb:**
    - Em streams necessários à extração (`XRef`, `ObjStm`, `/Contents`, `/ToUnicode`, Form XObject):
+     - Exige `/Length` inteiro não negativo, direto ou resolvido com os mesmos limites de objetos e profundidade, com início e fim dentro do arquivo. Para stream `XRef`, exige `/Length` direto para ler a seção antes da resolução de objetos. A leitura começa depois da quebra de linha que segue `stream` e termina no offset indicado por `/Length`. Nesse offset, exige uma quebra de linha (`LF`, `CRLF` ou `CR`) seguida do token `endstream`. Comprimento inválido, referência circular ou enquadramento inconsistente retorna `PDF_CORRUPT_OR_INVALID`. É vedado buscar um `endstream` alternativo para recuperar um comprimento incorreto.
      - Aceita exclusivamente ausência de `/Filter` ou `/Filter /FlateDecode` (inclusive array unitário `[/FlateDecode]`).
      - Qualquer outro filtro (`/LZWDecode`, `/ASCII85Decode`, `/ASCIIHexDecode`, `/RunLengthDecode`, `/Crypt`, etc.) ou pipeline com `> 1` filtro → `PDF_UNSUPPORTED_FEATURE`.
+   - Quando não há filtro, contabiliza os bytes indicados por `/Length` nos tetos por stream e cumulativo antes de materializar o conteúdo. Aplica a mesma checagem de prazo. O limite de razão de compressão vale apenas para Flate.
    - Quando `/Filter` é `/FlateDecode`:
      - Usa `zlib.decompressobj()` e apenas chamadas a `decompress(chunk, max_length)` com `max_length` estritamente positivo. Limita cada chamada ao menor saldo dos orçamentos de saída mais um byte para detectar excedente, limitado também pelo tamanho máximo de bloco. Processa `unconsumed_tail` antes de avançar a entrada e faz eventual drenagem por `decompress(b'', max_length)` com o mesmo teto. Falha em caso de entrada esgotada sem progresso e sem `eof`.
      - A cada bloco descomprimido, verifica:
@@ -202,14 +205,14 @@ Onde:
        - se `stream_out > 65536`: `compressed_len > 0` e `stream_out <= compressed_len * pdf_budget.max_compression_ratio`;
        - prazo monotônico (`clock() <= deadline`).
        Qualquer violação aborta imediatamente com `PDF_EXTRACTION_LIMIT_EXCEEDED`.
-     - Qualquer `zlib.error` ou stream truncado/inválido (`not decomp.eof`) → `PDF_CORRUPT_OR_INVALID`.
+     - Exige que o `eof` coincida com o fim dos bytes delimitados por `/Length`. `zlib.error`, ausência de `eof`, `unused_data` ou bytes restantes após `eof` retornam `PDF_CORRUPT_OR_INVALID`.
    - `/DecodeParms` (aceitando dicionário ou array unitário correspondente a `[/FlateDecode]`):
      - Sem `/DecodeParms` ou `/Predictor == 1`: retorna dados brutos descomprimidos.
      - `/Predictor` em `10..15` (PNG Predictors `None=0`, `Sub=1`, `Up=2`, `Average=3`, `Paeth=4`): exige `/BitsPerComponent == 8` (padrão `8`), `/Colors` inteiro em `1..4` (padrão `1`), `/Columns` inteiro `>= 1` (padrão `1`); valida comprimento exato múltiplo de `1 + row_bytes` (`PDF_CORRUPT_OR_INVALID`) e respeita `max_stream_bytes`/`max_total_decompressed_bytes` e `deadline`.
      - Qualquer outro `/Predictor` (ex.: `2` TIFF) ou parâmetro inválido/incompatível → `PDF_UNSUPPORTED_FEATURE`.
 5. **Árvore de páginas (`/Root -> /Pages -> /Kids`) e leitura sob demanda:**
    - Travessia **iterativa** com pilha explícita a partir de `/Root /Pages`, rastreando nós visitados (ciclo → `PDF_CORRUPT_OR_INVALID`), profundidade `<= pdf_budget.max_nesting_depth` e contagem real de folhas `/Page <= pdf_budget.max_pages` (`PDF_EXTRACTION_LIMIT_EXCEEDED`).
-   - Herda `/Resources` de nós `/Pages` ancestrais para cada folha `/Page` (dicionário do filho prevalece por chave sobre o pai, inclusive em `/Font` e `/XObject`).
+   - Usa o dicionário `/Resources` completo da folha `/Page`, quando presente. Se o campo for omitido, usa o dicionário completo do ancestral mais próximo que o declara. Na ausência em toda a cadeia, o conjunto de recursos é vazio. Um dicionário vazio explícito interrompe a herança assim como qualquer outro dicionário da folha ou do ancestral.
    - Exige `total_pages >= 1` (`PDF_CORRUPT_OR_INVALID`).
    - Se `page_start > total_pages` → `DOC_PAGE_RANGE_INVALID`.
    - `resolved_page_end = total_pages if page_end is None else min(page_end, total_pages)` (clamp determinístico).
@@ -223,11 +226,12 @@ Onde:
      - `Td`, `TD`, `Tm`, `T*`, `TL` (quebra de linha `\n` em deslocamento vertical `abs(dy) > 0.01` ou `T*`; espaço em deslocamento horizontal positivo na mesma linha quando necessário);
      - `Tj`, `'`, `"` (emissão de texto; `'` e `"` quebram linha antes);
      - `TJ` (array de strings e deslocamentos numéricos, inserindo `' '` para ajuste numérico `<= -180` quando o buffer não terminar em espaço/quebra de linha);
-     - `Do`: quando o XObject referenciado em `/Resources /XObject` tem `/Subtype /Form`, interpreta seu content stream com seus `/Resources` (herdados da página se ausentes), com profundidade máxima de Form XObject `min(8, pdf_budget.max_nesting_depth)` e conjunto de Form XObjects ativos na pilha (ciclo → `PDF_CORRUPT_OR_INVALID`; profundidade excedida → `PDF_EXTRACTION_LIMIT_EXCEEDED`). `/Subtype /Image` é ignorado de forma passiva.
+     - `Do`: resolve o nome no dicionário `/XObject` do contexto atual. Para `/Subtype /Form`, entra no escopo do dicionário `/Resources` completo do formulário, ou usa os recursos efetivos da página se o formulário omitir o campo. Essa regra vale também para formulários aninhados. Ao retornar, restaura o contexto do chamador. A profundidade máxima é `min(8, pdf_budget.max_nesting_depth)` e cada chamada registra os formulários ativos na pilha (ciclo → `PDF_CORRUPT_OR_INVALID`; profundidade excedida → `PDF_EXTRACTION_LIMIT_EXCEEDED`). `/Subtype /Image` é ignorado de forma passiva.
+     - Imagem inline: ao encontrar o operador `BI` na posição sintática de operador, retorna `PDF_UNSUPPORTED_FEATURE` antes de interpretar os dados da imagem. A mesma sequência de bytes em string, nome ou comentário segue as regras léxicas normais.
    - Decodificação de strings PDF (`(...)` com parênteses balanceados e escapes octais/barra; `<...>` hexadecimal com padding de nibble ímpar) conforme precedência PDF 1.7:
-     1. `/ToUnicode` CMap da fonte (`begincodespacerange`, `beginbfchar`, `beginbfrange` com destino escalar ou array, decodificado em UTF-16BE, limitado a `pdf_budget.max_cmap_entries` entradas por CMap → `PDF_EXTRACTION_LIMIT_EXCEEDED`);
-     2. `/Encoding` da fonte: nome (`/WinAnsiEncoding`, `/MacRomanEncoding`, `/PDFDocEncoding`, `/StandardEncoding`) ou dicionário (`/BaseEncoding` + `/Differences` com tabela Adobe básica e nomes `uniXXXX`/`uXXXX`);
-     3. Fallback sem `/ToUnicode` nem `/Encoding`: UTF-16BE se houver BOM `\xfe\xff`, caso contrário `cp1252` com substituição determinística de bytes indefinidos (`0x81`, `0x8d`, `0x8f`, `0x90`, `0x9d`) para U+FFFD (nunca produzindo controles proibidos).
+     1. `/ToUnicode` CMap da fonte (`begincodespacerange`, `beginbfchar`, `beginbfrange` com destino escalar ou array, decodificado em UTF-16BE, limitado a `pdf_budget.max_cmap_entries` entradas por CMap → `PDF_EXTRACTION_LIMIT_EXCEEDED`). Quando presente, exige que todos os códigos emitidos tenham mapeamento suportado.
+     2. Sem `/ToUnicode`, para fontes simples, usa o `/Encoding` declarado: nome (`/WinAnsiEncoding`, `/MacRomanEncoding`, `/PDFDocEncoding`, `/StandardEncoding`) ou dicionário com `/BaseEncoding` suportado e `/Differences` com tabela Adobe básica e nomes `uniXXXX`/`uXXXX`. Sem `/Encoding` declarado, admite `StandardEncoding` implícito apenas para fontes Type 1 latinas não embutidas das famílias Helvetica, Times e Courier da Base 14.
+     3. Operador de texto com código sem mapeamento suportado, encoding desconhecido ou fonte composta sem um `/ToUnicode` suportado retorna `PDF_UNSUPPORTED_FEATURE`. A detecção de BOM e a tentativa genérica de `cp1252` ficam fora do contrato de conteúdo de página.
    - Normalização e sanitização de texto por página:
      - Converte `\r\n` e `\r` para `\n`;
      - Rejeita qualquer `\x00` ou caractere Unicode em `('Cc', 'Cf', 'Cs', 'Zl', 'Zp')` exceto `\n`, `\t` → `UNREADABLE_DOC_CONTENT`;
@@ -247,7 +251,8 @@ Onde:
 
 A regressão de T1 deve conferir o conjunto exato de chaves serializadas para Markdown e TXT. Os testes focados de T2 devem conferir o teto de saída do zlib até o fim do stream e o teto de caracteres intermediários com `max_excerpt_chars` menor, incluindo reuso de Form XObject.
 
-1. Testes focados de T2 e regressão de T1:
-   `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v tests/test_project_docs.py tests/test_pdf_extract.py` (em WSL2 Linux POSIX e Windows).
+Os testes de `test_pdf_extract.py` devem cobrir a recusa de `/XRefStm`, imagens inline e códigos sem mapeamento, a precedência de `/Encrypt` em um trailer principal, a seleção integral de `/Resources` com escopos diferentes na página, no ancestral e em Forms aninhados, e a abertura delimitada de streams com `/Length` direto e indireto. Devem conferir o teto individual e cumulativo em streams sem filtro e a falha em `/Length` inconsistente, `endstream` ausente ou bytes após `eof` do zlib. `test_project_docs.py` deve verificar que o seletor PDF inválido precede uma chave duplicada e que um `timeout_seconds` inteiro grande produz `INVALID_DOC_BUDGET` na construção de `PdfBudget`.
+
+1. Testes focados de T2 e regressão de T1, em WSL2 Linux POSIX e Windows: `python -B -m unittest -v tests/test_project_docs.py tests/test_pdf_extract.py`.
 2. Revisão independente de código R2/F-02 (`PASS`) sobre o commit candidato restrito aos 4 arquivos permitidos.
 3. Gates completos do change ficam reservados ao fechamento após T4 (ou revalidação na branch sincronizada com `main`).
