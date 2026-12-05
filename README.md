@@ -28,7 +28,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m udh.poc
 PYTHONDONTWRITEBYTECODE=1 python3 -m udh.web --db /tmp/udh-demo.db --store /tmp/udh-demo-store
 ```
 
-Os testes usam Python 3 (stdlib-only), Podman rootless e as 4 imagens OCI locais construídas offline por `python3 runtime/build_image.py --target all` (digests fixados em `runtime/image-manifest.json`, `runtime/opencode-image-manifest.json`, `runtime/artifact-image-manifest.json` e `runtime/provision-image-manifest.json`). Todo o fluxo padrão roda 100% offline com o backend `stub` do Gateway e fixture HTTPS local de pacotes, sem credenciais reais de LLM.
+Os testes usam Python 3 (stdlib-only), Podman rootless e quatro imagens OCI. `python3 runtime/build_image.py --target all` constrói Pi, OpenCode e `artifact-only`. `python3 runtime/build_image.py --target provision` constrói a imagem de provisionamento. Os dois comandos são offline e escrevem os manifestos com os digests gerados. Use um checkout de verificação quando os digests locais diferirem dos rastreados. O fluxo padrão usa o backend `stub` do Gateway e uma fixture HTTPS local de pacotes, sem credenciais reais de LLM.
 
 O **Change 8** tem T1 verificado na branch dedicada (`36dd48b`), com leitor MD/TXT, 16 testes focados aprovados no WSL2 e revisão independente R2/F-02 `PASS`. T2–T4 exigem deltas aprovados. [Tarefas do Change 8](openspec/changes/docs-and-authorized-skills/tasks.md)
 

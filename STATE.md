@@ -13,7 +13,7 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Change 8:** T1 (`DOC-01` / `C8-01`) verificado em `36dd48b` na branch `feat/change8-docs-and-authorized-skills`. T2–T4 exigem deltas aprovados. As imagens OCI fixadas para o produto estão ausentes no Podman deste WSL2. [Tarefas do Change 8](openspec/changes/docs-and-authorized-skills/tasks.md)
+- **Change 8:** T1 (`DOC-01` / `C8-01`) verificado em `36dd48b` na branch `feat/change8-docs-and-authorized-skills`. T2–T4 exigem deltas aprovados. [Tarefas do Change 8](openspec/changes/docs-and-authorized-skills/tasks.md)
 - **Demais itens do produto:** `UX-04` (após backend), terceiro agente (`Codex`), validação completa do Change 7 e navegador/interop em `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
@@ -25,4 +25,5 @@ Preparar o delta de T2 (`DOC-02`) e submetê-lo à revisão e aprovação antes 
 - **Change 7 completo (`bef127e`, Linux nativo Debian + Podman rootless 5.4.2):** `15/15` focados T4 (`20,289 s`), `341/341` complementares PASS (`0` skipped, `164,432 s`, Pi local + OpenSpec 2.1.1), `doctor --conformance` `READY` (`pi` + `opencode`), `4/4` POCs PASS (`23,607 s`), `50/50` AT selados (`v1–v6`: `10/10`, `11/11`, `13/13`, `16/16` com `0` infra na reexecução limpa de `v6_unblock`) e R2/F-02 `PASS` em T1–T4 ([resumo](openspec/changes/provision-profile-and-external-dependencies/verification-summary.json)).
 - **Limites honestos:** Change 7 foi validado em Linux nativo contra origem HTTPS fixture local (não executado em WSL2 nem contra o PyPI público).
 - **Change 8 T1 (`36dd48b`):** `16/16` focados em WSL2, `53/53` selecionados no Windows e R2/F-02 de código `PASS`. Selos v1 e v2 `21/21`, com ocorrências de infraestrutura em v5 e v6. [Resultados](openspec/changes/docs-and-authorized-skills/tasks.md)
+- **Imagens locais em WSL2:** Pi e OpenCode `READY` no `doctor --conformance` com os digests locais do Change 6. `POC-01` isolada `PASS`. `provision` foi construída offline. A sonda rejeitou o `tmpfs` de `/sys/fs/selinux` (`PROVISION_MOUNT_UNVERIFIED`).
 - [README](README.md) para entrada. Não abrir credenciais nem limpar o workspace sem autorização.
