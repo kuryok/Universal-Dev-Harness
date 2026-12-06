@@ -12,12 +12,12 @@ from pathlib import Path
 import re
 import resource
 import shutil
-import stat
 import sys
 import tempfile
 import time
 from uuid import uuid4
 
+from . import skill_catalog
 from .adapters.pi import PiAdapter
 from .discovery_session import DiscoveryGap, DiscoverySession
 from .domain import CoreError, require_canonical_uuid, require_text, strict_json_loads
@@ -34,15 +34,13 @@ from .transitions import ConflictError
 from .trust_store import TrustStore
 
 
-_SKILL_SHA256 = '0013c3849856ad8f629b9b19a9260be26583a7b715b1ba713016739fa4de7f27'
+_DISCOVERY_SKILL_ID = 'grill-with-docs-udh'
 _CHANGE_ID = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 _REASON_CODE_RE = re.compile(r'^[A-Z][A-Z0-9_]{1,63}$')
 _GATEWAY_VERDICT_RE = re.compile(r'^[a-z0-9_]{1,64}$')
 _CONTEXT_LIMIT = 8192
-_SKILL_LIMIT = 65536
 _SUMMARY_MAX_BYTES = 32768
 _FORBIDDEN_SUMMARY_DIRS = ('udh', 'runtime', 'tests', 'bootstrap', '.git')
-_DEFAULT_SKILL_REL = Path('openspec/changes/discover-plan-tickets/skills/grill-with-docs-udh/SKILL.md')
 
 
 class DiscoveryFlowError(CoreError):
@@ -115,18 +113,11 @@ class DiscoveryConfig:
         )
 
 
-def _skill(path):
+def _load_discovery_skill(path: Path, *, phase: str) -> skill_catalog.LoadedSkill:
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(fd, 'rb') as stream:
-            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                raise DiscoveryFlowError('Skill de descoberta deve ser um arquivo regular.')
-            raw = stream.read(_SKILL_LIMIT + 1)
-    except OSError:
-        raise DiscoveryFlowError('Skill de descoberta ausente ou inacessível.') from None
-    if len(raw) > _SKILL_LIMIT or hashlib.sha256(raw).hexdigest() != _SKILL_SHA256:
-        raise DiscoveryFlowError('Skill de descoberta difere da adaptação aprovada.')
-    return raw.decode('utf-8')
+        return skill_catalog._load_configured_skill(_DISCOVERY_SKILL_ID, path, phase=phase)
+    except skill_catalog.SkillCatalogError as error:
+        raise DiscoveryFlowError(f'Skill de descoberta recusada ({error.reason_code}).') from None
 
 
 def _unique_object(items):
@@ -238,7 +229,7 @@ class DiscoveryFlow:
                 raise DiscoveryFlowError('Ideia e contexto excedem 8 KiB.')
         except UnicodeError:
             raise DiscoveryFlowError('Ideia e contexto devem ser UTF-8.') from None
-        _skill(self._config.skill_path)
+        _load_discovery_skill(self._config.skill_path, phase='DISCOVER')
         sid = str(uuid4())
         data = dict(idea=idea, context=context, rounds=0, gaps=[], discovery_attempts=0, draft_attempts=0,
                     draft=None, snapshot_sha256=None, draft_revision=None, approval=None, handoff=None)
@@ -321,8 +312,8 @@ class DiscoveryFlow:
         return _proposal(response.assistant_text)
 
     def _generate(self, sid, revision, phase):
-        skill = _skill(self._config.skill_path)
         is_draft = phase == 'draft'
+        skill = _load_discovery_skill(self._config.skill_path, phase='SPEC' if is_draft else 'DISCOVER')
         counter = 'draft_attempts' if is_draft else 'discovery_attempts'
         with self._transaction(write=True) as db:
             row, data = self._load(db, sid)
@@ -335,7 +326,7 @@ class DiscoveryFlow:
             attempt = self._save(db, row, data)['revision']
             prompt = json.dumps({'phase': phase, 'idea': data['idea'], 'context': data['context'],
                                  'gaps': data['gaps']}, ensure_ascii=False)
-        output = self._invoke(sid, attempt, phase, prompt, skill)
+        output = self._invoke(sid, attempt, phase, prompt, skill.text)
         with self._transaction(write=True) as db:
             row, data = self._load(db, sid)
             self._editable(row, data, attempt)
@@ -511,7 +502,8 @@ def run_opencode_zen_trial(
     from .store import SQLiteStore
 
     repo_root = Path(__file__).resolve().parent.parent
-    resolved_skill = (skill_path or (repo_root / _DEFAULT_SKILL_REL)).resolve()
+    skill_entry = skill_catalog._select_entry(_DISCOVERY_SKILL_ID, phase='DISCOVER')
+    configured_skill = skill_catalog._catalog_path(skill_entry) if skill_path is None else skill_path.absolute()
     resolved_cli, resolved_node_dir = _resolve_cli_and_node_dir(cli_path, node_dir)
     secret_resolver, auth_mode = _resolve_zen_secret(use_env_api_key=use_env_api_key)
     validated_out = _validate_summary_out_path(summary_out, repo_root=repo_root) if summary_out is not None else None
@@ -526,7 +518,7 @@ def run_opencode_zen_trial(
             core.migrate(ver)
         trust = TrustStore(root / 'trust-store')
         config = _CanonicalDiscoveryConfig.for_opencode_zen_free(
-            skill_path=resolved_skill,
+            skill_path=configured_skill,
             model=model,
             trust_store=trust,
             cli_path=resolved_cli,
@@ -623,7 +615,7 @@ def run_opencode_zen_trial(
         'backend': 'opencode_zen_free',
         'auth_mode': auth_mode,
         'model': model,
-        'skill_sha256': _SKILL_SHA256,
+        'skill_sha256': skill_entry.sha256,
         'elapsed_seconds': round(time.monotonic() - started, 3),
         'peak_rss_kib': usage_self.ru_maxrss,
         'cases': cases,

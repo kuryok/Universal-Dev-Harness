@@ -128,6 +128,69 @@ class DiscoveryFlowTests(unittest.TestCase):
             with self.subTest(path=path.name), self.assertRaises(DiscoveryFlowError):
                 self.flow(skill_path=path).create('sample', 'Uma ideia.')
 
+    def test_verified_skill_reaches_pi_unchanged_in_both_phases(self):
+        self.core.migrate(9)
+        for backend in ('local_discovery', 'opencode_zen_free'):
+            with self.subTest(backend=backend):
+                if backend == 'local_discovery':
+                    flow = self.flow()
+                else:
+                    catalog = b'{"data":[{"id":"test-free"}]}'
+                    flow = self.flow(backend=backend, port=None, model='test-free',
+                                     secret_resolver=lambda: 'public',
+                                     connection_factory=lambda: _FakeHTTPSConnection(
+                                         [_FakeHTTPResponse(200, catalog)]
+                                     ))
+                session = flow.create('sample', 'Uma ideia.')
+                responses = iter(({'gaps': []}, DRAFT))
+
+                def reply(**kwargs):
+                    self.assertEqual(kwargs['system_prompt'].encode('utf-8'), SKILL.read_bytes())
+                    self.assertEqual(kwargs['allowed_tools'], ())
+                    return SimpleNamespace(ok=True, assistant_text=json.dumps(next(responses)))
+
+                with patch('udh.discovery_flow.PiAdapter.run', side_effect=reply) as pi:
+                    sid = session['session_id']
+                    session = flow.discover(sid, session['revision'])
+                    flow.draft(sid, session['revision'])
+                    self.assertEqual([json.loads(call.kwargs['prompt'])['phase'] for call in pi.call_args_list],
+                                     ['discovery', 'draft'])
+
+    def test_unverified_skill_never_opens_gateway_or_advances_session(self):
+        self.core.migrate(9)
+        configured = self.root / 'configured.md'
+        configured.write_bytes(SKILL.read_bytes())
+        flow = self.flow(skill_path=configured)
+        session = flow.create('sample', 'Uma ideia.')
+        sid = session['session_id']
+        configured.write_bytes(b'changed')
+        with (patch('udh.discovery_flow.InferenceGateway') as gateway,
+              patch('udh.discovery_flow.PiAdapter.run') as pi):
+            for operation in (lambda: flow.create('other', 'Outra ideia.'),
+                              lambda: flow.discover(sid, session['revision']),
+                              lambda: flow.draft(sid, session['revision'])):
+                with self.assertRaisesRegex(DiscoveryFlowError, 'SKILL_HASH_MISMATCH'):
+                    operation()
+            gateway.assert_not_called()
+            pi.assert_not_called()
+        self.assertEqual(flow.show(sid), session)
+        with self.core.store._connection('ro') as db:
+            self.assertEqual([row['session_id'] for row in db.execute('SELECT session_id FROM discovery_sessions')],
+                             [sid])
+
+    def test_trial_preserves_symlink_override_for_rejection(self):
+        alias = self.root / 'alias.md'
+        alias.symlink_to(SKILL)
+        relative_alias = Path(os.path.relpath(alias, self.root))
+        previous = Path.cwd()
+        try:
+            os.chdir(self.root)
+            with self.assertRaisesRegex(DiscoveryFlowError, 'SKILL_SYMLINK_FORBIDDEN'):
+                run_opencode_zen_trial(model='test-free', cli_path=self.root / 'openspec',
+                                       skill_path=relative_alias, print_fn=lambda _: None)
+        finally:
+            os.chdir(previous)
+
     def test_failed_and_stale_invocations_consume_budget(self):
         self.core.migrate(9)
         flow = self.flow()
@@ -489,6 +552,7 @@ class DiscoveryFlowTests(unittest.TestCase):
         self.assertIn('[specs/view/spec.md]', printed_text)
         self.assertIn('Preservar a última tela.', printed_text)
         self.assertEqual(summary['verdict'], 'PASS')
+        self.assertEqual(summary['skill_sha256'], hashlib.sha256(SKILL.read_bytes()).hexdigest())
         self.assertEqual(summary['auth_mode'], 'public')
         self.assertTrue(summary['cases']['complete_idea']['ok'])
         self.assertTrue(summary['cases']['material_gap']['ok'])
@@ -517,7 +581,7 @@ class DiscoveryFlowTests(unittest.TestCase):
             summary_alt = mod_globals['run_opencode_zen_trial'](
                 model='deepseek-v4.1-flash-free',
                 cli_path=cli,
-                skill_path=SKILL,
+                skill_path=Path(os.path.relpath(SKILL)),
                 input_fn=lambda _prompt: next(answers_alt),
                 print_fn=lambda _msg: None,
                 connection_factory=lambda: _FakeHTTPSConnection([trial_responses_alt.pop(0)]),
