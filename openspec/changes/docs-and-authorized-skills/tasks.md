@@ -1,6 +1,6 @@
 # Tarefas — Change 8 (`docs-and-authorized-skills`)
 
-**Branch:** `feat/change8-docs-and-authorized-skills`. **Estado:** T1 verificado. Candidato T2 `a3d40cb` com testes focados aprovados no Windows e no WSL2. Revisão independente de código pendente.
+**Branch:** `feat/change8-docs-and-authorized-skills`. **Estado:** T1 verificado. Candidato T2 `a3d40cb` com testes focados aprovados no Windows e no WSL2. A revisão independente de código de T2 solicitou ajustes.
 
 - [x] **Aprovação da proposta e do contrato fechado de T1** — Revisão R2/F-02 documental rodada 2 `PASS` (`0 BLOCKER`, `0 MAJOR`, `3 MINOR` incorporados; subagente `62cbd654-569f-4fd1-aa0d-d1b94484e5d7` sobre `54a1f19`, SHA-256 `proposal.md` `791611b36edceeaf07576af6a214a3c66359545696d6b7034d73db60da174acc` e `tasks.md` `f201a1d0884f7b6e4489109b3e41e78b38c336ac9d18ceaab76781f9925592f5`) e aprovação humana registrada em 05/12/2026 ([proposta](proposal.md): recorte T1–T4 cobrindo `DOC-01`/`02` e `SKILL-01`/`02`, priorização do backend antes de `UX-04`, custódia de `security-best-practices-corrigido.zip` até T4, e contrato fechado + arquivos permitidos de T1).
 
@@ -43,7 +43,15 @@
 
   **Aprovação humana (05/12/2026):** após a confirmação de que o delta em `382c484` aguardava aprovação, o usuário pediu “implemente a t2”. A instrução autoriza esse snapshot revisado e seus quatro arquivos de código/teste.
 
-  **Candidato de implementação `a3d40cb`:** `udh/pdf_extract.py`, `udh/project_docs.py`, `tests/test_pdf_extract.py` e `tests/test_project_docs.py`. A regressão focada passou com 31 testes e zero skips no Windows/Python 3.13.14 e no Debian WSL2/Python 3.13.5. A revisão independente R2/F-02 de código está pendente. Os gates amplos ficam para o fechamento do change.
+  **Candidato de implementação `a3d40cb`:** `udh/pdf_extract.py`, `udh/project_docs.py`, `tests/test_pdf_extract.py` e `tests/test_project_docs.py`. A regressão focada passou com 31 testes e zero skips no Windows/Python 3.13.14 e no Debian WSL2/Python 3.13.5. Os gates amplos ficam para o fechamento do change.
+
+  **R2/F-02 de código, rodada 1 (06/12/2026): `CHANGES_REQUESTED`** sobre `a3d40cb` com o contrato de `382c484`. Revisor independente `r2_t2` em contexto separado. Parecer com 0 BLOCKER, 2 MAJOR e 1 MINOR.
+
+  - **MAJOR, T2.3 (§5.1.3):** a verificação do limite de profundidade em `udh/pdf_extract.py:481` e `:519` depende do cache na resolução de referências e de `/Extends`.
+  - **MAJOR, T2.4 (§5.1.2):** em `udh/pdf_extract.py:361`, a leitura dos dados de um stream `XRef` pode terminar antes da checagem de `/Encrypt` num trailer anterior. A precedência do erro de criptografia deve valer para a cadeia principal.
+  - **MINOR, T2.3 (§7):** o cenário CMap de `tests/test_pdf_extract.py:242` expira durante a leitura do intervalo, antes do laço de expansão de `bfrange`. A cobertura deve verificar o prazo durante a expansão.
+
+  O revisor confirmou os quatro arquivos autorizados, `git diff --check a3d40cb^ a3d40cb` limpo e 31/31 focados no Windows/Python 3.13.14, sem skips. A reexecução independente em WSL2 ficou indisponível por `E_ACCESSDENIED`. T2 segue aberto para correções, verificação focada e nova revisão.
 - [ ] **T3 — Catálogo e carregador autorizado de skills sob allowlist e SHA-256 (`SKILL-01` / `C8-03`).** Exige delta de contrato e arquivos permitidos aprovado antes de implementar (incluindo unificação de `grill-with-docs-udh` em `udh/discovery_flow.py`).
 - [ ] **T4 — Incorporação verificada de `security-best-practices` corrigida, integração no contexto e achados médios (`SKILL-02` / `C8-04`).** Exige delta de contrato, reconciliação formal de proveniência e arquivos permitidos aprovados antes de implementar.
 - [ ] **Fechamento** — Regressão completa (`341+` complementares + novos testes do Change 8, `0` skipped), `doctor --conformance` `READY`, `4/4` POCs `PASS`, `50/50` AT selados (`v1–v6`) `PASS`, revisão independente R2/F-02 `PASS`, resumo compacto (`<= 32 KiB`) em `verification-summary.json`, sincronização documental e integração em `main`.

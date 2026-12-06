@@ -1,6 +1,6 @@
 # UDH — retomada curta
 
-Atualizado: 05/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e conferir Git. Memória não aprova requisitos nem substitui evidências.
+Atualizado: 06/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e conferir Git. Memória não aprova requisitos nem substitui evidências.
 
 ## Estado confirmado
 - **Change 7 integrado em `main` (`v0.7-change7-provision-profile-and-external-dependencies`):** T1 (`d062666`, política/elevação), T2 (`a7b53a0`, mediador UDS), T3 (`8573f3e`, perfil `provision` + CAS) e T4 (`bef127e`, consumo offline, projeção imutável, `UDHBUILD1`, SQLite `v13` e recuperação F-03).
@@ -8,7 +8,7 @@ Atualizado: 05/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e confe
 - Governança em [openspec/project.md](openspec/project.md) (`bootstrap/slice1/` congelado, resumos `<= 32 KiB`, 1 branch por change).
 
 ## Próximo passo
-- `feat/change8-docs-and-authorized-skills`: T1 (`36dd48b`) fechado. [T2](openspec/changes/docs-and-authorized-skills/tasks.md) no candidato `a3d40cb`, `31/31` focados no Windows e `31/31` no WSL2. Retomar pela revisão independente R2/F-02 de código. Correção OCI `aaff4cd` em `main` (`9371eea`).
+- `feat/change8-docs-and-authorized-skills`: T1 (`36dd48b`) fechado. [T2](openspec/changes/docs-and-authorized-skills/tasks.md) no candidato `a3d40cb`, `31/31` focados no Windows e `31/31` no WSL2. R2/F-02 de código `CHANGES_REQUESTED` (2 MAJOR, 1 MINOR). Retomar pelas correções de profundidade com cache, precedência de criptografia na cadeia xref e cobertura do prazo no CMap. Correção OCI `aaff4cd` em `main` (`9371eea`).
 
 ## Cuidados
 - WSL2, com diff local: `provision`, build offline e artefato passaram. Selos `50/50`. Suíte ampla `358/359`, com falha reproduzida na observação ativa de `POC-01`. Preserve `security-best-practices-corrigido.zip` até o delta T4 aprovado. `UX-04` segue após o backend.
