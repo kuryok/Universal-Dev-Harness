@@ -312,6 +312,7 @@ class _Pdf:
         self.object_streams = {}
         self.active = set()
         self.resolved_count = 0
+        self.reference_prefix = 0
         self.reference_peak = 0
         self.total_bytes = 0
         self.total_ops = 0
@@ -328,6 +329,7 @@ class _Pdf:
             _limit('profundidade')
 
     def reference_depth(self, depth):
+        depth += self.reference_prefix
         self.depth(depth)
         self.reference_peak = max(self.reference_peak, depth)
 
@@ -544,21 +546,25 @@ class _Pdf:
             self.reference_depth(len(self.active) + len(chain))
             if current in self.active:
                 _invalid('Ciclo de referências no PDF.')
+            extends_prefix = len(chain) - 1
             if current not in self.object_streams:
-                self.object_streams[current] = self._read_object_stream(current)
+                self.object_streams[current] = self._read_object_stream(current, extends_prefix)
             _, current, reference_depth = self.object_streams[current]
-            self.reference_depth(len(self.active) + reference_depth)
+            self.reference_depth(len(self.active) + extends_prefix + reference_depth)
         return self.object_streams[ref][0]
 
-    def _read_object_stream(self, ref):
+    def _read_object_stream(self, ref, extends_prefix):
         # Reapply the depth used by stream metadata when reusing decoded bytes.
+        outer_prefix = self.reference_prefix
         outer_peak = self.reference_peak
-        base_depth = len(self.active)
+        self.reference_prefix += extends_prefix
+        base_depth = len(self.active) + self.reference_prefix
         self.reference_peak = base_depth
         try:
             data, parent = self._decode_object_stream(ref)
             return data, parent, self.reference_peak - base_depth
         finally:
+            self.reference_prefix = outer_prefix
             self.reference_peak = max(outer_peak, self.reference_peak)
 
     def _decode_object_stream(self, ref):

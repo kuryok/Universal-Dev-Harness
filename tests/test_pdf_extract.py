@@ -155,13 +155,19 @@ class PdfExtractionTests(unittest.TestCase):
         pdf = _Pdf(b'', PdfBudget(), lambda: 0)
         first, parent = _Ref(1, 0), _Ref(2, 0)
         stream = (b'1 0 42', [(1, 0)], 4)
-        with patch.object(pdf, '_read_object_stream', side_effect=[
-            (stream, parent, 1), (stream, None, 1),
-        ]) as read:
-            self.assertEqual(pdf._object_stream(first), stream)
-            with patch.object(pdf, 'depth', wraps=pdf.depth) as depth:
-                self.assertEqual(pdf._object_stream(first), stream)
-                self.assertIn(2, [call.args[0] for call in depth.call_args_list])
+
+        def decode(ref):
+            if ref == first:
+                pdf.reference_depth(1)
+                return stream, parent
+            pdf.reference_depth(2)
+            return stream, None
+
+        with patch.object(pdf, '_decode_object_stream', side_effect=decode) as read:
+            for cached in (False, True):
+                with self.subTest(cached=cached), patch.object(pdf, 'depth', wraps=pdf.depth) as depth:
+                    self.assertEqual(pdf._object_stream(first), stream)
+                    self.assertIn(3, [call.args[0] for call in depth.call_args_list])
             self.assertEqual(read.call_count, 2)
 
     def test_unicode_cmap_differences_and_text_operators(self):
