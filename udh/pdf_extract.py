@@ -574,6 +574,14 @@ class _Pdf:
         stream = self.resolve(ref)
         if not isinstance(stream, _Stream) or stream.attributes.get(b'Type') != _Name(b'ObjStm'):
             _invalid()
+        # The stream remains part of the chain while resolving its attributes.
+        self.active.add(ref)
+        try:
+            return self._parse_object_stream(stream)
+        finally:
+            self.active.remove(ref)
+
+    def _parse_object_stream(self, stream):
         first = _int(self.resolve(stream.attributes.get(b'First')))
         count = _int(self.resolve(stream.attributes.get(b'N')), 1)
         data = self.stream_data(stream)

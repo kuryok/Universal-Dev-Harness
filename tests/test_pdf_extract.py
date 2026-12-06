@@ -152,22 +152,19 @@ class PdfExtractionTests(unittest.TestCase):
             self.assertEqual(read.call_count, 3)
 
     def test_cached_object_streams_still_account_for_extends(self):
-        pdf = _Pdf(b'', PdfBudget(), lambda: 0)
-        first, parent = _Ref(1, 0), _Ref(2, 0)
-        stream = (b'1 0 42', [(1, 0)], 4)
-
-        def decode(ref):
-            if ref == first:
-                pdf.reference_depth(1)
-                return stream, parent
-            pdf.reference_depth(2)
-            return stream, None
-
-        with patch.object(pdf, '_decode_object_stream', side_effect=decode) as read:
+        raw = pages_pdf(stream(b''), extra=(
+            stream(b'10 0 42', b'/Type /ObjStm /N 1 /First 5 /Extends 7 0 R'),
+            stream(b'11 0 43', b'/Type /ObjStm /N 8 0 R /First 5'),
+            b'9 0 R',
+            b'1',
+        ))
+        pdf = _Pdf(raw, PdfBudget(), lambda: 0)
+        pdf.xref()
+        with patch.object(pdf, '_decode_object_stream', wraps=pdf._decode_object_stream) as read:
             for cached in (False, True):
                 with self.subTest(cached=cached), patch.object(pdf, 'depth', wraps=pdf.depth) as depth:
-                    self.assertEqual(pdf._object_stream(first), stream)
-                    self.assertIn(3, [call.args[0] for call in depth.call_args_list])
+                    self.assertEqual(pdf._object_stream(_Ref(6, 0)), (b'10 0 42', [(10, 0)], 5))
+                    self.assertEqual(max(call.args[0] for call in depth.call_args_list), 4)
             self.assertEqual(read.call_count, 2)
 
     def test_unicode_cmap_differences_and_text_operators(self):
