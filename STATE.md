@@ -13,17 +13,16 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Change 8:** T1–T4 têm verificação focada e revisão R2/F-02 de código `PASS`. A validação da integração com a correção OCI está pendente. [Tarefas do Change 8](openspec/changes/docs-and-authorized-skills/tasks.md)
+- **Change 8:** T1–T4 implementados e verificados. O candidato `efe6472` está bloqueado no aceite selado `49/50`. [Tarefas](openspec/changes/docs-and-authorized-skills/tasks.md) · [Resumo](openspec/changes/docs-and-authorized-skills/verification-summary.json)
 - **Demais itens do produto:** `UX-04` (após backend), terceiro agente (`Codex`), interop de navegador em `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Validar em Debian/WSL2 o candidato que incorpora a correção OCI de `main` e o ajuste de importação POSIX do T4. A chamada de contexto sem skills já foi confirmada no Windows. [Gates do Change 8](openspec/changes/docs-and-authorized-skills/tasks.md)
+Reexecutar o método completo `MigrationAcceptance.test_m3_instrumented_interruption_and_replay` do selo v5 no mesmo candidato, em um ambiente com Podman rootless estável. A revisão final e a integração em `main` aguardam essa evidência.
 
 ## Verificação
 
 - **Change 7 completo (`bef127e`, Linux nativo Debian + Podman rootless 5.4.2):** `15/15` focados T4 (`20,289 s`), `341/341` complementares PASS (`0` skipped, `164,432 s`, Pi local + OpenSpec 2.1.1), `doctor --conformance` `READY` (`pi` + `opencode`), `4/4` POCs PASS (`23,607 s`), `50/50` AT selados (`v1–v6`: `10/10`, `11/11`, `13/13`, `16/16` com `0` infra na reexecução limpa de `v6_unblock`) e R2/F-02 `PASS` em T1–T4 ([resumo](openspec/changes/provision-profile-and-external-dependencies/verification-summary.json)).
 - **Escopo do Change 7:** Linux nativo, origem HTTPS local de teste.
-- **Change 8 T1 (`36dd48b`):** `16/16` focados em WSL2, `53/53` selecionados no Windows e R2/F-02 de código `PASS`. Selos v1 e v2 `21/21`, com ocorrências de infraestrutura em v5 e v6. [Resultados](openspec/changes/docs-and-authorized-skills/tasks.md)
-- **Change 8 T2:** `35/35` focados no Windows e no Debian WSL2. A revisão independente de código R2/F-02 deu `PASS` sem achados. [Resultados](openspec/changes/docs-and-authorized-skills/tasks.md)
+- **Change 8 (`efe6472`):** Windows nativo consulta MD, TXT e PDF pela API pública sem skills. Debian/WSL2 `406/406` complementares sem skips, `doctor --conformance` `READY`, quatro POCs `PASS`. Selos v1 `10/10`, v2 `11/11`, v5 `12/13` e v6 `16/16`. As reexecuções do v5 não recuperaram o M3 por erros de infraestrutura do Podman.
 - **Correção OCI em WSL2:** integrada em `main` (`9371eea`), com `346/346` complementares, quatro POCs e `50/50` AT selados no candidato da correção.

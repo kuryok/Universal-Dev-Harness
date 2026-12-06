@@ -54,7 +54,7 @@ O **Change 8** está na branch `feat/change8-docs-and-authorized-skills`. T1 (`D
 
 O [T3 (`SKILL-01`)](openspec/changes/docs-and-authorized-skills/tasks.md) fechou com o candidato `4fa7793`. T4 (`SKILL-02`) em `b97446d` incorpora a skill de segurança, o contexto de revisão e a regressão de achados médios. Passou em 54 testes focados em Debian/WSL2, com um skip condicional, e na revisão R2/F-02. O fechamento amplo permanece pendente.
 
-A [correção OCI para WSL2](openspec/changes/wsl2-oci-live-verification/tasks.md) foi integrada em `main`. O fechamento do Change 8 exige verificar o candidato combinado.
+A [correção OCI para WSL2](openspec/changes/wsl2-oci-live-verification/tasks.md) foi integrada em `main`. O candidato combinado do Change 8 (`efe6472`) passou os complementares, POCs e conformance. O fechamento aguarda o M3 do selo v5 e a revisão final. [Evidências](openspec/changes/docs-and-authorized-skills/verification-summary.json)
 
 ## Quando parar e perguntar
 

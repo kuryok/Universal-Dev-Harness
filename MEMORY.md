@@ -8,8 +8,8 @@ Atualizado: 06/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e confe
 - Governança em [openspec/project.md](openspec/project.md) (`bootstrap/slice1/` congelado, resumos `<= 32 KiB`, 1 branch por change).
 
 ## Próximo passo
-- `feat/change8-docs-and-authorized-skills` em `aa53811`, com T1–T4 verificados no recorte focado. Validar a integração com `main` `9371eea`, que já contém as máscaras OCI e a sincronização da POC-01. [Gates amplos](openspec/changes/docs-and-authorized-skills/tasks.md)
-- Acesso Debian/WSL2 restabelecido. A correção de portabilidade do T4 foi autorizada e passou no recorte Windows (47 aprovados, nove skips POSIX). Executar os gates amplos no candidato corrigido e obter nova R2/F-02.
+- `feat/change8-docs-and-authorized-skills`, candidato `efe6472`. Windows nativo validado na API sem skills. Debian/WSL2 com `406/406` complementares, `doctor` `READY`, quatro POCs e `49/50` AT selados. [Resumo](openspec/changes/docs-and-authorized-skills/verification-summary.json)
+- Falta M3 v5. As reexecuções no WSL2 tiveram erros de infraestrutura, inclusive em armazenamento isolado. Reexecutar o método completo no mesmo código com Podman rootless estável. R2/F-02 de fechamento e integração pendentes. Evidências locais em `/tmp/c8.v6m3HS`.
 
 ## Cuidados
 - O diff local em `udh/runtime.py` e `tests/test_oci_mount_masks.py` coincide com a correção em `main`. O checkout de trabalho conserva esses arquivos e o ZIP. `UX-04` segue após o backend.

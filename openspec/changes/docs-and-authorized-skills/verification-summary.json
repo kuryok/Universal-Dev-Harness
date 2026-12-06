@@ -1,0 +1,219 @@
+{
+  "schema": 1,
+  "date": "2026-12-06",
+  "change": "docs-and-authorized-skills",
+  "branch": "feat/change8-docs-and-authorized-skills",
+  "candidate_ref": "efe647218432621bf4ba6ae1daac72d1d6d4ff44",
+  "merge_readiness": "BLOCKED_INFRASTRUCTURE",
+  "execution_environment": {
+    "platform": "Debian WSL2",
+    "kernel": "6.6.87.2-microsoft-standard-WSL2",
+    "podman": "5.4.2 rootless",
+    "python": "3.13.5",
+    "openspec": "2.1.1"
+  },
+  "images_oci": {
+    "image-manifest.json": {
+      "tracked": "localhost/udh-runtime@sha256:bed9a71a98bb1bf224bd5e64bde7276f914867330229624384ce91cd7e72b8a3",
+      "observed": "localhost/udh-runtime@sha256:2c4fdf2207986490841ed9f5fd32d9e4cf8207dd289125f32bf93d7f25369885"
+    },
+    "opencode-image-manifest.json": {
+      "tracked": "localhost/udh-runtime-opencode@sha256:7af7a5d4922697c3fa8fca54a40d971b2b8f6e5bf2d625b34a26f3a6a773e770",
+      "observed": "localhost/udh-runtime-opencode@sha256:83990c7b05be5c008ec66e85e541e55584fb3209e3f6274cf5dd894c322c0baf"
+    },
+    "artifact-image-manifest.json": {
+      "tracked": "localhost/udh-runtime-artifact@sha256:0eda589885348c6084ba1e3d028c77f3fd0096a2476cb5a242b70d929fe5af8f",
+      "observed": "localhost/udh-runtime-artifact@sha256:1beab677e928835f585ef38952cb32808c4a24073cc8a5b3feb3507aa7d1640c"
+    },
+    "provision-image-manifest.json": {
+      "tracked": "localhost/udh-runtime-provision@sha256:dd3e93390c3363ed31f416f16bcbfb9561874edaf78ab48906b37da1e4addb68",
+      "observed": "localhost/udh-runtime-provision@sha256:8caabaadbe6ea3188d8ae8ada4fd43ccf1ca510f1a9b54c5ede31465803d63e6"
+    }
+  },
+  "windows_focused": {
+    "versions": [
+      "3.12.9",
+      "3.13.14"
+    ],
+    "passed": 47,
+    "skipped_posix": 9
+  },
+  "debian_focused": {
+    "passed": 65,
+    "skipped": 0
+  },
+  "complementary_tests": {
+    "tests_run": 406,
+    "passed": 406,
+    "skipped": 0,
+    "elapsed_seconds": 977.657,
+    "sha256": "bc89fde2f629502024d6d461a4f2767262111bac2363886f03fc03e89755b05a"
+  },
+  "doctor_conformance": {
+    "status": "READY",
+    "sha256": "f753c7a7ed76567c42309449b0e657c03ab0034423e74112baf171918070e83f"
+  },
+  "pocs": {
+    "status": "PASS",
+    "verdicts": {
+      "POC-01": "PASS",
+      "POC-02": "PASS",
+      "POC-03": "PASS",
+      "POC-04": "PASS"
+    },
+    "elapsed_seconds": 175.557,
+    "sha256": "0385dcd6d22437474cb0cc891fcc5590bf8a23a74ecb1bdacfedb210c8120527"
+  },
+  "sealed_acceptance": {
+    "unique_passed": 49,
+    "expected": 50,
+    "round_1": {
+      "v1": {
+        "tests_run": 10,
+        "passed": 10,
+        "errors": [],
+        "failures": [],
+        "skipped": [],
+        "infra": 0,
+        "audited_calls": 49,
+        "temporary_removed": true,
+        "at_version": "sha256:e6056d5bec095d4023b1a30286dc978d000e3d0b3e8ab19f4642da8c84bab704",
+        "sha256": "3e19840f485da36cc8642fa80aca10048a2ebaa86ce02f3a1dc25f95406423d7"
+      },
+      "v2": {
+        "tests_run": 11,
+        "passed": 11,
+        "errors": [],
+        "failures": [],
+        "skipped": [],
+        "infra": 0,
+        "audited_calls": 55,
+        "temporary_removed": true,
+        "at_version": "sha256:438ce43f70e0137115f2c30920623eabf5bfd042035958951fdaafa151e41f3f",
+        "sha256": "b49a113eaa7e1247e6baf65a033d9ceb9d3a2f866c3bb876e5c1abab632b8403"
+      },
+      "v5": {
+        "tests_run": 13,
+        "passed": 12,
+        "errors": [
+          "test_m3_instrumented_interruption_and_replay (test_migration.MigrationAcceptance.test_m3_instrumented_interruption_and_replay) (checkpoint='BEFORE_WRITE:2')",
+          "test_m3_instrumented_interruption_and_replay (test_migration.MigrationAcceptance.test_m3_instrumented_interruption_and_replay) (checkpoint='BEFORE_WRITE:7')",
+          "test_m3_instrumented_interruption_and_replay (test_migration.MigrationAcceptance.test_m3_instrumented_interruption_and_replay) (checkpoint='AFTER_COMMIT:1')"
+        ],
+        "failures": [],
+        "skipped": [],
+        "infra": 3,
+        "audited_calls": 161,
+        "temporary_removed": true,
+        "at_version": "sha256:182d2ba72a7b5dfb5648e650577dcc3bbbbd67048c72a3bf959406ce7dd89ac6",
+        "sha256": "c48f7c7e98d8bfec91b649da26f3eebad0066c3570c8f520fcbe986925f98106"
+      },
+      "v6": {
+        "tests_run": 16,
+        "passed": 16,
+        "errors": [],
+        "failures": [],
+        "skipped": [],
+        "infra": 0,
+        "audited_calls": 439,
+        "temporary_removed": true,
+        "at_version": "sha256:7196e5f4eea1fc78806efcdbd2b1e231446b2632937d5aff69c4f2f8bf0d9b37",
+        "sha256": "af42e1d84cf584c6f56ad1b06958e991e3c6d2dba22e99efc5f39df952d8cbdd"
+      }
+    },
+    "v5_retries": {
+      "retry": {
+        "tests_run": 13,
+        "passed": 3,
+        "errors": [
+          "test_b3_equal_concurrent_requests (test_block.BlockAcceptance.test_b3_equal_concurrent_requests)",
+          "test_b3_exact_replay_and_payload_conflicts (test_block.BlockAcceptance.test_b3_exact_replay_and_payload_conflicts)",
+          "test_b4_instrumented_interruption_and_replay (test_block.BlockAcceptance.test_b4_instrumented_interruption_and_replay)",
+          "test_b5_common_policy_and_unsupported_targets_no_effect (test_block.BlockAcceptance.test_b5_common_policy_and_unsupported_targets_no_effect)",
+          "test_m1_empty_and_populated_preserve_and_replay (test_migration.MigrationAcceptance.test_m1_empty_and_populated_preserve_and_replay) (count=0)",
+          "test_m1_empty_and_populated_preserve_and_replay (test_migration.MigrationAcceptance.test_m1_empty_and_populated_preserve_and_replay) (count=3)",
+          "test_m2_invalid_database_unchanged (test_migration.MigrationAcceptance.test_m2_invalid_database_unchanged) (sql='PRAGMA user_version=0')",
+          "test_m2_invalid_database_unchanged (test_migration.MigrationAcceptance.test_m2_invalid_database_unchanged) (sql='PRAGMA user_version=99')",
+          "test_m2_invalid_database_unchanged (test_migration.MigrationAcceptance.test_m2_invalid_database_unchanged) (sql='CREATE TABLE unexpected(x TEXT)')",
+          "test_m2_invalid_database_unchanged (test_migration.MigrationAcceptance.test_m2_invalid_database_unchanged) (sql='CREATE TRIGGER unexpected AFTER INSERT ON runs BEGIN SELECT 1; END')",
+          "test_m2_invalid_database_unchanged (test_migration.MigrationAcceptance.test_m2_invalid_database_unchanged) (sql=\"UPDATE runs SET id='invalid-uuid'\")",
+          "test_m2_missing_rejected_without_creation (test_migration.MigrationAcceptance.test_m2_missing_rejected_without_creation)",
+          "test_m3_concurrent_migration (test_migration.MigrationAcceptance.test_m3_concurrent_migration)",
+          "test_m3_instrumented_interruption_and_replay (test_migration.MigrationAcceptance.test_m3_instrumented_interruption_and_replay)",
+          "test_r1_v1_formats_and_common_refusal (test_migration.MigrationAcceptance.test_r1_v1_formats_and_common_refusal)"
+        ],
+        "failures": [],
+        "skipped": [],
+        "infra": 15,
+        "audited_calls": 30,
+        "temporary_removed": true,
+        "at_version": "sha256:182d2ba72a7b5dfb5648e650577dcc3bbbbd67048c72a3bf959406ce7dd89ac6",
+        "sha256": "8f9a2dad785f07947daf6d822fb0fcd1b57d0c77e27a4266a91fe9f7b18aa666"
+      },
+      "m3": {
+        "tests_run": 1,
+        "passed": 0,
+        "errors": [
+          "test_m3_instrumented_interruption_and_replay (test_migration.MigrationAcceptance.test_m3_instrumented_interruption_and_replay)"
+        ],
+        "failures": [],
+        "skipped": [],
+        "infra": 1,
+        "audited_calls": 1,
+        "temporary_removed": true,
+        "at_version": "sha256:182d2ba72a7b5dfb5648e650577dcc3bbbbd67048c72a3bf959406ce7dd89ac6",
+        "sha256": "b55756832c81e8ad6a1b7759122b1e31f2a265893ed024bb747eb32e3970fed1"
+      },
+      "m3-isolated": {
+        "tests_run": 1,
+        "passed": 0,
+        "errors": [
+          "test_m3_instrumented_interruption_and_replay (test_migration.MigrationAcceptance.test_m3_instrumented_interruption_and_replay)"
+        ],
+        "failures": [],
+        "skipped": [],
+        "infra": 1,
+        "audited_calls": 1,
+        "temporary_removed": true,
+        "at_version": "sha256:182d2ba72a7b5dfb5648e650577dcc3bbbbd67048c72a3bf959406ce7dd89ac6",
+        "sha256": "015a13d81d004abd5d89ea98446bde50e9b25acb7bf39df0c1ce7791cf455360"
+      },
+      "m3-diagnostic": {
+        "tests_run": 1,
+        "passed": 0,
+        "errors": [
+          "test_m3_instrumented_interruption_and_replay (test_migration.MigrationAcceptance.test_m3_instrumented_interruption_and_replay)"
+        ],
+        "failures": [],
+        "skipped": [],
+        "infra": 1,
+        "audited_calls": 1,
+        "temporary_removed": true,
+        "at_version": "sha256:182d2ba72a7b5dfb5648e650577dcc3bbbbd67048c72a3bf959406ce7dd89ac6",
+        "sha256": "236cc882034546dfa0d7477de77549bfa5899357eae8cacaf05f83b0cecf0e77"
+      },
+      "m3-file-events": {
+        "tests_run": 1,
+        "passed": 0,
+        "errors": [
+          "test_m3_instrumented_interruption_and_replay (test_migration.MigrationAcceptance.test_m3_instrumented_interruption_and_replay)"
+        ],
+        "failures": [],
+        "skipped": [],
+        "infra": 1,
+        "audited_calls": 2,
+        "temporary_removed": true,
+        "at_version": "sha256:182d2ba72a7b5dfb5648e650577dcc3bbbbd67048c72a3bf959406ce7dd89ac6",
+        "sha256": "d78a0f50a3c476f2fabfbf67496b715c4c7fc9a7b87c983515f4199baf2104a0"
+      }
+    },
+    "pending_method": "MigrationAcceptance.test_m3_instrumented_interruption_and_replay",
+    "v6_launcher_note": "Auxiliary launcher exit 1 rejected controller-valid observation and adversary calls. Raw v6 audit confirms 16/16, no infrastructure errors or assertion failures."
+  },
+  "review": {
+    "reviewer": "r2_change8",
+    "portability_fix": "PASS",
+    "closure": "PENDING_SEALED_ACCEPTANCE"
+  },
+  "raw_evidence_location": "/tmp/c8.v6m3HS"
+}
