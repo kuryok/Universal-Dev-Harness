@@ -1,7 +1,8 @@
 import unittest
 import zlib
+from unittest.mock import patch
 
-from udh.pdf_extract import PdfBudget, PdfExtractionError, extract_pdf_pages
+from udh.pdf_extract import PdfBudget, PdfExtractionError, _Lexer, _Pdf, _Ref, _cmap, extract_pdf_pages
 
 
 def classic_pdf(objects, trailer=b''):
@@ -101,6 +102,26 @@ class PdfExtractionTests(unittest.TestCase):
         self.assert_pdf_error('PDF_ENCRYPTED_FORBIDDEN', raw)
         self.assert_pdf_error('PDF_UNSUPPORTED_FEATURE', pages_pdf(stream(b''), trailer=b'/XRefStm 99'))
 
+    def test_xref_checks_all_main_trailers_before_decoding_streams(self):
+        raw = pages_pdf(stream(b'BT /F 12 Tf (PDF) Tj ET'))
+        previous = int(raw.rsplit(b'startxref\n', 1)[1].splitlines()[0])
+        attrs = f'/Type /XRef /Size 7 /W [1 0 0] /Index [0 1] /Prev {previous}'.encode()
+        revision = b'6 0 obj\n' + stream(b'\x00', attrs) + b'\nendobj\n'
+        updated = raw + revision + f'startxref\n{len(raw)}\n%%EOF\n'.encode()
+        pdf = _Pdf(updated, PdfBudget(), lambda: 0)
+        check = pdf._check_encryption
+
+        with patch.object(pdf, '_xref_stream', wraps=pdf._xref_stream) as decode:
+            def check_trailer(trailer):
+                decode.assert_not_called()
+                check(trailer)
+
+            with patch.object(pdf, '_check_encryption', side_effect=check_trailer) as inspect:
+                self.assertEqual(pdf.xref(), _Ref(1, 0))
+            self.assertEqual(inspect.call_count, 2)
+            decode.assert_called_once()
+        self.assertEqual(pdf.resolve(_Ref(1, 0))[b'Pages'], _Ref(2, 0))
+
     def test_bounded_flate_and_trailing_bytes(self):
         attrs = b'/Filter /FlateDecode'
         self.assert_pdf_error('PDF_EXTRACTION_LIMIT_EXCEEDED',
@@ -118,6 +139,30 @@ class PdfExtractionTests(unittest.TestCase):
         self.assertEqual(extract_pdf_pages(compressed_pdf()).pages[0].text, 'Objeto')
         for raw in (compressed_pdf(index=b'/Index [0 7]'), compressed_pdf(count=3)):
             self.assert_pdf_error('PDF_CORRUPT_OR_INVALID', raw)
+
+    def test_cached_references_still_count_towards_depth(self):
+        pdf = _Pdf(classic_pdf([b'2 0 R', b'3 0 R', b'42']), PdfBudget(), lambda: 0)
+        pdf.xref()
+        with patch.object(pdf, '_direct_object', wraps=pdf._direct_object) as read:
+            self.assertEqual(pdf.resolve(_Ref(1, 0)), 42)
+            self.assertEqual(read.call_count, 3)
+            with patch.object(pdf, 'depth', wraps=pdf.depth) as depth:
+                self.assertEqual(pdf.resolve(_Ref(1, 0)), 42)
+                self.assertEqual([call.args[0] for call in depth.call_args_list], [1, 2, 3])
+            self.assertEqual(read.call_count, 3)
+
+    def test_cached_object_streams_still_account_for_extends(self):
+        pdf = _Pdf(b'', PdfBudget(), lambda: 0)
+        first, parent = _Ref(1, 0), _Ref(2, 0)
+        stream = (b'1 0 42', [(1, 0)], 4)
+        with patch.object(pdf, '_read_object_stream', side_effect=[
+            (stream, parent, 1), (stream, None, 1),
+        ]) as read:
+            self.assertEqual(pdf._object_stream(first), stream)
+            with patch.object(pdf, 'depth', wraps=pdf.depth) as depth:
+                self.assertEqual(pdf._object_stream(first), stream)
+                self.assertIn(2, [call.args[0] for call in depth.call_args_list])
+            self.assertEqual(read.call_count, 2)
 
     def test_unicode_cmap_differences_and_text_operators(self):
         self.assertEqual(extract_pdf_pages(cmap_pdf()).pages[0].text, 'çâãéõ\nç\nâ\nã')
@@ -242,3 +287,22 @@ class PdfExtractionTests(unittest.TestCase):
         for phase, maximum in (('xref', 2), ('flate', 108), ('cmap', 179), ('operators', 240)):
             with self.subTest(phase=phase):
                 self.assert_pdf_error('PDF_EXTRACTION_LIMIT_EXCEEDED', raw, _clock=clock_after(maximum))
+
+    def test_cmap_deadline_expires_during_scalar_range_expansion(self):
+        now = 0
+        original_token = _Lexer.token
+
+        def read_token(lexer):
+            nonlocal now
+            self.assertEqual(now, 0, 'The deadline should expire before the next token')
+            token = original_token(lexer)
+            if token == b'\x00a':
+                now = 3
+            return token
+
+        pdf = _Pdf(b'', PdfBudget(), lambda: now)
+        cmap = (b'1 begincodespacerange <00> <ff> endcodespacerange '
+                b'1 beginbfrange <01> <03> <0061> endbfrange')
+        with patch.object(_Lexer, 'token', read_token), self.assertRaises(PdfExtractionError) as caught:
+            _cmap(pdf, cmap)
+        self.assertEqual(caught.exception.reason_code, 'PDF_EXTRACTION_LIMIT_EXCEEDED')

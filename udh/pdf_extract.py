@@ -312,6 +312,7 @@ class _Pdf:
         self.object_streams = {}
         self.active = set()
         self.resolved_count = 0
+        self.reference_peak = 0
         self.total_bytes = 0
         self.total_ops = 0
         self.page_ops = 0
@@ -325,6 +326,10 @@ class _Pdf:
     def depth(self, depth):
         if depth > self.budget.max_nesting_depth:
             _limit('profundidade')
+
+    def reference_depth(self, depth):
+        self.depth(depth)
+        self.reference_peak = max(self.reference_peak, depth)
 
     def operation(self):
         self.page_ops += 1
@@ -341,6 +346,7 @@ class _Pdf:
             _invalid('Cabeçalho ou rodapé PDF inválido.')
         offset = int(match[1])
         visited = set()
+        sections = []
         root = _EOF
         hybrid = False
         while offset is not None:
@@ -351,15 +357,14 @@ class _Pdf:
                 _limit('seções xref')
             visited.add(offset)
             if self.raw.startswith(b'xref', offset):
-                trailer = self._xref_table(offset)
+                trailer, section = self._xref_table(offset)
             else:
-                _, crossref = self._direct_object(offset)
-                if not isinstance(crossref, _Stream) or crossref.attributes.get(b'Type') != _Name(b'XRef'):
+                _, section = self._direct_object(offset)
+                if not isinstance(section, _Stream) or section.attributes.get(b'Type') != _Name(b'XRef'):
                     _invalid()
-                trailer = crossref.attributes
-                self._check_encryption(trailer)
-                self._xref_stream(crossref)
+                trailer = section.attributes
             self._check_encryption(trailer)
+            sections.append(section)
             hybrid |= b'XRefStm' in trailer
             if root is _EOF and b'Root' in trailer:
                 root = trailer[b'Root']
@@ -369,6 +374,17 @@ class _Pdf:
             _unsupported('Referências cruzadas híbridas não são suportadas.')
         if not isinstance(root, _Ref):
             _invalid()
+        # Check every main trailer before decoding any cross-reference stream.
+        for section in sections:
+            if isinstance(section, _Stream):
+                self._xref_stream(section)
+            elif not self.entries:
+                self.entries = section
+            else:
+                for index, (number, entry) in enumerate(section.items()):
+                    if index % 256 == 0:
+                        self.check()
+                    self.entries.setdefault(number, entry)
         return root
 
     @staticmethod
@@ -380,7 +396,7 @@ class _Pdf:
         lex = _Lexer(self, self.raw, offset)
         if lex.token() != b'xref':
             _invalid()
-        seen = set()
+        entries = {}
         while (first := lex.token()) != b'trailer' or type(first) is not bytes:
             first = _int(first)
             count = _int(lex.token())
@@ -399,15 +415,14 @@ class _Pdf:
                 if row is None:
                     _invalid()
                 number = first + index
-                if number in seen:
+                if number in entries:
                     _invalid()
-                seen.add(number)
-                self.entries.setdefault(number, (1 if row[3] == b'n' else 0, int(row[1]), int(row[2])))
+                entries[number] = (1 if row[3] == b'n' else 0, int(row[1]), int(row[2]))
                 lex.pos = row.end()
         trailer = lex.value(lex.token())
         if not isinstance(trailer, dict):
             _invalid()
-        return trailer
+        return trailer, entries
 
     def _xref_stream(self, stream):
         d = stream.attributes
@@ -478,81 +493,102 @@ class _Pdf:
                 self.check()
                 if value in self.active:
                     _invalid('Ciclo de referências no PDF.')
-                if value in self.objects:
-                    value = self.objects[value]
-                    break
-                self.depth(len(self.active) + 1)
-                self.resolved_count += 1
-                if self.resolved_count > self.budget.max_objects:
-                    _limit('objetos indiretos')
+                self.reference_depth(len(self.active) + 1)
+                cached = value in self.objects
+                if not cached:
+                    self.resolved_count += 1
+                    if self.resolved_count > self.budget.max_objects:
+                        _limit('objetos indiretos')
                 self.active.add(value)
                 chain.append(value)
                 kind, first, second = self.entries.get(value.number, (0, 0, 0))
-                if kind == 1 and second == value.generation:
-                    ref, obj = self._direct_object(first)
-                    if ref != value:
-                        _invalid()
-                    value = obj
-                elif kind == 2 and value.generation == 0:
-                    data, pairs, first_object = self._object_stream(_Ref(first, 0))
-                    if second >= len(pairs) or pairs[second][0] != value.number:
-                        _invalid()
-                    start = first_object + pairs[second][1]
-                    end = first_object + pairs[second + 1][1] if second + 1 < len(pairs) else len(data)
-                    lex = _Lexer(self, data, start, end)
-                    value = lex.value(lex.token())
-                    if lex.token() is not _EOF:
-                        _invalid()
-                else:
-                    _invalid('Referência indireta ausente ou inválida.')
-            for ref in chain:
-                self.objects[ref] = value
+                packed = None
+                if kind == 2 and value.generation == 0:
+                    packed = self._object_stream(_Ref(first, 0))
+                if not cached:
+                    self.objects[value] = self._read_object(value, kind, first, second, packed)
+                value = self.objects[value]
             self.check()
             return value
         finally:
             for ref in chain:
                 self.active.remove(ref)
 
+    def _read_object(self, value, kind, first, second, packed):
+        if kind == 1 and second == value.generation:
+            ref, obj = self._direct_object(first)
+            if ref != value:
+                _invalid()
+            return obj
+        if packed is None:
+            _invalid('Referência indireta ausente ou inválida.')
+        data, pairs, first_object = packed
+        if second >= len(pairs) or pairs[second][0] != value.number:
+            _invalid()
+        start = first_object + pairs[second][1]
+        end = first_object + pairs[second + 1][1] if second + 1 < len(pairs) else len(data)
+        lex = _Lexer(self, data, start, end)
+        obj = lex.value(lex.token())
+        if lex.token() is not _EOF:
+            _invalid()
+        return obj
+
     def _object_stream(self, ref):
         chain = set()
         current = ref
-        while current not in self.object_streams:
+        while current is not None:
             self.check()
             if current in chain:
                 _invalid('Ciclo em /Extends.')
             chain.add(current)
-            self.depth(len(self.active) + len(chain))
-            kind, _, generation = self.entries.get(current.number, (0, 0, 0))
-            if kind != 1 or current.generation != generation:
+            self.reference_depth(len(self.active) + len(chain))
+            if current in self.active:
+                _invalid('Ciclo de referências no PDF.')
+            if current not in self.object_streams:
+                self.object_streams[current] = self._read_object_stream(current)
+            _, current, reference_depth = self.object_streams[current]
+            self.reference_depth(len(self.active) + reference_depth)
+        return self.object_streams[ref][0]
+
+    def _read_object_stream(self, ref):
+        # Reapply the depth used by stream metadata when reusing decoded bytes.
+        outer_peak = self.reference_peak
+        base_depth = len(self.active)
+        self.reference_peak = base_depth
+        try:
+            data, parent = self._decode_object_stream(ref)
+            return data, parent, self.reference_peak - base_depth
+        finally:
+            self.reference_peak = max(outer_peak, self.reference_peak)
+
+    def _decode_object_stream(self, ref):
+        kind, _, generation = self.entries.get(ref.number, (0, 0, 0))
+        if kind != 1 or ref.generation != generation:
+            _invalid()
+        stream = self.resolve(ref)
+        if not isinstance(stream, _Stream) or stream.attributes.get(b'Type') != _Name(b'ObjStm'):
+            _invalid()
+        first = _int(self.resolve(stream.attributes.get(b'First')))
+        count = _int(self.resolve(stream.attributes.get(b'N')), 1)
+        data = self.stream_data(stream)
+        if first >= len(data) or count > (first + 1) // 4:
+            _invalid()
+        lex = _Lexer(self, data, end=first)
+        pairs = []
+        numbers = set()
+        for _ in range(count):
+            number = _int(lex.token(), 1)
+            offset = _int(lex.token())
+            if number in numbers or offset + first >= len(data) or (pairs and offset <= pairs[-1][1]):
                 _invalid()
-            stream = self.resolve(current)
-            if not isinstance(stream, _Stream) or stream.attributes.get(b'Type') != _Name(b'ObjStm'):
-                _invalid()
-            first = _int(self.resolve(stream.attributes.get(b'First')))
-            count = _int(self.resolve(stream.attributes.get(b'N')), 1)
-            data = self.stream_data(stream)
-            if first >= len(data) or count > (first + 1) // 4:
-                _invalid()
-            lex = _Lexer(self, data, end=first)
-            pairs = []
-            numbers = set()
-            for _ in range(count):
-                number = _int(lex.token(), 1)
-                offset = _int(lex.token())
-                if number in numbers or offset + first >= len(data) or (pairs and offset <= pairs[-1][1]):
-                    _invalid()
-                numbers.add(number)
-                pairs.append((number, offset))
-            if lex.token() is not _EOF:
-                _invalid()
-            self.object_streams[current] = (data, pairs, first)
-            parent = stream.attributes.get(b'Extends')
-            if parent is None:
-                break
-            if not isinstance(parent, _Ref) or parent in chain:
-                _invalid('Ciclo ou referência inválida em /Extends.')
-            current = parent
-        return self.object_streams[ref]
+            numbers.add(number)
+            pairs.append((number, offset))
+        if lex.token() is not _EOF:
+            _invalid()
+        parent = stream.attributes.get(b'Extends')
+        if parent is not None and not isinstance(parent, _Ref):
+            _invalid('Referência inválida em /Extends.')
+        return (data, pairs, first), parent
 
     def stream_data(self, stream, *, direct_length=False):
         self.check()
