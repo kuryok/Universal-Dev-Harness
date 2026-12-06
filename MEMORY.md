@@ -9,7 +9,7 @@ Atualizado: 06/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e confe
 
 ## Próximo passo
 - `feat/change8-docs-and-authorized-skills` em `aa53811`, com T1–T4 verificados no recorte focado. Validar a integração com `main` `9371eea`, que já contém as máscaras OCI e a sincronização da POC-01. [Gates amplos](openspec/changes/docs-and-authorized-skills/tasks.md)
-- A sessão Windows recebeu `E_ACCESSDENIED` no WSL2 e tem `.git` original somente leitura. Retomar em checkout LF no Debian com Podman rootless e quatro imagens OCI disponíveis.
+- Acesso Debian/WSL2 restabelecido. A correção de portabilidade do T4 foi autorizada e passou no recorte Windows (47 aprovados, nove skips POSIX). Executar os gates amplos no candidato corrigido e obter nova R2/F-02.
 
 ## Cuidados
 - O diff local em `udh/runtime.py` e `tests/test_oci_mount_masks.py` coincide com a correção em `main`. O checkout de trabalho conserva esses arquivos e o ZIP. `UX-04` segue após o backend.

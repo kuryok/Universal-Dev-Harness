@@ -3,7 +3,6 @@ from collections.abc import Sequence
 from contextlib import ExitStack, contextmanager
 import ctypes
 from datetime import datetime, timezone
-import fcntl
 import hashlib
 import json
 import os
@@ -502,6 +501,8 @@ class TrustStore:
         require_canonical_uuid(run_id, 'Run da auditoria de pacotes')
         if record.get('run_id') != run_id or record.get('purpose') != 'pacotes':
             raise TrustStoreError('Registro de auditoria de pacotes não pertence ao run.')
+        import fcntl
+
         directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
         with ExitStack() as stack:
             root_fd = os.open(self.root, directory_flags)

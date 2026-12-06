@@ -3,10 +3,9 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 import hashlib
 from pathlib import Path
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from .doctor import run_doctor
-from .discovery_flow import DiscoveryFlow
 from .domain import (
     COMPLETION_EVIDENCE_KINDS,
     CoreError,
@@ -37,6 +36,9 @@ from .transitions import (
     operator_context_valid,
 )
 from .trust_store import TrustStore, TrustStoreError, _read_regular_nofollow
+
+if TYPE_CHECKING:
+    from .discovery_flow import DiscoveryFlow
 
 
 def _utc_now() -> str:
@@ -468,8 +470,10 @@ class CoreService:
             return self.store.migrate()
         raise CoreError('Versão de migração inválida.')
 
-    def discovery_flow(self, config) -> DiscoveryFlow:
+    def discovery_flow(self, config) -> 'DiscoveryFlow':
         """Acesso ao fluxo de descoberta pela rota local confiável."""
+        from .discovery_flow import DiscoveryFlow
+
         return DiscoveryFlow(self.store, config)
 
     def approve_ticket_input(self, spec, *, expected=None):
@@ -881,6 +885,8 @@ class CoreService:
         opencode_manifest_path=None,
         adapters=None,
     ) -> dict:
+        from .doctor import run_doctor
+
         return run_doctor(
             db_path=db_path,
             env_probes=env_probes,

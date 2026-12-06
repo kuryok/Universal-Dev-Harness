@@ -1,7 +1,6 @@
 """Ledger transacional do fluxo opt-in de dependências."""
 
 from contextlib import ExitStack, contextmanager
-import fcntl
 import hashlib
 import json
 import os
@@ -436,6 +435,8 @@ def insert(db, table, values):
 @contextmanager
 def run_lock(path, run_id):
     require_canonical_uuid(run_id, 'Run de dependências')
+    import fcntl
+
     absolute = Path(path).absolute()
     directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     with ExitStack() as stack:

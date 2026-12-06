@@ -18,7 +18,7 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Próxima tarefa
 
-Validar a integração de `aa53811` com `main` `9371eea`, que já incorpora a [correção OCI no WSL2](openspec/changes/wsl2-oci-live-verification/tasks.md). Os [gates do Change 8](openspec/changes/docs-and-authorized-skills/tasks.md) exigem Debian com Podman rootless e quatro imagens OCI. Esta sessão recebeu `E_ACCESSDENIED` no WSL2 e tem `.git` original somente leitura.
+Validar em Debian/WSL2 o candidato que incorpora a correção OCI de `main` e o ajuste de importação POSIX do T4. A chamada de contexto sem skills já foi confirmada no Windows. [Gates do Change 8](openspec/changes/docs-and-authorized-skills/tasks.md)
 
 ## Verificação
 

@@ -71,3 +71,9 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v \
 ```
 
 Registrar versões, skips condicionais e resultados em `tasks.md`, além de revisão de código independente sobre o candidato. Preservar o bootstrap, AT protegidos, manifests OCI, runtime, núcleo de política e arquivos históricos. Após T4, executar os gates amplos já previstos no fechamento do Change 8 e produzir o resumo compacto antes de integrar em `main`.
+
+## 6. Correção de portabilidade da consulta sem skills
+
+O usuário autorizou o ajuste decorrente da revisão de fechamento para cumprir o §3 também no Windows nativo. O escopo acrescenta `udh/trust_store.py` e `udh/package_store.py` aos arquivos permitidos de T4.2. Em `udh/service.py`, os módulos de diagnóstico e descoberta passam a ser importados nas respectivas operações. Os dois módulos de armazenamento importam `fcntl` nas operações de auditoria e bloqueio que o exigem. A ordem de validação, as flags e os bloqueios POSIX ficam preservados.
+
+A suíte `tests.test_review_reference_context` deve importar o Core e passar no Windows para a chamada pública com MD, TXT e PDF e `stack_profile=None`. A suíte exercita também a propagação de `SKILL_PLATFORM_UNSUPPORTED`. Somente o cenário que carrega uma skill verificada exige POSIX. A regressão Linux cobre as mesmas operações de diagnóstico, descoberta, auditoria e bloqueio da rodada de fechamento.
