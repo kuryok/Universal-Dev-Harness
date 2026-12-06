@@ -8,7 +8,7 @@ Atualizado: 06/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e confe
 - Governança em [openspec/project.md](openspec/project.md) (`bootstrap/slice1/` congelado, resumos `<= 32 KiB`, 1 branch por change).
 
 ## Próximo passo
-- `feat/change8-docs-and-authorized-skills`: T1 e T2 verificados, T2 em `40b1073`. [T3](openspec/changes/docs-and-authorized-skills/tasks.md) fechado em `4fa7793` com 18 aprovados, 2 skips condicionais em Debian/WSL2 e R2/F-02 de código `PASS`. Retomar pela preparação do delta T4. Gates amplos no fechamento. Correção OCI `aaff4cd` em `main` (`9371eea`).
+- `feat/change8-docs-and-authorized-skills`: T1 e T2 verificados, T2 em `40b1073`. T3 fechado em `4fa7793` com 18 aprovados, 2 skips condicionais em Debian/WSL2 e R2/F-02 de código `PASS`. Retomar pelo [delta T4](openspec/changes/docs-and-authorized-skills/t4-security-skill-and-review-context.md), revisado em R2/F-02 (PASS), com aprovação humana pendente. Gates amplos no fechamento. Correção OCI `aaff4cd` em `main` (`9371eea`).
 
 ## Cuidados
 - WSL2, com diff local: `provision`, build offline e artefato passaram. Selos `50/50`. Suíte ampla `358/359`, com falha reproduzida na observação ativa de `POC-01`. Preserve `security-best-practices-corrigido.zip` até o delta T4 aprovado. `UX-04` segue após o backend.
