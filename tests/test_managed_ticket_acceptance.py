@@ -8,6 +8,7 @@ from udh.domain import CoreError
 from udh.service import CoreService
 from udh.store import SQLiteStore
 from udh.transitions import ConflictError
+from udh.trust_store import TrustStore, TrustStoreError
 
 
 class ManagedTicketAcceptanceTests(unittest.TestCase):
@@ -111,6 +112,52 @@ class ManagedTicketAcceptanceTests(unittest.TestCase):
                 self.accept(review['evidence_id'])
             path.write_bytes(original)
         self.assertEqual(self.accept(review['evidence_id'])['run_id'], self.run_id)
+
+    def test_medium_findings_survive_migration_and_remain_bound_to_review(self):
+        self.done_fixture()
+        findings = [
+            {'id': 'F1', 'severity': 'LOW', 'resolution': 'Validação acrescentada'},
+            {'id': 'F2', 'severity': 'MEDIUM', 'resolution': 'Acesso validado e reavaliado'},
+        ]
+        v8 = self.review(findings=findings)
+        self.assertNotIn('findings', v8)
+        for version in range(9, 14):
+            self.core.migrate(version)
+        self.core = CoreService(SQLiteStore(self.fixture.db))
+        trust = TrustStore(self.fixture.trust.root)
+        self.assertEqual(self.core.store.deep_check()['schema_version'], 13)
+
+        def read_report(saved):
+            evidence = next(item for item in self.core.show(self.run_id).evidence_refs
+                            if item.evidence_id == saved['evidence_id'])
+            self.assertEqual((evidence.kind, evidence.verdict, evidence.collector_route),
+                             ('REVIEW_REPORT', 'PASS', 'OPERATOR_LOCAL'))
+            self.assertEqual((evidence.commit_sha, evidence.artifact_digest),
+                             (self.at['evidence']['commit_sha'], self.at['evidence']['artifact_digest']))
+            report = trust.read_evidence(self.run_id, evidence.request_id, evidence.summary_ref, evidence.evidence_sha256)
+            self.assertEqual({key: report[key] for key in (
+                'kind', 'commit_sha', 'artifact_digest', 'at_evidence_id', 'at_evidence_sha256',
+                'review_context_ref', 'confirmation_ref', 'findings',
+            )}, {
+                'kind': evidence.kind, 'commit_sha': evidence.commit_sha, 'artifact_digest': evidence.artifact_digest,
+                'at_evidence_id': self.at_id, 'at_evidence_sha256': self.at['evidence']['evidence_sha256'],
+                'review_context_ref': 'review-session', 'confirmation_ref': 'human-1', 'findings': findings,
+            })
+
+        read_report(v8)
+        v13 = self.review(request_id='review-v13', findings=findings, trust_store=trust)
+        read_report(v13)
+        ledger = self.core.show(self.run_id).evidence_refs
+        self.assertEqual(self.review(request_id='review-v13', findings=findings, trust_store=trust), v13)
+        with self.assertRaises(ConflictError):
+            self.review(request_id='open-medium', findings=[dict(findings[1], resolution=None)], trust_store=trust)
+        self.assertEqual(self.core.show(self.run_id).evidence_refs, ledger)
+        self.assertEqual(self.core.show(self.run_id).state, 'DONE')
+        report_path = trust.root / v13['summary_ref']
+        report_path.chmod(0o644)
+        report_path.write_bytes(report_path.read_bytes() + b'\n')
+        with self.assertRaises(TrustStoreError):
+            read_report(v13)
 
     def test_rejects_new_acceptance_after_approval_changes(self):
         self.done_fixture()

@@ -19,6 +19,8 @@ from .domain import (
     strict_json_loads,
 )
 from .policy import evaluate
+from .project_docs import DocReadQuery
+from .reference_context import build_review_reference_context
 from .store import SQLiteStore
 from .ticket_store import TicketStore
 from .transitions import (
@@ -523,6 +525,13 @@ class CoreService:
             confirmation_ref=confirmation_ref, findings=findings, trust_store=trust_store,
             evidence_id=str(uuid4()), created_at=_utc_now(),
         )
+
+    def review_reference_context(
+        self, *, stack_profile: str | None = None, docs_root: Path | str | None = None,
+        queries: tuple[DocReadQuery, ...] = (),
+    ) -> dict:
+        """Reúne referências autorizadas para a revisão local."""
+        return build_review_reference_context(stack_profile=stack_profile, docs_root=docs_root, queries=queries)
 
     def accept_managed_ticket(self, run_id, *, expected_revision, request_id, at_evidence_id, review_evidence_id,
                               trust_store: TrustStore) -> dict:

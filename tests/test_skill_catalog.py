@@ -15,6 +15,8 @@ SKILL_ID = 'grill-with-docs-udh'
 PIN = '0013c3849856ad8f629b9b19a9260be26583a7b715b1ba713016739fa4de7f27'
 RELATIVE_PATH = 'openspec/changes/discover-plan-tickets/skills/grill-with-docs-udh/SKILL.md'
 ASSET = Path(__file__).parent.parent / RELATIVE_PATH
+SECURITY_ID = 'security-best-practices'
+SECURITY_PROFILES = ('python3-stdlib-web-v1', 'python3-wheels-web-v1')
 POSIX = (hasattr(os, 'O_NOFOLLOW') and hasattr(os, 'O_DIRECTORY') and hasattr(os, 'O_NONBLOCK')
          and os.open in os.supports_dir_fd
          and os.stat in os.supports_dir_fd and os.stat in os.supports_follow_symlinks)
@@ -49,11 +51,26 @@ class CatalogTests(unittest.TestCase):
                 self.assert_reason('INVALID_SKILL_SELECTION', select_skills, phase=phase)
             for stack in ('Python', 'a--b', 'a/b', 'a\n', 'é', 'x' * 65, 0, ''):
                 self.assert_reason('INVALID_SKILL_SELECTION', select_skills, phase='DISCOVER', stack_profile=stack)
-            for skill_id in ('security-best-practices', '../SKILL.md', [], None):
+            for skill_id in ('unknown-skill', '../SKILL.md', [], None):
                 self.assert_reason('SKILL_NOT_ALLOWLISTED', load_skill, skill_id, phase='DISCOVER')
             self.assert_reason('SKILL_NOT_ELIGIBLE', load_skill, SKILL_ID, phase='PLAN')
             self.assert_reason('INVALID_SKILL_PATH', skill_catalog._load_configured_skill,
                                SKILL_ID, Path('relative.md'), phase='DISCOVER')
+
+    def test_security_skill_selection_and_override_restrictions(self):
+        with patch.object(skill_catalog.os, 'open', side_effect=AssertionError('unexpected I/O')):
+            self.assertEqual(select_skills(phase='REVIEW'), ())
+            for profile in SECURITY_PROFILES:
+                self.assertEqual([entry.skill_id for entry in select_skills(phase='REVIEW', stack_profile=profile)],
+                                 [SECURITY_ID])
+                for phase in ('DISCOVER', 'SPEC', 'PLAN'):
+                    self.assert_reason('SKILL_NOT_ELIGIBLE', load_skill, SECURITY_ID, phase=phase,
+                                       stack_profile=profile)
+                self.assert_reason('SKILL_NOT_ELIGIBLE', skill_catalog._load_configured_skill, SECURITY_ID,
+                                   Path('override.md'), phase='REVIEW', stack_profile=profile)
+            for profile in (None, 'other-stack'):
+                self.assert_reason('SKILL_NOT_ELIGIBLE', load_skill, SECURITY_ID, phase='REVIEW',
+                                   stack_profile=profile)
 
     def test_missing_platform_capabilities_fail_without_io(self):
         with patch.object(skill_catalog, '_POSIX_OPEN', False), patch.object(
@@ -113,6 +130,43 @@ class PosixSkillTests(unittest.TestCase):
         for changed in (b'different', self.raw.replace(b'\n', b'\r\n')):
             self.target.write_bytes(changed)
             self.assert_reason('SKILL_HASH_MISMATCH')
+
+    def test_security_skill_loads_exactly_one_reference_per_profile(self):
+        for profile in SECURITY_PROFILES:
+            with self.subTest(profile=profile):
+                loaded = load_skill(SECURITY_ID, phase='REVIEW', stack_profile=profile)
+                reference, = loaded.references
+                self.assertTrue(reference.relative_path.endswith('/references/python-general-backend-security.md'))
+                raw = reference.text.encode('utf-8')
+                self.assertEqual((reference.size_bytes, reference.sha256), (len(raw), sha256(raw).hexdigest()))
+                self.assertEqual(reference.trust_boundary, loaded.trust_boundary)
+                self.assertFalse(reference.trust_boundary['grants_permissions'])
+                with self.assertRaises(FrozenInstanceError):
+                    reference.text = 'alteração'
+
+    def test_security_skill_fails_closed_on_reference_changes(self):
+        profile = SECURITY_PROFILES[0]
+        loaded = load_skill(SECURITY_ID, phase='REVIEW', stack_profile=profile)
+        reference, = loaded.references
+        for relative_path, text in ((loaded.entry.relative_path, loaded.text),
+                                    (reference.relative_path, reference.text)):
+            asset = self.root / relative_path
+            asset.parent.mkdir(parents=True, exist_ok=True)
+            asset.write_bytes(text.encode('utf-8'))
+        reference_path = self.root / reference.relative_path
+        with patch.object(skill_catalog, '__file__', str(self.root / 'udh/skill_catalog.py')):
+            self.assertEqual(load_skill(SECURITY_ID, phase='REVIEW', stack_profile=profile), loaded)
+            reference_path.write_bytes(b'changed')
+            with self.assertRaisesRegex(SkillCatalogError, 'SKILL_HASH_MISMATCH'):
+                load_skill(SECURITY_ID, phase='REVIEW', stack_profile=profile)
+            reference_path.unlink()
+            with self.assertRaisesRegex(SkillCatalogError, 'SKILL_NOT_FOUND'):
+                load_skill(SECURITY_ID, phase='REVIEW', stack_profile=profile)
+            target = self.root / 'copy.md'
+            target.write_bytes(reference.text.encode('utf-8'))
+            reference_path.symlink_to(target)
+            with self.assertRaisesRegex(SkillCatalogError, 'SKILL_SYMLINK_FORBIDDEN'):
+                load_skill(SECURITY_ID, phase='REVIEW', stack_profile=profile)
 
     def test_absent_links_nonregular_and_oversized_paths(self):
         self.assert_reason('SKILL_NOT_FOUND')
