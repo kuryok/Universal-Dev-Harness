@@ -18,7 +18,7 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Próxima tarefa
 
-Preparar o delta OpenSpec de T3 (`SKILL-01`), com contrato e arquivos permitidos para revisão e aprovação. Correção OCI `aaff4cd` em `main` (`9371eea`).
+Preparar o delta T4 (`SKILL-02`) para revisão e aprovação. [T3 (`SKILL-01`)](openspec/changes/docs-and-authorized-skills/tasks.md) fechado em `4fa7793`, com 18 aprovados e 2 skips condicionais em Debian/WSL2 e R2/F-02 de código `PASS`. Gates amplos no fechamento do Change 8.
 
 ## Verificação
 
