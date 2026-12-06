@@ -8,9 +8,10 @@ Atualizado: 06/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e confe
 - Governança em [openspec/project.md](openspec/project.md) (`bootstrap/slice1/` congelado, resumos `<= 32 KiB`, 1 branch por change).
 
 ## Próximo passo
-- `feat/change8-docs-and-authorized-skills`: T1–T4 verificados no recorte focado. T4 em `b97446d`, 54 aprovados, um skip condicional e R2/F-02 de código `PASS`. Retomar pelos [gates amplos](openspec/changes/docs-and-authorized-skills/tasks.md) no clone de verificação Debian. Digests OCI rastreados ausentes no Podman local.
+- `feat/change8-docs-and-authorized-skills` em `aa53811`, com T1–T4 verificados no recorte focado. Validar a integração com `main` `9371eea`, que já contém as máscaras OCI e a sincronização da POC-01. [Gates amplos](openspec/changes/docs-and-authorized-skills/tasks.md)
+- A sessão Windows recebeu `E_ACCESSDENIED` no WSL2 e tem `.git` original somente leitura. Retomar em checkout LF no Debian com Podman rootless e quatro imagens OCI disponíveis.
 
 ## Cuidados
-- WSL2, com diff local: `provision`, build offline e artefato passaram. Selos `50/50`. Suíte ampla `358/359`, com falha reproduzida na observação ativa de `POC-01`. Preserve `security-best-practices-corrigido.zip` até o delta T4 aprovado. `UX-04` segue após o backend.
+- O diff local em `udh/runtime.py` e `tests/test_oci_mount_masks.py` coincide com a correção em `main`. O checkout de trabalho conserva esses arquivos e o ZIP. `UX-04` segue após o backend.
 - No Windows com WSL2, rodar testes em clone LF dentro do ext4 (`/tmp`) — `core.autocrlf` CRLF no NTFS quebra digests/selos `v1` e sockets UDS.
 - Não alterar selos `v1–v6`, AT protegidos, `udh/operator.py`, `udh/policy.py`, `udh/__main__.py` nem manifests OCI sem change aprovado; zero arquivos não-`.py` em `udh/`.

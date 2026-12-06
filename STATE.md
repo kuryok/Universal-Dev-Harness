@@ -13,12 +13,12 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Change 8:** T1 verificado em `36dd48b`. T2 (`DOC-02`) em `40b1073` na branch `feat/change8-docs-and-authorized-skills`. Extração offline, seleção de páginas e proveniência SHA-256 com spans. [Tarefas do Change 8](openspec/changes/docs-and-authorized-skills/tasks.md)
-- **Demais itens do produto:** `UX-04` (após backend), terceiro agente (`Codex`), validação completa do Change 7 e navegador/interop em `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` consultivo e instalador. Ainda não é MVP liberável completo.
+- **Change 8:** T1–T4 têm verificação focada e revisão R2/F-02 de código `PASS`. A validação da integração com a correção OCI está pendente. [Tarefas do Change 8](openspec/changes/docs-and-authorized-skills/tasks.md)
+- **Demais itens do produto:** `UX-04` (após backend), terceiro agente (`Codex`), interop de navegador em `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Fechar os [gates do Change 8](openspec/changes/docs-and-authorized-skills/tasks.md). T4 em `b97446d`, com 54 focados aprovados, um skip condicional e R2/F-02 de código `PASS`. No WSL2 faltam os quatro digests OCI rastreados, bloqueando `doctor --conformance`, POCs e a suíte ampla.
+Validar a integração de `aa53811` com `main` `9371eea`, que já incorpora a [correção OCI no WSL2](openspec/changes/wsl2-oci-live-verification/tasks.md). Os [gates do Change 8](openspec/changes/docs-and-authorized-skills/tasks.md) exigem Debian com Podman rootless e quatro imagens OCI. Esta sessão recebeu `E_ACCESSDENIED` no WSL2 e tem `.git` original somente leitura.
 
 ## Verificação
 
@@ -26,4 +26,4 @@ Fechar os [gates do Change 8](openspec/changes/docs-and-authorized-skills/tasks.
 - **Escopo do Change 7:** Linux nativo, origem HTTPS local de teste.
 - **Change 8 T1 (`36dd48b`):** `16/16` focados em WSL2, `53/53` selecionados no Windows e R2/F-02 de código `PASS`. Selos v1 e v2 `21/21`, com ocorrências de infraestrutura em v5 e v6. [Resultados](openspec/changes/docs-and-authorized-skills/tasks.md)
 - **Change 8 T2:** `35/35` focados no Windows e no Debian WSL2. A revisão independente de código R2/F-02 deu `PASS` sem achados. [Resultados](openspec/changes/docs-and-authorized-skills/tasks.md)
-- **Máscaras OCI em WSL2, diff local:** `provision`, build offline, artefato e selos `50/50` passaram. Complementares `358/359`, com falha na observação do contêiner ativo da `POC-01`. [Evidências locais](openspec/changes/docs-and-authorized-skills/tasks.md#revalidação-local-de-máscaras-oci-no-wsl2)
+- **Correção OCI em WSL2:** integrada em `main` (`9371eea`), com `346/346` complementares, quatro POCs e `50/50` AT selados no candidato da correção.

@@ -86,6 +86,8 @@
 
   **Controle pré-T4 `8435b74`:** 389 testes em 93,703 s. Reproduziu as mesmas 7 falhas, 17 ocorrências de erro e 13 skips, com igualdade de nomes dos casos. As 12 verificações acrescentadas por T4 ficaram verdes na rodada do candidato. A primeira tentativa do controle usou um caminho temporário mais longo e gerou erros adicionais de tamanho de socket UNIX. A comparação usa a reexecução com caminhos de mesmo comprimento.
 
+  **Retomada em Windows:** `main` `9371eea` já inclui a [correção OCI do WSL2](../wsl2-oci-live-verification/tasks.md), com a sincronização da POC-01 e os mesmos ajustes de máscara do checkout de trabalho. A combinação com `aa53811` foi preparada em checkout isolado. O recorte Windows executou 53 testes, com 45 aprovados e oito skips POSIX. As tentativas de importar as suítes de descoberta, revisão gerenciada e POC-01 encontraram dependências POSIX indisponíveis no Windows. O acesso a Debian/WSL2 retornou `E_ACCESSDENIED`. Os gates finais continuam pendentes no candidato combinado.
+
 ## Revalidação local de máscaras OCI no WSL2
 
 A verificação parte de `7881f7b` e usa um snapshot LF separado com as duas adições do usuário em `udh/runtime.py`. O ambiente de teste foi Debian WSL2 (`6.6.87.2-microsoft-standard-WSL2`), com Podman rootless 5.4.2 e Python 3.13.5. O SHA-256 do arquivo verificado é `d2a4f420b0c0591a68e7b6952891d79d86363f2f29f81fd81ba135fd0dc7aeda`. Os quatro digests OCI são os do Podman local. Os manifestos rastreados mantêm os originais.
