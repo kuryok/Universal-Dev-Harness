@@ -1,6 +1,6 @@
 # Change 8 — Documentos de referência (`docs/`) e carregamento autorizado de skills (`DOC-01`/`02`, `SKILL-01`/`02`)
 
-- **Estado:** T1, T2 e T3 verificados na branch dedicada. O candidato do [delta T3](t3-authorized-skill-catalog.md), `4fa7793`, passou na verificação focada em Debian/WSL2 e na revisão de código R2/F-02. O [delta T4](t4-security-skill-and-review-context.md) recebeu R2/F-02 documental `PASS` e aguarda aprovação humana. [Tarefas do Change 8](tasks.md)
+- **Estado:** T1–T4 verificados no recorte focado na branch dedicada. T3 em `4fa7793` e T4 em `b97446d`, ambos com R2/F-02 de código `PASS`. O fechamento amplo segue nas [tarefas do Change 8](tasks.md).
 - **Branch:** `feat/change8-docs-and-authorized-skills`, a partir de `main` em `a24efb8` (`v0.7-change7-provision-profile-and-external-dependencies`).
 - **Base normativa:** [baseline rastreado](../../../Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) (Seção 0, ADR-005, ADR-009, ADR-011, ADR-013, ADR-021, ADR-025, DELTA-01, DELTA-02, DELTA-03, Seção 6) e [governança do projeto](../../project.md).
 

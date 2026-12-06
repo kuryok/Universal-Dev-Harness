@@ -52,7 +52,7 @@ O `bootstrap/slice1/` permanece congelado (sem novos gates ou selo v7); evidênc
 
 O **Change 8** está na branch `feat/change8-docs-and-authorized-skills`. T1 (`DOC-01` / `C8-01`) foi verificado em WSL2 e recebeu `PASS` na revisão independente de código sobre `36dd48b`. T2 (`DOC-02`) em `40b1073` segue o delta aprovado de `382c484`, com 35 testes focados aprovados no Windows e no WSL2. A revisão independente de código R2/F-02 deu `PASS` sem achados. Os gates e deltas de T2–T4 são acompanhados nas [tarefas do Change 8](openspec/changes/docs-and-authorized-skills/tasks.md). `UX-04` segue após o backend.
 
-O [T3 (`SKILL-01`)](openspec/changes/docs-and-authorized-skills/tasks.md) fechou com o candidato `4fa7793`, verificado em Debian/WSL2 (18 aprovados, 2 skips condicionais) e com revisão de código R2/F-02 `PASS`. O [delta T4](openspec/changes/docs-and-authorized-skills/t4-security-skill-and-review-context.md) está revisado em R2/F-02 (PASS), com aprovação humana pendente. Os gates amplos ficam para o fechamento do Change 8.
+O [T3 (`SKILL-01`)](openspec/changes/docs-and-authorized-skills/tasks.md) fechou com o candidato `4fa7793`. T4 (`SKILL-02`) em `b97446d` incorpora a skill de segurança, o contexto de revisão e a regressão de achados médios. Passou em 54 testes focados em Debian/WSL2, com um skip condicional, e na revisão R2/F-02. O fechamento amplo permanece pendente.
 
 ## Quando parar e perguntar
 

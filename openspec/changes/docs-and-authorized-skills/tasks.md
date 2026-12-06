@@ -1,6 +1,6 @@
 # Tarefas — Change 8 (`docs-and-authorized-skills`)
 
-**Branch:** `feat/change8-docs-and-authorized-skills`. **Estado:** T1 verificado. T2 verificado em `40b1073`. T3 verificado em `4fa7793`. O delta T4 recebeu R2/F-02 documental `PASS` e aguarda aprovação humana.
+**Branch:** `feat/change8-docs-and-authorized-skills`. **Estado:** T1–T4 verificados no recorte focado. T4 em `b97446d`. Fechamento amplo em verificação.
 
 - [x] **Aprovação da proposta e do contrato fechado de T1** — Revisão R2/F-02 documental rodada 2 `PASS` (`0 BLOCKER`, `0 MAJOR`, `3 MINOR` incorporados; subagente `62cbd654-569f-4fd1-aa0d-d1b94484e5d7` sobre `54a1f19`, SHA-256 `proposal.md` `791611b36edceeaf07576af6a214a3c66359545696d6b7034d73db60da174acc` e `tasks.md` `f201a1d0884f7b6e4489109b3e41e78b38c336ac9d18ceaab76781f9925592f5`) e aprovação humana registrada em 05/12/2026 ([proposta](proposal.md): recorte T1–T4 cobrindo `DOC-01`/`02` e `SKILL-01`/`02`, priorização do backend antes de `UX-04`, custódia de `security-best-practices-corrigido.zip` até T4, e contrato fechado + arquivos permitidos de T1).
 
@@ -70,15 +70,21 @@
   **R2/F-02 de código: `PASS`** em contexto independente (`r2_t3_code`) sobre o manifesto abaixo e o transcript WSL2 fornecido pelo usuário. A revisão confirmou a resolução dos achados sobre a fixture do catálogo Zen e a checagem dos IDs persistidos após falha no preflight, sem achados residuais.
 
   **Snapshot de implementação:** candidato `4fa7793`, sobre `a3249b4`. SHA-256 `454d639d4c349b15dcbe3871b092e42c709301b393a7c241ae29e88f6daad1cc` calculado antes do commit para a lista dos cinco arquivos da árvore de trabalho ordenada por caminho, com linhas `<sha256 dos bytes brutos><dois espaços><caminho POSIX><LF>`.
-- [ ] **T4 — Incorporação verificada de `security-best-practices` corrigida, integração no contexto e achados médios (`SKILL-02` / `C8-04`).** [Delta T4](t4-security-skill-and-review-context.md).
+- [x] **T4 — Incorporação verificada de `security-best-practices` corrigida, integração no contexto e achados médios (`SKILL-02` / `C8-04`).** [Delta T4](t4-security-skill-and-review-context.md), candidato `b97446d`.
   - [x] Avanço do escopo autorizado pelo usuário. Preparar contrato, arquivos permitidos e manifesto de proveniência a partir de leitura em memória do ZIP.
   - [x] R2/F-02 documental independente (`r2_t4_delta`) — rodada 1 `CHANGES_REQUESTED` em `402dfece502f62f1e44c62c725e92939d8d4526c30100381b83706b6ae8ad543`. O delta revisado fecha o destino absoluto do redirecionamento, cobre os dois exemplos Python, verifica persistência também em v13 e explicita o envelope e os bloqueios do catálogo.
   - [x] R2/F-02 documental independente (`r2_t4_delta`) — rodada 2 `PASS` em `329c7a4ee8f480c936b24c2c60d5606962c73abf82308df7862aa091c9be3b89`, sem bloqueantes ou maiores. A revisão verificou em memória os 13 membros e os hashes após três derivações. Testes de implementação não executados.
-  - [ ] Registrar aprovação humana da versão do contrato que recebeu `PASS`.
-  - [ ] Incorporar o conjunto pinado em T4.1 e verificar o checkout LF, mantendo o ZIP em custódia.
-  - [ ] Implementar e testar allowlist, carregamento verificado de referências e contexto de revisão T4.2.
-  - [ ] Demonstrar a correção dos exemplos, persistência de achados, testes focados e revisão independente de código T4.3.
+  - [x] Aprovação humana do contrato revisado de `8435b74` após apresentação do delta: “lets go, aprovado”.
+  - [x] Incorporar o conjunto pinado em T4.1 e verificar os 13 arquivos em checkout limpo LF, mantendo o ZIP em custódia.
+  - [x] Implementar e testar allowlist, carregamento verificado de referências e contexto de revisão T4.2.
+  - [x] Demonstrar a correção dos exemplos, persistência de achados, testes focados e revisão independente de código T4.3.
+
+  **R2/F-02 de código T4:** `PASS` sem achados (`r2_t4_code`) sobre os 21 arquivos do candidato. Debian/WSL2, Python 3.13.5, Node 20.19.2 e OpenSpec 2.1.1: 54/55 focados aprovados, com um skip do ensaio com Pi não selecionado. Reexecução em clone limpo do candidato: mesmo resultado em 3,733 s. A regressão comprovou persistência do achado médio no relatório protegido após reabertura e migração de v8 a v13 e gravação em v13.
 - [ ] **Fechamento** — Regressão completa (`341+` complementares + novos testes do Change 8, `0` skipped), `doctor --conformance` `READY`, `4/4` POCs `PASS`, `50/50` AT selados (`v1–v6`) `PASS`, revisão independente R2/F-02 `PASS`, resumo compacto (`<= 32 KiB`) em `verification-summary.json`, sincronização documental e integração em `main`.
+
+  **Diagnóstico no candidato `b97446d` em clone limpo Debian/WSL2:** `doctor --conformance` retornou `NOT_READY` (`AGENT_IMAGE_NOT_BUILT`). Os quatro digests OCI fixados estão ausentes no Podman rootless local, verificados com `podman image exists`. A execução conjunta das POCs parou em `POC-01` com `IMAGE_DIGEST_UNAVAILABLE`. A suíte ampla rodou 401 testes em 94,930 s e reportou 7 falhas, 17 erros (incluindo subtestes) e 13 skips. A regressão selada no mesmo commit começou com v1 em `10/10` aprovados, 49 chamadas funcionais auditadas e limpeza confirmada (286,767 s). Os demais selos estão em execução sequencial. Os artefatos temporários estão em `/tmp/udh-change8-close.C5WxN7` no Debian.
+
+  **Controle pré-T4 `8435b74`:** 389 testes em 93,703 s. Reproduziu as mesmas 7 falhas, 17 ocorrências de erro e 13 skips, com igualdade de nomes dos casos. As 12 verificações acrescentadas por T4 ficaram verdes na rodada do candidato. A primeira tentativa do controle usou um caminho temporário mais longo e gerou erros adicionais de tamanho de socket UNIX. A comparação usa a reexecução com caminhos de mesmo comprimento.
 
 ## Revalidação local de máscaras OCI no WSL2
 
