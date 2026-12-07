@@ -1,6 +1,6 @@
 # Modularização Interna de `udh/` por Domínio (`udh-domain-modularization`)
 
-**Estado:** Aprovado pelo usuário em 07/12/2026; worktree e especificação criados para execução pelo orquestrador/implementador.
+**Estado:** Integrado em `main` (`c8ef041`, candidato de código `ebc2ade`) em 07/12/2026 via fast-forward (`17/17` estrutura, `427/427` complementares `0` skips, `doctor --conformance` `READY`, `4/4` POCs, `50/50` AT selados `0` infra, E2E `4/4` revalidado em `main` e R2/F-02 `PASS` `0/0/0`). [Resumo de verificação](verification-summary.json)
 **Branch dedicada:** `feat/udh-domain-modularization` (a partir de `main` em `bfd6f0f`).
 **Worktree dedicada:** `/tmp/udh-wt-udh-modularization`.
 **Referências:** [tarefas](tasks.md) · [estrutura do repositório](../../../docs/architecture/REPO-STRUCTURE.md) · [governança](../../project.md).

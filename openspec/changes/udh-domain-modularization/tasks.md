@@ -34,10 +34,10 @@ Base: `main` (`bfd6f0f`) · [Proposta completa](proposal.md)
   - Conferir `PYTHONDONTWRITEBYTECODE=1 ./bin/udh doctor --conformance` e `python3 scripts/dev.py conformance` (`READY`: `pi` 1.2.0 + `opencode` 1.18.35).
   - Conferir `PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py pocs` (`4/4` `PASS` em `24,354 s`).
   - Conferir regressão completa dos `50/50` ATs selados (`v1–v6`: `10/10`, `11/11`, `13/13`, `16/16`, `0` infra em `339,64 s`) sobre o commit candidato.
-- [ ] **T7 — Revisão independente R2/F-02, resumo de verificação e pausa antes de `main`:**
+- [x] **T7 — Revisão independente R2/F-02, resumo de verificação e integração em `main`:**
   - [x] Executar revisão independente R2/F-02 em contexto/subagente limpo (`PASS`, `0 BLOCKER`, `0 MAJOR`, `0 MINOR`).
   - [x] Gravar `openspec/changes/udh-domain-modularization/verification-summary.json` (`<= 32 KiB`) e atualizar checkboxes/evidências neste `tasks.md`.
-  - [ ] **PARAR antes de integrar em `main`** e aguardar aprovação humana explícita para fast-forward e remoção da worktree.
+  - [x] Integrado em `main` (`c8ef041`) por fast-forward após aprovação humana explícita, worktree `/tmp/udh-wt-udh-modularization` removida e E2E completo (`tests.test_e2e_integration_fixes`) revalidado diretamente em `main` (`4/4 OK` em `20,474 s`, `0` skips).
 
 ## Comandos rápidos de verificação (dentro de `/tmp/udh-wt-udh-modularization`)
 
