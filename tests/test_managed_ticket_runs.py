@@ -11,13 +11,13 @@ from unittest.mock import patch
 from tests.test_ticket_persistence import approved, identity
 from tests import test_managed_ticket_contract as contract_fixtures
 from tests.test_trust_store_and_executor import _StubRuntimeManager
-from udh import migrations
-from udh.domain import CoreError
-from udh.executor import TrustedExecutor
-from udh.service import CoreService
-from udh.store import SQLiteStore
-from udh.transitions import ConflictError
-from udh.trust_store import TrustStore
+from udh.core import migrations
+from udh.core.domain import CoreError
+from udh.execution.executor import TrustedExecutor
+from udh.core.service import CoreService
+from udh.core.store import SQLiteStore
+from udh.core.transitions import ConflictError
+from udh.core.trust_store import TrustStore
 
 
 class ManagedTicketRunTests(unittest.TestCase):

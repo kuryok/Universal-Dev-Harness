@@ -8,9 +8,9 @@ import subprocess
 import tempfile
 import unittest
 
-from udh.domain import CoreError
-from udh.executor import TrustedExecutor
-from udh.preview import (
+from udh.core.domain import CoreError
+from udh.execution.executor import TrustedExecutor
+from udh.delivery.preview import (
     DEMO_DATA_LABEL,
     MAX_UDS_PATH_BYTES,
     PreviewError,
@@ -21,18 +21,18 @@ from udh.preview import (
     harden_preview_response,
     load_app_descriptor,
 )
-from udh.runtime import (
+from udh.execution.runtime import (
     BindMount,
     DEFAULT_ARTIFACT_MANIFEST_PATH,
     RuntimeIsolationError,
     RuntimeManager,
     load_artifact_manifest,
 )
-from udh.service import CoreService
-from udh.smoke import SmokeCheck, SmokeRunner, parse_trusted_smoke_checks
-from udh.store import SQLiteStore
-from udh.transitions import ConflictError
-from udh.trust_store import TrustStore
+from udh.core.service import CoreService
+from udh.delivery.smoke import SmokeCheck, SmokeRunner, parse_trusted_smoke_checks
+from udh.core.store import SQLiteStore
+from udh.core.transitions import ConflictError
+from udh.core.trust_store import TrustStore
 
 NOTES_APP_PY = """import json
 import os
@@ -350,7 +350,7 @@ class ArtifactPreviewUnitTests(unittest.TestCase):
             self.assertEqual(out.status, 302)
 
     def test_upstream_smuggling_te_cl_and_bad_header_name_rejected(self):
-        from udh.preview import _read_http_response_from_uds
+        from udh.delivery.preview import _read_http_response_from_uds
 
         for bad_wire in (
             b'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Length: 5\r\n\r\n0\r\n\r\n',

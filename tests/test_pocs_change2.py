@@ -4,11 +4,11 @@ import subprocess
 import tempfile
 import unittest
 
-from udh.doctor import run_doctor
-from udh.poc import run_poc_01, run_poc_02, run_poc_04
-from udh.runtime import DEFAULT_MANIFEST_PATH, RuntimeIsolationError, RuntimeManager
-from udh.service import CoreService
-from udh.store import SQLiteStore
+from udh.execution.doctor import run_doctor
+from udh.execution.poc import run_poc_01, run_poc_02, run_poc_04
+from udh.execution.runtime import DEFAULT_MANIFEST_PATH, RuntimeIsolationError, RuntimeManager
+from udh.core.service import CoreService
+from udh.core.store import SQLiteStore
 
 
 def _podman_and_image_ready() -> bool:

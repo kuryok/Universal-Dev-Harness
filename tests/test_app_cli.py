@@ -15,8 +15,8 @@ from unittest.mock import patch
 import urllib.request
 
 from udh import app as app_cli
-from udh.service import CoreService
-from udh.store import SQLiteStore
+from udh.core.service import CoreService
+from udh.core.store import SQLiteStore
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BIN_UDH = REPO_ROOT / 'bin' / 'udh'
@@ -262,6 +262,17 @@ class AppCliTests(unittest.TestCase):
         self.assertEqual(res_dev.returncode, 0, res_dev.stderr)
         for subcmd in ('structure', 'test', 'conformance', 'pocs'):
             self.assertIn(subcmd, res_dev.stdout)
+
+    def test_python_m_udh_web_entrypoint_help(self):
+        res_web_help = subprocess.run(
+            [sys.executable, '-m', 'udh.web', '--help'],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_web_help.returncode, 0, res_web_help.stderr)
+        self.assertIn('--db', res_web_help.stdout)
 
 
 if __name__ == '__main__':

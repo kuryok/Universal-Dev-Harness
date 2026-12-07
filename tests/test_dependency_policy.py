@@ -8,7 +8,7 @@ import json
 from types import MappingProxyType
 import unittest
 
-from udh.dependency_policy import (
+from udh.dependencies.dependency_policy import (
     BUILTIN_DEPENDENCY_PROFILES,
     DependencyPolicyDecision,
     DependencyPolicyError,
@@ -30,7 +30,7 @@ from udh.dependency_policy import (
     validate_registry_host,
     version_satisfies_specifier,
 )
-from udh.domain import CoreError
+from udh.core.domain import CoreError
 
 SHA_A = 'a' * 64
 SHA_B = 'b' * 64

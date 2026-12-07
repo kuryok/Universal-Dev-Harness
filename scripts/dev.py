@@ -46,7 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
         help='adaptador alvo (padrão: all)',
     )
 
-    commands.add_parser('pocs', help='executar POCs fundacionais (python3 -m udh.poc)')
+    commands.add_parser('pocs', help='executar POCs fundacionais (python3 -m udh.execution.poc)')
 
     images_cmd = commands.add_parser('images', help='construir imagens OCI locais offline')
     images_cmd.add_argument(
@@ -77,7 +77,7 @@ def main(argv=None) -> int:
     if args.command == 'conformance':
         return _run([sys.executable, '-m', 'udh', 'doctor', '--conformance', '--adapter', args.adapter])
     if args.command == 'pocs':
-        return _run([sys.executable, '-m', 'udh.poc'])
+        return _run([sys.executable, '-m', 'udh.execution.poc'])
     if args.command == 'images':
         return _run([sys.executable, str(REPO_ROOT / 'runtime' / 'build_image.py'), '--target', args.target])
     if args.command == 'web':

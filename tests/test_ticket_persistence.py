@@ -4,11 +4,11 @@ from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 
-from udh import migrations
-from udh.domain import CoreError
-from udh.service import CoreService
-from udh.store import SQLiteStore
-from udh.transitions import ConflictError
+from udh.core import migrations
+from udh.core.domain import CoreError
+from udh.core.service import CoreService
+from udh.core.store import SQLiteStore
+from udh.core.transitions import ConflictError
 
 
 def approved(version='1', digest='a', *, split=False):

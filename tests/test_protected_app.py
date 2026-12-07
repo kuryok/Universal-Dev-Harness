@@ -12,12 +12,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from udh import migrations
-from udh.domain import CoreError
-from udh.executor import TrustedExecutor
-from udh.migrations import compute_purge_confirmation_sha256
-from udh.preview import PreviewManager, UdsHttpResponse
-from udh.protected_app import (
+from udh.core import migrations
+from udh.core.domain import CoreError
+from udh.execution.executor import TrustedExecutor
+from udh.core.migrations import compute_purge_confirmation_sha256
+from udh.delivery.preview import PreviewManager, UdsHttpResponse
+from udh.delivery.protected_app import (
     MAX_DATA_SCAN_DEPTH,
     PROTECTED_DATA_LABEL,
     ProtectedAppError,
@@ -26,18 +26,18 @@ from udh.protected_app import (
     ensure_and_validate_protected_data_root,
     validate_and_scan_protected_data_dir,
 )
-from udh.runtime import (
+from udh.execution.runtime import (
     ArtifactImageManifest,
     ArtifactPreviewProcess,
     DEFAULT_ARTIFACT_MANIFEST_PATH,
     RuntimeIsolationError,
     RuntimeManager,
 )
-from udh.service import CoreService
-from udh.smoke import SmokeCheck, SmokeRunner
-from udh.store import SQLiteStore
-from udh.transitions import AuthorizationError, ConflictError
-from udh.trust_store import TrustStore
+from udh.core.service import CoreService
+from udh.delivery.smoke import SmokeCheck, SmokeRunner
+from udh.core.store import SQLiteStore
+from udh.core.transitions import AuthorizationError, ConflictError
+from udh.core.trust_store import TrustStore
 
 
 def _make_notes_app_source(version_label: str) -> str:
@@ -749,7 +749,7 @@ class ProtectedAppIsolationAndRuntimeTests(unittest.TestCase):
 
         with patch.object(rm, 'load_artifact_manifest', return_value=manifest), \
              patch.object(rm, 'verify_image_present', return_value={}), \
-             patch('udh.runtime.subprocess.run') as mock_run:
+             patch('udh.execution.runtime.subprocess.run') as mock_run:
             inspect_json = json.dumps([{
                 'Mounts': [{'Destination': '/data', 'Options': ['rbind', 'noexec', 'nosuid', 'nodev'], 'RW': True}],
             }])
@@ -773,7 +773,7 @@ class ProtectedAppIsolationAndRuntimeTests(unittest.TestCase):
         # 3. Fallback restritivo quando host rejeita mount option
         with patch.object(rm, 'load_artifact_manifest', return_value=manifest), \
              patch.object(rm, 'verify_image_present', return_value={}), \
-             patch('udh.runtime.subprocess.run') as mock_run:
+             patch('udh.execution.runtime.subprocess.run') as mock_run:
             mock_run.side_effect = [
                 _ProcRes(125, stderr='Error: invalid mount option noexec'),  # create 1 falha por opção
                 _ProcRes(0),  # create 2 fallback
@@ -790,7 +790,7 @@ class ProtectedAppIsolationAndRuntimeTests(unittest.TestCase):
         # 4. Erro NÃO relacionado a mount option NÃO faz fallback
         with patch.object(rm, 'load_artifact_manifest', return_value=manifest), \
              patch.object(rm, 'verify_image_present', return_value={}), \
-             patch('udh.runtime.subprocess.run') as mock_run:
+             patch('udh.execution.runtime.subprocess.run') as mock_run:
             mock_run.side_effect = [
                 _ProcRes(125, stderr='Error: image manifest corrupted'),
             ]
@@ -805,7 +805,7 @@ class ProtectedAppIsolationAndRuntimeTests(unittest.TestCase):
         # 5. allow_mount_options_fallback=False falha fechado se inspect não confirmar noexec/nosuid/nodev
         with patch.object(rm, 'load_artifact_manifest', return_value=manifest), \
              patch.object(rm, 'verify_image_present', return_value={}), \
-             patch('udh.runtime.subprocess.run') as mock_run:
+             patch('udh.execution.runtime.subprocess.run') as mock_run:
             bad_inspect = json.dumps([{'Mounts': [{'Destination': '/data', 'Options': ['rbind'], 'RW': True}]}])
             mock_run.side_effect = [
                 _ProcRes(0),  # create
@@ -860,7 +860,7 @@ class ProtectedAppLifecycleAndPurgeTests(unittest.TestCase):
             require_isolated_netns=False,
         ) as mgr:
             mgr.install_app('notes', run_id=self.run1_id, artifact_digest=self.d1, request_id='req-i1')
-            with patch('udh.protected_app.uds_http_request', return_value=UdsHttpResponse(200, 'OK', (), b'OK')):
+            with patch('udh.delivery.protected_app.uds_http_request', return_value=UdsHttpResponse(200, 'OK', (), b'OK')):
                 started = mgr.start_app('notes')
             self.assertTrue(started['running'])
             self.assertIn(self.trust.root, self.stub_rm.last_forbidden_rw_roots)

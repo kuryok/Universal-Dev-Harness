@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from udh import runtime
+from udh.execution import runtime
 
 
 class SelinuxMountMaskTests(unittest.TestCase):

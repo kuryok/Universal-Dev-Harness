@@ -9,9 +9,9 @@ import sys
 import tempfile
 import unittest
 
-from udh.domain import CoreError, require_text
-from udh.service import CoreService
-from udh.store import SQLiteStore
+from udh.core.domain import CoreError, require_text
+from udh.core.service import CoreService
+from udh.core.store import SQLiteStore
 
 
 ROOT = Path(__file__).resolve().parents[1]

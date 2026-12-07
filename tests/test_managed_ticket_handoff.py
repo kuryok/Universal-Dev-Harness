@@ -10,20 +10,20 @@ import unittest
 from tests.test_trust_store_and_executor import _StubRuntimeManager
 from udh.adapters.opencode import DEFAULT_OPENCODE_LIMITS, OpenCodeAdapter
 from udh.adapters.pi import PiAdapter
-from udh.executor import TrustedExecutor
-from udh.gateway import DEFAULT_STUB_MODEL, GatewayConfig, InferenceGateway
-from udh.handoff import HandoffError, commit_handoff_snapshot, init_core_worktree
-from udh.policy import policy_v2_sha256
-from udh.runtime import ContainerResult, RuntimeManager
-from udh.service import CoreService
-from udh.store import SQLiteStore
-from udh.ticket_handoff import (
+from udh.execution.executor import TrustedExecutor
+from udh.execution.gateway import DEFAULT_STUB_MODEL, GatewayConfig, InferenceGateway
+from udh.execution.handoff import HandoffError, commit_handoff_snapshot, init_core_worktree
+from udh.core.policy import policy_v2_sha256
+from udh.execution.runtime import ContainerResult, RuntimeManager
+from udh.core.service import CoreService
+from udh.core.store import SQLiteStore
+from udh.planning.ticket_handoff import (
     build_managed_handoff_packet,
     render_managed_handoff_prompt,
     verify_managed_handoff_packet,
 )
-from udh.transitions import ConflictError
-from udh.trust_store import TrustStore, _canonical_json_bytes
+from udh.core.transitions import ConflictError
+from udh.core.trust_store import TrustStore, _canonical_json_bytes
 
 
 def _reseal(packet: dict) -> dict:

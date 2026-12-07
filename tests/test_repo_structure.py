@@ -93,6 +93,38 @@ class RepoStructureTests(unittest.TestCase):
                 py_files.append(fpath)
         self.assertGreater(len(py_files), 0)
 
+    def test_udh_top_level_allowlist(self):
+        udh_dir = REPO_ROOT / 'udh'
+        expected_files = {'__init__.py', '__main__.py', 'app.py', 'operator.py'}
+        expected_subpackages = {
+            'core', 'discovery', 'planning', 'execution', 'adapters',
+            'dependencies', 'delivery', 'knowledge', 'web',
+        }
+        top_files = set()
+        top_dirs = set()
+        for entry in udh_dir.iterdir():
+            if entry.name == '__pycache__':
+                continue
+            st = os.lstat(entry)
+            self.assertFalse(stat.S_ISLNK(st.st_mode), f'Symlink proibido em {entry}')
+            if stat.S_ISDIR(st.st_mode):
+                top_dirs.add(entry.name)
+            elif stat.S_ISREG(st.st_mode):
+                top_files.add(entry.name)
+            else:
+                self.fail(f'Entrada especial proibida em {entry}')
+        self.assertEqual(top_files, expected_files)
+        self.assertEqual(top_dirs, expected_subpackages)
+        for pkg in sorted(expected_subpackages):
+            init_file = udh_dir / pkg / '__init__.py'
+            st_init = os.lstat(init_file)
+            self.assertFalse(stat.S_ISLNK(st_init.st_mode), f'Symlink proibido em {init_file}')
+            self.assertTrue(stat.S_ISREG(st_init.st_mode), f'__init__.py ausente ou inválido em {pkg}')
+        web_main = udh_dir / 'web' / '__main__.py'
+        st_web_main = os.lstat(web_main)
+        self.assertFalse(stat.S_ISLNK(st_web_main.st_mode))
+        self.assertTrue(stat.S_ISREG(st_web_main.st_mode))
+
     def test_required_app_files_and_legacy_archive_exist(self):
         required_files = (
             'pyproject.toml',

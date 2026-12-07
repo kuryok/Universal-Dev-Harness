@@ -3,7 +3,7 @@ import json
 import math
 import unittest
 
-from udh.execution_loop import (
+from udh.execution.execution_loop import (
     ExecutionBudget,
     ExecutionLoopError,
     MAX_FAILED_CHECKS,

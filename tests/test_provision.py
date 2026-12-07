@@ -20,12 +20,12 @@ import zipfile
 
 from test_package_mediator import OriginFixture
 from runtime.provision_worker import MAGIC, WheelIncompatible, canonical_json, inspect_wheel, lock_payload
-from udh.dependency_policy import get_builtin_dependency_profile, parse_requirements_text
-from udh.package_mediator import DeliveryReceipt, PackageMediator, PackageMediatorError, _PackageSession
-from udh.provision import ProvisionError, _ingest, provision
-from udh import runtime as runtime_module
-from udh.runtime import RuntimeIsolationError, RuntimeManager
-from udh.trust_store import TamperingError, TrustStore, TrustStoreError
+from udh.dependencies.dependency_policy import get_builtin_dependency_profile, parse_requirements_text
+from udh.dependencies.package_mediator import DeliveryReceipt, PackageMediator, PackageMediatorError, _PackageSession
+from udh.dependencies.provision import ProvisionError, _ingest, provision
+from udh.execution import runtime as runtime_module
+from udh.execution.runtime import RuntimeIsolationError, RuntimeManager
+from udh.core.trust_store import TamperingError, TrustStore, TrustStoreError
 
 
 PROFILE = get_builtin_dependency_profile('python3-wheels-web-v1')
@@ -84,7 +84,7 @@ class WheelOrigin(OriginFixture):
 class ProvisionRuntimeTests(unittest.TestCase):
     def test_generic_runtime_cannot_start_provision(self):
         manager = RuntimeManager()
-        with patch('udh.runtime.VALID_PROFILES', ('developer', 'artifact', 'provision')):
+        with patch('udh.execution.runtime.VALID_PROFILES', ('developer', 'artifact', 'provision')):
             with self.assertRaisesRegex(RuntimeIsolationError, 'PROVISION_EXCLUSIVE_ENTRYPOINT'):
                 manager.run_container(profile='provision', command=['python3'])
 
@@ -118,7 +118,7 @@ class ProvisionRuntimeTests(unittest.TestCase):
                     verified.append(container)
 
             with patch.dict(os.environ, {'HTTP_PROXY': 'http://127.0.0.1:9', 'UDH_TEST_HOST_ENV': 'fixture'}):
-                with patch('udh.runtime._check_provision_process', side_effect=capture):
+                with patch('udh.execution.runtime._check_provision_process', side_effect=capture):
                     result = provision(
                         runtime=RuntimeManager(), mediator=PackageMediator(store, origin=origin),
                         run_id=str(uuid.uuid4()), manifest=parse_requirements_text('alpha==1.0', profile=PROFILE),
@@ -143,7 +143,7 @@ class ProvisionRuntimeTests(unittest.TestCase):
                 if mounts:
                     raise RuntimeIsolationError('PROVISION_MOUNT_UNVERIFIED')
 
-            with patch('udh.runtime._check_provision_process', side_effect=refuse):
+            with patch('udh.execution.runtime._check_provision_process', side_effect=refuse):
                 with self.assertRaisesRegex(ProvisionError, 'PROVISION_MOUNT_UNVERIFIED'):
                     provision(
                         runtime=RuntimeManager(), mediator=PackageMediator(store, origin=origin),
@@ -174,7 +174,7 @@ class ProvisionRuntimeTests(unittest.TestCase):
                 return completed
 
             with patch.object(_PackageSession, 'finish', capture):
-                with patch('udh.runtime.subprocess.run', side_effect=fail_cleanup):
+                with patch('udh.execution.runtime.subprocess.run', side_effect=fail_cleanup):
                     with self.assertRaisesRegex(ProvisionError, 'PROVISION_CLEANUP_UNVERIFIED'):
                         provision(
                             runtime=RuntimeManager(), mediator=PackageMediator(store, origin=origin),
@@ -261,7 +261,7 @@ class ProvisionResolutionTests(unittest.TestCase):
             with self.subTest(reason=reason):
                 containers.clear()
                 with patch.object(self.origin, 'fetch', side_effect=origin_error) as fetch:
-                    with patch('udh.runtime._check_provision_process', side_effect=capture):
+                    with patch('udh.execution.runtime._check_provision_process', side_effect=capture):
                         with self.assertRaises(ProvisionError) as failure:
                             self.resolve('alpha==1.0')
                 self.assertEqual(failure.exception.reason_code, reason)
@@ -284,7 +284,7 @@ class ProvisionResolutionTests(unittest.TestCase):
                 diagnostic = b'PACKAGE_REQUEST_TIMEOUT\n'
             return code, diagnostic
 
-        with patch('udh.runtime._provision_streams', side_effect=report_timeout):
+        with patch('udh.execution.runtime._provision_streams', side_effect=report_timeout):
             with self.assertRaises(ProvisionError) as failure:
                 self.resolve('alpha==1.0')
         self.assertEqual(failure.exception.reason_code, 'PROVISION_WORKER_FAILED')

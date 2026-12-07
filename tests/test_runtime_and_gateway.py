@@ -11,7 +11,7 @@ import time
 import unittest
 
 from udh.adapters.pi import PiAdapter, parse_pi_jsonl
-from udh.gateway import (
+from udh.execution.gateway import (
     DEFAULT_STUB_MODEL,
     GatewayConfig,
     GatewayError,
@@ -23,9 +23,9 @@ from udh.gateway import (
     verify_opencode_zen_free_model,
     verify_openrouter_free_model,
 )
-from udh.policy import policy_v2_sha256
-from udh.runtime import BindMount, RuntimeIsolationError, RuntimeManager, _validate_mounts
-from udh.trust_store import TrustStore
+from udh.core.policy import policy_v2_sha256
+from udh.execution.runtime import BindMount, RuntimeIsolationError, RuntimeManager, _validate_mounts
+from udh.core.trust_store import TrustStore
 
 
 class _FakeHTTPResponse:
@@ -633,7 +633,7 @@ class RuntimeAndGatewayTests(unittest.TestCase):
             body = json.dumps({'model': DEFAULT_STUB_MODEL, 'stream': True, 'messages': []}).encode('utf-8')
 
             # 1. SO_PEERCRED com UID diferente -> 403 peer_denied
-            with patch('udh.gateway.os.getuid', return_value=os.getuid() + 1):
+            with patch('udh.execution.gateway.os.getuid', return_value=os.getuid() + 1):
                 req = (
                     f'POST /v1/chat/completions HTTP/1.1\r\n'
                     f'Authorization: Bearer {gw.capability_token}\r\n'

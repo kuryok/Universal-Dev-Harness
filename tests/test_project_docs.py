@@ -13,8 +13,8 @@ import unittest
 from unittest import mock
 
 from tests.test_pdf_extract import classic_pdf, pages_pdf, stream
-from udh.domain import CoreError
-from udh.project_docs import (
+from udh.core.domain import CoreError
+from udh.knowledge.project_docs import (
     DOC_TRUST_BOUNDARY,
     DocBatchResult,
     DocBudget,
@@ -30,7 +30,7 @@ from udh.project_docs import (
     read_project_docs_batch,
     validate_docs_root,
 )
-from udh.pdf_extract import PdfExtractionError
+from udh.knowledge.pdf_extract import PdfExtractionError
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -177,7 +177,7 @@ class TestRootAndPathValidation(unittest.TestCase):
                         return fake_lnk
                     return orig_lstat(p)
 
-                with mock.patch('udh.project_docs.os.lstat', side_effect=parent_symlink_lstat):
+                with mock.patch('udh.knowledge.project_docs.os.lstat', side_effect=parent_symlink_lstat):
                     with self.assertRaises(ProjectDocsError) as ctx:
                         validate_docs_root(real_sub)
                     self.assertEqual(ctx.exception.reason_code, 'DOC_SYMLINK_FORBIDDEN')
@@ -233,8 +233,8 @@ class TestReadProjectDoc(unittest.TestCase):
                     return link_info
                 return orig_lstat(path)
 
-            with mock.patch('udh.project_docs._POSIX_DIR_FD', False), mock.patch(
-                'udh.project_docs.os.lstat', side_effect=lstat
+            with mock.patch('udh.knowledge.project_docs._POSIX_DIR_FD', False), mock.patch(
+                'udh.knowledge.project_docs.os.lstat', side_effect=lstat
             ):
                 for operation in (
                     lambda: validate_docs_root(reparse),
@@ -464,7 +464,7 @@ class TestReadProjectDoc(unittest.TestCase):
 
             # 1. Falha pós-leitura isolando exclusivamente st_ctime_ns no caminho fallback.
             after_ctime_only = _stat_clone(before, st_ctime_ns=before.st_ctime_ns + 1)
-            with mock.patch('udh.project_docs._POSIX_DIR_FD', False):
+            with mock.patch('udh.knowledge.project_docs._POSIX_DIR_FD', False):
                 orig_lstat = os.lstat
                 calls = {'target': 0}
 
@@ -476,7 +476,7 @@ class TestReadProjectDoc(unittest.TestCase):
                             return after_ctime_only
                     return res
 
-                with mock.patch('udh.project_docs.os.lstat', side_effect=flaky_lstat):
+                with mock.patch('udh.knowledge.project_docs.os.lstat', side_effect=flaky_lstat):
                     with self.assertRaises(ProjectDocsError) as ctx:
                         read_project_doc(root, 'sub/deep/doc.md')
                     self.assertEqual(ctx.exception.reason_code, 'DOC_CONCURRENT_MODIFICATION')
@@ -567,17 +567,17 @@ class TestReadProjectDoc(unittest.TestCase):
                     return orig_listdir(resolved)
 
             def _run_with_sim(sim: _PosixSim, fn):
-                with mock.patch('udh.project_docs._POSIX_DIR_FD', True), \
-                     mock.patch('udh.project_docs.os.O_DIRECTORY', 0x10000, create=True), \
-                     mock.patch('udh.project_docs.os.O_NOFOLLOW', 0x20000, create=True), \
-                     mock.patch('udh.project_docs.os.open', side_effect=sim.open), \
-                     mock.patch('udh.project_docs.os.close', side_effect=sim.close), \
-                     mock.patch('udh.project_docs.os.lstat', side_effect=sim.lstat), \
-                     mock.patch('udh.project_docs.os.fstat', side_effect=sim.fstat), \
-                     mock.patch('udh.project_docs.os.read', side_effect=sim.read), \
-                     mock.patch('udh.project_docs.os.stat', side_effect=sim.stat), \
-                     mock.patch('udh.project_docs.os.listdir', side_effect=sim.listdir), \
-                     mock.patch('udh.project_docs.os.path.realpath', return_value=str(root)):
+                with mock.patch('udh.knowledge.project_docs._POSIX_DIR_FD', True), \
+                     mock.patch('udh.knowledge.project_docs.os.O_DIRECTORY', 0x10000, create=True), \
+                     mock.patch('udh.knowledge.project_docs.os.O_NOFOLLOW', 0x20000, create=True), \
+                     mock.patch('udh.knowledge.project_docs.os.open', side_effect=sim.open), \
+                     mock.patch('udh.knowledge.project_docs.os.close', side_effect=sim.close), \
+                     mock.patch('udh.knowledge.project_docs.os.lstat', side_effect=sim.lstat), \
+                     mock.patch('udh.knowledge.project_docs.os.fstat', side_effect=sim.fstat), \
+                     mock.patch('udh.knowledge.project_docs.os.read', side_effect=sim.read), \
+                     mock.patch('udh.knowledge.project_docs.os.stat', side_effect=sim.stat), \
+                     mock.patch('udh.knowledge.project_docs.os.listdir', side_effect=sim.listdir), \
+                     mock.patch('udh.knowledge.project_docs.os.path.realpath', return_value=str(root)):
                     return fn()
 
             # 3a. Leitura feliz em sub/deep/doc.md via POSIX dir_fd
@@ -627,28 +627,28 @@ class TestReadProjectDoc(unittest.TestCase):
             self.assertEqual(sorted(sim_perm_list.opened), sorted(sim_perm_list.closed))
 
             # 3e. validate_docs_root passo 6 POSIX: ELOOP, EACCES e realpath divergente
-            with mock.patch('udh.project_docs._POSIX_DIR_FD', True), \
-                 mock.patch('udh.project_docs.os.O_DIRECTORY', 0x10000, create=True), \
-                 mock.patch('udh.project_docs.os.O_NOFOLLOW', 0x20000, create=True), \
-                 mock.patch('udh.project_docs.os.open', side_effect=OSError(errno.ELOOP, 'eloop')):
+            with mock.patch('udh.knowledge.project_docs._POSIX_DIR_FD', True), \
+                 mock.patch('udh.knowledge.project_docs.os.O_DIRECTORY', 0x10000, create=True), \
+                 mock.patch('udh.knowledge.project_docs.os.O_NOFOLLOW', 0x20000, create=True), \
+                 mock.patch('udh.knowledge.project_docs.os.open', side_effect=OSError(errno.ELOOP, 'eloop')):
                 with self.assertRaises(ProjectDocsError) as ctx_v_eloop:
                     validate_docs_root(root)
                 self.assertEqual(ctx_v_eloop.exception.reason_code, 'DOC_SYMLINK_FORBIDDEN')
 
-            with mock.patch('udh.project_docs._POSIX_DIR_FD', True), \
-                 mock.patch('udh.project_docs.os.O_DIRECTORY', 0x10000, create=True), \
-                 mock.patch('udh.project_docs.os.O_NOFOLLOW', 0x20000, create=True), \
-                 mock.patch('udh.project_docs.os.open', side_effect=PermissionError(errno.EACCES, 'denied')):
+            with mock.patch('udh.knowledge.project_docs._POSIX_DIR_FD', True), \
+                 mock.patch('udh.knowledge.project_docs.os.O_DIRECTORY', 0x10000, create=True), \
+                 mock.patch('udh.knowledge.project_docs.os.O_NOFOLLOW', 0x20000, create=True), \
+                 mock.patch('udh.knowledge.project_docs.os.open', side_effect=PermissionError(errno.EACCES, 'denied')):
                 with self.assertRaises(ProjectDocsError) as ctx_v_perm:
                     validate_docs_root(root)
                 self.assertEqual(ctx_v_perm.exception.reason_code, 'INVALID_DOCS_ROOT')
 
-            with mock.patch('udh.project_docs._POSIX_DIR_FD', True), \
-                 mock.patch('udh.project_docs.os.O_DIRECTORY', 0x10000, create=True), \
-                 mock.patch('udh.project_docs.os.O_NOFOLLOW', 0x20000, create=True), \
-                 mock.patch('udh.project_docs.os.open', return_value=77), \
-                 mock.patch('udh.project_docs.os.close'), \
-                 mock.patch('udh.project_docs.os.path.realpath', return_value=str(root) + '_other'):
+            with mock.patch('udh.knowledge.project_docs._POSIX_DIR_FD', True), \
+                 mock.patch('udh.knowledge.project_docs.os.O_DIRECTORY', 0x10000, create=True), \
+                 mock.patch('udh.knowledge.project_docs.os.O_NOFOLLOW', 0x20000, create=True), \
+                 mock.patch('udh.knowledge.project_docs.os.open', return_value=77), \
+                 mock.patch('udh.knowledge.project_docs.os.close'), \
+                 mock.patch('udh.knowledge.project_docs.os.path.realpath', return_value=str(root) + '_other'):
                 with self.assertRaises(ProjectDocsError) as ctx_v_real:
                     validate_docs_root(root)
                 self.assertEqual(ctx_v_real.exception.reason_code, 'DOC_SYMLINK_FORBIDDEN')
@@ -722,7 +722,7 @@ class TestListAndBatch(unittest.TestCase):
                         return os.stat_result((stat.S_IFLNK | 0o777, *st[1:]))
                     return st
 
-                with mock.patch('udh.project_docs.os.lstat', side_effect=fake_lstat):
+                with mock.patch('udh.knowledge.project_docs.os.lstat', side_effect=fake_lstat):
                     with self.assertRaises(ProjectDocsError) as ctx_sym:
                         list_project_docs(root, budget=DocBudget(max_scan_entries=20))
                     self.assertEqual(ctx_sym.exception.reason_code, 'DOC_SYMLINK_FORBIDDEN')

@@ -4,8 +4,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from udh.policy import policy_v2_sha256
-from udh.trust_store import TamperingError, TrustStore, TrustStoreError
+from udh.core.policy import policy_v2_sha256
+from udh.core.trust_store import TamperingError, TrustStore, TrustStoreError
 
 
 class TrustStoreTests(unittest.TestCase):
@@ -105,7 +105,7 @@ class _StubRuntimeManager:
         self._handler = handler
 
     def load_manifest(self):
-        from udh.runtime import ImageManifest
+        from udh.execution.runtime import ImageManifest
         dig = 'sha256:' + 'e' * 64
         return ImageManifest(
             schema_version=1,
@@ -132,8 +132,8 @@ class TrustedExecutorUnitTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.store = TrustStore(self.root / 'trust-store')
         self.db_path = self.root / 'v4.sqlite'
-        from udh.service import CoreService
-        from udh.store import SQLiteStore
+        from udh.core.service import CoreService
+        from udh.core.store import SQLiteStore
         self.svc = CoreService(SQLiteStore(self.db_path))
         self.svc.initialize(schema_version=4)
         self.run = self.svc.create('spec-ex', '1', 'req-ex-create')
@@ -158,7 +158,7 @@ class TrustedExecutorUnitTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def _make_result(self, stdout: str, returncode: int = 0, outcome=None):
-        from udh.runtime import ContainerResult
+        from udh.execution.runtime import ContainerResult
         return ContainerResult(
             container_name='stub-c',
             profile='artifact',
@@ -174,7 +174,7 @@ class TrustedExecutorUnitTests(unittest.TestCase):
 
     def test_executor_rejects_bad_nonce_multiline_and_incomplete_ast_coverage(self):
         import json
-        from udh.executor import TrustedExecutor
+        from udh.execution.executor import TrustedExecutor
 
         # 1. Nonce forjado
         bad_nonce_mgr = _StubRuntimeManager(lambda kw: self._make_result(json.dumps({
@@ -211,8 +211,8 @@ class TrustedExecutorUnitTests(unittest.TestCase):
 
     def test_complete_verified_run_rejects_stale_pass_after_newer_fail_and_non_trusted_route(self):
         import json
-        from udh.executor import TrustedExecutor
-        from udh.transitions import ConflictError
+        from udh.execution.executor import TrustedExecutor
+        from udh.core.transitions import ConflictError
 
         # Registra um PASS válido primeiro
         def _valid(kw):

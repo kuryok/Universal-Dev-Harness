@@ -1,7 +1,7 @@
 import unittest
 from copy import deepcopy
 
-from udh.discovery import DiscoveryProposalError, select_discovery_questions
+from udh.discovery.discovery import DiscoveryProposalError, select_discovery_questions
 
 
 def gap(gap_id='A', impact='behavior', *, reason='Muda o que o app faz ao reiniciar.',

@@ -4,10 +4,10 @@ import tempfile
 import unittest
 from unittest.mock import Mock
 
-from udh.domain import CoreError
-from udh.policy import evaluate
-from udh.service import CoreService
-from udh.store import SQLiteStore
+from udh.core.domain import CoreError
+from udh.core.policy import evaluate
+from udh.core.service import CoreService
+from udh.core.store import SQLiteStore
 
 
 class PolicyTests(unittest.TestCase):

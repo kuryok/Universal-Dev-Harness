@@ -14,31 +14,31 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from udh.discovery_flow import DiscoveryConfig, DiscoveryFlowError
-from udh.execution_loop import ExecutionBudget
-from udh.export_delivery import (
+from udh.discovery.discovery_flow import DiscoveryConfig, DiscoveryFlowError
+from udh.execution.execution_loop import ExecutionBudget
+from udh.delivery.export_delivery import (
     EXPORT_SECURITY_NOTICE,
     DeliveryModalityManager,
     ExportDeliveryError,
     verify_export_bundle,
 )
-from udh.gateway import DEFAULT_STUB_MODEL, GatewayConfig
-from udh.handoff import init_core_worktree
-from udh.plan_orchestrator import PlanOrchestrator
-from udh.preview import PreviewManager, UdsHttpResponse
-from udh.project_docs import DocReadQuery
-from udh.protected_app import ProtectedAppManager
-from udh.runtime import ArtifactImageManifest, RuntimeIsolationError, RuntimeManager
-from udh.service import CoreService
-from udh.smoke import (
+from udh.execution.gateway import DEFAULT_STUB_MODEL, GatewayConfig
+from udh.execution.handoff import init_core_worktree
+from udh.planning.plan_orchestrator import PlanOrchestrator
+from udh.delivery.preview import PreviewManager, UdsHttpResponse
+from udh.knowledge.project_docs import DocReadQuery
+from udh.delivery.protected_app import ProtectedAppManager
+from udh.execution.runtime import ArtifactImageManifest, RuntimeIsolationError, RuntimeManager
+from udh.core.service import CoreService
+from udh.delivery.smoke import (
     PROTECTED_SMOKE_ENVIRONMENT,
     SmokeCheck,
     SmokeRunner,
     _default_smoke_env_probe,
     _resolve_verified_smoke_environment,
 )
-from udh.store import SQLiteStore
-from udh.trust_store import TrustStore, TrustStoreError
+from udh.core.store import SQLiteStore
+from udh.core.trust_store import TrustStore, TrustStoreError
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DISCOVERY_SKILL = REPO_ROOT / 'openspec/changes/discover-plan-tickets/skills/grill-with-docs-udh/SKILL.md'
@@ -196,7 +196,7 @@ class E2EIntegrationFixesUnitTests(unittest.TestCase):
             self.assertEqual(reloaded['session_id'], sid_v9)
             created = flow.create(f'sample-v{ver}', f'Ideia criada em v{ver}.')
             self.assertEqual(created['status'], 'DISCOVERY')
-            with patch('udh.discovery_flow.PiAdapter.run',
+            with patch('udh.discovery.discovery_flow.PiAdapter.run',
                        return_value=SimpleNamespace(ok=True, assistant_text='{"gaps":[]}')):
                 discovered = flow.discover(created['session_id'], created['revision'])
             self.assertTrue(discovered['ready_for_document_review'])
@@ -254,7 +254,7 @@ class E2EIntegrationFixesUnitTests(unittest.TestCase):
         self.core.start(run_fail.run_id, 0, 'req-start-fail', trust_store=self.trust)
         promo_fail = self.core.promote_run_artifact(run_fail.run_id, 'req-promo-fail', app_src, trust_store=self.trust)
         digest = promo_fail['artifact_manifest']['artifact_digest']
-        with patch('udh.smoke.uds_http_request', return_value=UdsHttpResponse(status=500, reason='ERR', headers=(), body=b'FAIL')):
+        with patch('udh.delivery.smoke.uds_http_request', return_value=UdsHttpResponse(status=500, reason='ERR', headers=(), body=b'FAIL')):
             fail_res = runner.run_smoke(
                 run_fail.run_id, request_id='req-smoke-fail', artifact_digest=digest,
                 smoke_checks=(SmokeCheck(name='home', method='GET', path='/', expected_status=200),),
@@ -277,7 +277,7 @@ class E2EIntegrationFixesUnitTests(unittest.TestCase):
                 summary_ref=str(at_path.relative_to(self.trust.root)),
                 at_version='sha256:' + 'a' * 64,
             )
-            with patch('udh.smoke.uds_http_request', return_value=UdsHttpResponse(status=200, reason='OK', headers=(), body=b'OK')):
+            with patch('udh.delivery.smoke.uds_http_request', return_value=UdsHttpResponse(status=200, reason='OK', headers=(), body=b'OK')):
                 res = smoke_runner.run_smoke(
                     run.run_id, request_id=f'req-smoke-{tag}', artifact_digest=digest,
                     smoke_checks=(

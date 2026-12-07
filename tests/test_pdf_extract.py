@@ -2,7 +2,7 @@ import unittest
 import zlib
 from unittest.mock import patch
 
-from udh.pdf_extract import PdfBudget, PdfExtractionError, _Lexer, _Pdf, _Ref, _cmap, extract_pdf_pages
+from udh.knowledge.pdf_extract import PdfBudget, PdfExtractionError, _Lexer, _Pdf, _Ref, _cmap, extract_pdf_pages
 
 
 def classic_pdf(objects, trailer=b''):

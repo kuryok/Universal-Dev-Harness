@@ -13,15 +13,15 @@ from udh.adapters.opencode import (
     _build_opencode_config,
     parse_opencode_jsonl,
 )
-from udh.domain import CoreError
-from udh.gateway import (
+from udh.core.domain import CoreError
+from udh.execution.gateway import (
     DEFAULT_STUB_MODEL,
     GatewayConfig,
     GatewayError,
     InferenceGateway,
     build_openrouter_payload,
 )
-from udh.handoff import (
+from udh.execution.handoff import (
     HandoffError,
     build_handoff_packet,
     commit_handoff_snapshot,
@@ -31,8 +31,8 @@ from udh.handoff import (
     select_adapter,
     verify_handoff_packet,
 )
-from udh.policy import policy_v2_sha256
-from udh.runtime import (
+from udh.core.policy import policy_v2_sha256
+from udh.execution.runtime import (
     BindMount,
     DEFAULT_OPENCODE_MANIFEST_PATH,
     ResourceLimits,
@@ -40,9 +40,9 @@ from udh.runtime import (
     RuntimeManager,
     load_opencode_manifest,
 )
-from udh.service import CoreService
-from udh.store import SQLiteStore
-from udh.trust_store import TrustStore, TrustStoreError
+from udh.core.service import CoreService
+from udh.core.store import SQLiteStore
+from udh.core.trust_store import TrustStore, TrustStoreError
 
 
 def _uds_request(sock_path: Path, raw: bytes) -> tuple[int, str]:

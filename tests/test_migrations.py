@@ -9,9 +9,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from udh.domain import CoreError
-from udh.service import CoreService
-from udh.store import SQLiteStore
+from udh.core.domain import CoreError
+from udh.core.service import CoreService
+from udh.core.store import SQLiteStore
 
 
 ROOT = Path(__file__).resolve().parents[1]

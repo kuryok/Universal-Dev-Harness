@@ -8,9 +8,9 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
 from udh import __main__ as main_cli
-from udh.doctor import run_doctor
-from udh.service import CoreService
-from udh.store import SQLiteStore
+from udh.execution.doctor import run_doctor
+from udh.core.service import CoreService
+from udh.core.store import SQLiteStore
 
 
 HASH64_A = 'a' * 64
@@ -163,7 +163,7 @@ class PolicyV2AndDoctorTests(unittest.TestCase):
 
     def test_doctor_podman_probe_handles_null_json_fields_without_traceback(self):
         from unittest.mock import patch
-        from udh.doctor import _default_podman_probe
+        from udh.execution.doctor import _default_podman_probe
 
         class DummyCompleted:
             returncode = 0
@@ -173,8 +173,8 @@ class PolicyV2AndDoctorTests(unittest.TestCase):
                 self.stdout = stdout
 
         for raw in ('{"host": null, "version": null}', '{"host": {"security": null}, "version": null}', 'null'):
-            with patch('udh.doctor.shutil.which', return_value='/usr/bin/podman'), \
-                    patch('udh.doctor.subprocess.run', return_value=DummyCompleted(raw)):
+            with patch('udh.execution.doctor.shutil.which', return_value='/usr/bin/podman'), \
+                    patch('udh.execution.doctor.subprocess.run', return_value=DummyCompleted(raw)):
                 probe = _default_podman_probe()
             self.assertEqual(probe['available'], True)
             self.assertEqual(probe['rootless'], False)

@@ -12,10 +12,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from udh import migrations
-from udh.doctor import run_doctor
-from udh.domain import CoreError
-from udh.export_delivery import (
+from udh.core import migrations
+from udh.execution.doctor import run_doctor
+from udh.core.domain import CoreError
+from udh.delivery.export_delivery import (
     EXPORT_SECURITY_NOTICE,
     DeliveryModalityManager,
     ExportDeliveryError,
@@ -26,12 +26,12 @@ from udh.export_delivery import (
     run_standalone_export_smoke,
     verify_export_bundle,
 )
-from udh.protected_app import ProtectedAppManager
-from udh.service import CoreService
-from udh.smoke import SmokeCheck, smoke_spec_sha256
-from udh.store import SQLiteStore
-from udh.transitions import AuthorizationError, ConflictError
-from udh.trust_store import TrustStore
+from udh.delivery.protected_app import ProtectedAppManager
+from udh.core.service import CoreService
+from udh.delivery.smoke import SmokeCheck, smoke_spec_sha256
+from udh.core.store import SQLiteStore
+from udh.core.transitions import AuthorizationError, ConflictError
+from udh.core.trust_store import TrustStore
 
 _IMAGE_DIGEST = 'sha256:' + ('a' * 64)
 _BRIDGE_SHA = 'b' * 64

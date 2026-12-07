@@ -13,9 +13,9 @@ import unittest
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
-from udh.dependency_policy import get_builtin_dependency_profile, parse_requirements_text
-from udh.package_mediator import PackageMediator, PackageRoutePolicy
-from udh.trust_store import TrustStore
+from udh.dependencies.dependency_policy import get_builtin_dependency_profile, parse_requirements_text
+from udh.dependencies.package_mediator import PackageMediator, PackageRoutePolicy
+from udh.core.trust_store import TrustStore
 
 
 WHEEL = b'wheel de teste apenas para o transporte'
@@ -153,7 +153,7 @@ class PackageMediatorTests(unittest.TestCase):
         import io
         import ssl
         import time
-        from udh.package_mediator import PackageMediatorError, _HTTPSOrigin
+        from udh.dependencies.package_mediator import PackageMediatorError, _HTTPSOrigin
 
         def resolver(addresses):
             return lambda *_args, **_kwargs: [
@@ -163,7 +163,7 @@ class PackageMediatorTests(unittest.TestCase):
 
         with self.subTest('conjunto de endereços inclui IP privado'):
             origin = _HTTPSOrigin(time.monotonic, lookup=resolver(['1.1.1.1', '127.0.0.1']))
-            with patch('udh.package_mediator.socket.socket') as factory:
+            with patch('udh.dependencies.package_mediator.socket.socket') as factory:
                 with self.assertRaises(PackageMediatorError):
                     with origin.fetch(CATALOG_URL, time.monotonic() + 2):
                         pass
@@ -176,8 +176,8 @@ class PackageMediatorTests(unittest.TestCase):
         tls.recv_into.side_effect = io.BytesIO(b'HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\ntest').readinto
         context = Mock(check_hostname=True, verify_mode=ssl.CERT_REQUIRED)
         context.wrap_socket.return_value = tls
-        with patch('udh.package_mediator.socket.socket', return_value=raw), \
-                patch('udh.package_mediator.ssl.create_default_context', return_value=context):
+        with patch('udh.dependencies.package_mediator.socket.socket', return_value=raw), \
+                patch('udh.dependencies.package_mediator.ssl.create_default_context', return_value=context):
             with origin.fetch(CATALOG_URL, time.monotonic() + 2) as (status, _, read):
                 self.assertEqual((status, read(65536)), (200, b'test'))
         raw.connect_ex.assert_called_once_with(('1.1.1.1', 443))
@@ -189,8 +189,8 @@ class PackageMediatorTests(unittest.TestCase):
 
         context.wrap_socket.reset_mock()
         raw.getpeername.return_value = ('1.0.0.1', 443)
-        with patch('udh.package_mediator.socket.socket', return_value=raw), \
-                patch('udh.package_mediator.ssl.create_default_context', return_value=context):
+        with patch('udh.dependencies.package_mediator.socket.socket', return_value=raw), \
+                patch('udh.dependencies.package_mediator.ssl.create_default_context', return_value=context):
             with self.assertRaises(PackageMediatorError):
                 with origin.fetch(CATALOG_URL, time.monotonic() + 2):
                     pass
@@ -198,8 +198,8 @@ class PackageMediatorTests(unittest.TestCase):
 
         raw.getpeername.return_value = ('1.1.1.1', 443)
         context.wrap_socket.side_effect = ssl.SSLCertVerificationError('rejeição de certificado')
-        with patch('udh.package_mediator.socket.socket', return_value=raw), \
-                patch('udh.package_mediator.ssl.create_default_context', return_value=context):
+        with patch('udh.dependencies.package_mediator.socket.socket', return_value=raw), \
+                patch('udh.dependencies.package_mediator.ssl.create_default_context', return_value=context):
             with self.assertRaises(PackageMediatorError) as ctx:
                 with origin.fetch(CATALOG_URL, time.monotonic() + 2):
                     pass
@@ -208,7 +208,7 @@ class PackageMediatorTests(unittest.TestCase):
     def test_production_transport_requires_complete_chunk_framing(self):
         import ssl
         import time
-        from udh.package_mediator import PackageMediatorError, _HTTPSOrigin
+        from udh.dependencies.package_mediator import PackageMediatorError, _HTTPSOrigin
 
         origin = _HTTPSOrigin(time.monotonic, lookup=lambda *_: [
             (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, '', ('1.1.1.1', 443)),
@@ -229,8 +229,8 @@ class PackageMediatorTests(unittest.TestCase):
                 ).readinto
                 context = Mock(check_hostname=True, verify_mode=ssl.CERT_REQUIRED)
                 context.wrap_socket.return_value = tls
-                with patch('udh.package_mediator.socket.socket', return_value=raw), \
-                        patch('udh.package_mediator.ssl.create_default_context', return_value=context):
+                with patch('udh.dependencies.package_mediator.socket.socket', return_value=raw), \
+                        patch('udh.dependencies.package_mediator.ssl.create_default_context', return_value=context):
                     with origin.fetch(CATALOG_URL, time.monotonic() + 2) as (_, _, read):
                         if valid:
                             self.assertEqual(read(64) + read(64), b'test')
@@ -243,7 +243,7 @@ class PackageMediatorTests(unittest.TestCase):
     def test_revocation_during_resolution_prevents_origin_connection(self):
         from concurrent.futures import ThreadPoolExecutor
         import time
-        from udh.package_mediator import PackageMediatorError, _HTTPSOrigin, _OriginControl
+        from udh.dependencies.package_mediator import PackageMediatorError, _HTTPSOrigin, _OriginControl
 
         resolving, release = threading.Event(), threading.Event()
 
@@ -259,7 +259,7 @@ class PackageMediatorTests(unittest.TestCase):
             with origin.fetch(CATALOG_URL, time.monotonic() + 4, control=control):
                 self.fail('A sessão revogada não pode chegar à origem.')
 
-        with patch('udh.package_mediator.socket.socket') as factory, ThreadPoolExecutor(max_workers=1) as pool:
+        with patch('udh.dependencies.package_mediator.socket.socket') as factory, ThreadPoolExecutor(max_workers=1) as pool:
             future = pool.submit(fetch)
             try:
                 self.assertTrue(resolving.wait(2))
@@ -332,7 +332,7 @@ class PackageMediatorTests(unittest.TestCase):
         self.assertEqual(receipt.audit_sequence, 3)
 
     def test_session_limit_is_shared_by_mediators(self):
-        from udh.package_mediator import PackageMediatorError
+        from udh.dependencies.package_mediator import PackageMediatorError
 
         for _ in range(4):
             self.session()
@@ -393,7 +393,7 @@ class PackageMediatorTests(unittest.TestCase):
         self.assertEqual(self.origin.calls, [])
 
     def test_finish_preserves_timeout_and_inspection_failure(self):
-        from udh.package_mediator import PackageMediatorError
+        from udh.dependencies.package_mediator import PackageMediatorError
 
         def finish_error(inspect, expected):
             session = self.session(inspect_wheel=inspect)
@@ -419,7 +419,7 @@ class PackageMediatorTests(unittest.TestCase):
 
     def test_revoke_while_cleaning_never_releases_receipts(self):
         from concurrent.futures import ThreadPoolExecutor
-        from udh.package_mediator import PackageMediatorError
+        from udh.dependencies.package_mediator import PackageMediatorError
 
         cleaning, release = threading.Event(), threading.Event()
         session = self.session()
@@ -446,7 +446,7 @@ class PackageMediatorTests(unittest.TestCase):
         self.assertFalse(session.socket_path.exists())
 
     def test_upstream_timeout_invalidates_previous_receipts(self):
-        from udh.package_mediator import PackageMediatorError
+        from udh.dependencies.package_mediator import PackageMediatorError
 
         now = [0]
         self.mediator.clock = lambda: now[0]
@@ -463,7 +463,7 @@ class PackageMediatorTests(unittest.TestCase):
         self.assertEqual(ctx.exception.reason, 'PACKAGE_REQUEST_TIMEOUT')
 
     def test_automatic_expiry_and_reader_failure_keep_diagnostic(self):
-        from udh.package_mediator import PackageMediatorError
+        from udh.dependencies.package_mediator import PackageMediatorError
 
         current = [0]
         self.mediator.clock = lambda: current[0]
@@ -515,7 +515,7 @@ class PackageMediatorTests(unittest.TestCase):
 
     def test_finish_waits_for_last_delivery(self):
         from concurrent.futures import ThreadPoolExecutor
-        from udh.package_mediator import PackageMediatorError
+        from udh.dependencies.package_mediator import PackageMediatorError
 
         for revoke in (False, True):
             with self.subTest(revoke=revoke):

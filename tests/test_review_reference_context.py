@@ -7,11 +7,11 @@ from unittest.mock import patch
 
 from tests.test_pdf_extract import pages_pdf, stream
 from tests.test_skill_catalog import POSIX
-from udh.project_docs import DocReadQuery, ProjectDocsError
-from udh.reference_context import ReferenceContextError
-from udh.service import CoreService
-from udh.skill_catalog import SkillCatalogError
-from udh.store import SQLiteStore
+from udh.knowledge.project_docs import DocReadQuery, ProjectDocsError
+from udh.knowledge.reference_context import ReferenceContextError
+from udh.core.service import CoreService
+from udh.knowledge.skill_catalog import SkillCatalogError
+from udh.core.store import SQLiteStore
 
 
 PROFILE = 'python3-stdlib-web-v1'
@@ -81,9 +81,9 @@ class ReviewReferenceContextTests(unittest.TestCase):
         options = dict(docs_root=self.docs, queries=(DocReadQuery('sample.txt'),))
         result = self.core.review_reference_context(**options)
         length = len(json.dumps(result, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
-        with patch('udh.reference_context._MAX_CONTEXT_BYTES', length):
+        with patch('udh.knowledge.reference_context._MAX_CONTEXT_BYTES', length):
             self.assertEqual(self.core.review_reference_context(**options), result)
-        with patch('udh.reference_context._MAX_CONTEXT_BYTES', length - 1):
+        with patch('udh.knowledge.reference_context._MAX_CONTEXT_BYTES', length - 1):
             self.assert_reason(ReferenceContextError, 'REFERENCE_CONTEXT_LIMIT_EXCEEDED', **options)
 
     @unittest.skipUnless(POSIX, 'carregamento por hash exige POSIX')
@@ -107,6 +107,6 @@ class ReviewReferenceContextTests(unittest.TestCase):
             self.assertFalse(source['trust_boundary']['is_approval_evidence'])
 
     def test_skill_platform_error_propagates_before_document_read(self):
-        with patch('udh.skill_catalog._POSIX_OPEN', False):
+        with patch('udh.knowledge.skill_catalog._POSIX_OPEN', False):
             self.assert_reason(SkillCatalogError, 'SKILL_PLATFORM_UNSUPPORTED', stack_profile=PROFILE,
                                docs_root=self.docs, queries=(DocReadQuery('missing.txt'),))

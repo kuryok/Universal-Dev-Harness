@@ -13,13 +13,13 @@ from tests.test_artifact_preview import (
     write_sample_at_suite,
     write_sample_web_app,
 )
-from udh.domain import CoreError
-from udh.runtime import RuntimeManager
-from udh.service import CoreService
-from udh.store import SQLiteStore
-from udh.trust_store import TrustStore
-from udh.web import GuidedWebServer
-from udh.web_ui import APP_CSS, APP_JS, INDEX_HTML
+from udh.core.domain import CoreError
+from udh.execution.runtime import RuntimeManager
+from udh.core.service import CoreService
+from udh.core.store import SQLiteStore
+from udh.core.trust_store import TrustStore
+from udh.web.server import GuidedWebServer
+from udh.web.ui import APP_CSS, APP_JS, INDEX_HTML
 
 
 def _raw_http(port: int, raw_request: bytes, *, timeout: float = 5.0) -> tuple[int, dict[str, list[str]], bytes]:

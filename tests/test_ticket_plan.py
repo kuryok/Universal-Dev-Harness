@@ -2,7 +2,7 @@ import unittest
 from copy import deepcopy
 from itertools import permutations
 
-from udh.ticket_plan import TicketPlanError, validate_ticket_plan
+from udh.planning.ticket_plan import TicketPlanError, validate_ticket_plan
 
 
 def ticket(ticket_id, coverage=None, depends_on=()):

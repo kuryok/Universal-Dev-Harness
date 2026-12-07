@@ -14,21 +14,21 @@ import unittest
 from unittest.mock import patch
 
 from tests.test_trust_store_and_executor import _StubRuntimeManager
-from udh import migrations
+from udh.core import migrations
 from udh.adapters import AgentExecutionResult
-from udh.domain import CoreError
-from udh.execution_loop import ExecutionBudget
-from udh.executor import TrustedExecutor
-from udh.gateway import DEFAULT_STUB_MODEL, GatewayConfig
-from udh.handoff import _run_git_core, commit_handoff_snapshot, init_core_worktree, verify_worktree_clean
-from udh.plan_orchestrator import PlanOrchestrationError, PlanOrchestrator
-from udh.policy import policy_v2_sha256
-from udh.runtime import ArtifactImageManifest, ContainerResult, RuntimeIsolationError, RuntimeManager
-from udh.service import CoreService
-from udh.smoke import SmokeCheck, parse_trusted_smoke_checks, smoke_spec_sha256
-from udh.store import SQLiteStore
-from udh.transitions import AuthorizationError, ConflictError
-from udh.trust_store import TrustStore, TrustStoreError
+from udh.core.domain import CoreError
+from udh.execution.execution_loop import ExecutionBudget
+from udh.execution.executor import TrustedExecutor
+from udh.execution.gateway import DEFAULT_STUB_MODEL, GatewayConfig
+from udh.execution.handoff import _run_git_core, commit_handoff_snapshot, init_core_worktree, verify_worktree_clean
+from udh.planning.plan_orchestrator import PlanOrchestrationError, PlanOrchestrator
+from udh.core.policy import policy_v2_sha256
+from udh.execution.runtime import ArtifactImageManifest, ContainerResult, RuntimeIsolationError, RuntimeManager
+from udh.core.service import CoreService
+from udh.delivery.smoke import SmokeCheck, parse_trusted_smoke_checks, smoke_spec_sha256
+from udh.core.store import SQLiteStore
+from udh.core.transitions import AuthorizationError, ConflictError
+from udh.core.trust_store import TrustStore, TrustStoreError
 
 
 class _ArtifactStubRuntimeManager(_StubRuntimeManager):

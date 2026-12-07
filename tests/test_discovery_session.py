@@ -1,8 +1,8 @@
 import hashlib
 import unittest
 
-from udh.discovery import DiscoveryProposalError
-from udh.discovery_session import DiscoverySession, DiscoverySessionError
+from udh.discovery.discovery import DiscoveryProposalError
+from udh.discovery.discovery_session import DiscoverySession, DiscoverySessionError
 
 
 def gap(gap_id, *, impact='behavior', question='O que acontece ao reiniciar?'):

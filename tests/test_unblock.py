@@ -73,8 +73,8 @@ class MigrationV3Tests(unittest.TestCase):
                     core_manifest_sha256='a' * 64, control_sha256='b' * 64)
 
     def test_migration_preserves_block_and_replays_original_version(self):
-        from udh.service import CoreService
-        from udh.store import SQLiteStore
+        from udh.core.service import CoreService
+        from udh.core.store import SQLiteStore
         with tempfile.TemporaryDirectory(dir=BASE) as directory:
             core = CoreService(SQLiteStore(Path(directory) / 'state.sqlite'))
             context = self.context()
@@ -91,9 +91,9 @@ class MigrationV3Tests(unittest.TestCase):
 
     def test_v3_reads_complete_journal_and_rejects_wrong_block_reference(self):
         from contextlib import closing
-        from udh.domain import CoreError
-        from udh.service import CoreService
-        from udh.store import SQLiteStore
+        from udh.core.domain import CoreError
+        from udh.core.service import CoreService
+        from udh.core.store import SQLiteStore
         import sqlite3
         with tempfile.TemporaryDirectory(dir=BASE) as directory:
             path = Path(directory) / 'state.sqlite'
@@ -120,10 +120,10 @@ class MigrationV3Tests(unittest.TestCase):
                 core.show(run.run_id)
 
     def test_migration_requires_authorization_and_rejects_v1_and_downgrade(self):
-        from udh.domain import CoreError
-        from udh.service import CoreService
-        from udh.store import SQLiteStore
-        from udh.transitions import AuthorizationError
+        from udh.core.domain import CoreError
+        from udh.core.service import CoreService
+        from udh.core.store import SQLiteStore
+        from udh.core.transitions import AuthorizationError
         with tempfile.TemporaryDirectory(dir=BASE) as directory:
             core = CoreService(SQLiteStore(Path(directory) / 'state.sqlite'))
             with self.assertRaises(AuthorizationError):
@@ -152,8 +152,8 @@ class UnblockOperationTests(unittest.TestCase):
         return data
 
     def setup_v3_blocked(self, directory, *, migrated=True):
-        from udh.service import CoreService
-        from udh.store import SQLiteStore
+        from udh.core.service import CoreService
+        from udh.core.store import SQLiteStore
         path = Path(directory) / 'state.sqlite'
         core = CoreService(SQLiteStore(path))
         core.initialize()
@@ -168,7 +168,7 @@ class UnblockOperationTests(unittest.TestCase):
         return path, core, run, blocked
 
     def test_unblock_persists_replays_and_preserves_historical_block(self):
-        from udh.transitions import ConflictError
+        from udh.core.transitions import ConflictError
         for migrated in (True, False):
             with self.subTest(migrated=migrated), tempfile.TemporaryDirectory(dir=BASE) as directory:
                 _, core, run, blocked = self.setup_v3_blocked(directory, migrated=migrated)
@@ -198,11 +198,11 @@ class UnblockOperationTests(unittest.TestCase):
         from io import StringIO
         from contextlib import redirect_stderr, redirect_stdout
         from unittest.mock import Mock, patch
-        from udh.domain import CoreError
+        from udh.core.domain import CoreError
         from udh.operator import main as operator_main
-        from udh.service import CoreService
-        from udh.store import SQLiteStore
-        from udh.transitions import AuthorizationError
+        from udh.core.service import CoreService
+        from udh.core.store import SQLiteStore
+        from udh.core.transitions import AuthorizationError
 
         store = Mock(spec=SQLiteStore)
         service = CoreService(store)
@@ -236,7 +236,7 @@ class UnblockOperationTests(unittest.TestCase):
         from contextlib import closing, contextmanager
         import sqlite3
         from unittest.mock import patch
-        from udh.domain import CoreError
+        from udh.core.domain import CoreError
 
         with tempfile.TemporaryDirectory(dir=BASE) as directory:
             path, core, run, _ = self.setup_v3_blocked(directory)
@@ -280,9 +280,9 @@ class UnblockOperationTests(unittest.TestCase):
     def test_v2_loader_rejects_third_event_even_without_quick_check(self):
         from contextlib import closing
         import sqlite3
-        from udh.domain import CoreError
-        from udh.service import CoreService
-        from udh.store import SQLiteStore
+        from udh.core.domain import CoreError
+        from udh.core.service import CoreService
+        from udh.core.store import SQLiteStore
 
         with tempfile.TemporaryDirectory(dir=BASE) as directory:
             path = Path(directory) / 'state.sqlite'

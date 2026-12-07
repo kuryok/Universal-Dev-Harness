@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from udh.spec_handoff import SnapshotError, snapshot_digest, validate_spec_snapshot
+from udh.discovery.spec_handoff import SnapshotError, snapshot_digest, validate_spec_snapshot
 
 
 CHANGE = 'sample-discovery'
@@ -84,7 +84,7 @@ class SpecHandoffTests(unittest.TestCase):
         docs = artifacts()
         digest = snapshot_digest(CHANGE, docs)
         for approval in (None, ('other', REVISION, digest), (CHANGE, 'draft.2', digest), (CHANGE, REVISION, '0' * 64)):
-            with self.subTest(approval=approval), patch('udh.spec_handoff.subprocess.Popen') as spawn:
+            with self.subTest(approval=approval), patch('udh.discovery.spec_handoff.subprocess.Popen') as spawn:
                 result = validate_spec_snapshot(CHANGE, REVISION, docs, approval=approval,
                                                 cli_path=Path('/missing'), node_dir=Path('/usr/bin'))
                 self.assertEqual(result.code, 'APPROVAL_MISMATCH')
@@ -114,7 +114,7 @@ class SpecHandoffTests(unittest.TestCase):
         for cli, code in cases:
             with self.subTest(code=code):
                 self.assertEqual(self.validate(cli).code, code)
-        with patch('udh.spec_handoff._CLI_TIMEOUT_SECONDS', 0.3):
+        with patch('udh.discovery.spec_handoff._CLI_TIMEOUT_SECONDS', 0.3):
             self.assertEqual(self.validate(self.fake_cli('time.sleep(30)')).code, 'CLI_TIMEOUT')
 
     def test_rejects_snapshot_mutation_during_validation(self):

@@ -21,18 +21,20 @@ if _TESTS_DIR not in sys.path:
 
 from tests.test_provision import WheelOrigin
 from tests.test_ticket_persistence import approved, identity
-from udh import dependency_workflow, migrations, runtime as runtime_module
-from udh.dependency_policy import DependencyPolicyError
-from udh.domain import CoreError
-from udh.handoff import commit_handoff_snapshot, init_core_worktree
-from udh.package_mediator import PackageMediator
-from udh.package_store import (
+from udh.core import migrations
+from udh.dependencies import dependency_workflow
+from udh.execution import runtime as runtime_module
+from udh.dependencies.dependency_policy import DependencyPolicyError
+from udh.core.domain import CoreError
+from udh.execution.handoff import commit_handoff_snapshot, init_core_worktree
+from udh.dependencies.package_mediator import PackageMediator
+from udh.dependencies.package_store import (
     DependencyWorkflowError,
     insert as store_insert,
     request_digest,
     run_lock,
 )
-from udh.runtime import (
+from udh.execution.runtime import (
     DEPENDENCY_BUILD_MAGIC,
     RuntimeIsolationError,
     RuntimeManager,
@@ -40,10 +42,10 @@ from udh.runtime import (
     dependency_container_name,
     read_dependency_build,
 )
-from udh.service import CoreService
-from udh.store import SQLiteStore
-from udh.transitions import ConflictError
-from udh.trust_store import TamperingError, TrustStore
+from udh.core.service import CoreService
+from udh.core.store import SQLiteStore
+from udh.core.transitions import ConflictError
+from udh.core.trust_store import TamperingError, TrustStore
 
 
 def _two_independent_tickets_spec(version='1', digest='b'):

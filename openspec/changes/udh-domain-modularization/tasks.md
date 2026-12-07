@@ -19,7 +19,7 @@ Base: `main` (`bfd6f0f`) · [Proposta completa](proposal.md)
   - Atualizar `PROVISION_LIBRARY` em `udh/execution/runtime.py` para os 5 caminhos sob `core/` e `dependencies/`.
   - Atualizar imports em `runtime/build_image.py` e `runtime/provision_worker.py`.
   - Executar `PYTHONDONTWRITEBYTECODE=1 python3 runtime/build_image.py --target provision` (offline) e confirmar `PROVISION_STDLIB_OK` + atualização de `runtime/provision-image-manifest.json` (sem tocar nos outros 3 manifestos OCI).
-- [ ] **T4 — Atualizar `scripts/dev.py`, todos os testes em `tests/` e guarda estrutural (R4 + R5):**
+- [x] **T4 — Atualizar `scripts/dev.py`, todos os testes em `tests/` e guarda estrutural (R4 + R5):**
   - Atualizar `scripts/dev.py` (`udh.execution.poc`).
   - Atualizar todos os imports, `patch('udh....')`, `run_module('udh....')` e chamadas `-m udh....` em `tests/`.
   - Adicionar `test_udh_top_level_allowlist` em `tests/test_repo_structure.py` (e garantir que `test_app_cli.py` cobre `python3 -m udh.web --help` ou entrypoint preservado).

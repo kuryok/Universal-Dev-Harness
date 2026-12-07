@@ -3,12 +3,12 @@ from unittest.mock import patch
 
 from tests import test_managed_ticket_contract as fixtures
 from tests.test_ticket_persistence import approved
-from udh import migrations
-from udh.domain import CoreError
-from udh.service import CoreService
-from udh.store import SQLiteStore
-from udh.transitions import ConflictError
-from udh.trust_store import TrustStore, TrustStoreError
+from udh.core import migrations
+from udh.core.domain import CoreError
+from udh.core.service import CoreService
+from udh.core.store import SQLiteStore
+from udh.core.transitions import ConflictError
+from udh.core.trust_store import TrustStore, TrustStoreError
 
 
 class ManagedTicketAcceptanceTests(unittest.TestCase):

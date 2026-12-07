@@ -7,8 +7,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from udh import skill_catalog
-from udh.skill_catalog import SkillCatalogError, load_skill, select_skills
+from udh.knowledge import skill_catalog
+from udh.knowledge.skill_catalog import SkillCatalogError, load_skill, select_skills
 
 
 SKILL_ID = 'grill-with-docs-udh'
@@ -154,7 +154,7 @@ class PosixSkillTests(unittest.TestCase):
             asset.parent.mkdir(parents=True, exist_ok=True)
             asset.write_bytes(text.encode('utf-8'))
         reference_path = self.root / reference.relative_path
-        with patch.object(skill_catalog, '__file__', str(self.root / 'udh/skill_catalog.py')):
+        with patch.object(skill_catalog, '__file__', str(self.root / 'udh/knowledge/skill_catalog.py')):
             self.assertEqual(load_skill(SECURITY_ID, phase='REVIEW', stack_profile=profile), loaded)
             reference_path.write_bytes(b'changed')
             with self.assertRaisesRegex(SkillCatalogError, 'SKILL_HASH_MISMATCH'):

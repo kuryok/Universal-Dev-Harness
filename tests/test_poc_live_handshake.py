@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from udh import poc
+from udh.execution import poc
 
 
 class PocLiveHandshakeTests(unittest.TestCase):

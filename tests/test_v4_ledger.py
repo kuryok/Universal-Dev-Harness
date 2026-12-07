@@ -9,11 +9,11 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
 from udh import __main__ as main_cli
-from udh import lifecycle as lifecycle_cli
-from udh.domain import CoreError
-from udh.service import CoreService
-from udh.store import SQLiteStore
-from udh.transitions import ConflictError
+from udh.core import lifecycle as lifecycle_cli
+from udh.core.domain import CoreError
+from udh.core.service import CoreService
+from udh.core.store import SQLiteStore
+from udh.core.transitions import ConflictError
 
 
 HASH64_A = 'a' * 64
