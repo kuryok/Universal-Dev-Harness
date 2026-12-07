@@ -7,7 +7,7 @@ Base: `main` (`bfd6f0f`) · [Proposta completa](proposal.md)
 > **Nota para o orquestrador/implementador:** execute em ordem dentro de `/tmp/udh-wt-udh-modularization`. Não deixe shims soltos na raiz de `udh/`, não coloque imports eager nos `__init__.py` dos subpacotes, não altere `bootstrap/slice1/**` nem os 3 manifestos OCI não-provision, e pare antes de integrar em `main`.
 
 - [x] **T0 — Preparação da worktree e especificação OpenSpec:** criar worktree `/tmp/udh-wt-udh-modularization` (branch `feat/udh-domain-modularization` a partir de `main` `bfd6f0f`) e commitar `proposal.md` + `tasks.md`.
-- [ ] **T1 — Mover módulos de `udh/` para os 9 subpacotes de domínio (R1):**
+- [x] **T1 — Mover módulos de `udh/` para os 9 subpacotes de domínio (R1):**
   - Criar os 8 novos subpacotes (`core`, `discovery`, `planning`, `execution`, `dependencies`, `delivery`, `knowledge`, `web`) com `__init__.py` contendo apenas docstring.
   - Criar `udh/web/__main__.py` (`from .server import main; raise SystemExit(main())`).
   - Executar `git mv` exato dos 41 módulos conforme tabela da Seção 3 de `proposal.md` (zero shims na raiz de `udh/`).
