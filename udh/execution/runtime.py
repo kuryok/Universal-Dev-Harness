@@ -32,7 +32,13 @@ PROVISION_WORKER = '/opt/udh/provision_worker.py'
 PROVISION_LABEL = 'org.udh.runtime.profile'
 PROVISION_BYTES = 129 * 2**20
 PROVISION_JSON_BYTES = 256 * 2**10
-PROVISION_LIBRARY = ('dependency_policy.py', 'domain.py', 'explanations.py')
+PROVISION_LIBRARY = (
+    'core/__init__.py',
+    'core/domain.py',
+    'core/explanations.py',
+    'dependencies/__init__.py',
+    'dependencies/dependency_policy.py',
+)
 _PROVISION_ENV = ('PATH=/usr/bin:/bin', 'HOME=/', 'HOSTNAME=udh-provision', 'container=podman')
 _PYTHON_VERSION = re.compile(r'[0-9]+\.[0-9]+\.[0-9]+(?:(?:a|b|rc)[0-9]+)?')
 _PROBE_PYTHON = (

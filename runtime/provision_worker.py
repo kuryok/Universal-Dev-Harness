@@ -23,12 +23,12 @@ if __name__ == '__main__':
     # O modo -I ignora o diretório do script. Somente a cópia fixa de T1 entra no sys.path.
     sys.path.insert(0, '/opt/udh/provision_lib')
 
-from udh.dependency_policy import (
+from udh.dependencies.dependency_policy import (
     DependencyPolicyError, _parse_wheel_tags, get_builtin_dependency_profile, normalize_package_name,
     parse_strict_version, parse_untrusted_manifest, parse_version_specifier, pep440_key,
     validate_lockfile, version_satisfies_specifier,
 )
-from udh.domain import require_canonical_uuid, strict_json_loads
+from udh.core.domain import require_canonical_uuid, strict_json_loads
 
 MIB = 2**20
 JSON_LIMIT = 256 * 2**10

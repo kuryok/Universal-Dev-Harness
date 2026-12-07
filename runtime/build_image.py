@@ -591,7 +591,7 @@ def build_artifact_image(
 def build_provision_image() -> dict:
     """Empacota Python stdlib e o worker, sem utilitários de uma imagem base."""
     sys.path.insert(0, str(ROOT))
-    from udh.runtime import (
+    from udh.execution.runtime import (
         DEFAULT_PROVISION_MANIFEST_PATH, PROVISION_LIBRARY, PROVISION_REPO, PROVISION_WORKER,
         ProvisionImageManifest, RuntimeManager, _provision_podman_env,
     )

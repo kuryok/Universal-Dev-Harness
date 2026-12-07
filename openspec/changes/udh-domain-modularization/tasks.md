@@ -15,7 +15,7 @@ Base: `main` (`bfd6f0f`) · [Proposta completa](proposal.md)
   - Atualizar todos os imports em `udh/` (incluindo imports tardios dentro de métodos e apenas as linhas de import em `udh/__main__.py` e `udh/operator.py`).
   - Corrigir `__file__` em `udh/knowledge/skill_catalog.py`, `udh/discovery/discovery_flow.py` e `udh/execution/runtime.py` (`parents[2]` para raiz do repo e `UDH_ROOT = Path(__file__).resolve().parents[1]` para `PROVISION_LIBRARY`).
   - Validar que todos os módulos de `udh/` compilam e importam sem erros nem ciclos (`python3 -m compileall -q udh`).
-- [ ] **T3 — Atualizar acoplamento `provision` e reconstruir imagem OCI `provision` offline (R3):**
+- [x] **T3 — Atualizar acoplamento `provision` e reconstruir imagem OCI `provision` offline (R3):**
   - Atualizar `PROVISION_LIBRARY` em `udh/execution/runtime.py` para os 5 caminhos sob `core/` e `dependencies/`.
   - Atualizar imports em `runtime/build_image.py` e `runtime/provision_worker.py`.
   - Executar `PYTHONDONTWRITEBYTECODE=1 python3 runtime/build_image.py --target provision` (offline) e confirmar `PROVISION_STDLIB_OK` + atualização de `runtime/provision-image-manifest.json` (sem tocar nos outros 3 manifestos OCI).

@@ -9,7 +9,7 @@ from pathlib import Path
 import time
 from types import MappingProxyType
 
-from .adapters import AgentExecutionResult
+from ..adapters import AgentExecutionResult
 from ..adapters.opencode import DEFAULT_OPENCODE_LIMITS, OpenCodeAdapter
 from ..adapters.pi import PiAdapter
 from ..core.domain import CoreError, require_sha256, require_text, strict_json_loads
