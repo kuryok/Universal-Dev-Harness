@@ -40,11 +40,11 @@ Nenhuma tecnologia da lista é tratada como decisão fechada. Cada opção foi a
 | **Playwright** | Alta — E2E real no navegador contra `GuidedWebServer` verificando `B1.7`, CSP, isolamento `p-<id>.localhost` e fluxos completos | Requer binário local do navegador em ambiente de teste (já há precedente de checagem offline em Firefox) | Médio (infra de CI/WSL2) | **Adotar (Fase 1 para smoke/segurança E2E)** |
 | **React Flow (`@xyflow/react`)** | Média-alta — excelente para visualizar DAG de tickets (`ticket_plans`), dependências e status `F-05` | **Atenção CSP:** usa estilos CSS estáticos + transforms via CSSOM; validar em navegador real sob `style-src 'self'` (sem `'unsafe-inline'`) | Médio (~60–90 KiB gzip, lazy-loaded) | **Adotar na Fase 2 (lazy-load ao expor `/api/plans/*`)** |
 | **Dockview** | Média — útil **apenas** no Modo Engenharia para painéis acopláveis/redimensionáveis (editor, terminal de logs, preview, DAG) | **Atenção CSP:** validar estilos dinâmicos sob `style-src 'self'`; **desnecessário** no Modo Guiado (onde layout linear simples reduz carga cognitiva `UX-04`) | Médio (~45 KiB gzip + complexidade de persistência de layout) | **Adiar para Fase 3 (Modo Engenharia) ou substituir por split-panes simples (`react-resizable-panels`) na Fase 2** |
-| **Monaco Editor** | Média — útil para inspeção/diff/edição de código e documentos OpenSpec no Modo Engenharia | **Restrição severa de CSP e peso:** bundle ~2–5 MiB; workers exigem `worker-src 'self'` (sem `blob:`) e estilos dinâmicos frequentemente conflitam com `style-src 'self'` restritiva de `udh/web.py:127`! | **Alto** (peso + empacotamento offline de workers + CSP) | **Adiar para Fase 3 (lazy-load dedicado) — avaliar CodeMirror 6 como alternativa mais leve e mais amigável a CSP estrita** |
+| **Monaco Editor** | Média — útil para inspeção/diff/edição de código e documentos OpenSpec no Modo Engenharia | **Restrição severa de CSP e peso:** bundle ~2–5 MiB; workers exigem `worker-src 'self'` (sem `blob:`) e estilos dinâmicos frequentemente conflitam com `style-src 'self'` restritiva de `udh/web/server.py:127`! | **Alto** (peso + empacotamento offline de workers + CSP) | **Adiar para Fase 3 (lazy-load dedicado) — avaliar CodeMirror 6 como alternativa mais leve e mais amigável a CSP estrita** |
 | **AI Elements** | Baixa no curto prazo — componentes prontos de chat agêntico (mensagens, blocos de raciocínio/ferramentas) | **Risco de acoplamento:** ecossistema voltado a Vercel AI SDK/Next.js; não usar runtime do Vercel AI SDK nem dependências externas; só aproveitar templates visuais copiados e adaptados ao contrato UDH se/quando existir chat no backend | Médio (risco de acoplamento e manutenção de fork) | **Opcional / Adiar para Fase 4** (quando chat contextual existir no backend); na Fase 2 usar componentes simples próprios em `shadcn/ui` para rodadas `DISC-01` |
 
-### Alerta Específico sobre CSP (`udh/web.py:124-135`)
-A CSP atual da UI em `udh/web.py:124-135` define:
+### Alerta Específico sobre CSP (`udh/web/server.py:124-135`)
+A CSP atual da UI em `udh/web/server.py:124-135` define:
 `default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; frame-src http://*.localhost:<port>`
 - **Impacto prático:** Qualquer biblioteca que injete `<style>` via JS sem nonce, carregue Web Workers via `blob:` (padrão de Monaco) ou use `data:` URIs em ícones/imagens será bloqueada pelo navegador. Qualquer ajuste de CSP (ex.: `worker-src 'self'`) exigirá **change OpenSpec aprovado no backend** e justificativa de segurança explícita.
 
@@ -58,7 +58,7 @@ A interface organiza-se em **dois perfis de visualização sobre o mesmo núcleo
 
 | # | Área Funcional | Modo Guiado | Modo Engenharia | Disponibilidade no Backend Hoje |
 |---|---|---|---|---|
-| 1 | **Projetos e Workspaces** | Seletor simples de projeto/pasta | Switcher multi-projeto + metadados (`db_path`, `git_dir`, `trust_store`) | `NOT_IMPLEMENTED` (hoje 1 DB/store por processo `udh.web`) |
+| 1 | **Projetos e Workspaces** | Seletor simples de projeto/pasta | Switcher multi-projeto + metadados (`db_path`, `git_dir`, `trust_store`) | `NOT_IMPLEMENTED` (hoje 1 DB/store por processo `udh.web.server`) |
 | 2 | **Explorador de Arquivos** | Oculto (apenas resumo de arquivos afetados) | Árvore de arquivos + busca + visualização somente leitura / edição controlada | `NOT_IMPLEMENTED` para workspace (`project_docs.py` cobre só `docs/`) |
 | 3 | **Git, Branches, Worktrees e Checkpoints** | Botão "Pontos de recuperação" (checkpoints `F-03`) | Timeline de checkpoints `F-03`, status `git_dir` externo, diff entre commits, branches/worktrees | `PARTIAL` (checkpoints existem em `GET /api/runs/{id}`; Git UI `NOT_IMPLEMENTED`) |
 | 4 | **Documentos OpenSpec** | Leitura guiada da proposta/requisitos em linguagem clara | Visualizador de `proposal.md`/`tasks.md`/`specs/`, hash `spec_sha256` e validação `spec_handoff` | Backend `IMPLEMENTED_VERIFIED` (`spec_handoff`), **sem HTTP** |
@@ -97,7 +97,7 @@ frontend/                          # Isolado de udh/ (preserva regra: somente .p
     │   ├── errors.ts              # UdhApiError tipado com ADR-025 ExplanationCard
     │   ├── schemas/               # Schemas Zod separados: existing/ vs proposed/
     │   │   ├── common.ts          # UUID, SHA-256, ExplanationCard, TrustBoundary
-    │   │   ├── existing.ts        # Contratos ativos de udh/web.py (Seção A)
+    │   │   ├── existing.ts        # Contratos ativos de udh/web/server.py (Seção A)
     │   │   └── proposed.ts        # Contratos propostos (Seção C, marcados com feature flags)
     │   └── endpoints/             # Funções puras tipadas por domínio (runs, preview, plans, ...)
     ├── hooks/                     # Hooks TanStack Query (useOverview, useRunDetail, useStartRun, ...)
@@ -124,7 +124,7 @@ frontend/                          # Isolado de udh/ (preserva regra: somente .p
     └── mocks/
         ├── browser.ts             # Worker MSW (carregado apenas em VITE_ENABLE_MSW=true dev)
         ├── server.ts              # Servidor MSW para Vitest
-        ├── handlers.existing.ts   # Mocks fiéis aos 12 endpoints reais de udh/web.py
+        ├── handlers.existing.ts   # Mocks fiéis aos 12 endpoints reais de udh/web/server.py
         └── handlers.proposed.ts   # Mocks claramente marcados para contratos propostos (Seção C)
 ```
 
@@ -158,7 +158,7 @@ frontend/                          # Isolado de udh/ (preserva regra: somente .p
 
 ### 5.4 Tratamento Padronizado de Erros (`ADR-025`)
 Todo erro de API é convertido em `UdhApiError` com `status`, `reasonCode`, `message` e `explanation`:
-- **`401 TOKEN_REQUIRED` / `403 TOKEN_INVALID`:** exibe tela de sessão expirada/desconectada orientando o usuário a reabrir o link local gerado pelo comando `udh.web` (sem pedir senha inventada).
+- **`401 TOKEN_REQUIRED` / `403 TOKEN_INVALID`:** exibe tela de sessão expirada/desconectada orientando o usuário a reabrir o link local gerado pelo comando `udh.web.server` (sem pedir senha inventada).
 - **`409 STATE_CONFLICT`:** renderiza card `ADR-025` explicando mudança de revisão/estado e oferece botão único **"Atualizar estado do Core"** (`queryClient.invalidateQueries`).
 - **`421 INVALID_HOST` / `403 ORIGIN_DENIED`:** alerta crítico de segurança de origem local.
 - **`503` (limite de 32 conexões):** backoff exponencial curto com aviso não intrusivo.
@@ -170,7 +170,7 @@ Todo erro de API é convertido em `UdhApiError` com `status`, `reasonCode`, `mes
 
 ### 6.1 Mocks Orientados a Contrato (`MSW`)
 - **Separação rigorosa de 2 conjuntos de handlers:**
-  1. `handlers.existing.ts`: espelha exatamente os 12 endpoints reais de `udh/web.py`, validando `X-UDH-Token`, `expected_revision`, `request_id` e retornando o mesmo envelope `ADR-025`.
+  1. `handlers.existing.ts`: espelha exatamente os 12 endpoints reais de `udh/web/server.py`, validando `X-UDH-Token`, `expected_revision`, `request_id` e retornando o mesmo envelope `ADR-025`.
   2. `handlers.proposed.ts`: simula endpoints propostos da Seção C para validação visual/UX antecipada, protegido por flag explícita (`VITE_MOCK_PROPOSED=true`) e exibindo banner permanente *"MODO SIMULADO — CONTRATO PROPOSTO NÃO IMPLEMENTADO NO CORE"* para impedir confusão entre simulação e backend real.
 
 ### 6.2 Pirâmide de Testes do Frontend (Proposta)
@@ -188,9 +188,9 @@ Todo erro de API é convertido em `UdhApiError` com `status`, `reasonCode`, `mes
 Para respeitar integralmente a arquitetura local-first e a regra de **somente `.py` sob `udh/`**:
 1. **Desenvolvimento:** `vite dev` roda localmente com proxy de `/api/*` para `http://127.0.0.1:<core-port>` (ou abrindo direto via build local), sem dependência de rede externa.
 2. **Build de produção:** `npm run build` / `pnpm build` gera artefatos estáticos determinísticos em `frontend/dist/` (`index.html` + `assets/*.js` + `assets/*.css`, sem sourcemaps expostos em produção, sem fontes remotas).
-3. **Servir via `udh/web.py` (Proposta para Change OpenSpec futuro):**
+3. **Servir via `udh/web/server.py` (Proposta para Change OpenSpec futuro):**
    - Adicionar parâmetro opcional `frontend_dist_dir: Path | None` em `GuidedWebServer` (e flag `--frontend-dist` na CLI), com validação anti-symlink/anti-traversal (mesmo padrão seguro de `project_docs.py`) servindo arquivos estáticos de `frontend/dist/` sob os mesmos cabeçalhos `B1.7` e CSP rigorosa.
-   - Quando `--frontend-dist` não for fornecido, `udh/web.py` mantém fallback íntegro para `udh/web_ui.py` (`B1.7` mínimo), garantindo **zero quebra de retrocompatibilidade** nos testes existentes (`tests/test_guided_ui.py`).
+   - Quando `--frontend-dist` não for fornecido, `udh/web/server.py` mantém fallback íntegro para `udh/web/ui.py` (`B1.7` mínimo), garantindo **zero quebra de retrocompatibilidade** nos testes existentes (`tests/test_guided_ui.py`).
 4. **Caminho de entrega incremental:**
-   - **Etapa 1 (Imediata após aprovação da arquitetura):** Shell React/TS/Vite + `shadcn/ui` + TanStack Query + Zustand + Zod integrado **exclusivamente** aos 12 endpoints reais de `udh/web.py` (substituindo/complementando `web_ui.py` sem precisar alterar o backend primeiro).
+   - **Etapa 1 (Imediata após aprovação da arquitetura):** Shell React/TS/Vite + `shadcn/ui` + TanStack Query + Zustand + Zod integrado **exclusivamente** aos 12 endpoints reais de `udh/web/server.py` (substituindo/complementando `web_ui.py` sem precisar alterar o backend primeiro).
    - **Etapa 2:** Expandir UI conforme cada change OpenSpec de exposição HTTP no backend for aprovado e integrado em `main` (ver sequência sugerida no relatório final e em [FRONTEND-INTEGRATION-MATRIX.md](./FRONTEND-INTEGRATION-MATRIX.md)).

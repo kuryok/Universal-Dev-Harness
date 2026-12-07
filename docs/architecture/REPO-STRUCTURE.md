@@ -1,6 +1,6 @@
 # Contrato Estrutural do Repositório (`REPO-STRUCTURE`)
 
-Este documento define a organização oficial de diretórios e arquivos do **Universal Dev Harness (UDH)**, as fronteiras entre Core, runtime, documentação, testes e legado congelado, e as regras verificadas automaticamente por `tests/test_repo_structure.py`.
+Este documento define a organização oficial de diretórios e arquivos do **Universal Dev Harness (UDH)**, as fronteiras entre Core, runtime, documentação, testes e legado congelado, e as regras verificadas automaticamente por [tests/test_repo_structure.py](../../tests/test_repo_structure.py).
 
 ## 1. Allowlist da raiz do repositório
 
@@ -16,7 +16,7 @@ Somente os itens listados abaixo (além de metadados locais `.git/` e caches ign
 | `.gitignore` | Arquivo | Exclusões locais de bytecode (`__pycache__/`, `*.pyc`, `*.pyo`) |
 | `.gitattributes` | Arquivo | Normalização `eol=lf` para assets sensíveis a digest |
 | [bin/](../../bin/) | Pasta | Launchers executáveis do aplicativo (`bin/udh`, 100% Python 3 stdlib) |
-| [udh/](../../udh/) | Pasta | Core Python determinístico (100% `.py` regulares, stdlib-only) |
+| [udh/](../../udh/) | Pasta | Core Python determinístico (100% `.py` regulares, stdlib-only, modularizado em 9 subpacotes) |
 | [runtime/](../../runtime/) | Pasta | Containerfiles, manifestos OCI fixados por digest e workers isolados |
 | [scripts/](../../scripts/) | Pasta | Scripts de desenvolvimento e verificação (`scripts/dev.py`, stdlib-only) |
 | [tests/](../../tests/) | Pasta | Suíte complementar de testes (`unittest`) e guarda estrutural |
@@ -31,7 +31,7 @@ Qualquer arquivo solto fora dessa lista (como relatórios temporários, notas av
 ## 2. Papel das pastas principais e subpastas de `docs/`
 
 - **`bin/`**: contém o launcher executável `./bin/udh` (sem necessidade de `pip install`, `setuptools` ou `venv`), delegando para `udh.app:main`.
-- **`udh/`**: pacote único do Core na raiz do repositório. Contém a máquina de estados SQLite, políticas, Runtime Manager, Gateway, TrustStore, Executor, descoberta, loop limitado, dependências offline e entrypoint `udh/app.py`.
+- **`udh/`**: pacote único do Core na raiz do repositório, organizado em 4 entrypoints no topo (`__init__.py`, `__main__.py`, `app.py`, `operator.py`) e 9 subpacotes de domínio (`core`, `discovery`, `planning`, `execution`, `adapters`, `dependencies`, `delivery`, `knowledge`, `web`).
 - **`runtime/`**: infraestrutura OCI rootless offline (imagens `pi`, `opencode`, `artifact-only` e `provision`), `build_image.py` e manifestos `*.json` fixados por digest.
 - **`scripts/`**: utilitários de engenharia sem dependências externas; `scripts/dev.py` centraliza execução de `structure`, `test`, `conformance`, `pocs`, `images` e `web`.
 - **`tests/`**: suíte complementar `unittest` executada com `PYTHONDONTWRITEBYTECODE=1`.
@@ -41,11 +41,31 @@ Qualquer arquivo solto fora dessa lista (como relatórios temporários, notas av
 - **`docs/legacy/`**: abriga artefatos históricos e descartáveis da Slice 0 ([índice e redirecionamentos](../legacy/README.md)). Novos artefatos obsoletos devem ser arquivados aqui.
 - **`bootstrap/slice1/`**: harness e selos congelados `v1–v6` para regressão dos 50 testes de aceite selados.
 
-## 3. Regras arquiteturais permanentes
+## 3. Estrutura interna de `udh/` e tabela de mapeamento
 
-1. **`udh/` na raiz, `.py`-only e stdlib-only:** não mover `udh/` para `src/` (o harness congelado em `bootstrap/slice1/integrate_block.py` e `bootstrap/slice1/integrate_policy.py` inspeciona `udh/*.py` via `git ls-tree`). Todos os arquivos sob `udh/` (exceto `__pycache__/`) devem ser arquivos regulares `.py`, com zero symlinks, zero assets web/JSON/Markdown soltos e zero dependências externas.
+O primeiro nível de `udh/` (ignorado `__pycache__/`) é fechado por `test_udh_top_level_allowlist` e contém **exatamente**:
+- **4 arquivos de topo:** `__init__.py`, `__main__.py`, `app.py`, `operator.py` (proibidos novos arquivos soltos ou shims de compatibilidade na raiz de `udh/`).
+- **9 subpacotes:** `core/`, `discovery/`, `planning/`, `execution/`, `adapters/`, `dependencies/`, `delivery/`, `knowledge/`, `web/`. Os `__init__.py` dos subpacotes de domínio (exceto `adapters/__init__.py`) contêm apenas docstring, sem imports eager.
+- **Entrypoint web preservado:** `python3 -m udh.web` permanece funcional via `udh/web/__main__.py`.
+
+| Domínio / Subpacote | Módulos canônicos | Caminho histórico anterior |
+|---|---|---|
+| **Topo `udh/`** | `__init__.py`, `__main__.py`, `app.py`, `operator.py` | *(mantidos no topo)* |
+| **`udh/core/`** | `domain.py`, `store.py`, `migrations.py`, `transitions.py`, `lifecycle.py`, `policy.py`, `service.py`, `explanations.py`, `trust_store.py` | `udh/<modulo>.py` |
+| **`udh/discovery/`** | `discovery.py`, `discovery_flow.py`, `discovery_session.py`, `spec_handoff.py` | `udh/<modulo>.py` |
+| **`udh/planning/`** | `ticket_plan.py`, `ticket_store.py`, `ticket_contract.py`, `ticket_handoff.py`, `ticket_acceptance.py`, `plan_orchestrator.py` | `udh/<modulo>.py` |
+| **`udh/execution/`** | `runtime.py`, `gateway.py`, `executor.py`, `execution_loop.py`, `handoff.py`, `doctor.py`, `poc.py` | `udh/<modulo>.py` |
+| **`udh/adapters/`** | `__init__.py`, `pi.py`, `opencode.py` | `udh/adapters/<modulo>.py` *(mantidos)* |
+| **`udh/dependencies/`** | `dependency_policy.py`, `dependency_workflow.py`, `package_mediator.py`, `package_store.py`, `provision.py` | `udh/<modulo>.py` |
+| **`udh/delivery/`** | `preview.py`, `smoke.py`, `protected_app.py`, `export_delivery.py` | `udh/<modulo>.py` |
+| **`udh/knowledge/`** | `project_docs.py`, `pdf_extract.py`, `skill_catalog.py`, `reference_context.py` | `udh/<modulo>.py` |
+| **`udh/web/`** | `server.py`, `ui.py`, `__main__.py` *(novo)* | `udh/web.py`, `udh/web_ui.py` |
+
+## 4. Regras arquiteturais permanentes
+
+1. **`udh/` na raiz, `.py`-only e stdlib-only:** não mover `udh/` para `src/` (o harness congelado em `bootstrap/slice1/integrate_block.py` e `bootstrap/slice1/integrate_policy.py` inspeciona `udh/**/*.py` via `git ls-tree`). Todos os arquivos sob `udh/` (exceto `__pycache__/`) devem ser arquivos regulares `.py`, com zero symlinks, zero assets web/JSON/Markdown soltos e zero dependências externas.
 2. **`bootstrap/slice1/` congelado:** não adicionar novos gates, selos (`v7+`) nem editar testes ou controladores sob `bootstrap/slice1/`.
 3. **Destinação disciplinada de documentos:** documentos de arquitetura vão para `docs/architecture/`; análises e contratos de frontend para `docs/frontend/`; registros ou protótipos obsoletos para `docs/legacy/`.
 4. **Limite de evidências no Git (`<= 32 KiB`):** resumos `verification-summary.json` e demais evidências commitadas em JSON devem permanecer `<= 32 KiB` (`32768` bytes); nunca commitar relatórios crus pesados.
 5. **Zero dependência de `make`, `pip` ou pacotes externos:** o Core, `./bin/udh`, `python3 -m udh.app` e `scripts/dev.py` operam exclusivamente com Python 3 stdlib (`>= 3.11`).
-6. **Preservação de arquivos protegidos:** `udh/__main__.py`, `udh/operator.py`, `udh/policy.py`, `udh/web.py` e `runtime/*.json` permanecem preservados fora de changes próprios aprovados.
+6. **Preservação de arquivos protegidos:** `udh/__main__.py`, `udh/operator.py`, `udh/core/policy.py`, `udh/web/server.py` e `runtime/*.json` permanecem preservados fora de changes próprios aprovados.

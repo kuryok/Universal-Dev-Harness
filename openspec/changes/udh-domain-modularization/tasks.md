@@ -24,7 +24,7 @@ Base: `main` (`bfd6f0f`) · [Proposta completa](proposal.md)
   - Atualizar todos os imports, `patch('udh....')`, `run_module('udh....')` e chamadas `-m udh....` em `tests/`.
   - Adicionar `test_udh_top_level_allowlist` em `tests/test_repo_structure.py` (e garantir que `test_app_cli.py` cobre `python3 -m udh.web --help` ou entrypoint preservado).
   - Verificar via `grep` que não restam referências órfãs a módulos antigos `udh.<modulo_movido>` em `udh/`, `tests/`, `scripts/` ou `runtime/`.
-- [ ] **T5 — Sincronização documental completa (R6):**
+- [x] **T5 — Sincronização documental completa (R6):**
   - Atualizar `docs/architecture/REPO-STRUCTURE.md` (nova árvore de `udh/` com os 9 subpacotes + allowlist do topo de `udh/` + tabela de mapeamento).
   - Atualizar links e caminhos em `README.md`, `AGENTS.md`, `STATE.md` (`<= 60` linhas / `<= 450` palavras), `MEMORY.md` (`<= 35` linhas / `<= 300` palavras), `openspec/project.md` e `docs/frontend/*.md`.
 - [ ] **T6 — Verificação integral sobre o commit candidato:**
