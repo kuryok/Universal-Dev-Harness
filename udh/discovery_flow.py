@@ -162,7 +162,7 @@ def _artifacts(draft):
 
 
 class DiscoveryFlow:
-    """Operações para o chamador local confiável; estado persistido em SQLite v9."""
+    """Operações para o chamador local confiável; estado persistido em SQLite v9+."""
 
     def __init__(self, store, config: DiscoveryConfig):
         if not isinstance(config, DiscoveryConfig):
@@ -173,8 +173,8 @@ class DiscoveryFlow:
     def _transaction(self, *, write=False):
         with self._store._connection('rw' if write else 'ro') as db:
             db.execute('BEGIN IMMEDIATE' if write else 'BEGIN')
-            if self._store._validate_schema(db) != 9:
-                raise DiscoveryFlowError('Sessões de descoberta requerem migração explícita para SQLite v9.')
+            if self._store._validate_schema(db) < 9:
+                raise DiscoveryFlowError('Sessões de descoberta requerem migração explícita para SQLite v9 ou superior.')
             yield db
             db.commit()
 

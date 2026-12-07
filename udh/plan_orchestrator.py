@@ -1711,7 +1711,7 @@ class PlanOrchestrator:
         approval_revision: int,
         plan_sha256: str,
         budget: ExecutionBudget | None = None,
-        stack_profile: str = 'python3-stdlib-v1',
+        stack_profile: str = 'python3-stdlib-web-v1',
         allowed_tools_by_adapter: Mapping[str, Sequence[str]] | None = None,
         context_refs_by_ticket: Mapping[str, Mapping] | None = None,
         gateway_config_factory: Callable[..., GatewayConfig] | None = None,

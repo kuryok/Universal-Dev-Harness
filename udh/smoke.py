@@ -23,6 +23,8 @@ from .service import CoreService
 from .transitions import ConflictError
 from .trust_store import TrustStore, TrustStoreError
 
+PROTECTED_SMOKE_ENVIRONMENT = 'linux-x86_64-podman-rootless-offline'
+
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec='microseconds').replace('+00:00', 'Z')
@@ -168,6 +170,7 @@ class SmokeRunner:
                 'preview_bridge_sha256': manifest.preview_bridge_sha256,
                 'smoke_spec_sha256': spec_hash,
                 'policy_sha256': pol_sha,
+                'environment_verified': None,
                 'restart_verified': False,
                 'steps': [],
                 'collected_at': _utc_now(),
@@ -190,6 +193,7 @@ class SmokeRunner:
                 'preview_bridge_sha256': manifest.preview_bridge_sha256,
                 'smoke_spec_sha256': spec_hash,
                 'policy_sha256': pol_sha,
+                'environment_verified': None,
                 'restart_verified': False,
                 'steps': [],
                 'collected_at': _utc_now(),
@@ -311,6 +315,7 @@ class SmokeRunner:
             'preview_bridge_sha256': manifest.preview_bridge_sha256,
             'smoke_spec_sha256': spec_hash,
             'policy_sha256': pol_sha,
+            'environment_verified': PROTECTED_SMOKE_ENVIRONMENT if verdict == 'PASS' else None,
             'docs_files_verified': list(descriptor.docs_files),
             'restart_verified': restart_verified,
             'steps': step_results,

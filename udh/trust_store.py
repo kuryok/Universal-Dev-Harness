@@ -636,7 +636,7 @@ class TrustStore:
         self,
         source_dir: Path,
         *,
-        stack_profile: str = 'python3-stdlib-v1',
+        stack_profile: str = 'python3-stdlib-web-v1',
         commit_sha: str | None = None,
     ) -> dict:
         self.assert_disjoint_from(source_dir)
@@ -655,6 +655,11 @@ class TrustStore:
 
         if manifest_file.exists():
             _tree, existing = self.verify_artifact(artifact_digest)
+            if existing.get('stack_profile') != stack_profile:
+                raise TrustStoreError(
+                    f'Artefato {artifact_digest} já promovido com stack_profile '
+                    f'{existing.get("stack_profile")!r} (solicitado: {stack_profile!r}).'
+                )
             return existing
 
         tmp_root = self.root / 'artifacts' / f'.tmp-{artifact_digest}-{os.getpid()}'

@@ -1705,7 +1705,7 @@ class PlanOrchestratorUnitTests(unittest.TestCase):
         clean_head = verify_worktree_clean(self.git_dir, self.ws)['head_commit_sha']
         promo = self.core.promote_run_artifact(
             int_id, f'orch-int-promo:{int_id}:{inprog_rev}', self.ws,
-            trust_store=self.trust, stack_profile='python3-stdlib-v1', commit_sha=clean_head,
+            trust_store=self.trust, stack_profile='python3-stdlib-web-v1', commit_sha=clean_head,
         )
         art_digest = promo['artifact_manifest']['artifact_digest']
         f05_req = f'orch-int-f05:{int_id}:{inprog_rev}:{self.at_int_msha[:12]}'
@@ -1742,7 +1742,7 @@ class PlanOrchestratorUnitTests(unittest.TestCase):
         inprog_rev2 = rev_s + 2
         self.core.promote_run_artifact(
             int_id, f'orch-int-promo:{int_id}:{inprog_rev2}', self.ws,
-            trust_store=self.trust, stack_profile='python3-stdlib-v1', commit_sha=clean_head,
+            trust_store=self.trust, stack_profile='python3-stdlib-web-v1', commit_sha=clean_head,
         )
         TrustedExecutor(
             core_service=self.core, trust_store=self.trust,
