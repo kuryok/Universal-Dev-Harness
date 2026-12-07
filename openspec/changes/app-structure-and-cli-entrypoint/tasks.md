@@ -19,7 +19,7 @@ Base: `main` (`e9ff808`) · [Proposta completa](proposal.md)
 - [x] **T2 — Contrato de estrutura e empacotamento PEP 621 (R2 + R3):**
   - Criar `docs/architecture/REPO-STRUCTURE.md` documentando allowlist da raiz, papel de cada pasta (incluindo futuras `frontend/` e `contracts/`) e regras invioláveis (`udh/` `.py`-only, `bootstrap/slice1/` congelado, limite `<= 32 KiB`, stdlib-only).
   - Criar `pyproject.toml` válido em `tomllib` (`dependencies = []`, `[project.scripts] udh = "udh.app:main"`).
-- [ ] **T3 — Entrypoint unificado de aplicação e launcher stdlib (R4):**
+- [x] **T3 — Entrypoint unificado de aplicação e launcher stdlib (R4):**
   - Implementar `udh/app.py` (100% stdlib) com `default_data_dir()`, `resolve_paths()` e subcomandos `version`, `init`, `status` (somente leitura, sem criar DB), `doctor` e `web` (loopback `127.0.0.1`, init automático v4 preservando bancos v4–v13 existentes).
   - Criar `bin/udh` (`chmod 0755`, `#!/usr/bin/env python3`, `sys.dont_write_bytecode = True`) delegando para `udh.app:main`.
 - [ ] **T4 — Runner de desenvolvimento stdlib-only (R5):**

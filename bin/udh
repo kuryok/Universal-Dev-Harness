@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+"""Launcher executável 100% Python 3 stdlib para a CLI unificada do UDH."""
+from pathlib import Path
+import sys
+
+sys.dont_write_bytecode = True
+
+_REPO_ROOT = str(Path(__file__).resolve().parents[1])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from udh.app import main
+
+if __name__ == '__main__':
+    raise SystemExit(main())
