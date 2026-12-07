@@ -24,7 +24,7 @@ Base: `main` (`e9ff808`) · [Proposta completa](proposal.md)
   - Criar `bin/udh` (`chmod 0755`, `#!/usr/bin/env python3`, `sys.dont_write_bytecode = True`) delegando para `udh.app:main`.
 - [x] **T4 — Runner de desenvolvimento stdlib-only (R5):**
   - Implementar `scripts/dev.py` (`#!/usr/bin/env python3`, 100% stdlib) com subcomandos `test`, `structure`, `conformance`, `pocs`, `images` e `web`, propagando `returncode`.
-- [ ] **T5 — Testes focados e guarda estrutural (R6):**
+- [x] **T5 — Testes focados e guarda estrutural (R6):**
   - Criar `tests/test_repo_structure.py` (allowlist da raiz, `udh/` somente `.py` regulares, presença dos arquivos obrigatórios e do arquivo legado, SHA-256 dos 4 documentos históricos, validação `tomllib` de `pyproject.toml` e zero links Markdown locais quebrados nos docs ativos).
   - Criar `tests/test_app_cli.py` cobrindo `default_data_dir`, `resolve_paths`, `version`, `status` read-only, `init`, `doctor` (exit `0`/`3`), erros de argumento (exit `2`), ciclo `web` em porta `0` (inclusive preservando DB existente v4–v13) e execução real via subprocess de `bin/udh` e `scripts/dev.py`.
 - [ ] **T6 — Sincronização dos documentos ativos (R7):**

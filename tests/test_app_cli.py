@@ -1,0 +1,268 @@
+"""Testes focados para o entrypoint unificado udh.app, bin/udh e scripts/dev.py."""
+from contextlib import redirect_stderr, redirect_stdout
+import io
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import urllib.request
+
+from udh import app as app_cli
+from udh.service import CoreService
+from udh.store import SQLiteStore
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+BIN_UDH = REPO_ROOT / 'bin' / 'udh'
+DEV_SCRIPT = REPO_ROOT / 'scripts' / 'dev.py'
+_READY_URL_RE = re.compile(r'http://127\.0\.0\.1:(\d+)/#token=([^\s]+)')
+
+
+class AppCliTests(unittest.TestCase):
+    def test_default_data_dir_respects_xdg_and_fallback(self):
+        with patch.dict(os.environ, {'XDG_DATA_HOME': '/tmp/udh-xdg-test'}, clear=False):
+            self.assertEqual(app_cli.default_data_dir(), Path('/tmp/udh-xdg-test/udh'))
+        with patch.dict(os.environ, {'XDG_DATA_HOME': '   '}, clear=False):
+            self.assertEqual(app_cli.default_data_dir(), Path.home() / '.local' / 'share' / 'udh')
+        env_without_xdg = {k: v for k, v in os.environ.items() if k != 'XDG_DATA_HOME'}
+        with patch.dict(os.environ, env_without_xdg, clear=True):
+            self.assertEqual(app_cli.default_data_dir(), Path.home() / '.local' / 'share' / 'udh')
+
+    def test_resolve_paths_precedence(self):
+        with patch.dict(os.environ, {'XDG_DATA_HOME': '/tmp/udh-xdg-base'}, clear=False):
+            db_default, store_default = app_cli.resolve_paths()
+            self.assertEqual(db_default, Path('/tmp/udh-xdg-base/udh/udh.sqlite'))
+            self.assertEqual(store_default, Path('/tmp/udh-xdg-base/udh/trust_store'))
+
+        db_dd, store_dd = app_cli.resolve_paths(data_dir='/tmp/custom-dd')
+        self.assertEqual(db_dd, Path('/tmp/custom-dd/udh.sqlite'))
+        self.assertEqual(store_dd, Path('/tmp/custom-dd/trust_store'))
+
+        db_ov, store_ov = app_cli.resolve_paths(
+            data_dir='/tmp/custom-dd',
+            db='/tmp/explicit.sqlite',
+            store='/tmp/explicit-store',
+        )
+        self.assertEqual(db_ov, Path('/tmp/explicit.sqlite'))
+        self.assertEqual(store_ov, Path('/tmp/explicit-store'))
+
+    def test_version_command(self):
+        stdout = io.StringIO()
+        with redirect_stdout(stdout):
+            rc = app_cli.main(['version'])
+        self.assertEqual(rc, 0)
+        payload = json.loads(stdout.getvalue())
+        self.assertEqual(payload['name'], app_cli.APP_NAME)
+        self.assertEqual(payload['version'], app_cli.APP_VERSION)
+        self.assertTrue(payload['core_stdlib_only'])
+        self.assertIsInstance(payload['python_version'], str)
+
+    def test_status_is_strictly_read_only_when_empty(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            missing_dir = Path(tmpdir) / 'nonexistent-data-dir'
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                rc = app_cli.main(['status', '--data-dir', str(missing_dir)])
+            self.assertEqual(rc, 0)
+            payload = json.loads(stdout.getvalue())
+            self.assertFalse(payload['db_exists'])
+            self.assertFalse(payload['store_exists'])
+            self.assertEqual(payload['runs_count'], 0)
+            self.assertEqual(payload['counts'], {'PENDING': 0, 'IN_PROGRESS': 0, 'BLOCKED': 0, 'DONE': 0})
+            self.assertFalse(missing_dir.exists())
+            self.assertFalse((missing_dir / 'udh.sqlite').exists())
+            self.assertFalse((missing_dir / 'trust_store').exists())
+
+    def test_init_and_status_counts_runs(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            data_dir = Path(tmpdir) / 'app-data'
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                rc_init = app_cli.main(['init', '--data-dir', str(data_dir)])
+            self.assertEqual(rc_init, 0)
+            init_payload = json.loads(stdout.getvalue())
+            self.assertEqual(init_payload['schema_version'], 4)
+            db_path = Path(init_payload['db_path'])
+            store_dir = Path(init_payload['store_dir'])
+            self.assertTrue(db_path.is_file())
+            self.assertTrue(store_dir.is_dir())
+
+            core = CoreService(SQLiteStore(db_path))
+            core.create('spec-a', 'v1', 'req-1')
+            core.create('spec-b', 'v1', 'req-2')
+
+            status_out = io.StringIO()
+            with redirect_stdout(status_out):
+                rc_status = app_cli.main(['status', '--data-dir', str(data_dir)])
+            self.assertEqual(rc_status, 0)
+            status_payload = json.loads(status_out.getvalue())
+            self.assertTrue(status_payload['db_exists'])
+            self.assertTrue(status_payload['store_exists'])
+            self.assertEqual(status_payload['runs_count'], 2)
+            self.assertEqual(status_payload['counts'], {'PENDING': 2, 'IN_PROGRESS': 0, 'BLOCKED': 0, 'DONE': 0})
+
+            db_v1 = Path(tmpdir) / 'v1.sqlite'
+            store_v1 = Path(tmpdir) / 'v1-store'
+            out_v1 = io.StringIO()
+            with redirect_stdout(out_v1):
+                rc_v1 = app_cli.main([
+                    'init', '--db', str(db_v1), '--store', str(store_v1), '--schema-version', '1',
+                ])
+            self.assertEqual(rc_v1, 0)
+            self.assertEqual(json.loads(out_v1.getvalue())['schema_version'], 1)
+
+    def test_doctor_exit_codes_and_effective_db(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            data_dir = Path(tmpdir) / 'data'
+            calls = []
+
+            def fake_doctor(**kwargs):
+                calls.append(kwargs)
+                return {'schema_version': 1, 'overall_status': 'READY', 'checks': []}
+
+            with patch.object(CoreService, 'doctor', side_effect=fake_doctor):
+                stdout = io.StringIO()
+                with redirect_stdout(stdout):
+                    rc = app_cli.main(['doctor', '--data-dir', str(data_dir)])
+                self.assertEqual(rc, 0)
+                self.assertIsNone(calls[-1]['db_path'])
+
+                data_dir.mkdir(parents=True)
+                (data_dir / 'udh.sqlite').write_bytes(b'')
+                stdout2 = io.StringIO()
+                with redirect_stdout(stdout2):
+                    rc2 = app_cli.main([
+                        'doctor', '--data-dir', str(data_dir), '--conformance', '--adapter', 'pi',
+                    ])
+                self.assertEqual(rc2, 0)
+                self.assertEqual(calls[-1]['db_path'], str(data_dir / 'udh.sqlite'))
+                self.assertTrue(calls[-1]['run_conformance'])
+                self.assertEqual(calls[-1]['adapters'], ('pi',))
+
+                explicit_missing = Path(tmpdir) / 'explicit-missing.sqlite'
+                with patch.object(
+                    CoreService,
+                    'doctor',
+                    return_value={'schema_version': 1, 'overall_status': 'NOT_READY', 'checks': []},
+                ) as mocked:
+                    stdout3 = io.StringIO()
+                    with redirect_stdout(stdout3):
+                        rc3 = app_cli.main(['doctor', '--db', str(explicit_missing), '--store', str(tmpdir)])
+                    self.assertEqual(rc3, 3)
+                    mocked.assert_called_once()
+                    self.assertEqual(mocked.call_args.kwargs['db_path'], str(explicit_missing))
+
+    def test_invalid_range_arguments_return_exit_2(self):
+        for argv in (
+            ['status', '--limit', '0'],
+            ['status', '--limit', '1001'],
+            ['web', '--port', '-1'],
+            ['web', '--port', '65536'],
+        ):
+            stderr = io.StringIO()
+            with redirect_stderr(stderr):
+                rc = app_cli.main(argv)
+            self.assertEqual(rc, 2, f'Esperado exit 2 para {argv}')
+
+    def test_web_subprocess_startup_health_shutdown_and_preserves_v13_db(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            data_dir = Path(tmpdir) / 'web-fresh'
+            proc = subprocess.Popen(
+                [str(BIN_UDH), 'web', '--data-dir', str(data_dir), '--port', '0'],
+                cwd=REPO_ROOT,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            try:
+                line = proc.stdout.readline()
+                match = _READY_URL_RE.search(line)
+                self.assertIsNotNone(match, f'URL de entrada não emitida: {line!r}')
+                port = int(match.group(1))
+                with urllib.request.urlopen(f'http://127.0.0.1:{port}/', timeout=5) as resp:
+                    self.assertEqual(resp.status, 200)
+                proc.send_signal(signal.SIGTERM)
+                _, err = proc.communicate(timeout=10)
+                self.assertEqual(proc.returncode, 0, f'stderr inesperado: {err}')
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.communicate(timeout=5)
+
+            db_v13 = Path(tmpdir) / 'existing-v13.sqlite'
+            store_v13 = Path(tmpdir) / 'existing-store'
+            sqlite_store = SQLiteStore(db_v13)
+            sqlite_store.initialize(schema_version=4)
+            for ver in range(5, 14):
+                getattr(sqlite_store, f'migrate_v{ver}')()
+
+            proc_v13 = subprocess.Popen(
+                [str(BIN_UDH), 'web', '--db', str(db_v13), '--store', str(store_v13), '--port', '0'],
+                cwd=REPO_ROOT,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            try:
+                line2 = proc_v13.stdout.readline()
+                self.assertIsNotNone(_READY_URL_RE.search(line2), f'URL não emitida para v13: {line2!r}')
+                proc_v13.send_signal(signal.SIGTERM)
+                _, err2 = proc_v13.communicate(timeout=10)
+                self.assertEqual(proc_v13.returncode, 0, f'stderr inesperado em v13: {err2}')
+            finally:
+                if proc_v13.poll() is None:
+                    proc_v13.kill()
+                    proc_v13.communicate(timeout=5)
+
+            conn = sqlite3.connect(str(db_v13))
+            try:
+                user_version = conn.execute('PRAGMA user_version').fetchone()[0]
+            finally:
+                conn.close()
+            self.assertEqual(user_version, 13)
+
+    def test_real_subprocess_bin_udh_and_scripts_dev(self):
+        res_ver = subprocess.run(
+            [str(BIN_UDH), 'version'],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_ver.returncode, 0, res_ver.stderr)
+        ver_payload = json.loads(res_ver.stdout)
+        self.assertEqual(ver_payload['name'], app_cli.APP_NAME)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            empty_dir = Path(tmpdir) / 'unused'
+            res_status = subprocess.run(
+                [str(BIN_UDH), 'status', '--data-dir', str(empty_dir)],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res_status.returncode, 0, res_status.stderr)
+            self.assertFalse(json.loads(res_status.stdout)['db_exists'])
+            self.assertFalse(empty_dir.exists())
+
+        res_dev = subprocess.run(
+            [sys.executable, str(DEV_SCRIPT), '--help'],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_dev.returncode, 0, res_dev.stderr)
+        for subcmd in ('structure', 'test', 'conformance', 'pocs'):
+            self.assertIn(subcmd, res_dev.stdout)
+
+
+if __name__ == '__main__':
+    unittest.main()
