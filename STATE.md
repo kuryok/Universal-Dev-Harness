@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Atualizado: 07/12/2026. **Change `app-structure-and-cli-entrypoint` em verificação na branch `feat/app-structure-and-cli-entrypoint`** (após Change 8 + `e2e-integration-fixes` integrados em `main`).
+Atualizado: 07/12/2026. **Change `app-structure-and-cli-entrypoint` verificado na branch `feat/app-structure-and-cli-entrypoint` (`64434c2`), aguardando aprovação para fast-forward em `main`** (após Change 8 + `e2e-integration-fixes` em `main`).
 
 Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativo: [baseline](docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) + [openspec/project.md](openspec/project.md); [v2.5.1](docs/architecture/UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é nota derivada; estrutura em [REPO-STRUCTURE.md](docs/architecture/REPO-STRUCTURE.md).
 
@@ -13,15 +13,16 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Fechamento do change atual:** concluir gates T7 (`50/50` ATs), revisão R2/F-02 (T8) e integração em `main`.
+- **Fechamento do change atual:** aprovação humana para integrar `feat/app-structure-and-cli-entrypoint` em `main` por fast-forward e remover `/tmp/udh-wt-app-structure`.
 - **Demais itens do produto:** `UX-04` (após estrutura/backend), terceiro agente (`Codex`), interop de navegador em `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` consultivo e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Concluir verificação T7/T8 de `app-structure-and-cli-entrypoint`, integrar em `main` após aprovação humana e retomar `UX-04`.
+Integrar `app-structure-and-cli-entrypoint` em `main` após aprovação humana e retomar `UX-04`.
 
 ## Verificação
 
+- **Candidato `app-structure-and-cli-entrypoint` (`64434c2`, Debian 13 nativo):** `15/15` estrutura (`1,259 s`), `425/425` complementares (`0` skips, `183,951 s`), `doctor --conformance` `READY` (`scripts/dev.py` e `./bin/udh`), `4/4` POCs (`26,771 s`), `50/50` AT selados (`0` infra, `372,54 s`), 4 SHA-256 preservados e R2/F-02 `PASS` (`0 BLOCKER`, `0 MAJOR`, `4 MINOR`). [Resumo](openspec/changes/app-structure-and-cli-entrypoint/verification-summary.json)
 - **Base em `main` (`b5446b9`, Debian 13 nativo):** `410/410` complementares (`0` skips), `doctor --conformance` `READY`, `4/4` POCs, `50/50` AT selados (`0` infra) e R2/F-02 `PASS`. [Resumo](openspec/changes/e2e-integration-fixes/verification-summary.json)
 - **Change 8 (`efe6472`):** `406/406` complementares, `doctor --conformance` `READY`, `4/4` POCs, `50/50` AT selados e R2/F-02 `PASS`. [Resumo](openspec/changes/docs-and-authorized-skills/verification-summary.json)
 - **Change 7 (`bef127e`):** `341/341` complementares, `doctor --conformance` `READY`, `4/4` POCs, `50/50` AT selados e R2/F-02 `PASS`. [Resumo](openspec/changes/provision-profile-and-external-dependencies/verification-summary.json)

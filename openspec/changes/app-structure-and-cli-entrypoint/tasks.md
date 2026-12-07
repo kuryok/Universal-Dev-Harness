@@ -30,17 +30,17 @@ Base: `main` (`e9ff808`) · [Proposta completa](proposal.md)
 - [x] **T6 — Sincronização dos documentos ativos (R7):**
   - Atualizar links, mapa de pastas e comandos de uso/dev em `README.md`, `AGENTS.md`, `STATE.md` (`<= 60` linhas / `<= 450` palavras), `MEMORY.md` (`<= 35` linhas / `<= 300` palavras) e `openspec/project.md`.
   - Confirmar com `python3 scripts/dev.py structure` que zero links locais estão quebrados.
-- [ ] **T7 — Verificação integral sobre o commit candidato:**
+- [x] **T7 — Verificação integral sobre o commit candidato (`64434c2`):**
   - Confirmar `git diff main -- bootstrap/slice1 udh/__main__.py udh/operator.py udh/policy.py udh/web.py runtime` vazio.
-  - Executar `python3 scripts/dev.py structure` (`PASS`, `0` skips).
-  - Executar `python3 scripts/dev.py test` (suíte complementar integral `PASS`, `0` skips).
-  - Executar `python3 scripts/dev.py conformance` e `./bin/udh doctor --conformance` (`READY`).
-  - Executar `python3 scripts/dev.py pocs` (`4/4` `PASS`).
-  - Executar regressão completa dos `50/50` ATs selados (`v1–v6`: `10/10`, `11/11`, `13/13`, `16/16`, `0` infra) sobre o commit candidato.
+  - Executar `python3 scripts/dev.py structure` (`PASS`: `15/15`, `0` skips, `1,259 s`).
+  - Executar `python3 scripts/dev.py test` (suíte complementar integral `PASS`: `425/425`, `0` skips, `183,951 s`, com `UDH_TEST_OPENSPEC` + `UDH_TEST_DISCOVERY_PI=1`).
+  - Executar `python3 scripts/dev.py conformance` e `./bin/udh doctor --conformance` (`READY`: `pi` 1.2.0 + `opencode` 1.18.35).
+  - Executar `python3 scripts/dev.py pocs` (`4/4` `PASS` em `26,771 s`).
+  - Executar regressão completa dos `50/50` ATs selados (`v1–v6`: `10/10`, `11/11`, `13/13`, `16/16`, `0` infra em `372,54 s`) sobre o commit candidato.
 - [ ] **T8 — Revisão independente R2/F-02, resumo de verificação e fechamento:**
-  - Executar revisão independente R2/F-02 em sessão limpa (`PASS`, `0 BLOCKER`, `0 MAJOR`).
-  - Registrar `openspec/changes/app-structure-and-cli-entrypoint/verification-summary.json` (`<= 32 KiB`) e atualizar checkboxes/evidências neste `tasks.md`.
-  - Integrar em `main` (fast-forward ou merge limpo após `PASS`) e remover a worktree temporária `/tmp/udh-wt-app-structure` somente após integração confirmada.
+  - [x] Executar revisão independente R2/F-02 em sessão limpa (`PASS`, `0 BLOCKER`, `0 MAJOR`, `4 MINOR`).
+  - [x] Registrar `openspec/changes/app-structure-and-cli-entrypoint/verification-summary.json` (`<= 32 KiB`) e atualizar checkboxes/evidências neste `tasks.md`.
+  - [ ] Integrar em `main` (fast-forward após aprovação humana) e remover a worktree temporária `/tmp/udh-wt-app-structure` somente após integração confirmada.
 
 ## Comandos rápidos de verificação (dentro de `/tmp/udh-wt-app-structure`)
 
