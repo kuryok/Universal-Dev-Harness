@@ -7,7 +7,7 @@ Base: `main` (`e9ff808`) · [Proposta completa](proposal.md)
 > **Nota para o orquestrador/implementador:** execute as tarefas em ordem dentro de `/tmp/udh-wt-app-structure`. Nunca altere `bootstrap/slice1/**`, `udh/__main__.py`, `udh/operator.py`, `udh/policy.py`, `udh/web.py`, `runtime/*.json` nem o conteúdo do baseline/registros históricos. Faça commits pequenos e limpos na branch da worktree.
 
 - [x] **T0 — Preparação da worktree e especificação OpenSpec:** criar worktree isolada em `/tmp/udh-wt-app-structure` (branch `feat/app-structure-and-cli-entrypoint` a partir de `main` `e9ff808`) e redigir `proposal.md` + `tasks.md` aprovados.
-- [ ] **T1 — Reorganização da raiz com `git mv` puro (R1):**
+- [x] **T1 — Reorganização da raiz com `git mv` puro (R1):**
   - Criar `docs/architecture/` e `docs/legacy/`.
   - Executar `git mv` sem editar conteúdo:
     - `Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md` → `docs/architecture/`
