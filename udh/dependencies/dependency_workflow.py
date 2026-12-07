@@ -34,14 +34,14 @@ from .dependency_policy import (
     parse_requirements_text,
     validate_lockfile,
 )
-from .domain import (
+from ..core.domain import (
     CoreError,
     require_canonical_uuid,
     require_sha256,
     require_text,
 )
-from .explanations import make_explanation
-from .handoff import (
+from ..core.explanations import make_explanation
+from ..execution.handoff import (
     _ensure_external_git_dir,
     _is_forbidden_shadow_relpath,
     _run_git_core,
@@ -69,16 +69,16 @@ from .package_store import (
     validate_contract,
 )
 from .provision import ProvisionError, _ingest, _verify_closure
-from .runtime import (
+from ..execution.runtime import (
     ProvisionPeer,
     RuntimeIsolationError,
     RuntimeManager,
     dependency_container_labels,
     dependency_container_name,
 )
-from .ticket_store import TicketStore
-from .transitions import AuthorizationError, ConflictError
-from .trust_store import FORBIDDEN_SHADOW_NAMES, TamperingError, TrustStore
+from ..planning.ticket_store import TicketStore
+from ..core.transitions import AuthorizationError, ConflictError
+from ..core.trust_store import FORBIDDEN_SHADOW_NAMES, TamperingError, TrustStore
 
 
 RETRY_COOLDOWN_SECONDS = 60

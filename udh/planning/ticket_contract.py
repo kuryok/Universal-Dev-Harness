@@ -5,9 +5,9 @@ import os
 from pathlib import Path
 import stat
 
-from .domain import require_sha256
+from ..core.domain import require_sha256
 from .ticket_plan import TicketPlanError, _require_identifier, _require_list, _require_object
-from .trust_store import AT_VERSION_RE, TrustStore, TrustStoreError, _read_regular_nofollow
+from ..core.trust_store import AT_VERSION_RE, TrustStore, TrustStoreError, _read_regular_nofollow
 
 
 def _is_testcase_base(node: ast.expr) -> bool:

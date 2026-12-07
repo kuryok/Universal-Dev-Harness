@@ -12,9 +12,9 @@ import shutil
 import stat
 import threading
 
-from .domain import CoreError, require_canonical_uuid, require_sha256, require_text
-from .explanations import make_explanation
-from .migrations import (
+from ..core.domain import CoreError, require_canonical_uuid, require_sha256, require_text
+from ..core.explanations import make_explanation
+from ..core.migrations import (
     _V11_APP_ID_RE,
     _V11_VOLUME_ID_RE,
     compute_purge_confirmation_sha256,
@@ -26,7 +26,7 @@ from .preview import (
     load_app_descriptor,
     uds_http_request,
 )
-from .runtime import (
+from ..execution.runtime import (
     ArtifactPreviewProcess,
     DEFAULT_PROTECTED_LIMITS,
     FORBIDDEN_HOST_PATHS,
@@ -34,9 +34,9 @@ from .runtime import (
     RuntimeIsolationError,
     RuntimeManager,
 )
-from .service import CoreService
-from .transitions import ConflictError
-from .trust_store import TrustStore, TrustStoreError
+from ..core.service import CoreService
+from ..core.transitions import ConflictError
+from ..core.trust_store import TrustStore, TrustStoreError
 
 PROTECTED_DATA_LABEL = 'dados do usuário (persistentes)'
 MAX_DATA_SCAN_DEPTH = 64

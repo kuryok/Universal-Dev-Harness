@@ -3,10 +3,10 @@ import json
 import sys
 
 from .__main__ import Parser
-from .domain import CoreError
-from .service import CoreService
-from .store import SQLiteStore
-from .transitions import AuthorizationError, ConflictError, operator_context_valid
+from .core.domain import CoreError
+from .core.service import CoreService
+from .core.store import SQLiteStore
+from .core.transitions import AuthorizationError, ConflictError, operator_context_valid
 
 
 def main(argv=None, *, context=None):

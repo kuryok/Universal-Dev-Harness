@@ -18,10 +18,10 @@ from .domain import (
     strict_json_loads,
 )
 from .policy import evaluate
-from .project_docs import DocReadQuery
-from .reference_context import build_review_reference_context
+from ..knowledge.project_docs import DocReadQuery
+from ..knowledge.reference_context import build_review_reference_context
 from .store import SQLiteStore
-from .ticket_store import TicketStore
+from ..planning.ticket_store import TicketStore
 from .transitions import (
     AuthorizationError,
     BlockRequest,
@@ -38,7 +38,7 @@ from .transitions import (
 from .trust_store import TrustStore, TrustStoreError, _read_regular_nofollow
 
 if TYPE_CHECKING:
-    from .discovery_flow import DiscoveryFlow
+    from ..discovery.discovery_flow import DiscoveryFlow
 
 
 def _utc_now() -> str:
@@ -395,7 +395,7 @@ class CoreService:
         opencode_manifest_path=None,
         adapters=None,
     ) -> dict:
-        from .handoff import HandoffError, select_adapter
+        from ..execution.handoff import HandoffError, select_adapter
 
         report = self.doctor(
             store_dir=store_dir,
@@ -472,7 +472,7 @@ class CoreService:
 
     def discovery_flow(self, config) -> 'DiscoveryFlow':
         """Acesso ao fluxo de descoberta pela rota local confiável."""
-        from .discovery_flow import DiscoveryFlow
+        from ..discovery.discovery_flow import DiscoveryFlow
 
         return DiscoveryFlow(self.store, config)
 
@@ -709,7 +709,7 @@ class CoreService:
         actor_route: str = 'OPERATOR_LOCAL',
         clock=None,
     ) -> dict:
-        from . import dependency_workflow
+        from ..dependencies import dependency_workflow
 
         return dependency_workflow.register_dependency_build_contract(
             self.store,
@@ -742,7 +742,7 @@ class CoreService:
         actor_route: str = 'OPERATOR_LOCAL',
         clock=None,
     ) -> dict:
-        from . import dependency_workflow
+        from ..dependencies import dependency_workflow
 
         return dependency_workflow.record_dependency_script_approval(
             self.store,
@@ -771,7 +771,7 @@ class CoreService:
         retry_of_attempt_id: str | None = None,
         clock=None,
     ) -> dict:
-        from . import dependency_workflow
+        from ..dependencies import dependency_workflow
 
         return dependency_workflow.prepare_run_dependencies(
             self.store,
@@ -788,7 +788,7 @@ class CoreService:
         )
 
     def get_run_dependencies(self, run_id: str, *, trust_store: TrustStore | None = None) -> dict:
-        from . import dependency_workflow
+        from ..dependencies import dependency_workflow
 
         return dependency_workflow.get_run_dependencies(self.store, run_id, trust_store=trust_store)
 
@@ -805,7 +805,7 @@ class CoreService:
         timeout: int = 120,
         clock=None,
     ) -> dict:
-        from . import dependency_workflow
+        from ..dependencies import dependency_workflow
 
         return dependency_workflow.build_with_run_dependencies(
             self.store,
@@ -832,7 +832,7 @@ class CoreService:
         timeout: int = 60,
         clock=None,
     ) -> dict:
-        from . import dependency_workflow
+        from ..dependencies import dependency_workflow
 
         return dependency_workflow.run_artifact_with_dependencies(
             self.store,
@@ -859,7 +859,7 @@ class CoreService:
         actor_route: str = 'OPERATOR_LOCAL',
         clock=None,
     ) -> dict:
-        from . import dependency_workflow
+        from ..dependencies import dependency_workflow
 
         return dependency_workflow.reconcile_run_dependency_operation(
             self.store,
@@ -885,7 +885,7 @@ class CoreService:
         opencode_manifest_path=None,
         adapters=None,
     ) -> dict:
-        from .doctor import run_doctor
+        from ..execution.doctor import run_doctor
 
         return run_doctor(
             db_path=db_path,

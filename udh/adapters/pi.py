@@ -7,10 +7,10 @@ import shutil
 import tempfile
 import uuid
 
-from ..domain import CoreError, strict_json_loads
-from ..gateway import DEFAULT_STUB_MODEL, GatewayConfig, InferenceGateway
-from ..runtime import BindMount, DEFAULT_DEVELOPER_LIMITS, ResourceLimits, RuntimeManager
-from ..trust_store import TrustStore
+from ..core.domain import CoreError, strict_json_loads
+from ..execution.gateway import DEFAULT_STUB_MODEL, GatewayConfig, InferenceGateway
+from ..execution.runtime import BindMount, DEFAULT_DEVELOPER_LIMITS, ResourceLimits, RuntimeManager
+from ..core.trust_store import TrustStore
 from . import AdapterCapabilities, AgentExecutionResult
 
 PI_CAPABILITIES = AdapterCapabilities(

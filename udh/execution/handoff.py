@@ -7,7 +7,7 @@ from pathlib import Path
 import stat
 import subprocess
 
-from .domain import (
+from ..core.domain import (
     CoreError,
     Run,
     require_canonical_uuid,
@@ -16,8 +16,8 @@ from .domain import (
     require_text,
     strict_json_loads,
 )
-from .service import CoreService
-from .trust_store import (
+from ..core.service import CoreService
+from ..core.trust_store import (
     FORBIDDEN_SHADOW_NAMES,
     TrustStore,
     _canonical_json_bytes,

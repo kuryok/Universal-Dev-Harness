@@ -10,8 +10,8 @@ from types import MappingProxyType
 import unicodedata
 import zlib
 
-from .domain import CoreError
-from .explanations import make_explanation
+from ..core.domain import CoreError
+from ..core.explanations import make_explanation
 
 
 class PdfExtractionError(CoreError):

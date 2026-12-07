@@ -2,12 +2,12 @@
 
 from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
-from .package_store import DependencyWorkflowError, require_legacy_path
+from ..dependencies.package_store import DependencyWorkflowError, require_legacy_path
 import hashlib
 import json
 import math
 
-from .domain import (
+from ..core.domain import (
     CoreError,
     VALID_MODES,
     require_canonical_uuid,
@@ -16,7 +16,7 @@ from .domain import (
     require_timestamp,
     strict_json_loads,
 )
-from .migrations import (
+from ..core.migrations import (
     _V10_ADAPTER_RE,
     _V10_EVIDENCE_REQUIRED_OUTCOMES,
     _V10_OUTCOMES_SET,
@@ -31,8 +31,8 @@ from .ticket_plan import (
 from .ticket_acceptance import (
     acceptance_snapshot, completion_evidence, review_details, review_evidence, verified_snapshot, verify_review,
 )
-from .transitions import ConflictError, EvidenceRequest
-from .trust_store import TrustStore
+from ..core.transitions import ConflictError, EvidenceRequest
+from ..core.trust_store import TrustStore
 
 
 def _reference(ref):

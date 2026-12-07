@@ -11,7 +11,7 @@ Base: `main` (`bfd6f0f`) · [Proposta completa](proposal.md)
   - Criar os 8 novos subpacotes (`core`, `discovery`, `planning`, `execution`, `dependencies`, `delivery`, `knowledge`, `web`) com `__init__.py` contendo apenas docstring.
   - Criar `udh/web/__main__.py` (`from .server import main; raise SystemExit(main())`).
   - Executar `git mv` exato dos 41 módulos conforme tabela da Seção 3 de `proposal.md` (zero shims na raiz de `udh/`).
-- [ ] **T2 — Atualizar imports internos em `udh/` e os 3 pontos de `__file__` (R1 + R2):**
+- [x] **T2 — Atualizar imports internos em `udh/` e os 3 pontos de `__file__` (R1 + R2):**
   - Atualizar todos os imports em `udh/` (incluindo imports tardios dentro de métodos e apenas as linhas de import em `udh/__main__.py` e `udh/operator.py`).
   - Corrigir `__file__` em `udh/knowledge/skill_catalog.py`, `udh/discovery/discovery_flow.py` e `udh/execution/runtime.py` (`parents[2]` para raiz do repo e `UDH_ROOT = Path(__file__).resolve().parents[1]` para `PROVISION_LIBRARY`).
   - Validar que todos os módulos de `udh/` compilam e importam sem erros nem ciclos (`python3 -m compileall -q udh`).

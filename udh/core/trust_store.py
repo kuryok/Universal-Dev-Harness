@@ -175,7 +175,7 @@ def _rename_dependency_tree(directory, source, destination):
 
 def dependency_inventory(directory: Path | str, *, seal=False, dir_fd=None):
     """Inventaria arquivos regulares por descritor; sela somente staging do Core."""
-    from .package_store import safe_path
+    from ..dependencies.package_store import safe_path
 
     inventory = []
     folded = set()

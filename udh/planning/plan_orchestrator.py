@@ -10,19 +10,19 @@ import time
 from types import MappingProxyType
 
 from .adapters import AgentExecutionResult
-from .adapters.opencode import DEFAULT_OPENCODE_LIMITS, OpenCodeAdapter
-from .adapters.pi import PiAdapter
-from .domain import CoreError, require_sha256, require_text, strict_json_loads
-from .execution_loop import (
+from ..adapters.opencode import DEFAULT_OPENCODE_LIMITS, OpenCodeAdapter
+from ..adapters.pi import PiAdapter
+from ..core.domain import CoreError, require_sha256, require_text, strict_json_loads
+from ..execution.execution_loop import (
     ExecutionBudget,
     ExecutionLoopError,
     TicketExecutionSpec,
     run_bounded_ticket_loop,
 )
-from .executor import TrustedExecutor
-from .explanations import explain_run_block, make_explanation
-from .gateway import DEFAULT_STUB_MODEL, GatewayConfig, GatewayError, InferenceGateway
-from .handoff import (
+from ..execution.executor import TrustedExecutor
+from ..core.explanations import explain_run_block, make_explanation
+from ..execution.gateway import DEFAULT_STUB_MODEL, GatewayConfig, GatewayError, InferenceGateway
+from ..execution.handoff import (
     HandoffError,
     _ensure_external_git_dir,
     _run_git_core,
@@ -30,10 +30,10 @@ from .handoff import (
     scan_worktree_physical,
     verify_worktree_clean,
 )
-from .policy import policy_v2_sha256
-from .runtime import DEFAULT_DEVELOPER_LIMITS, ResourceLimits, RuntimeIsolationError, RuntimeManager
-from .service import CoreService
-from .smoke import SmokeCheck, SmokeRunner, parse_trusted_smoke_checks, smoke_spec_sha256
+from ..core.policy import policy_v2_sha256
+from ..execution.runtime import DEFAULT_DEVELOPER_LIMITS, ResourceLimits, RuntimeIsolationError, RuntimeManager
+from ..core.service import CoreService
+from ..delivery.smoke import SmokeCheck, SmokeRunner, parse_trusted_smoke_checks, smoke_spec_sha256
 from .ticket_acceptance import completion_evidence, verified_snapshot
 from .ticket_contract import discover_at_tests as _discover_at_tests_core, verify_contract_seal
 from .ticket_handoff import (
@@ -43,8 +43,8 @@ from .ticket_handoff import (
     render_managed_handoff_prompt,
     verify_managed_handoff_packet,
 )
-from .transitions import ConflictError
-from .trust_store import TrustStore, TrustStoreError, _canonical_json_bytes
+from ..core.transitions import ConflictError
+from ..core.trust_store import TrustStore, TrustStoreError, _canonical_json_bytes
 
 DEFAULT_ADAPTER_ALLOWED_TOOLS: dict[str, tuple[str, ...]] = {
     'pi': ('read', 'write', 'edit'),

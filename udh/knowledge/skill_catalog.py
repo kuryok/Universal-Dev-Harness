@@ -11,7 +11,7 @@ import re
 import stat
 from types import MappingProxyType
 
-from .domain import CoreError
+from ..core.domain import CoreError
 
 
 _PHASES = ('DISCOVER', 'SPEC', 'PLAN', 'REVIEW')
@@ -119,7 +119,7 @@ def _catalog_path(entry: SkillEntry) -> Path:
 
 
 def _repo_path(relative_path: str) -> Path:
-    return Path(__file__).absolute().parent.parent / relative_path
+    return Path(__file__).absolute().parents[2] / relative_path
 
 
 def _open_component(parent: int, name: str, flags: int, stack: ExitStack, *, directory: bool) -> int:

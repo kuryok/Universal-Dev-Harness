@@ -8,11 +8,11 @@ import signal
 import sys
 import threading
 
-from .domain import CoreError
-from .service import CoreService
-from .store import SQLiteStore
-from .trust_store import TrustStore
-from .web import GuidedWebServer
+from .core.domain import CoreError
+from .core.service import CoreService
+from .core.store import SQLiteStore
+from .core.trust_store import TrustStore
+from .web.server import GuidedWebServer
 
 APP_NAME = 'universal-dev-harness'
 APP_VERSION = '0.8.0-dev'

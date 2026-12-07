@@ -97,7 +97,7 @@ def _evaluate_v2(
             decision, code, message, next_action = (
                 'ALLOW', 'LIFECYCLE_TRANSITION_AVAILABLE',
                 f'Transições do ciclo de vida estão habilitadas a partir do estado {run.state}.',
-                'Execute a próxima transição válida usando python3 -m udh.lifecycle.',
+                'Execute a próxima transição válida usando python3 -m udh.core.lifecycle.',
             )
     elif action == 'EXECUTE_AGENT':
         if run.state != 'IN_PROGRESS':

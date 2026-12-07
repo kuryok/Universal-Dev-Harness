@@ -9,7 +9,7 @@ from types import MappingProxyType
 from typing import Callable, Mapping
 import unicodedata
 
-from .explanations import make_explanation
+from ..core.explanations import make_explanation
 
 HEX64_RE = re.compile(r'^[0-9a-f]{64}$')
 IDENTIFIER_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$')

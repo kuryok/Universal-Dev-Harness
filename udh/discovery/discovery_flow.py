@@ -17,21 +17,21 @@ import tempfile
 import time
 from uuid import uuid4
 
-from . import skill_catalog
-from .adapters.pi import PiAdapter
+from ..knowledge import skill_catalog
+from ..adapters.pi import PiAdapter
 from .discovery_session import DiscoveryGap, DiscoverySession
-from .domain import CoreError, require_canonical_uuid, require_text, strict_json_loads
-from .gateway import (
+from ..core.domain import CoreError, require_canonical_uuid, require_text, strict_json_loads
+from ..execution.gateway import (
     GatewayConfig,
     InferenceGateway,
     OPENCODE_ZEN_PUBLIC_TOKEN,
     list_opencode_zen_free_models,
 )
-from .policy import policy_v2_sha256
-from .runtime import ResourceLimits
+from ..core.policy import policy_v2_sha256
+from ..execution.runtime import ResourceLimits
 from .spec_handoff import snapshot_digest, validate_spec_snapshot
-from .transitions import ConflictError
-from .trust_store import TrustStore
+from ..core.transitions import ConflictError
+from ..core.trust_store import TrustStore
 
 
 _DISCOVERY_SKILL_ID = 'grill-with-docs-udh'
@@ -498,10 +498,10 @@ def run_opencode_zen_trial(
 ) -> dict:
     """Executa interativamente os casos de C5-T3b.2b-03 via opencode_zen_free em ambiente temporário isolado."""
     from .discovery_flow import DiscoveryConfig as _CanonicalDiscoveryConfig
-    from .service import CoreService
-    from .store import SQLiteStore
+    from ..core.service import CoreService
+    from ..core.store import SQLiteStore
 
-    repo_root = Path(__file__).resolve().parent.parent
+    repo_root = Path(__file__).resolve().parents[2]
     skill_entry = skill_catalog._select_entry(_DISCOVERY_SKILL_ID, phase='DISCOVER')
     configured_skill = skill_catalog._catalog_path(skill_entry) if skill_path is None else skill_path.absolute()
     resolved_cli, resolved_node_dir = _resolve_cli_and_node_dir(cli_path, node_dir)
@@ -628,7 +628,7 @@ def run_opencode_zen_trial(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog='python3 -m udh.discovery_flow',
+        prog='python3 -m udh.discovery.discovery_flow',
         description='Ferramenta local do operador para ensaio real de DISC-01 via opencode_zen_free.',
     )
     group = parser.add_mutually_exclusive_group(required=True)

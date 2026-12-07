@@ -20,21 +20,21 @@ import sys
 import time
 import uuid
 
-from .domain import (
+from ..core.domain import (
     CoreError,
     require_canonical_uuid,
     require_sha256,
     require_text,
     strict_json_loads,
 )
-from .explanations import make_explanation
-from .migrations import _V11_APP_ID_RE, _V12_REASON_CODE_RE, _V12_TARGET_ENV_RE
+from ..core.explanations import make_explanation
+from ..core.migrations import _V11_APP_ID_RE, _V12_REASON_CODE_RE, _V12_TARGET_ENV_RE
 from .preview import load_app_descriptor
-from .runtime import FORBIDDEN_HOST_PATHS
-from .service import CoreService
+from ..execution.runtime import FORBIDDEN_HOST_PATHS
+from ..core.service import CoreService
 from .smoke import SmokeCheck, parse_trusted_smoke_checks, smoke_spec_sha256
-from .transitions import ConflictError
-from .trust_store import TrustStore, TrustStoreError
+from ..core.transitions import ConflictError
+from ..core.trust_store import TrustStore, TrustStoreError
 
 MAX_EXPORT_FILE_BYTES = 16 * 1024 * 1024
 MAX_EXPORT_SCAN_DEPTH = 64

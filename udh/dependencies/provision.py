@@ -19,11 +19,11 @@ from .dependency_policy import (
     DependencyPolicyError, StackDependencyProfile, ValidatedLockfile, ValidatedManifest,
     get_builtin_dependency_profile, parse_untrusted_manifest, validate_lockfile,
 )
-from .domain import CoreError, require_canonical_uuid
-from .explanations import make_explanation
+from ..core.domain import CoreError, require_canonical_uuid
+from ..core.explanations import make_explanation
 from .package_mediator import DeliveryReceipt, PackageMediatorError, PackageRoutePolicy
-from .runtime import ProvisionPeer, RuntimeIsolationError
-from .trust_store import FORBIDDEN_SHADOW_NAMES
+from ..execution.runtime import ProvisionPeer, RuntimeIsolationError
+from ..core.trust_store import FORBIDDEN_SHADOW_NAMES
 
 
 class ProvisionError(CoreError):

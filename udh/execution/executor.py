@@ -7,13 +7,13 @@ from pathlib import Path
 import secrets
 import tempfile
 
-from .domain import COMPLETION_EVIDENCE_KINDS, CoreError, require_sha1, require_sha256, strict_json_loads
-from .policy import policy_v2_sha256
+from ..core.domain import COMPLETION_EVIDENCE_KINDS, CoreError, require_sha1, require_sha256, strict_json_loads
+from ..core.policy import policy_v2_sha256
 from .runtime import DEFAULT_ARTIFACT_LIMITS, ResourceLimits, RuntimeIsolationError, RuntimeManager
-from .service import CoreService
-from .ticket_contract import discover_at_tests as _discover_at_tests_core, verify_contract_seal
-from .transitions import ConflictError
-from .trust_store import TamperingError, TrustStore, TrustStoreError
+from ..core.service import CoreService
+from ..planning.ticket_contract import discover_at_tests as _discover_at_tests_core, verify_contract_seal
+from ..core.transitions import ConflictError
+from ..core.trust_store import TamperingError, TrustStore, TrustStoreError
 
 
 def _utc_now() -> str:

@@ -10,8 +10,8 @@ import re
 from types import MappingProxyType
 import unicodedata
 
-from .domain import CoreError, VALID_MODES, require_sha256, require_timestamp
-from .explanations import make_explanation
+from ..core.domain import CoreError, VALID_MODES, require_sha256, require_timestamp
+from ..core.explanations import make_explanation
 
 SUPPORTED_ECOSYSTEM = 'python-wheel-v1'
 VALID_USER_MODES = ('beginner', 'advanced')

@@ -2,8 +2,8 @@
 
 import re
 
-from .domain import CoreError, require_sha1, require_sha256
-from .transitions import ConflictError
+from ..core.domain import CoreError, require_sha1, require_sha256
+from ..core.transitions import ConflictError
 
 
 RULE_VERSION = 'managed-ticket-acceptance-v1'

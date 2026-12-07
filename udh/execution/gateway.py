@@ -19,7 +19,7 @@ import tempfile
 import threading
 import time
 
-from .domain import CoreError, strict_json_loads
+from ..core.domain import CoreError, strict_json_loads
 
 DEFAULT_MAX_HEADER_BYTES = 16384
 DEFAULT_MAX_BODY_BYTES = 262144

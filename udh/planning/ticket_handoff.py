@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import re
 
-from .domain import (
+from ..core.domain import (
     CoreError,
     Run,
     VALID_EVIDENCE_KINDS,
@@ -16,7 +16,7 @@ from .domain import (
     require_text,
     strict_json_loads,
 )
-from .handoff import (
+from ..execution.handoff import (
     HandoffError,
     _assert_no_conversational_keys,
     _changed_files_between,
@@ -24,9 +24,9 @@ from .handoff import (
     select_adapter,
     verify_worktree_clean,
 )
-from .service import CoreService
-from .transitions import ConflictError
-from .trust_store import TrustStore, TrustStoreError, _canonical_json_bytes, _read_regular_nofollow
+from ..core.service import CoreService
+from ..core.transitions import ConflictError
+from ..core.trust_store import TrustStore, TrustStoreError, _canonical_json_bytes, _read_regular_nofollow
 
 MANAGED_HANDOFF_SCHEMA_VERSION = 1
 MANAGED_HANDOFF_PACKET_KIND = 'managed_ticket_handoff'

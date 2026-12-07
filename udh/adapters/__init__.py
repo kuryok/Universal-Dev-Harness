@@ -1,7 +1,7 @@
 """Contrato declarativo base para adaptadores de agente do UDH Core."""
 from dataclasses import dataclass
 
-from ..runtime import ContainerResult
+from ..execution.runtime import ContainerResult
 
 
 @dataclass(frozen=True)

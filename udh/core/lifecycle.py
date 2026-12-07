@@ -2,7 +2,7 @@
 import json
 import sys
 
-from .__main__ import Parser
+from ..__main__ import Parser
 from .domain import (
     CoreError,
     VALID_ACTOR_ROUTES,
@@ -25,7 +25,7 @@ def _parse_json_list_arg(raw: str, field: str) -> tuple:
 
 
 def parser() -> Parser:
-    root = Parser(prog='python3 -m udh.lifecycle', add_help=False,
+    root = Parser(prog='python3 -m udh.core.lifecycle', add_help=False,
                   description='Migre para SQLite v4 e execute transições, evidências e checkpoints do ciclo de vida.')
     root.add_argument('-h', '--help', action='help', help='mostrar esta ajuda e sair')
     commands = root.add_subparsers(dest='command', required=True, title='comandos')

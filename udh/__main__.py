@@ -3,9 +3,9 @@ import argparse
 import json
 import sys
 
-from .domain import CoreError, VALID_MODES
-from .service import CoreService
-from .store import SQLiteStore
+from .core.domain import CoreError, VALID_MODES
+from .core.service import CoreService
+from .core.store import SQLiteStore
 
 
 class Parser(argparse.ArgumentParser):

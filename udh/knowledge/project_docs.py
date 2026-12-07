@@ -13,8 +13,8 @@ import stat
 from types import MappingProxyType
 import unicodedata
 
-from .domain import CoreError, require_sha256
-from .explanations import make_explanation
+from ..core.domain import CoreError, require_sha256
+from ..core.explanations import make_explanation
 from .pdf_extract import PdfBudget, PdfExtractionError, extract_pdf_pages
 
 FORBIDDEN_UNICODE_CATEGORIES = frozenset({'Cc', 'Cf', 'Cs', 'Zl', 'Zp'})

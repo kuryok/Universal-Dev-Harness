@@ -9,8 +9,8 @@ import platform
 import shutil
 from pathlib import Path
 
-from .domain import CoreError, require_sha256, require_text
-from .policy import policy_v2_sha256
+from ..core.domain import CoreError, require_sha256, require_text
+from ..core.policy import policy_v2_sha256
 from .preview import (
     ALLOWED_PROXY_METHODS,
     PreviewError,
@@ -20,10 +20,10 @@ from .preview import (
     uds_http_request,
     validate_http_path,
 )
-from .runtime import DEFAULT_ARTIFACT_LIMITS, ResourceLimits, RuntimeIsolationError, RuntimeManager
-from .service import CoreService
-from .transitions import ConflictError
-from .trust_store import TrustStore, TrustStoreError
+from ..execution.runtime import DEFAULT_ARTIFACT_LIMITS, ResourceLimits, RuntimeIsolationError, RuntimeManager
+from ..core.service import CoreService
+from ..core.transitions import ConflictError
+from ..core.trust_store import TrustStore, TrustStoreError
 
 PROTECTED_SMOKE_ENVIRONMENT = 'linux-x86_64-podman-rootless-offline'
 

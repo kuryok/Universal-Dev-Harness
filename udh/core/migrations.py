@@ -607,14 +607,14 @@ def validate_schema_v12(connection):
 
 
 def validate_schema_v13(connection):
-    from .package_store import DDL
+    from ..dependencies.package_store import DDL
 
     _validate_ledger_schema(connection, {**_EXPECTED_V12, **DDL}, 13)
 
 
 def migrate_v13(store):
     """Adesão explícita ao ledger de dependências, preservando o esquema anterior."""
-    from .package_store import DDL, check_integrity
+    from ..dependencies.package_store import DDL, check_integrity
 
     with store._connection('rw') as connection:
         connection.execute('BEGIN IMMEDIATE')

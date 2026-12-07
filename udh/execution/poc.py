@@ -12,10 +12,10 @@ import tempfile
 import threading
 import time
 
-from .adapters.opencode import DEFAULT_OPENCODE_LIMITS, OpenCodeAdapter
-from .adapters.pi import PiAdapter
+from ..adapters.opencode import DEFAULT_OPENCODE_LIMITS, OpenCodeAdapter
+from ..adapters.pi import PiAdapter
 from .doctor import run_doctor
-from .domain import CoreError
+from ..core.domain import CoreError
 from .executor import TrustedExecutor
 from .gateway import DEFAULT_STUB_MODEL, GatewayConfig, InferenceGateway
 from .handoff import (
@@ -27,7 +27,7 @@ from .handoff import (
     select_adapter,
     verify_handoff_packet,
 )
-from .policy import policy_v2_sha256
+from ..core.policy import policy_v2_sha256
 from .runtime import (
     BindMount,
     DEFAULT_MANIFEST_PATH,
@@ -36,10 +36,10 @@ from .runtime import (
     RuntimeIsolationError,
     RuntimeManager,
 )
-from .service import CoreService
-from .store import SQLiteStore
-from .transitions import ConflictError
-from .trust_store import TamperingError, TrustStore
+from ..core.service import CoreService
+from ..core.store import SQLiteStore
+from ..core.transitions import ConflictError
+from ..core.trust_store import TamperingError, TrustStore
 
 
 def _utc_now() -> str:
@@ -1226,7 +1226,7 @@ def run_all_pocs(
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog='python3 -m udh.poc', description='Executar POCs fundacionais (POC-01 a POC-04).')
+    parser = argparse.ArgumentParser(prog='python3 -m udh.execution.poc', description='Executar POCs fundacionais (POC-01 a POC-04).')
     parser.add_argument('--manifest', type=Path, default=DEFAULT_MANIFEST_PATH)
     parser.add_argument('--opencode-manifest', type=Path, default=DEFAULT_OPENCODE_MANIFEST_PATH)
     parser.add_argument('--poc', choices=('01', '02', '03', '04', 'all'), default='all')

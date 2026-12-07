@@ -19,12 +19,14 @@ import threading
 import time
 import uuid
 
-from .domain import CoreError, require_canonical_uuid, require_sha256, require_text, strict_json_loads
+from ..core.domain import CoreError, require_canonical_uuid, require_sha256, require_text, strict_json_loads
 
-DEFAULT_MANIFEST_PATH = Path(__file__).resolve().parent.parent / 'runtime' / 'image-manifest.json'
-DEFAULT_OPENCODE_MANIFEST_PATH = Path(__file__).resolve().parent.parent / 'runtime' / 'opencode-image-manifest.json'
-DEFAULT_ARTIFACT_MANIFEST_PATH = Path(__file__).resolve().parent.parent / 'runtime' / 'artifact-image-manifest.json'
-DEFAULT_PROVISION_MANIFEST_PATH = Path(__file__).resolve().parent.parent / 'runtime' / 'provision-image-manifest.json'
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+UDH_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_MANIFEST_PATH = _REPO_ROOT / 'runtime' / 'image-manifest.json'
+DEFAULT_OPENCODE_MANIFEST_PATH = _REPO_ROOT / 'runtime' / 'opencode-image-manifest.json'
+DEFAULT_ARTIFACT_MANIFEST_PATH = _REPO_ROOT / 'runtime' / 'artifact-image-manifest.json'
+DEFAULT_PROVISION_MANIFEST_PATH = _REPO_ROOT / 'runtime' / 'provision-image-manifest.json'
 PROVISION_REPO = 'localhost/udh-runtime-provision'
 PROVISION_WORKER = '/opt/udh/provision_worker.py'
 PROVISION_LABEL = 'org.udh.runtime.profile'
@@ -773,7 +775,7 @@ def _ensure_stage_dir(root_fd, parts):
 
 def read_dependency_build(output, staging):
     """Decodifica o stream binário não confiável sem carregar corpos em memória."""
-    from .package_store import safe_path
+    from ..dependencies.package_store import safe_path
 
     def exact(length):
         data = output.read(length)
@@ -1413,7 +1415,7 @@ class RuntimeManager:
         )
         expected = [
             manifest.python_version, manifest.worker_sha256,
-            *(_sha256_file(Path(__file__).parent / name) for name in PROVISION_LIBRARY),
+            *(_sha256_file(UDH_ROOT / name) for name in PROVISION_LIBRARY),
         ]
         try:
             if json.loads(self._provision_image_probe(manifest.image_ref, command)) != expected:

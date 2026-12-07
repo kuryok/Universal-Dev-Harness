@@ -13,15 +13,15 @@ import sys
 import threading
 from urllib.parse import parse_qs, urlsplit
 
-from .domain import CoreError, require_canonical_uuid, require_sha256, require_text, strict_json_loads
-from .executor import TrustedExecutor
-from .explanations import (
+from ..core.domain import CoreError, require_canonical_uuid, require_sha256, require_text, strict_json_loads
+from ..execution.executor import TrustedExecutor
+from ..core.explanations import (
     explain_action_error,
     explain_delivery_block,
     explain_doctor_report,
     explain_run_block,
 )
-from .preview import (
+from ..delivery.preview import (
     MUTATING_HTTP_METHODS,
     PREVIEW_COOKIE_NAME,
     PREVIEW_HOST_RE,
@@ -30,13 +30,13 @@ from .preview import (
     PreviewManager,
     RESERVED_AUTH_PATH,
 )
-from .runtime import RuntimeIsolationError, RuntimeManager
-from .service import CoreService
-from .smoke import SmokeCheck, SmokeRunner, parse_trusted_smoke_checks
-from .store import SQLiteStore
-from .transitions import AuthorizationError, ConflictError
-from .trust_store import AT_VERSION_RE, TrustStore, TrustStoreError, default_store_dir
-from .web_ui import APP_CSS, APP_JS, INDEX_HTML
+from ..execution.runtime import RuntimeIsolationError, RuntimeManager
+from ..core.service import CoreService
+from ..delivery.smoke import SmokeCheck, SmokeRunner, parse_trusted_smoke_checks
+from ..core.store import SQLiteStore
+from ..core.transitions import AuthorizationError, ConflictError
+from ..core.trust_store import AT_VERSION_RE, TrustStore, TrustStoreError, default_store_dir
+from .ui import APP_CSS, APP_JS, INDEX_HTML
 
 MAX_UI_BODY_BYTES = 256 * 1024
 MAX_PREVIEW_BODY_BYTES = 4 * 1024 * 1024

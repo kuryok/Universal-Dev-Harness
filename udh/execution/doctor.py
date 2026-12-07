@@ -8,18 +8,18 @@ import pwd
 import shutil
 import subprocess
 
-from .adapters.opencode import OpenCodeAdapter
-from .adapters.pi import PiAdapter
-from .domain import CoreError, strict_json_loads
-from .policy import policy_v2_sha256
+from ..adapters.opencode import OpenCodeAdapter
+from ..adapters.pi import PiAdapter
+from ..core.domain import CoreError, strict_json_loads
+from ..core.policy import policy_v2_sha256
 from .runtime import (
     DEFAULT_MANIFEST_PATH,
     DEFAULT_OPENCODE_MANIFEST_PATH,
     RuntimeIsolationError,
     RuntimeManager,
 )
-from .store import SQLiteStore
-from .trust_store import ADAPTER_NAME_RE, TrustStore, _read_regular_nofollow, default_store_dir
+from ..core.store import SQLiteStore
+from ..core.trust_store import ADAPTER_NAME_RE, TrustStore, _read_regular_nofollow, default_store_dir
 
 CANONICAL_ADAPTER_ORDER = ('pi', 'opencode')
 

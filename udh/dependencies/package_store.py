@@ -11,7 +11,7 @@ import stat
 from .dependency_policy import (
     ScriptExceptionApproval, get_builtin_dependency_profile, parse_untrusted_manifest, validate_lockfile,
 )
-from .domain import CoreError, require_canonical_uuid, require_sha1, require_timestamp, strict_json_loads
+from ..core.domain import CoreError, require_canonical_uuid, require_sha1, require_timestamp, strict_json_loads
 
 
 class DependencyWorkflowError(CoreError):
@@ -305,7 +305,7 @@ def _check_operation(db, records):
 
 
 def check_integrity(db):
-    from .ticket_store import TicketStore
+    from ..planning.ticket_store import TicketStore
 
     for row in db.execute('SELECT * FROM run_dependency_contracts'):
         contract = validate_contract(decode_payload(row['build_contract_json'], row['build_contract_sha256']))

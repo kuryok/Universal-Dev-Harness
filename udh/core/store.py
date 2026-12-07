@@ -18,8 +18,8 @@ from .domain import (
     strict_json_loads,
 )
 from . import migrations
-from .package_store import check_integrity as check_dependency_integrity, require_legacy_path
-from .ticket_store import TicketStore, check_contract_integrity, check_managed_integrity
+from ..dependencies.package_store import check_integrity as check_dependency_integrity, require_legacy_path
+from ..planning.ticket_store import TicketStore, check_contract_integrity, check_managed_integrity
 from .transitions import ConflictError, EvidenceRequest
 
 

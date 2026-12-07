@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from .domain import CoreError
+from ..core.domain import CoreError
 from .project_docs import DocBudget, DocReadQuery, read_project_docs_batch
 from .skill_catalog import load_skill, select_skills
 

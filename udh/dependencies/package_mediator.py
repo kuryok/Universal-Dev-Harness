@@ -34,8 +34,8 @@ from .dependency_policy import (
     parse_strict_version,
     parse_untrusted_manifest,
 )
-from .domain import CoreError, require_canonical_uuid
-from .trust_store import TrustStoreError
+from ..core.domain import CoreError, require_canonical_uuid
+from ..core.trust_store import TrustStoreError
 
 
 _MIB = 2**20
