@@ -22,7 +22,7 @@ Base: `main` (`e9ff808`) · [Proposta completa](proposal.md)
 - [x] **T3 — Entrypoint unificado de aplicação e launcher stdlib (R4):**
   - Implementar `udh/app.py` (100% stdlib) com `default_data_dir()`, `resolve_paths()` e subcomandos `version`, `init`, `status` (somente leitura, sem criar DB), `doctor` e `web` (loopback `127.0.0.1`, init automático v4 preservando bancos v4–v13 existentes).
   - Criar `bin/udh` (`chmod 0755`, `#!/usr/bin/env python3`, `sys.dont_write_bytecode = True`) delegando para `udh.app:main`.
-- [ ] **T4 — Runner de desenvolvimento stdlib-only (R5):**
+- [x] **T4 — Runner de desenvolvimento stdlib-only (R5):**
   - Implementar `scripts/dev.py` (`#!/usr/bin/env python3`, 100% stdlib) com subcomandos `test`, `structure`, `conformance`, `pocs`, `images` e `web`, propagando `returncode`.
 - [ ] **T5 — Testes focados e guarda estrutural (R6):**
   - Criar `tests/test_repo_structure.py` (allowlist da raiz, `udh/` somente `.py` regulares, presença dos arquivos obrigatórios e do arquivo legado, SHA-256 dos 4 documentos históricos, validação `tomllib` de `pyproject.toml` e zero links Markdown locais quebrados nos docs ativos).
