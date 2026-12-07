@@ -2,7 +2,7 @@
 
 ## Autoridade e escopo
 
-O [baseline normativo rastreado](../Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) preserva o propósito (Seção 0), as 28 ADRs, as matrizes e a proveniência. A [nota v2.5.1](../UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é derivada para consulta, sem substituí-lo.
+O [baseline normativo rastreado](../docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) preserva o propósito (Seção 0), as 28 ADRs, as matrizes e a proveniência. A [nota v2.5.1](../docs/architecture/UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é derivada para consulta, sem substituí-lo.
 
 **Ratificação formal por delegação humana (23/11/2026):** com autorização explícita do usuário para alinhar as decisões pendentes ao propósito do produto, ficam formalmente ratificadas no desenho:
 - **Cláusulas B1–B4** (plataforma Linux-first/WSL2 validada e preflight `doctor`, rede/pacotes/MCPs mediados, perfil `artifact`/preview web isolado e testes de aceite protegidos).

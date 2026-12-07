@@ -27,7 +27,7 @@ Base: `main` (`e9ff808`) · [Proposta completa](proposal.md)
 - [x] **T5 — Testes focados e guarda estrutural (R6):**
   - Criar `tests/test_repo_structure.py` (allowlist da raiz, `udh/` somente `.py` regulares, presença dos arquivos obrigatórios e do arquivo legado, SHA-256 dos 4 documentos históricos, validação `tomllib` de `pyproject.toml` e zero links Markdown locais quebrados nos docs ativos).
   - Criar `tests/test_app_cli.py` cobrindo `default_data_dir`, `resolve_paths`, `version`, `status` read-only, `init`, `doctor` (exit `0`/`3`), erros de argumento (exit `2`), ciclo `web` em porta `0` (inclusive preservando DB existente v4–v13) e execução real via subprocess de `bin/udh` e `scripts/dev.py`.
-- [ ] **T6 — Sincronização dos documentos ativos (R7):**
+- [x] **T6 — Sincronização dos documentos ativos (R7):**
   - Atualizar links, mapa de pastas e comandos de uso/dev em `README.md`, `AGENTS.md`, `STATE.md` (`<= 60` linhas / `<= 450` palavras), `MEMORY.md` (`<= 35` linhas / `<= 300` palavras) e `openspec/project.md`.
   - Confirmar com `python3 scripts/dev.py structure` que zero links locais estão quebrados.
 - [ ] **T7 — Verificação integral sobre o commit candidato:**
