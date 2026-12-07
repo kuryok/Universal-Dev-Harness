@@ -1,0 +1,13 @@
+# O Core do UDH é 100% Python 3 stdlib e executável diretamente via
+# `./bin/udh` ou `python3 -m udh.app`, sem exigir `pip`, `setuptools` ou `venv`.
+
+[project]
+name = "universal-dev-harness"
+version = "0.8.0-dev"
+description = "Sistema local-first deterministico para conduzir ideias a software funcional, testado e utilizavel."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+udh = "udh.app:main"

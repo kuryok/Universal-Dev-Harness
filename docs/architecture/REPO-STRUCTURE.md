@@ -1,0 +1,51 @@
+# Contrato Estrutural do Repositório (`REPO-STRUCTURE`)
+
+Este documento define a organização oficial de diretórios e arquivos do **Universal Dev Harness (UDH)**, as fronteiras entre Core, runtime, documentação, testes e legado congelado, e as regras verificadas automaticamente por `tests/test_repo_structure.py`.
+
+## 1. Allowlist da raiz do repositório
+
+Somente os itens listados abaixo (além de metadados locais `.git/` e caches ignorados `__pycache__/`) são permitidos na raiz do repositório:
+
+| Entrada na raiz | Tipo | Papel |
+|---|---|---|
+| [README.md](../../README.md) | Arquivo | Porta de entrada enxuta do projeto com comandos reais de uso e verificação |
+| [AGENTS.md](../../AGENTS.md) | Arquivo | Instruções operacionais, regras invioláveis e fase atual para agentes |
+| [STATE.md](../../STATE.md) | Arquivo | Panorama operacional corrente (`<= 60` linhas e `<= 450` palavras) |
+| [MEMORY.md](../../MEMORY.md) | Arquivo | Contexto curto de retomada (`<= 35` linhas e `<= 300` palavras) |
+| [pyproject.toml](../../pyproject.toml) | Arquivo | Metadados PEP 621 stdlib-only (`dependencies = []`, script `udh`) |
+| `.gitignore` | Arquivo | Exclusões locais de bytecode (`__pycache__/`, `*.pyc`, `*.pyo`) |
+| `.gitattributes` | Arquivo | Normalização `eol=lf` para assets sensíveis a digest |
+| [bin/](../../bin/) | Pasta | Launchers executáveis do aplicativo (`bin/udh`, 100% Python 3 stdlib) |
+| [udh/](../../udh/) | Pasta | Core Python determinístico (100% `.py` regulares, stdlib-only) |
+| [runtime/](../../runtime/) | Pasta | Containerfiles, manifestos OCI fixados por digest e workers isolados |
+| [scripts/](../../scripts/) | Pasta | Scripts de desenvolvimento e verificação (`scripts/dev.py`, stdlib-only) |
+| [tests/](../../tests/) | Pasta | Suíte complementar de testes (`unittest`) e guarda estrutural |
+| [openspec/](../../openspec/) | Pasta | Governança ([project.md](../../openspec/project.md)), especificações e changes aprovados |
+| [docs/](../) | Pasta | Documentação organizada (`architecture/`, `frontend/`, `legacy/`) |
+| `bootstrap/` | Pasta | Recorte congelado de aceite ([bootstrap/slice1/](../../bootstrap/slice1/), selos `v1–v6`) |
+| `frontend/` *(reservado)* | Pasta futura | Reservada para a futura aplicação frontend `UX-04` (não criar vazia antes do change) |
+| `contracts/` *(reservado)* | Pasta futura | Reservada para futuros contratos versionados explícitos (não criar vazia antes do change) |
+
+Qualquer arquivo solto fora dessa lista (como relatórios temporários, notas avulsas ou logs na raiz) viola o contrato estrutural.
+
+## 2. Papel das pastas principais e subpastas de `docs/`
+
+- **`bin/`**: contém o launcher executável `./bin/udh` (sem necessidade de `pip install`, `setuptools` ou `venv`), delegando para `udh.app:main`.
+- **`udh/`**: pacote único do Core na raiz do repositório. Contém a máquina de estados SQLite, políticas, Runtime Manager, Gateway, TrustStore, Executor, descoberta, loop limitado, dependências offline e entrypoint `udh/app.py`.
+- **`runtime/`**: infraestrutura OCI rootless offline (imagens `pi`, `opencode`, `artifact-only` e `provision`), `build_image.py` e manifestos `*.json` fixados por digest.
+- **`scripts/`**: utilitários de engenharia sem dependências externas; `scripts/dev.py` centraliza execução de `structure`, `test`, `conformance`, `pocs`, `images` e `web`.
+- **`tests/`**: suíte complementar `unittest` executada com `PYTHONDONTWRITEBYTECODE=1`.
+- **`openspec/`**: fonte normativa dos incrementos aprovados sob `openspec/changes/` e contexto em [openspec/project.md](../../openspec/project.md). Propostas encerradas preservam seus caminhos históricos sem reescrita retroativa.
+- **`docs/architecture/`**: abriga o [baseline normativo imutável](Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md), a [nota editorial v2.5.1](UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) e este contrato estrutural. Novos documentos arquiteturais devem ser criados aqui.
+- **`docs/frontend/`**: abriga análises, contratos e matrizes de frontend (incluindo [FRONTEND-ARCHITECTURE.md](../frontend/FRONTEND-ARCHITECTURE.md)).
+- **`docs/legacy/`**: abriga artefatos históricos e descartáveis da Slice 0 ([índice e redirecionamentos](../legacy/README.md)). Novos artefatos obsoletos devem ser arquivados aqui.
+- **`bootstrap/slice1/`**: harness e selos congelados `v1–v6` para regressão dos 50 testes de aceite selados.
+
+## 3. Regras arquiteturais permanentes
+
+1. **`udh/` na raiz, `.py`-only e stdlib-only:** não mover `udh/` para `src/` (o harness congelado em `bootstrap/slice1/integrate_block.py` e `bootstrap/slice1/integrate_policy.py` inspeciona `udh/*.py` via `git ls-tree`). Todos os arquivos sob `udh/` (exceto `__pycache__/`) devem ser arquivos regulares `.py`, com zero symlinks, zero assets web/JSON/Markdown soltos e zero dependências externas.
+2. **`bootstrap/slice1/` congelado:** não adicionar novos gates, selos (`v7+`) nem editar testes ou controladores sob `bootstrap/slice1/`.
+3. **Destinação disciplinada de documentos:** documentos de arquitetura vão para `docs/architecture/`; análises e contratos de frontend para `docs/frontend/`; registros ou protótipos obsoletos para `docs/legacy/`.
+4. **Limite de evidências no Git (`<= 32 KiB`):** resumos `verification-summary.json` e demais evidências commitadas em JSON devem permanecer `<= 32 KiB` (`32768` bytes); nunca commitar relatórios crus pesados.
+5. **Zero dependência de `make`, `pip` ou pacotes externos:** o Core, `./bin/udh`, `python3 -m udh.app` e `scripts/dev.py` operam exclusivamente com Python 3 stdlib (`>= 3.11`).
+6. **Preservação de arquivos protegidos:** `udh/__main__.py`, `udh/operator.py`, `udh/policy.py`, `udh/web.py` e `runtime/*.json` permanecem preservados fora de changes próprios aprovados.

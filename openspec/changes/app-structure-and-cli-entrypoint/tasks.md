@@ -16,7 +16,7 @@ Base: `main` (`e9ff808`) · [Proposta completa](proposal.md)
     - `spike/slice0` → `docs/legacy/spike-slice0` (remover pasta `spike/` vazia).
   - Criar `docs/legacy/README.md` com inventário histórico e tabela de redirecionamento de caminhos antigos → novos.
   - Verificar SHA-256 dos 4 arquivos imutáveis contra a tabela da Seção 2 de `proposal.md`.
-- [ ] **T2 — Contrato de estrutura e empacotamento PEP 621 (R2 + R3):**
+- [x] **T2 — Contrato de estrutura e empacotamento PEP 621 (R2 + R3):**
   - Criar `docs/architecture/REPO-STRUCTURE.md` documentando allowlist da raiz, papel de cada pasta (incluindo futuras `frontend/` e `contracts/`) e regras invioláveis (`udh/` `.py`-only, `bootstrap/slice1/` congelado, limite `<= 32 KiB`, stdlib-only).
   - Criar `pyproject.toml` válido em `tomllib` (`dependencies = []`, `[project.scripts] udh = "udh.app:main"`).
 - [ ] **T3 — Entrypoint unificado de aplicação e launcher stdlib (R4):**
