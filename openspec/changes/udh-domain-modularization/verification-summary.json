@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "date": "2026-12-07",
+  "change": "udh-domain-modularization",
+  "branch": "feat/udh-domain-modularization",
+  "base_main_ref": "bfd6f0fecf16b02bb1f4f536aa69fd4ef27462e3",
+  "candidate_ref": "ebc2adef855e0894a1e52b69be6c6e706a727046",
+  "merge_readiness": "READY_FOR_HUMAN_APPROVAL",
+  "execution_environment": {
+    "platform": "Debian 13 Linux native",
+    "kernel": "6.12.118+deb13-amd64",
+    "podman": "5.4.2 rootless",
+    "python": "3.13.5",
+    "openspec": "2.1.1"
+  },
+  "orphan_references": 0,
+  "protected_paths_diff_empty": true,
+  "sensitive_entrypoints_import_only": [
+    "udh/__main__.py",
+    "udh/operator.py"
+  ],
+  "provision_rebuild": {
+    "profile": "provision",
+    "image_digest": "sha256:db48ed4661cae1412cc1721d55322c616a548eb2dda3cc68621cab1adab163f3",
+    "image_ref": "localhost/udh-runtime-provision@sha256:db48ed4661cae1412cc1721d55322c616a548eb2dda3cc68621cab1adab163f3",
+    "worker_sha256": "5c13b9b15d517c65550d916bb1c860875bbb2a79872909fdf9021a9f5cef07ad",
+    "non_provision_oci_untouched": true
+  },
+  "structure_tests": {
+    "tests_run": 17,
+    "passed": 17,
+    "skipped": 0,
+    "elapsed_seconds": 0.944
+  },
+  "complementary_tests": {
+    "tests_run": 427,
+    "passed": 427,
+    "skipped": 0,
+    "elapsed_seconds": 217.669,
+    "env": {
+      "UDH_TEST_OPENSPEC": "/home/debian/.config/nvm/versions/node/v26.13.0/bin/openspec",
+      "UDH_TEST_DISCOVERY_PI": "1"
+    }
+  },
+  "doctor_conformance": {
+    "bin_udh_doctor_conformance": "READY",
+    "scripts_dev_conformance": "READY",
+    "conformant_adapters": [
+      "pi",
+      "opencode"
+    ]
+  },
+  "pocs": {
+    "status": "PASS",
+    "verdicts": {
+      "POC-01": "PASS",
+      "POC-02": "PASS",
+      "POC-03": "PASS",
+      "POC-04": "PASS"
+    },
+    "elapsed_seconds": 24.354
+  },
+  "sealed_acceptance": {
+    "status": "PASS",
+    "unique_passed": 50,
+    "expected": 50,
+    "total_elapsed_seconds": 339.64,
+    "seals": {
+      "v1": {
+        "tests_run": 10,
+        "passed": 10,
+        "infra": 0,
+        "audited_calls": 49,
+        "temporary_removed": true,
+        "at_version": "sha256:e6056d5bec095d4023b1a30286dc978d000e3d0b3e8ab19f4642da8c84bab704",
+        "sha256": "d00154d8f48ffd4b97c1a3c1dcdae09d0a6c52834165fb9da84afe6e65fc68ed",
+        "elapsed_seconds": 19.62
+      },
+      "v2": {
+        "tests_run": 11,
+        "passed": 11,
+        "infra": 0,
+        "audited_calls": 55,
+        "temporary_removed": true,
+        "at_version": "sha256:438ce43f70e0137115f2c30920623eabf5bfd042035958951fdaafa151e41f3f",
+        "sha256": "4fdf86abaff5d01b2e32ee63c3686873f742c560eb892aa63e910f1b9c1e3e0f",
+        "elapsed_seconds": 24.52
+      },
+      "v5": {
+        "tests_run": 13,
+        "passed": 13,
+        "infra": 0,
+        "audited_calls": 171,
+        "temporary_removed": true,
+        "at_version": "sha256:182d2ba72a7b5dfb5648e650577dcc3bbbbd67048c72a3bf959406ce7dd89ac6",
+        "sha256": "8587ffc413bdb5ee311ffb4dcd649912c8dae68854f5e42af1183db7b67bce1f",
+        "elapsed_seconds": 81.7
+      },
+      "v6": {
+        "tests_run": 16,
+        "passed": 16,
+        "infra": 0,
+        "audited_calls": 439,
+        "temporary_removed": true,
+        "at_version": "sha256:7196e5f4eea1fc78806efcdbd2b1e231446b2632937d5aff69c4f2f8bf0d9b37",
+        "sha256": "8275b25827610073eb34ab3bc3a5c1488c5858d92df593ca6d5d82a40175109d",
+        "elapsed_seconds": 213.77
+      }
+    }
+  },
+  "review": {
+    "round_1": {
+      "candidate_ref": "ebc2adef855e0894a1e52b69be6c6e706a727046",
+      "verdict": "PASS",
+      "blocker_findings": 0,
+      "major_findings": 0,
+      "minor_findings": 0
+    }
+  }
+}

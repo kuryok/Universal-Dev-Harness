@@ -27,17 +27,17 @@ Base: `main` (`bfd6f0f`) · [Proposta completa](proposal.md)
 - [x] **T5 — Sincronização documental completa (R6):**
   - Atualizar `docs/architecture/REPO-STRUCTURE.md` (nova árvore de `udh/` com os 9 subpacotes + allowlist do topo de `udh/` + tabela de mapeamento).
   - Atualizar links e caminhos em `README.md`, `AGENTS.md`, `STATE.md` (`<= 60` linhas / `<= 450` palavras), `MEMORY.md` (`<= 35` linhas / `<= 300` palavras), `openspec/project.md` e `docs/frontend/*.md`.
-- [ ] **T6 — Verificação integral sobre o commit candidato:**
+- [x] **T6 — Verificação integral sobre o commit candidato (`ebc2ade`):**
   - Conferir diff vazio nos arquivos protegidos (`bootstrap/slice1`, outros 3 manifestos OCI, Containerfiles, scripts OCI não-provision) e conferir que `udh/__main__.py` e `udh/operator.py` têm apenas alterações de import.
-  - Conferir `PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py structure` (`PASS`, `0` skips).
-  - Conferir `PYTHONDONTWRITEBYTECODE=1 UDH_TEST_OPENSPEC=1 UDH_TEST_DISCOVERY_PI=1 python3 scripts/dev.py test` (`426+` `PASS`, `0` skips).
-  - Conferir `PYTHONDONTWRITEBYTECODE=1 ./bin/udh doctor --conformance` e `python3 scripts/dev.py conformance` (`READY`).
-  - Conferir `PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py pocs` (`4/4` `PASS`).
-  - Conferir regressão completa dos `50/50` ATs selados (`v1–v6`: `10/10`, `11/11`, `13/13`, `16/16`, `0` infra) sobre o commit candidato.
+  - Conferir `PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py structure` (`PASS`: `17/17`, `0` skips, `0,944 s`).
+  - Conferir `PYTHONDONTWRITEBYTECODE=1 UDH_TEST_OPENSPEC=/home/debian/.config/nvm/versions/node/v26.13.0/bin/openspec UDH_TEST_DISCOVERY_PI=1 python3 scripts/dev.py test` (`427/427` `PASS`, `0` skips em `217,669 s`).
+  - Conferir `PYTHONDONTWRITEBYTECODE=1 ./bin/udh doctor --conformance` e `python3 scripts/dev.py conformance` (`READY`: `pi` 1.2.0 + `opencode` 1.18.35).
+  - Conferir `PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py pocs` (`4/4` `PASS` em `24,354 s`).
+  - Conferir regressão completa dos `50/50` ATs selados (`v1–v6`: `10/10`, `11/11`, `13/13`, `16/16`, `0` infra em `339,64 s`) sobre o commit candidato.
 - [ ] **T7 — Revisão independente R2/F-02, resumo de verificação e pausa antes de `main`:**
-  - Executar revisão independente R2/F-02 em contexto/subagente limpo (`PASS`, `0 BLOCKER`, `0 MAJOR`).
-  - Gravar `openspec/changes/udh-domain-modularization/verification-summary.json` (`<= 32 KiB`) e atualizar checkboxes/evidências neste `tasks.md`.
-  - **PARAR antes de integrar em `main`** e aguardar aprovação humana explícita para fast-forward e remoção da worktree.
+  - [x] Executar revisão independente R2/F-02 em contexto/subagente limpo (`PASS`, `0 BLOCKER`, `0 MAJOR`, `0 MINOR`).
+  - [x] Gravar `openspec/changes/udh-domain-modularization/verification-summary.json` (`<= 32 KiB`) e atualizar checkboxes/evidências neste `tasks.md`.
+  - [ ] **PARAR antes de integrar em `main`** e aguardar aprovação humana explícita para fast-forward e remoção da worktree.
 
 ## Comandos rápidos de verificação (dentro de `/tmp/udh-wt-udh-modularization`)
 
