@@ -29,6 +29,8 @@ DEFAULT_MAX_CONCURRENCY = 4
 DEFAULT_MAX_CALLS = 16
 DEFAULT_MAX_RESPONSE_BYTES = 1048576
 DEFAULT_CALL_TIMEOUT = 60.0
+DEFAULT_MAX_OUTPUT_TOKENS = 4096
+MAX_OUTPUT_TOKENS_LIMIT = 32768
 DEFAULT_STUB_MODEL = 'udh-stub-v1'
 OPENROUTER_HOST = 'openrouter.ai'
 OPENROUTER_MODELS_PATH = '/api/v1/models'
@@ -279,11 +281,15 @@ def build_openrouter_payload(
         )
         if err_status is not None:
             raise GatewayError(f'Payload de ferramentas recusado ({err_status} {err_code}).')
+    if type(max_tokens_cap) is not int or not 1 <= max_tokens_cap <= MAX_OUTPUT_TOKENS_LIMIT:
+        raise GatewayError('max_tokens_cap inválido para payload upstream.')
     req_max = body.get('max_tokens')
-    if type(req_max) is int and 1 <= req_max <= max_tokens_cap:
-        max_tokens = req_max
+    if type(req_max) is not int or req_max < 1:
+        req_max = body.get('max_completion_tokens')
+    if type(req_max) is int and req_max >= 1:
+        max_tokens = min(req_max, max_tokens_cap)
     else:
-        max_tokens = min(256, max_tokens_cap)
+        max_tokens = max_tokens_cap
     rebuilt = {
         'model': allowed_model,
         'stream': True,
@@ -322,8 +328,11 @@ class GatewayConfig:
     ipc_base_dir: Path | None = None
     local_discovery_port: int | None = None
     local_discovery_max_tokens: int = 2048
+    max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS
 
     def __post_init__(self):
+        if type(self.max_output_tokens) is not int or not 1 <= self.max_output_tokens <= MAX_OUTPUT_TOKENS_LIMIT:
+            raise GatewayError(f'max_output_tokens deve ser inteiro entre 1 e {MAX_OUTPUT_TOKENS_LIMIT}.')
         if not isinstance(self.allowed_tool_names, tuple):
             raise GatewayError('allowed_tool_names deve ser uma tupla imutável de nomes de ferramentas.')
         for tool_name in self.allowed_tool_names:
@@ -1147,6 +1156,7 @@ class InferenceGateway:
             build_openrouter_payload(
                 body,
                 allowed_model=model,
+                max_tokens_cap=self.config.max_output_tokens,
                 allow_tools=self.config.allow_tools,
                 allowed_tool_names=self.config.allowed_tool_names,
             ),

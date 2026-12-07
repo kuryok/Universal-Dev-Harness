@@ -219,7 +219,44 @@ class RuntimeAndGatewayTests(unittest.TestCase):
         self.assertNotIn('route', rebuilt)
         self.assertNotIn('models', rebuilt)
         self.assertNotIn('tools', rebuilt)
-        self.assertLessEqual(rebuilt['max_tokens'], 1024)
+        self.assertEqual(rebuilt['max_tokens'], 1024)
+
+        # 1b. Clamp real de max_tokens / max_completion_tokens (sem rebaixar para 256) e validação de GatewayConfig
+        rebuilt_completion = build_openrouter_payload(
+            {'messages': [{'role': 'user', 'content': 'oi'}], 'max_completion_tokens': 8192},
+            allowed_model='acme/test:free',
+            max_tokens_cap=4096,
+        )
+        self.assertEqual(rebuilt_completion['max_tokens'], 4096)
+
+        rebuilt_exact = build_openrouter_payload(
+            {'messages': [{'role': 'user', 'content': 'oi'}], 'max_completion_tokens': 2048},
+            allowed_model='acme/test:free',
+            max_tokens_cap=4096,
+        )
+        self.assertEqual(rebuilt_exact['max_tokens'], 2048)
+
+        for bad_val in (None, 0, -10, True, '4096'):
+            rebuilt_default = build_openrouter_payload(
+                {'messages': [{'role': 'user', 'content': 'oi'}], 'max_tokens': bad_val},
+                allowed_model='acme/test:free',
+                max_tokens_cap=4096,
+            )
+            self.assertEqual(rebuilt_default['max_tokens'], 4096)
+
+        with self.assertRaises(GatewayError):
+            build_openrouter_payload(
+                {'messages': [{'role': 'user', 'content': 'oi'}]},
+                allowed_model='acme/test:free',
+                max_tokens_cap=0,
+            )
+
+        with self.assertRaises(GatewayError):
+            GatewayConfig(run_id='r', policy_sha256='0' * 64, audit_path=Path('/tmp/a.jsonl'), max_output_tokens=0)
+        with self.assertRaises(GatewayError):
+            GatewayConfig(run_id='r', policy_sha256='0' * 64, audit_path=Path('/tmp/a.jsonl'), max_output_tokens=True)
+        with self.assertRaises(GatewayError):
+            GatewayConfig(run_id='r', policy_sha256='0' * 64, audit_path=Path('/tmp/a.jsonl'), max_output_tokens=99999)
 
         # 2. Catálogo exige :free e todos os campos de pricing == 0 (inclusive request/image)
         free_catalog = json.dumps({
