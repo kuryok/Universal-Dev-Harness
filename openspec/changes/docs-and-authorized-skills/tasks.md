@@ -1,6 +1,6 @@
 # Tarefas — Change 8 (`docs-and-authorized-skills`)
 
-**Branch:** `feat/change8-docs-and-authorized-skills`. **Estado:** T1–T4 verificados no recorte focado. T4 em `b97446d`. Fechamento amplo em verificação.
+**Branch:** `feat/change8-docs-and-authorized-skills`. **Estado:** concluído, verificado no candidato `efe6472` e integrado em `main`.
 
 - [x] **Aprovação da proposta e do contrato fechado de T1** — Revisão R2/F-02 documental rodada 2 `PASS` (`0 BLOCKER`, `0 MAJOR`, `3 MINOR` incorporados; subagente `62cbd654-569f-4fd1-aa0d-d1b94484e5d7` sobre `54a1f19`, SHA-256 `proposal.md` `791611b36edceeaf07576af6a214a3c66359545696d6b7034d73db60da174acc` e `tasks.md` `f201a1d0884f7b6e4489109b3e41e78b38c336ac9d18ceaab76781f9925592f5`) e aprovação humana registrada em 05/12/2026 ([proposta](proposal.md): recorte T1–T4 cobrindo `DOC-01`/`02` e `SKILL-01`/`02`, priorização do backend antes de `UX-04`, custódia de `security-best-practices-corrigido.zip` até T4, e contrato fechado + arquivos permitidos de T1).
 
@@ -80,7 +80,7 @@
   - [x] Demonstrar a correção dos exemplos, persistência de achados, testes focados e revisão independente de código T4.3.
 
   **R2/F-02 de código T4:** `PASS` sem achados (`r2_t4_code`) sobre os 21 arquivos do candidato. Debian/WSL2, Python 3.13.5, Node 20.19.2 e OpenSpec 2.1.1: 54/55 focados aprovados, com um skip do ensaio com Pi não selecionado. Reexecução em clone limpo do candidato: mesmo resultado em 3,733 s. A regressão comprovou persistência do achado médio no relatório protegido após reabertura e migração de v8 a v13 e gravação em v13.
-- [ ] **Fechamento** — Regressão completa (`341+` complementares + novos testes do Change 8, `0` skipped), `doctor --conformance` `READY`, `4/4` POCs `PASS`, `50/50` AT selados (`v1–v6`) `PASS`, revisão independente R2/F-02 `PASS`, resumo compacto (`<= 32 KiB`) em `verification-summary.json`, sincronização documental e integração em `main`.
+- [x] **Fechamento** — `406/406` complementares sem skips, `doctor --conformance` `READY`, `4/4` POCs `PASS`, `50/50` AT selados (`v1–v6`) e R2/F-02 final `PASS`. [Resumo compacto](verification-summary.json), documentação sincronizada e integração em `main`.
 
   **Diagnóstico no candidato `b97446d` em clone limpo Debian/WSL2:** `doctor --conformance` retornou `NOT_READY` (`AGENT_IMAGE_NOT_BUILT`). Os quatro digests OCI fixados estão ausentes no Podman rootless local, verificados com `podman image exists`. A execução conjunta das POCs parou em `POC-01` com `IMAGE_DIGEST_UNAVAILABLE`. A suíte ampla rodou 401 testes em 94,930 s e reportou 7 falhas, 17 erros (incluindo subtestes) e 13 skips. A regressão selada no mesmo commit começou com v1 em `10/10` aprovados, 49 chamadas funcionais auditadas e limpeza confirmada (286,767 s). Os demais selos estão em execução sequencial. Os artefatos temporários estão em `/tmp/udh-change8-close.C5WxN7` no Debian.
 
@@ -93,6 +93,8 @@
   **Verificação e parecer de fechamento em `efe6472`:** `406/406` complementares em `977,657 s`, sem skips, `doctor --conformance` `READY` e `4/4` POCs em `175,557 s` sob os quatro digests OCI locais, configurados somente no checkout de verificação. Os selos confirmaram `49/50`: v1 `10/10`, v2 `11/11`, v5 `12/13` e v6 `16/16`. A saída 1 da agregação auxiliar do v6 decorreu da rejeição indevida das classificações `OBSERVATION` e `ADVERSARY_CHECK`. O controlador admite ambas e o relatório bruto confirma zero falhas, erros ou skips, 439 chamadas auditadas e limpeza.
 
   **Pendência v5:** a primeira rodada registrou três erros de infraestrutura em subcasos de `MigrationAcceptance.test_m3_instrumented_interruption_and_replay`. A repetição integral e as repetições do método completo, inclusive sob armazenamento rootless isolado com o mesmo digest, também tiveram erros de infraestrutura. O rastreamento da tentativa isolada observou cerca de três segundos entre `podman create` e o início de `start`/`inspect`. O controlador encerrou a chamada sem resultado funcional verificável, antes de uma asserção. Reexecutar o método completo quando houver Podman rootless estável. O revisor independente `r2_change8` confirmou os resultados, os hashes do código e selos e a pendência do aceite final. [Resumo compacto](verification-summary.json)
+
+  **Resultado final do M3 e R2/F-02 (07/12/2026):** a reexecução de 06/12 no checkout limpo de `efe6472` passou o método completo em `459,187 s`. Foram 71 chamadas auditadas, com 11 interrupções comprovadas (`BEFORE_WRITE:1–10` e `AFTER_COMMIT:1`), zero erros de infraestrutura, falhas ou skips e limpeza confirmada. A revisão independente `r2_change8` verificou os hashes do candidato, dos arquivos do selo e do relatório e deu `PASS` sem achados residuais. A combinação dos 49 métodos aprovados na rodada original com o M3 aprovado na reexecução fecha **`50/50` no mesmo candidato**. As ocorrências de infraestrutura anteriores ficaram registradas no [resumo](verification-summary.json).
 
 ## Revalidação local de máscaras OCI no WSL2
 

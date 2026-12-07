@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "date": "2026-12-06",
+  "date": "2026-12-07",
   "change": "docs-and-authorized-skills",
   "branch": "feat/change8-docs-and-authorized-skills",
   "candidate_ref": "efe647218432621bf4ba6ae1daac72d1d6d4ff44",
-  "merge_readiness": "BLOCKED_INFRASTRUCTURE",
+  "merge_readiness": "READY_FOR_MERGE",
   "execution_environment": {
     "platform": "Debian WSL2",
     "kernel": "6.6.87.2-microsoft-standard-WSL2",
@@ -65,7 +65,7 @@
     "sha256": "0385dcd6d22437474cb0cc891fcc5590bf8a23a74ecb1bdacfedb210c8120527"
   },
   "sealed_acceptance": {
-    "unique_passed": 49,
+    "unique_passed": 50,
     "expected": 50,
     "round_1": {
       "v1": {
@@ -207,13 +207,40 @@
         "sha256": "d78a0f50a3c476f2fabfbf67496b715c4c7fc9a7b87c983515f4199baf2104a0"
       }
     },
-    "pending_method": "MigrationAcceptance.test_m3_instrumented_interruption_and_replay",
-    "v6_launcher_note": "Auxiliary launcher exit 1 rejected controller-valid observation and adversary calls. Raw v6 audit confirms 16/16, no infrastructure errors or assertion failures."
+    "v6_launcher_note": "Auxiliary launcher exit 1 rejected controller-valid observation and adversary calls. Raw v6 audit confirms 16/16, no infrastructure errors or assertion failures.",
+    "status": "PASS",
+    "consolidated": {
+      "v1": "10/10",
+      "v2": "11/11",
+      "v5": "13/13",
+      "v6": "16/16"
+    },
+    "v5_final_retry": {
+      "method": "MigrationAcceptance.test_m3_instrumented_interruption_and_replay",
+      "status": "PASS",
+      "elapsed_seconds": 459.187,
+      "calls": 71,
+      "observed_interruptions": 11,
+      "infra": 0,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "temporary_removed": true,
+      "at_version": "sha256:182d2ba72a7b5dfb5648e650577dcc3bbbbd67048c72a3bf959406ce7dd89ac6",
+      "sha256": "aef5258f3dbd13695619d663a25bd1c8dd352b75b872031572d8e41652caa22f",
+      "local_report": "/tmp/c8.DL0O9w/sealed-v5-m3-20261206T231801.json",
+      "run_at": "2026-12-06T23:18:01-03:00"
+    }
   },
   "review": {
     "reviewer": "r2_change8",
     "portability_fix": "PASS",
-    "closure": "PENDING_SEALED_ACCEPTANCE"
+    "closure": "PASS",
+    "closure_findings": 0
   },
-  "raw_evidence_location": "/tmp/c8.v6m3HS"
+  "raw_evidence_location": {
+    "original": "/tmp/c8.v6m3HS",
+    "original_status": "WSL temporary directory cleared after independent audit; hashes preserved here.",
+    "final_v5_retry": "/tmp/c8.DL0O9w"
+  }
 }

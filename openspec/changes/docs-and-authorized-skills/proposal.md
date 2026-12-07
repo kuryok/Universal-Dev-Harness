@@ -1,6 +1,6 @@
 # Change 8 — Documentos de referência (`docs/`) e carregamento autorizado de skills (`DOC-01`/`02`, `SKILL-01`/`02`)
 
-- **Estado:** T1–T4 implementados e verificados na branch dedicada. O candidato `efe6472` inclui a correção de portabilidade revisada. O fechamento aguarda o último teste de aceite selado e a R2/F-02 final. [Tarefas](tasks.md) · [Resumo](verification-summary.json)
+- **Estado:** Change 8 integrado em `main`. T1–T4 verificados no candidato `efe6472`, com `406/406` complementares, `4/4` POCs, `50/50` AT selados e R2/F-02 final `PASS`. [Tarefas](tasks.md) · [Resumo](verification-summary.json)
 - **Branch:** `feat/change8-docs-and-authorized-skills`, a partir de `main` em `a24efb8` (`v0.7-change7-provision-profile-and-external-dependencies`).
 - **Base normativa:** [baseline rastreado](../../../Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) (Seção 0, ADR-005, ADR-009, ADR-011, ADR-013, ADR-021, ADR-025, DELTA-01, DELTA-02, DELTA-03, Seção 6) e [governança do projeto](../../project.md).
 
