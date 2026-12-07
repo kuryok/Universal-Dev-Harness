@@ -7,7 +7,8 @@ Atualizado: 07/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e confe
 - **Gates finais do Change 7 (`bef127e`, Linux nativo Debian + Podman 5.4.2 rootless):** `341/341` complementares PASS (`0` skipped, `164,432 s`), `doctor --conformance` `READY` (`pi` + `opencode`), `4/4` POCs PASS (`23,607 s`), `50/50` AT selados (`v1–v6`) PASS e R2/F-02 `PASS` em T1–T4 ([tarefas](openspec/changes/provision-profile-and-external-dependencies/tasks.md), [resumo](openspec/changes/provision-profile-and-external-dependencies/verification-summary.json)).
 - Governança em [openspec/project.md](openspec/project.md) (`bootstrap/slice1/` congelado, resumos `<= 32 KiB`, 1 branch por change).
 
-- **Change 8 integrado em `main`**, candidato `efe6472`. Windows nativo validado na API sem skills. Debian/WSL2 `406/406` complementares, `doctor` `READY`, quatro POCs, `50/50` AT selados e R2/F-02 final `PASS`. M3 v5 integral em `459,187 s`, 71 chamadas e zero erros de infraestrutura. [Resumo](openspec/changes/docs-and-authorized-skills/verification-summary.json)
+- **Change 8 integrado em `main`**, candidato `efe6472` (`406/406`, `50/50` AT, R2/F-02 `PASS`). [Resumo](openspec/changes/docs-and-authorized-skills/verification-summary.json)
+- **Correções E2E (`e2e-integration-fixes`) integradas em `main`**, candidato `b5446b9`: `DiscoveryFlow` `v9–v13`, `SmokeRunner` `environment_verified` fail-closed e `stack_profile='python3-stdlib-web-v1'` sem conflito silencioso. Em Debian 13 nativo: `410/410` complementares (`0` skips), `doctor --conformance` `READY`, `4/4` POCs, `50/50` AT selados (`0` infra) e R2/F-02 `PASS`. [Resumo](openspec/changes/e2e-integration-fixes/verification-summary.json)
 
 ## Próximo passo
 - Retomar `UX-04` pelo recorte aprovado no OpenSpec.

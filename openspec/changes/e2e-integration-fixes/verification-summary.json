@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "date": "2026-12-07",
+  "change": "e2e-integration-fixes",
+  "branch": "fix/e2e-integration-fixes",
+  "candidate_ref": "b5446b9bf27e992fdff62b4cb2c2d15061d28d30",
+  "merge_readiness": "READY_FOR_MERGE",
+  "execution_environment": {
+    "platform": "Debian 13 Linux native",
+    "kernel": "6.12.118+deb13-amd64",
+    "podman": "5.4.2 rootless",
+    "python": "3.13.5",
+    "openspec": "2.1.1"
+  },
+  "focused_e2e": {
+    "tests_run": 4,
+    "passed": 4,
+    "skipped": 0,
+    "elapsed_seconds": 19.958
+  },
+  "complementary_tests": {
+    "tests_run": 410,
+    "passed": 410,
+    "skipped": 0,
+    "elapsed_seconds": 199.404
+  },
+  "doctor_conformance": {
+    "status": "READY",
+    "conformant_adapters": [
+      "pi",
+      "opencode"
+    ]
+  },
+  "pocs": {
+    "status": "PASS",
+    "verdicts": {
+      "POC-01": "PASS",
+      "POC-02": "PASS",
+      "POC-03": "PASS",
+      "POC-04": "PASS"
+    },
+    "elapsed_seconds": 21.325
+  },
+  "sealed_acceptance": {
+    "status": "PASS",
+    "unique_passed": 50,
+    "expected": 50,
+    "total_elapsed_seconds": 345.09,
+    "seals": {
+      "v1": {
+        "tests_run": 10,
+        "passed": 10,
+        "infra": 0,
+        "audited_calls": 49,
+        "temporary_removed": true,
+        "at_version": "sha256:e6056d5bec095d4023b1a30286dc978d000e3d0b3e8ab19f4642da8c84bab704",
+        "sha256": "1d96c4a1c9219b987f8f6e13f52a9b0f6d02540ee7089d20a67021074cd7f15c",
+        "elapsed_seconds": 21.26
+      },
+      "v2": {
+        "tests_run": 11,
+        "passed": 11,
+        "infra": 0,
+        "audited_calls": 55,
+        "temporary_removed": true,
+        "at_version": "sha256:438ce43f70e0137115f2c30920623eabf5bfd042035958951fdaafa151e41f3f",
+        "sha256": "4dfc634df217c11a6490a54300f48b335fa51c065e6ef39b30c61ee8bd664efc",
+        "elapsed_seconds": 23.52
+      },
+      "v5": {
+        "tests_run": 13,
+        "passed": 13,
+        "infra": 0,
+        "audited_calls": 171,
+        "temporary_removed": true,
+        "at_version": "sha256:182d2ba72a7b5dfb5648e650577dcc3bbbbd67048c72a3bf959406ce7dd89ac6",
+        "sha256": "d0812f183a62bd01d5920f3ec8665a392a9a167fcb0e07842dfc3888a42f758c",
+        "elapsed_seconds": 76.73
+      },
+      "v6": {
+        "tests_run": 16,
+        "passed": 16,
+        "infra": 0,
+        "audited_calls": 439,
+        "temporary_removed": true,
+        "at_version": "sha256:7196e5f4eea1fc78806efcdbd2b1e231446b2632937d5aff69c4f2f8bf0d9b37",
+        "sha256": "c58b152b0c7219c30a63e4ab25a890e6e3fc9176c2f9e49de4028131c54b7c03",
+        "elapsed_seconds": 223.57
+      }
+    }
+  },
+  "review": {
+    "round_1": {
+      "candidate_ref": "a5d45cc",
+      "verdict": "FAIL",
+      "major_findings": 1,
+      "summary": "Unconditional environment_verified on SmokeRunner PASS without host/WSL2/netns verification."
+    },
+    "round_2": {
+      "candidate_ref": "b5446b9bf27e992fdff62b4cb2c2d15061d28d30",
+      "verdict": "PASS",
+      "blocker_findings": 0,
+      "major_findings": 0,
+      "minor_findings": 2
+    }
+  }
+}

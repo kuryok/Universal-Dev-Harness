@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Atualizado: 07/12/2026. **Change 8 integrado em `main`**.
+Atualizado: 07/12/2026. **Change 8 + correções E2E (`e2e-integration-fixes`) integrados em `main`**.
 
 Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativo: [baseline](Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) + [openspec/project.md](openspec/project.md); [v2.5.1](UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é nota derivada.
 
@@ -26,3 +26,4 @@ Retomar `UX-04` pelo recorte aprovado no OpenSpec.
 - **Escopo do Change 7:** Linux nativo, origem HTTPS local de teste.
 - **Change 8 (`efe6472`):** leitor MD/TXT/PDF com proveniência, catálogo autorizado de skills e contexto local de revisão, incluindo consulta sem skills no Windows. Em Debian/WSL2, `406/406` complementares sem skips, `doctor --conformance` `READY`, quatro POCs `PASS`, `50/50` AT selados e R2/F-02 final `PASS`. [Resumo](openspec/changes/docs-and-authorized-skills/verification-summary.json)
 - **Correção OCI em WSL2:** integrada em `main` (`9371eea`), com `346/346` complementares, quatro POCs e `50/50` AT selados no candidato da correção.
+- **Correções de integração E2E (`b5446b9`, Debian 13 nativo):** `DiscoveryFlow` em SQLite `v9–v13`, `environment_verified` fail-closed no `SmokeRunner` e `stack_profile` padrão `python3-stdlib-web-v1` com rejeição de conflito na `TrustStore`. Passou `410/410` complementares (`0` skips), `doctor --conformance` `READY`, `4/4` POCs, `50/50` AT selados (`0` infra) e R2/F-02 `PASS`. [Resumo](openspec/changes/e2e-integration-fixes/verification-summary.json)

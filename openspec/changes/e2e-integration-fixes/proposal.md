@@ -1,6 +1,6 @@
 # Correções de integração ponta a ponta (Changes 4–8)
 
-**Estado** — proposta e implementação local em worktree dedicada (`fix/e2e-integration-fixes`) a partir de `main` (`52fa179`). Ainda não integrada em `main` (integração exige regressão dos 50 AT selados `v1–v6`, revisão independente R2/F-02 `PASS` e sincronização documental). [Tarefas e evidências](tasks.md)
+**Estado** — integrado em `main` após verificação integral do candidato `b5446b9` (`410/410` complementares, `doctor --conformance` `READY`, `4/4` POCs `PASS`, `50/50` AT selados `v1–v6` `PASS` com `0` infra e revisão independente R2/F-02 rodada 2 `PASS`). [Tarefas e evidências](tasks.md) · [Resumo de verificação](verification-summary.json)
 
 ## Contexto e casos encontrados no ensaio end-to-end
 
