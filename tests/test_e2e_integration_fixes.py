@@ -30,7 +30,13 @@ from udh.project_docs import DocReadQuery
 from udh.protected_app import ProtectedAppManager
 from udh.runtime import ArtifactImageManifest, RuntimeIsolationError, RuntimeManager
 from udh.service import CoreService
-from udh.smoke import PROTECTED_SMOKE_ENVIRONMENT, SmokeCheck, SmokeRunner
+from udh.smoke import (
+    PROTECTED_SMOKE_ENVIRONMENT,
+    SmokeCheck,
+    SmokeRunner,
+    _default_smoke_env_probe,
+    _resolve_verified_smoke_environment,
+)
 from udh.store import SQLiteStore
 from udh.trust_store import TrustStore, TrustStoreError
 
@@ -199,6 +205,7 @@ class E2EIntegrationFixesUnitTests(unittest.TestCase):
         for ver in range(5, 13):
             self.core.migrate(ver)
 
+        native_linux_probe = lambda: {'os_name': 'linux', 'arch': 'x86_64', 'is_wsl2': False}
         app_src = self.root / 'app-src'
         app_src.mkdir()
         (app_src / 'app.py').write_text('print("ok")\n', encoding='utf-8')
@@ -210,16 +217,43 @@ class E2EIntegrationFixesUnitTests(unittest.TestCase):
             }),
             encoding='utf-8',
         )
+        no_desc_src = self.root / 'app-no-desc'
+        no_desc_src.mkdir()
+        (no_desc_src / 'app.py').write_text('print("no desc")\n', encoding='utf-8')
 
-        # 1. Smoke FAIL deve emitir environment_verified=None
+        runner = SmokeRunner(
+            core_service=self.core, trust_store=self.trust,
+            runtime_manager=_FakeSmokeRuntime(), require_isolated_netns=True,
+            env_probe=native_linux_probe,
+        )
+
+        # 1a. Erro de integridade do artefato (ERROR) -> environment_verified=None
+        run_err = self.core.create('s-err', '1', 'req-create-err')
+        self.core.start(run_err.run_id, 0, 'req-start-err', trust_store=self.trust)
+        err_res = runner.run_smoke(
+            run_err.run_id, request_id='req-smoke-err', artifact_digest='0' * 64,
+            smoke_checks=(SmokeCheck(name='home', method='GET', path='/', expected_status=200),),
+        )
+        self.assertEqual(err_res['report']['verdict'], 'ERROR')
+        self.assertIsNone(err_res['report']['environment_verified'])
+
+        # 1b. Descritor ausente (FAIL antecipado) -> environment_verified=None
+        run_nodesc = self.core.create('s-nodesc', '1', 'req-create-nodesc')
+        self.core.start(run_nodesc.run_id, 0, 'req-start-nodesc', trust_store=self.trust)
+        promo_nodesc = self.core.promote_run_artifact(run_nodesc.run_id, 'req-promo-nodesc', no_desc_src, trust_store=self.trust)
+        nodesc_res = runner.run_smoke(
+            run_nodesc.run_id, request_id='req-smoke-nodesc',
+            artifact_digest=promo_nodesc['artifact_manifest']['artifact_digest'],
+            smoke_checks=(SmokeCheck(name='home', method='GET', path='/', expected_status=200),),
+        )
+        self.assertEqual(nodesc_res['report']['verdict'], 'FAIL')
+        self.assertIsNone(nodesc_res['report']['environment_verified'])
+
+        # 1c. Smoke HTTP 500 FAIL -> environment_verified=None
         run_fail = self.core.create('s-fail', '1', 'req-create-fail')
         self.core.start(run_fail.run_id, 0, 'req-start-fail', trust_store=self.trust)
         promo_fail = self.core.promote_run_artifact(run_fail.run_id, 'req-promo-fail', app_src, trust_store=self.trust)
         digest = promo_fail['artifact_manifest']['artifact_digest']
-        runner = SmokeRunner(
-            core_service=self.core, trust_store=self.trust,
-            runtime_manager=_FakeSmokeRuntime(), require_isolated_netns=False,
-        )
         with patch('udh.smoke.uds_http_request', return_value=UdsHttpResponse(status=500, reason='ERR', headers=(), body=b'FAIL')):
             fail_res = runner.run_smoke(
                 run_fail.run_id, request_id='req-smoke-fail', artifact_digest=digest,
@@ -228,37 +262,41 @@ class E2EIntegrationFixesUnitTests(unittest.TestCase):
         self.assertEqual(fail_res['report']['verdict'], 'FAIL')
         self.assertIsNone(fail_res['report']['environment_verified'])
 
-        # 2. Smoke PASS emite environment_verified e desbloqueia record_protected_delivery
-        run_ok = self.core.create('s-ok', '1', 'req-create-ok')
-        self.core.start(run_ok.run_id, 0, 'req-start-ok', trust_store=self.trust)
-        self.core.promote_run_artifact(run_ok.run_id, 'req-promo-ok', app_src, trust_store=self.trust)
-        at_payload = {
-            'schema_version': 1, 'run_id': run_ok.run_id, 'request_id': 'req-at-ok',
-            'kind': 'AT_RESULT', 'verdict': 'PASS', 'artifact_digest': digest,
-        }
-        at_path, at_sha = self.trust.save_evidence(run_ok.run_id, 'req-at-ok', at_payload)
-        self.core.record_evidence(
-            run_ok.run_id, 'req-at-ok', kind='AT_RESULT', verdict='PASS', artifact_digest=digest,
-            evidence_sha256=at_sha, collector_route='TRUSTED_EXECUTOR',
-            summary_ref=str(at_path.relative_to(self.trust.root)),
-            at_version='sha256:' + 'a' * 64,
-        )
-        with patch('udh.smoke.uds_http_request', return_value=UdsHttpResponse(status=200, reason='OK', headers=(), body=b'OK')):
-            ok_res = runner.run_smoke(
-                run_ok.run_id, request_id='req-smoke-ok', artifact_digest=digest,
-                smoke_checks=(
-                    SmokeCheck(name='home', method='GET', path='/', expected_status=200, expected_substring='OK'),
-                    SmokeCheck(name='restart', method='GET', path='/', expected_status=200, expected_substring='OK', after_restart=True),
-                ),
+        def _prepare_delivered_with_runner(tag: str, smoke_runner: SmokeRunner) -> tuple[str, dict]:
+            run = self.core.create(f's-{tag}', '1', f'req-create-{tag}')
+            self.core.start(run.run_id, 0, f'req-start-{tag}', trust_store=self.trust)
+            self.core.promote_run_artifact(run.run_id, f'req-promo-{tag}', app_src, trust_store=self.trust)
+            at_payload = {
+                'schema_version': 1, 'run_id': run.run_id, 'request_id': f'req-at-{tag}',
+                'kind': 'AT_RESULT', 'verdict': 'PASS', 'artifact_digest': digest,
+            }
+            at_path, at_sha = self.trust.save_evidence(run.run_id, f'req-at-{tag}', at_payload)
+            self.core.record_evidence(
+                run.run_id, f'req-at-{tag}', kind='AT_RESULT', verdict='PASS', artifact_digest=digest,
+                evidence_sha256=at_sha, collector_route='TRUSTED_EXECUTOR',
+                summary_ref=str(at_path.relative_to(self.trust.root)),
+                at_version='sha256:' + 'a' * 64,
             )
-        self.assertEqual(ok_res['report']['verdict'], 'PASS')
-        self.assertTrue(ok_res['report']['restart_verified'])
-        self.assertEqual(ok_res['report']['environment_verified'], PROTECTED_SMOKE_ENVIRONMENT)
+            with patch('udh.smoke.uds_http_request', return_value=UdsHttpResponse(status=200, reason='OK', headers=(), body=b'OK')):
+                res = smoke_runner.run_smoke(
+                    run.run_id, request_id=f'req-smoke-{tag}', artifact_digest=digest,
+                    smoke_checks=(
+                        SmokeCheck(name='home', method='GET', path='/', expected_status=200, expected_substring='OK'),
+                        SmokeCheck(name='restart', method='GET', path='/', expected_status=200, expected_substring='OK', after_restart=True),
+                    ),
+                )
+            self.assertEqual(res['report']['verdict'], 'PASS')
+            self.assertTrue(res['report']['restart_verified'])
+            self.core.deliver_run(run.run_id, 1, f'req-deliver-{tag}', trust_store=self.trust)
+            return run.run_id, res['report']
 
-        self.core.deliver_run(run_ok.run_id, 1, 'req-deliver-ok', trust_store=self.trust)
+        # 2. Smoke PASS em Linux x86_64 nativo com netns isolado emite environment_verified e libera entrega protegida
+        run_ok_id, ok_report = _prepare_delivered_with_runner('ok', runner)
+        self.assertEqual(ok_report['environment_verified'], PROTECTED_SMOKE_ENVIRONMENT)
+
         prot_root = self.root / 'protected-data'
         prot_mgr = ProtectedAppManager(core_service=self.core, trust_store=self.trust, data_root=prot_root)
-        prot_mgr.install_app('app-smoke-ok', run_id=run_ok.run_id, artifact_digest=digest, request_id='req-inst-ok')
+        prot_mgr.install_app('app-smoke-ok', run_id=run_ok_id, artifact_digest=digest, request_id='req-inst-ok')
 
         deliv_mgr = DeliveryModalityManager(core_service=self.core, trust_store=self.trust, protected_data_root=prot_root)
         rec = deliv_mgr.record_protected_delivery('app-smoke-ok', request_id='req-rec-prot-ok')
@@ -272,6 +310,29 @@ class E2EIntegrationFixesUnitTests(unittest.TestCase):
                 'app-smoke-ok', request_id='req-rec-prot-bad-env', target_environment='windows-x86_64-native',
             )
         self.assertEqual(ctx_env.exception.reason_code, 'UNSUPPORTED_PROTECTED_ENVIRONMENT')
+
+        # 3. Casos negativos fail-closed: WSL2, aarch64, require_isolated_netns=False e falha da sonda -> None + recusa
+        negative_cases = (
+            ('wsl2', True, lambda: {'os_name': 'linux', 'arch': 'x86_64', 'is_wsl2': True}),
+            ('arm64', True, lambda: {'os_name': 'linux', 'arch': 'aarch64', 'is_wsl2': False}),
+            ('nonetns', False, native_linux_probe),
+            ('probeerr', True, lambda: (_ for _ in ()).throw(RuntimeError('probe failed'))),
+        )
+        for label, isolated_netns, probe_fn in negative_cases:
+            with self.subTest(case=label):
+                neg_runner = SmokeRunner(
+                    core_service=self.core, trust_store=self.trust,
+                    runtime_manager=_FakeSmokeRuntime(),
+                    require_isolated_netns=isolated_netns,
+                    env_probe=probe_fn,
+                )
+                neg_run_id, neg_report = _prepare_delivered_with_runner(label, neg_runner)
+                self.assertIsNone(neg_report['environment_verified'])
+                app_id = f'app-{label}'
+                prot_mgr.install_app(app_id, run_id=neg_run_id, artifact_digest=digest, request_id=f'req-inst-{label}')
+                with self.assertRaises(ExportDeliveryError) as ctx_neg:
+                    deliv_mgr.record_protected_delivery(app_id, request_id=f'req-rec-{label}')
+                self.assertEqual(ctx_neg.exception.reason_code, 'UNSUPPORTED_PROTECTED_ENVIRONMENT')
 
     def test_e2e03_stack_profile_defaults_and_trust_store_conflict_fail_closed(self):
         import inspect
@@ -419,6 +480,10 @@ class FullEndToEndPipelineTests(unittest.TestCase):
     """Fluxo ponta a ponta real em SQLite v13 (Changes 4–8) sem helpers sintéticos."""
 
     @unittest.skipUnless(_podman_ready_for_full_e2e(), 'Podman/imagens OCI (pi, opencode, artifact) indisponíveis')
+    @unittest.skipUnless(
+        _resolve_verified_smoke_environment(_default_smoke_env_probe, require_isolated_netns=True) is not None,
+        'E2E completo com B3.9 exige Linux x86_64 nativo (WSL2 segue não verificado)',
+    )
     def test_full_e2e_v13_docs_discovery_dag_preview_protected_and_export(self):
         openspec_cli = _find_openspec_cli()
         if openspec_cli is None:

@@ -1437,6 +1437,11 @@ class PlanOrchestrator:
                 _, promo_manifest = self.trust_store.verify_artifact(existing_promo.artifact_digest)
                 if promo_manifest.get('commit_sha') != head_sha:
                     raise TrustStoreError('Commit da promoção diverge do HEAD aceito.')
+                if promo_manifest.get('stack_profile') != stack_profile:
+                    raise TrustStoreError(
+                        f"stack_profile da promoção ({promo_manifest.get('stack_profile')!r}) "
+                        f"diverge do solicitado ({stack_profile!r})."
+                    )
                 artifact_digest = existing_promo.artifact_digest
             except TrustStoreError as exc:
                 self._safe_block_in_progress(

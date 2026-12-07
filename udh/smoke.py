@@ -1,9 +1,11 @@
 """Smoke test oficial (B3.4) no perfil artifact (imagem artifact-only, UDS endurecido e reinício real)."""
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
+import platform
 import shutil
 from pathlib import Path
 
@@ -24,6 +26,55 @@ from .transitions import ConflictError
 from .trust_store import TrustStore, TrustStoreError
 
 PROTECTED_SMOKE_ENVIRONMENT = 'linux-x86_64-podman-rootless-offline'
+
+
+def _read_proc_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return ''
+
+
+def _default_smoke_env_probe() -> dict:
+    proc_version = _read_proc_text(Path('/proc/version')).lower()
+    osrelease = _read_proc_text(Path('/proc/sys/kernel/osrelease')).lower()
+    is_wsl2 = (
+        'microsoft' in proc_version
+        or 'wsl' in proc_version
+        or 'microsoft' in osrelease
+        or 'wsl' in osrelease
+        or bool(os.environ.get('WSL_DISTRO_NAME'))
+        or bool(os.environ.get('WSL_INTEROP'))
+    )
+    return {
+        'os_name': platform.system().lower(),
+        'arch': platform.machine().lower(),
+        'is_wsl2': is_wsl2,
+    }
+
+
+def _resolve_verified_smoke_environment(
+    env_probe: Callable[[], Mapping],
+    *,
+    require_isolated_netns: bool,
+) -> str | None:
+    if require_isolated_netns is not True:
+        return None
+    try:
+        raw = env_probe()
+    except Exception:
+        return None
+    if not isinstance(raw, Mapping):
+        return None
+    os_name = raw.get('os_name')
+    arch = raw.get('arch')
+    is_wsl2 = raw.get('is_wsl2')
+    if type(os_name) is not str or type(arch) is not str or type(is_wsl2) is not bool:
+        return None
+    arch_norm = 'x86_64' if arch.strip().lower() in ('x86_64', 'amd64') else arch.strip().lower()
+    if os_name.strip().lower() == 'linux' and arch_norm == 'x86_64' and is_wsl2 is False:
+        return PROTECTED_SMOKE_ENVIRONMENT
+    return None
 
 
 def _utc_now() -> str:
@@ -122,11 +173,13 @@ class SmokeRunner:
         trust_store: TrustStore,
         runtime_manager: RuntimeManager | None = None,
         require_isolated_netns: bool = True,
+        env_probe: Callable[[], Mapping] | None = None,
     ):
         self.core_service = core_service
         self.trust_store = trust_store
         self.runtime_manager = runtime_manager or RuntimeManager()
         self.require_isolated_netns = require_isolated_netns
+        self.env_probe = env_probe or _default_smoke_env_probe
 
     def run_smoke(
         self,
@@ -315,7 +368,13 @@ class SmokeRunner:
             'preview_bridge_sha256': manifest.preview_bridge_sha256,
             'smoke_spec_sha256': spec_hash,
             'policy_sha256': pol_sha,
-            'environment_verified': PROTECTED_SMOKE_ENVIRONMENT if verdict == 'PASS' else None,
+            'environment_verified': (
+                _resolve_verified_smoke_environment(
+                    self.env_probe, require_isolated_netns=self.require_isolated_netns,
+                )
+                if verdict == 'PASS'
+                else None
+            ),
             'docs_files_verified': list(descriptor.docs_files),
             'restart_verified': restart_verified,
             'steps': step_results,
