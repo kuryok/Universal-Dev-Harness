@@ -14,12 +14,12 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Change 9 (`T2–T4` na branch):** jobs `202` + `events` (`T2`), provedores `B1.5` (`T3`) e fechamento/integração em `main` (`T4`).
+- **Change 9 (`T2–T4` na branch):** delta **T2** ([`t2-async-jobs-and-events.md`](openspec/changes/core-api-hardening-jobs-and-providers/t2-async-jobs-and-events.md)) com R2/F-02 documental `PASS`, aguardando aprovação para codificar `udh/web/jobs.py`; provedores `B1.5` (`T3`) e fechamento (`T4`) pendentes.
 - **Futuro produto:** Change 10 (`frontend/` em worktree dedicada), `UX-04`, `Codex`, interop `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Redigir e aprovar o delta de **T2** (`udh/web/jobs.py`: fila limitada `202 Accepted` + `GET /api/events?since_seq=N`) em [Change 9](openspec/changes/core-api-hardening-jobs-and-providers/proposal.md) na branch `feat/change9-core-api-hardening-jobs-and-providers` (após **T1** concluído em `fb20919`, `440/440` `0` skips e R2/F-02 `PASS`).
+Aprovar o [delta T2](openspec/changes/core-api-hardening-jobs-and-providers/t2-async-jobs-and-events.md) (R2/F-02 documental `PASS`) para implementar `udh/web/jobs.py`, rotas `/api/jobs*` / `/api/events` / `/api/doctor/conformance`, OpenAPI 3.1 e `tests/test_web_jobs.py` na branch dedicada.
 
 ## Verificação
 

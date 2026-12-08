@@ -22,7 +22,7 @@
   - [x] Rodar guarda estrutural (`18/18`), suíte focada (`29/29`), suíte complementar completa (`440/440` `PASS`, `0` skips com `UDH_TEST_OPENSPEC` + `UDH_TEST_DISCOVERY_PI=1`, `192,099s`) e revisão independente R2/F-02 `PASS` (`0` BLOCKER, `0` MAJOR, `1` MINOR).
 
 - [ ] **T2 — Fila limitada de Jobs Assíncronos (`202 Accepted`) e Feed de Eventos (`C9-02`):**
-  - [ ] Redigir e aprovar delta T2 (contrato fechado de `udh/web/jobs.py`, endpoints `/api/jobs*`, `/api/events?since_seq=N`, `POST /api/doctor/conformance` e opt-in `"async": true` em `verify`/`smoke`/`preview/start`).
+  - [ ] Redigir e aprovar delta T2 ([`t2-async-jobs-and-events.md`](t2-async-jobs-and-events.md) redigido e com **R2/F-02 documental `PASS` `0/0/0`**; **aguardando aprovação humana** antes de codificar).
   - [ ] Implementar `udh/web/jobs.py`, rotas em `udh/web/server.py`, atualizar `contracts/udh-api.openapi.json`, escrever `tests/test_web_jobs.py` e concluir verificação + R2/F-02 `PASS`.
 
 - [ ] **T3 — Provedores e Cofre Local de Credenciais (`B1.5`, `§21.2`, `C9-03`):**

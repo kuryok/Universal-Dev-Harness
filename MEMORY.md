@@ -9,7 +9,7 @@ Atualizado: 08/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e confe
 - Governança em [openspec/project.md](openspec/project.md) (`bootstrap/slice1/` congelado, resumos `<= 32 KiB`, 1 branch por change).
 
 ## Próximo passo
-- Branch `feat/change9-core-api-hardening-jobs-and-providers` ([proposal.md](openspec/changes/core-api-hardening-jobs-and-providers/proposal.md), [tasks.md](openspec/changes/core-api-hardening-jobs-and-providers/tasks.md)): T0 e T1 concluídos; próximo item: redigir/aprovar delta **T2** (`udh/web/jobs.py` + jobs `202` + `GET /api/events?since_seq=N`).
+- Branch `feat/change9-core-api-hardening-jobs-and-providers` ([proposal.md](openspec/changes/core-api-hardening-jobs-and-providers/proposal.md), [tasks.md](openspec/changes/core-api-hardening-jobs-and-providers/tasks.md)): T0–T1 concluídos; [delta T2](openspec/changes/core-api-hardening-jobs-and-providers/t2-async-jobs-and-events.md) com R2/F-02 documental `PASS` aguardando aprovação humana para codificar `udh/web/jobs.py` + `tests/test_web_jobs.py`.
 
 ## Cuidados
 - No Windows com WSL2, rodar testes em clone LF dentro do ext4 (`/tmp`) — `core.autocrlf` CRLF no NTFS quebra digests/selos `v1` e sockets UDS.
