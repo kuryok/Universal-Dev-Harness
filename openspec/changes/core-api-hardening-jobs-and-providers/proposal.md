@@ -1,6 +1,6 @@
 # Change 9 — Endurecimento da API HTTP, Jobs Assíncronos, Contrato OpenAPI 3.1 e Provedores/Credenciais (`B1.5`)
 
-- **Estado:** Proposta estruturada em 08/12/2026 com decisões de recorte aprovadas pelo usuário; contrato fechado para **T1 (`C9-01`)** aguardando revisão/aprovação final para execução; **T2–T4** exigem deltas explícitos aprovados antes da respectiva implementação.
+- **Estado:** **T1 (`C9-01`) concluído e verificado** (`8063358` + `fb20919`, `18/18` estrutura, `440/440` complementares `0` skips, R2/F-02 `PASS`); **T2–T4** seguem pendentes e exigem deltas explícitos aprovados antes da respectiva implementação.
 - **Branch dedicada:** `feat/change9-core-api-hardening-jobs-and-providers` (a partir de `main` em `95e4a24`).
 - **Base normativa:** [baseline rastreado](../../../docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) (Seção 0, `ADR-001`, `ADR-004`, `ADR-007`, `ADR-014`, `ADR-018`, `ADR-025`, `ADR-028`, `B1.3`, `B1.5`, `B1.7`, `B3.4`, `B3.6`, `§21.2`, `DEF-04`), [governança do projeto](../../project.md) e [contrato estrutural](../../../docs/architecture/REPO-STRUCTURE.md).
 - **Referências:** [tarefas](tasks.md) · [contrato HTTP auditado](../../../docs/frontend/FRONTEND-API-CONTRACT.md) · [relatório de auditoria](../../../docs/frontend/RELATORIO.MD).

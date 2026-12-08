@@ -10,10 +10,12 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 - **Core SQLite v1–v13:** ledger `transitions`, checkpoints F-03, leitura O(1), Política v2, descoberta/planos (`v5–v9`), DAG (`v10`), execução protegida `B3.8` (`v11`), entregas por modalidade `B3.9` (`v12`) e ledger opt-in de dependências (`v13`, [`udh/dependencies/package_store.py`](udh/dependencies/package_store.py)).
 - **Imagens OCI dedicadas (`udh/execution/runtime.py`, `runtime/`):** Pi 1.2.0, OpenCode 1.18.35, `artifact-only` e `provision` (reconstruída offline para o layout modular).
 - **Ciclo backend (`Change 5`–`Change 8`):** descoberta ao vivo (`DISC-01`), handoff `Pi → OpenCode`, loop limitado `ADR-014`, DAG até `F-05` + smoke `B3.4`, execução protegida `B3.8`, exportação `B3.9`, dependências offline (`B2.4`/`B2.5`) e leitura documental/skills (`DOC-01/02`, `SKILL-01/02`).
+- **Change 9 T1 na branch dedicada (`fb20919`):** API HTTP endurecida (`start` com `trust_store`, `404 RUN_NOT_FOUND`, JSON estrito, `GET /api/runs`, `GET /api/doctor`, `--frontend-dist`, CLI `v13`) e [`contracts/udh-api.openapi.json`](contracts/udh-api.openapi.json).
 
 ## Pendente
 
-- **Próximos incrementos de produto:** Change 9 ([core-api-hardening-jobs-and-providers](openspec/changes/core-api-hardening-jobs-and-providers/proposal.md): endurecimento HTTP + OpenAPI 3.1 + jobs `202` + provedores `B1.5`, 100% backend), futuro Change 10 (`frontend/` em worktree dedicada), `UX-04`, terceiro agente (`Codex`), interop de navegador em `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` consultivo e instalador. Ainda não é MVP liberável completo.
+- **Change 9 (`T2–T4` na branch):** jobs `202` + `events` (`T2`), provedores `B1.5` (`T3`) e fechamento/integração em `main` (`T4`).
+- **Futuro produto:** Change 10 (`frontend/` em worktree dedicada), `UX-04`, `Codex`, interop `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 

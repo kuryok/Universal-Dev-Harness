@@ -24,7 +24,7 @@ Somente os itens listados abaixo (além de metadados locais `.git/` e caches ign
 | [docs/](../) | Pasta | Documentação organizada (`architecture/`, `frontend/`, `legacy/`) |
 | `bootstrap/` | Pasta | Recorte congelado de aceite ([bootstrap/slice1/](../../bootstrap/slice1/), selos `v1–v6`) |
 | `frontend/` *(reservado)* | Pasta futura | Reservada para a futura aplicação frontend `UX-04` (não criar vazia antes do change) |
-| `contracts/` *(reservado)* | Pasta futura | Reservada para futuros contratos versionados explícitos (não criar vazia antes do change) |
+| [contracts/](../../contracts/) | Pasta | Contratos versionados explícitos fora de `udh/` ([udh-api.openapi.json](../../contracts/udh-api.openapi.json), OpenAPI 3.1) |
 
 Qualquer arquivo solto fora dessa lista (como relatórios temporários, notas avulsas ou logs na raiz) viola o contrato estrutural.
 
