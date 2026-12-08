@@ -8,7 +8,7 @@ Atualizado: 08/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e confe
 - Governança em [openspec/project.md](openspec/project.md) (`bootstrap/slice1/` congelado, resumos `<= 32 KiB`, 1 branch por change).
 
 ## Próximo passo
-- Branch `feat/change9-core-api-hardening-jobs-and-providers` (base `main` `95e4a24`), Change 9 ([proposal.md](openspec/changes/core-api-hardening-jobs-and-providers/proposal.md), [tasks.md](openspec/changes/core-api-hardening-jobs-and-providers/tasks.md)): T0 concluído (`docs/frontend/` e `openspec/project.md` reconciliados); revisar/aprovar contrato T1 (`C9-01`) e iniciar T1 (100% backend + `contracts/udh-api.openapi.json`; `frontend/` apenas no Change 10+ em worktree).
+- Branch `feat/change9-core-api-hardening-jobs-and-providers` (base `main` `95e4a24`), Change 9 ([proposal.md](openspec/changes/core-api-hardening-jobs-and-providers/proposal.md), [tasks.md](openspec/changes/core-api-hardening-jobs-and-providers/tasks.md)): T0 e **T1 (`8063358` + `fb20919`, `18/18` estrutura, `440/440` `0` skips, R2/F-02 `PASS`)** concluídos; próximo item: redigir/aprovar delta **T2** (`udh/web/jobs.py` + jobs `202` + `GET /api/events?since_seq=N`).
 
 ## Cuidados
 - No Windows com WSL2, rodar testes em clone LF dentro do ext4 (`/tmp`) — `core.autocrlf` CRLF no NTFS quebra digests/selos `v1` e sockets UDS.

@@ -11,15 +11,15 @@
   - Redigir `proposal.md` + este `tasks.md` com as 4 decisões aprovadas e contrato fechado `C9-01` para T1.
   - Sincronizar `STATE.md`, `MEMORY.md`, `AGENTS.md` e `README.md` respeitando limites estritos de linhas/palavras e validar links locais + `scripts/dev.py structure`.
 
-- [ ] **T1 — Endurecimento da API HTTP existente, CLI `v13`/`--frontend-dist` e OpenAPI 3.1 (`C9-01`, aguarda aprovação do contrato T1):**
-  - [ ] Definir `NotFoundError(CoreError)` em `udh/core/transitions.py`, lançá-la em `SQLiteStore._load_v4` quando run canônico não existir e mapear para `404 RUN_NOT_FOUND` em `udh/web/server.py`.
-  - [ ] Passar `trust_store=self.app.trust_store` em `POST /api/runs/{id}/start` (`udh/web/server.py`) para destravar runs gerenciados (`v6+`).
-  - [ ] Rejeitar chaves JSON duplicadas na borda HTTP (`udh/web/server.py:_read_json_body`) com `400 INVALID_JSON`, sem editar `udh/core/domain.py`.
-  - [ ] Implementar `query_runs` (`SQLiteStore`/`CoreService`), `GET /api/runs` paginado/filtrado, `GET /api/doctor`, passagem de `db_path` em `GET /api/overview` e guarda de `import pwd` em `udh/execution/doctor.py`.
-  - [ ] Tornar `environment_verified` em `CoreService.delivery_summary` derivado honestamente de `smoke_report` verificado (`None` quando ausente).
-  - [ ] Estender `udh/app.py` (`init --schema-version 13`, `web --schema-version/--at-version/--smoke-checks-file/--frontend-dist`) e `GuidedWebServer(..., frontend_dist_dir=...)` com leitura estática segura anti-symlink/anti-traversal/allowlist MIME e fallback integral em `udh/web/ui.py`.
-  - [ ] Criar `contracts/udh-api.openapi.json` (OpenAPI 3.1 JSON) e `tests/test_openapi_contract.py` + `tests/test_web_api_hardening.py` + adições em `tests/test_guided_ui.py` e `tests/test_app_cli.py`.
-  - [ ] Rodar testes focados + `scripts/dev.py structure` + suíte complementar + revisão independente R2/F-02 `PASS` de T1.
+- [x] **T1 — Endurecimento da API HTTP existente, CLI `v13`/`--frontend-dist` e OpenAPI 3.1 (`C9-01`, candidatos `8063358` + `fb20919`):**
+  - [x] Definir `NotFoundError(CoreError)` em `udh/core/transitions.py`, lançá-la em `SQLiteStore._load_v4` quando run canônico não existir e mapear para `404 RUN_NOT_FOUND` em `udh/web/server.py`.
+  - [x] Passar `trust_store=self.app.trust_store` em `POST /api/runs/{id}/start` (`udh/web/server.py`) para destravar runs gerenciados (`v6+`).
+  - [x] Rejeitar chaves JSON duplicadas na borda HTTP (`udh/web/server.py:_read_json_body`) com `400 INVALID_JSON`, sem editar `udh/core/domain.py`.
+  - [x] Implementar `query_runs` (`SQLiteStore`/`CoreService`), `GET /api/runs` paginado/filtrado (com limites int64/dígitos antes do `int()` e SQLite), `GET /api/doctor`, passagem de `db_path` em `GET /api/overview` e guarda de `import pwd` em `udh/execution/doctor.py`.
+  - [x] Tornar `environment_verified` em `CoreService.delivery_summary` derivado honestamente de `smoke_report` verificado (`None` quando ausente).
+  - [x] Estender `udh/app.py` (`init --schema-version 13`, `web --schema-version/--at-version/--smoke-checks-file/--frontend-dist`) e `GuidedWebServer(..., frontend_dist_dir=...)` com leitura estática segura anti-symlink/anti-traversal/allowlist MIME e fallback integral em `udh/web/ui.py`.
+  - [x] Criar `contracts/udh-api.openapi.json` (OpenAPI 3.1 JSON) e `tests/test_openapi_contract.py` + `tests/test_web_api_hardening.py` + adições em `tests/test_guided_ui.py` e `tests/test_app_cli.py`.
+  - [x] Rodar guarda estrutural (`18/18`), suíte focada (`29/29`), suíte complementar completa (`440/440` `PASS`, `0` skips com `UDH_TEST_OPENSPEC` + `UDH_TEST_DISCOVERY_PI=1`, `192,099s`) e revisão independente R2/F-02 `PASS` (`0` BLOCKER, `0` MAJOR, `1` MINOR).
 
 - [ ] **T2 — Fila limitada de Jobs Assíncronos (`202 Accepted`) e Feed de Eventos (`C9-02`):**
   - [ ] Redigir e aprovar delta T2 (contrato fechado de `udh/web/jobs.py`, endpoints `/api/jobs*`, `/api/events?since_seq=N`, `POST /api/doctor/conformance` e opt-in `"async": true` em `verify`/`smoke`/`preview/start`).
