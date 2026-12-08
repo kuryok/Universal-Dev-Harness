@@ -229,9 +229,9 @@ def _cmd_web(args: argparse.Namespace) -> int:
             previous_handlers[sig] = signal.getsignal(sig)
             signal.signal(sig, _handle_signal)
 
-    url = server.start()
-    print(f'Painel guiado UDH pronto em: {url}', flush=True)
     try:
+        url = server.start()
+        print(f'Painel guiado UDH pronto em: {url}', flush=True)
         while not stop_event.is_set():
             stop_event.wait(0.2)
     except KeyboardInterrupt:

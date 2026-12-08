@@ -681,15 +681,17 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
                 if state is not None and state not in VALID_V4_STATES:
                     raise _InvalidQueryError('Parâmetro state inválido; use PENDING, IN_PROGRESS, BLOCKED ou DONE.')
                 limit_raw = params.get('limit', '50')
-                if not re.fullmatch(r'[0-9]+', limit_raw):
+                if len(limit_raw) > 3 or not re.fullmatch(r'[0-9]+', limit_raw):
                     raise _InvalidQueryError('Parâmetro limit deve ser um inteiro entre 1 e 200.')
                 limit = int(limit_raw)
                 if limit < 1 or limit > 200:
                     raise _InvalidQueryError('Parâmetro limit deve estar entre 1 e 200.')
                 offset_raw = params.get('offset', '0')
-                if not re.fullmatch(r'[0-9]+', offset_raw):
-                    raise _InvalidQueryError('Parâmetro offset deve ser um inteiro não negativo.')
+                if len(offset_raw) > 19 or not re.fullmatch(r'[0-9]+', offset_raw):
+                    raise _InvalidQueryError('Parâmetro offset deve ser um inteiro não negativo válido.')
                 offset = int(offset_raw)
+                if offset > (1 << 63) - 1:
+                    raise _InvalidQueryError('Parâmetro offset excede o limite de 64 bits.')
                 page = self.app.core_service.query_runs(
                     state=state,
                     spec_id=params.get('spec_id'),
@@ -784,7 +786,8 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
                 return
             if action == 'verify':
                 artifact_digest = self._resolve_artifact_digest(run_id, body)
-                at_version = body.get('at_version') or self.app.default_at_version
+                raw_at_version = body.get('at_version')
+                at_version = self.app.default_at_version if raw_at_version is None else raw_at_version
                 if not isinstance(at_version, str) or not AT_VERSION_RE.fullmatch(at_version):
                     raise CoreError('at_version inválido ou não configurado na TrustStore (esperado sha256:<64-hex>).')
                 req_id = require_text(body.get('request_id', ''), 'Identificador da requisição')
@@ -1162,9 +1165,9 @@ def main(argv=None) -> int:
             previous_handlers[sig] = signal.getsignal(sig)
             signal.signal(sig, _handle_signal)
 
-    url = server.start()
-    print(f'Painel guiado UDH pronto em: {url}', flush=True)
     try:
+        url = server.start()
+        print(f'Painel guiado UDH pronto em: {url}', flush=True)
         while not stop_event.is_set():
             stop_event.wait(0.5)
     finally:

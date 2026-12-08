@@ -2,7 +2,9 @@
 import json
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 from uuid import uuid4
 
 from tests.test_guided_ui import _http_req
@@ -10,6 +12,8 @@ from tests.test_web_api_hardening import _healthy_fake_probes
 from udh.core.service import CoreService
 from udh.core.store import SQLiteStore
 from udh.core.trust_store import TrustStore
+from udh.delivery import preview as preview_mod
+from udh.delivery.smoke import SmokeCheck
 from udh.web.server import API_ROUTE_SPECS, GuidedWebServer
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -85,6 +89,8 @@ def _assert_matches_schema(testcase: unittest.TestCase, doc: dict, value, schema
                 matched = True
             elif t == 'integer' and type(value) is int:
                 matched = True
+            elif t == 'number' and isinstance(value, (int, float)) and type(value) is not bool:
+                matched = True
             elif t == 'string' and isinstance(value, str):
                 matched = True
             elif t == 'array' and isinstance(value, list):
@@ -142,12 +148,19 @@ class OpenApiContractTests(unittest.TestCase):
             trust = TrustStore(root / 'trust')
             core = CoreService(SQLiteStore(root / 'state.db'))
             core.initialize(schema_version=13)
+            at_src = root / 'at_src'
+            at_src.mkdir()
+            (at_src / 'test_ok.py').write_text('import unittest\nclass T(unittest.TestCase):\n    def test_ok(self): pass\n', encoding='utf-8')
+            at_ver = trust.seal_at_suite(at_src)['at_version']
             token = 'openapi-contract-token-0123456789'
             srv = GuidedWebServer(
                 core_service=core,
                 trust_store=trust,
                 session_token=token,
+                default_at_version=at_ver,
+                trusted_smoke_checks=(SmokeCheck(name='home', method='GET', path='/', expected_status=200),),
                 doctor_env_probes=_healthy_fake_probes(),
+                require_isolated_netns=False,
             )
             srv.start()
             try:
@@ -203,11 +216,127 @@ class OpenApiContractTests(unittest.TestCase):
                 validate_response('/api/runs/{run_id}/start', 'POST', 200, b)
 
                 st, _, b = _http_req(
-                    srv.port, 'POST', f'/api/runs/{run_id}/deliver', headers=hdr,
-                    body=json.dumps({'expected_revision': 1, 'request_id': 'oa-del'}).encode(),
+                    srv.port, 'POST', f'/api/runs/{run_id}/block', headers=hdr,
+                    body=json.dumps({
+                        'expected_revision': 1, 'request_id': 'oa-blk', 'reason': 'Pausa contrato',
+                    }).encode(),
                 )
-                self.assertEqual(st, 409)
-                validate_response('/api/runs/{run_id}/deliver', 'POST', 409, b)
+                self.assertEqual(st, 200)
+                validate_response('/api/runs/{run_id}/block', 'POST', 200, b)
+
+                st, _, b = _http_req(
+                    srv.port, 'POST', f'/api/runs/{run_id}/unblock', headers=hdr,
+                    body=json.dumps({
+                        'expected_revision': 2, 'request_id': 'oa-unb', 'reason': 'Retomar contrato',
+                    }).encode(),
+                )
+                self.assertEqual(st, 200)
+                validate_response('/api/runs/{run_id}/unblock', 'POST', 200, b)
+
+                st, _, b = _http_req(
+                    srv.port, 'POST', f'/api/runs/{run_id}/start', headers=hdr,
+                    body=json.dumps({'expected_revision': 3, 'request_id': 'oa-st2'}).encode(),
+                )
+                self.assertEqual(st, 200)
+                validate_response('/api/runs/{run_id}/start', 'POST', 200, b)
+
+                app_src = root / 'app_src'
+                app_src.mkdir()
+                (app_src / 'udh_app.json').write_text(
+                    json.dumps({'schema_version': 1, 'app_type': 'web', 'entrypoint': 'app.py', 'ready_path': '/'}),
+                    encoding='utf-8',
+                )
+                (app_src / 'app.py').write_text('print("ok")\n', encoding='utf-8')
+                promo = core.promote_run_artifact(run_id, 'oa-promo', app_src, trust_store=trust)
+                digest = promo['artifact_manifest']['artifact_digest']
+
+                def fake_verify_run(rid, *, request_id, artifact_digest, at_version, use_artifact_image=True):
+                    return srv.executor._persist_report({
+                        'schema_version': 1,
+                        'run_id': rid,
+                        'request_id': request_id,
+                        'kind': 'AT_RESULT',
+                        'verdict': 'PASS',
+                        'artifact_digest': artifact_digest,
+                        'at_version': at_version,
+                        'commit_sha': None,
+                    })
+
+                def fake_run_smoke(rid, *, request_id, artifact_digest, smoke_checks):
+                    return srv.smoke_runner._persist_report({
+                        'schema_version': 1,
+                        'run_id': rid,
+                        'request_id': request_id,
+                        'kind': 'SMOKE_RESULT',
+                        'verdict': 'PASS',
+                        'artifact_digest': artifact_digest,
+                        'environment_verified': 'linux-x86_64-podman-rootless-offline',
+                        'restart_verified': True,
+                        'commit_sha': None,
+                    })
+
+                class FakeProc:
+                    def stop(self):
+                        return True
+
+                with (
+                    patch.object(srv.executor, 'verify_run', side_effect=fake_verify_run),
+                    patch.object(srv.smoke_runner, 'run_smoke', side_effect=fake_run_smoke),
+                    patch.object(srv.preview_manager.runtime_manager, 'start_artifact_preview', return_value=FakeProc()),
+                    patch.object(preview_mod, 'uds_http_request', return_value=SimpleNamespace(status=200, reason='OK', headers=[], body=b'ok')),
+                ):
+                    st, _, b = _http_req(
+                        srv.port, 'POST', f'/api/runs/{run_id}/verify', headers=hdr,
+                        body=json.dumps({'request_id': 'oa-ver'}).encode(),
+                    )
+                    self.assertEqual(st, 200, b.decode())
+                    validate_response('/api/runs/{run_id}/verify', 'POST', 200, b)
+
+                    st, _, b = _http_req(
+                        srv.port, 'POST', f'/api/runs/{run_id}/smoke', headers=hdr,
+                        body=json.dumps({'request_id': 'oa-smk'}).encode(),
+                    )
+                    self.assertEqual(st, 200, b.decode())
+                    validate_response('/api/runs/{run_id}/smoke', 'POST', 200, b)
+
+                    st, _, b = _http_req(
+                        srv.port, 'POST', f'/api/runs/{run_id}/preview/start', headers=hdr,
+                        body=json.dumps({'embed_mode': 'tab', 'artifact_digest': digest}).encode(),
+                    )
+                    self.assertEqual(st, 200, b.decode())
+                    prev = validate_response('/api/runs/{run_id}/preview/start', 'POST', 200, b)
+                    pid = prev['preview_id']
+
+                    st, _, b = _http_req(
+                        srv.port, 'POST', f'/api/previews/{pid}/grant', headers=hdr, body=b'{}',
+                    )
+                    self.assertEqual(st, 200, b.decode())
+                    validate_response('/api/previews/{preview_id}/grant', 'POST', 200, b)
+
+                    st, _, b = _http_req(
+                        srv.port, 'POST', f'/api/previews/{pid}/stop', headers=hdr, body=b'{}',
+                    )
+                    self.assertEqual(st, 200, b.decode())
+                    validate_response('/api/previews/{preview_id}/stop', 'POST', 200, b)
+
+                    st, _, b = _http_req(
+                        srv.port, 'POST', f'/api/previews/{"0" * 24}/grant', headers=hdr, body=b'{}',
+                    )
+                    self.assertEqual(st, 404)
+                    validate_response('/api/previews/{preview_id}/grant', 'POST', 404, b)
+
+                    st, _, b = _http_req(
+                        srv.port, 'POST', f'/api/previews/{"0" * 24}/stop', headers=hdr, body=b'{}',
+                    )
+                    self.assertEqual(st, 404)
+                    validate_response('/api/previews/{preview_id}/stop', 'POST', 404, b)
+
+                st, _, b = _http_req(
+                    srv.port, 'POST', f'/api/runs/{run_id}/deliver', headers=hdr,
+                    body=json.dumps({'expected_revision': 4, 'request_id': 'oa-del'}).encode(),
+                )
+                self.assertEqual(st, 200, b.decode())
+                validate_response('/api/runs/{run_id}/deliver', 'POST', 200, b)
 
                 st, _, b = _http_req(srv.port, 'GET', '/api/overview')
                 self.assertEqual(st, 401)

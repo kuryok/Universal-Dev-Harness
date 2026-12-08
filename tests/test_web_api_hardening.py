@@ -170,9 +170,15 @@ class WebApiHardeningTests(unittest.TestCase):
         self.assertEqual(st_noncanon, 404)
         self.assertEqual(json.loads(body_noncanon.decode())['reason_code'], 'RUN_NOT_FOUND')
 
-        # UUID com versão/variante inválida mas casando regex -> CoreError (400) ou NotFoundError (404):
-        # Testar caminho com regex válida mas UUID com maiúsculas/inválido via POST não aplicável;
-        # confirmar que payload inválido em POST /api/runs retorna 400 CORE_CONTRACT_ERROR
+        # Path de 36 chars [0-9a-f-] com hífens deslocados -> require_canonical_uuid -> 400 CORE_CONTRACT_ERROR
+        st_bad_hyphen, _, body_bad_hyphen = _http_req(
+            self.server.port, 'GET', '/api/runs/000000000000-0000-0000-0000-00000000',
+            headers=self.hdr,
+        )
+        self.assertEqual(st_bad_hyphen, 400)
+        self.assertEqual(json.loads(body_bad_hyphen.decode())['reason_code'], 'CORE_CONTRACT_ERROR')
+
+        # Payload inválido em POST /api/runs -> 400 CORE_CONTRACT_ERROR
         st_empty, _, body_empty = _http_req(
             self.server.port, 'POST', '/api/runs', headers=self.hdr, body=b'{}',
         )
@@ -240,10 +246,20 @@ class WebApiHardeningTests(unittest.TestCase):
             '/api/runs?spec_id=',
             '/api/runs?limit=1&&offset=0',
             '/api/runs?badflag',
+            f'/api/runs?limit={"9" * 5000}',
+            f'/api/runs?offset={"9" * 5000}',
+            '/api/runs?offset=9999999999999999999999999',
+            f'/api/runs?offset={(1 << 63)}',
         ):
             st_bad, _, b_bad = _http_req(self.server.port, 'GET', bad_query, headers=self.hdr)
-            self.assertEqual(st_bad, 400, f'Esperado 400 para {bad_query}')
+            self.assertEqual(st_bad, 400, f'Esperado 400 para {bad_query[:40]}')
             self.assertEqual(json.loads(b_bad.decode())['reason_code'], 'INVALID_QUERY')
+
+        st_max_off, _, b_max_off = _http_req(self.server.port, 'GET', f'/api/runs?offset={(1 << 63) - 1}', headers=self.hdr)
+        self.assertEqual(st_max_off, 200)
+        self.assertEqual(json.loads(b_max_off.decode())['runs'], [])
+        with self.assertRaises(CoreError):
+            self.core.query_runs(offset=(1 << 63))
 
         st_put, _, _ = _http_req(self.server.port, 'PUT', '/api/runs', headers=self.hdr, body=b'{}')
         self.assertEqual(st_put, 405)
@@ -460,6 +476,41 @@ class WebApiHardeningTests(unittest.TestCase):
                 trust_store=self.trust,
                 default_at_version='invalid-at-version',
             )
+
+        # String vazia explícita em at_version no verify não pode cair silenciosamente para default_at_version
+        at_src = self.root / 'at-empty-check'
+        at_src.mkdir()
+        (at_src / 'test_ok.py').write_text('def test_x(): pass\n', encoding='utf-8')
+        sealed_at = self.trust.seal_at_suite(at_src)['at_version']
+        app_src = self.root / 'app-empty-check'
+        app_src.mkdir()
+        (app_src / 'app.py').write_text('print("ok")\n', encoding='utf-8')
+        run = self.core.create('spec-empty-at', '1.0', 'r-empty-at')
+        self.core.start(run.run_id, 0, 's-empty-at')
+        self.core.promote_run_artifact(run.run_id, 'p-empty-at', app_src, trust_store=self.trust)
+        srv_at = GuidedWebServer(
+            core_service=self.core,
+            trust_store=self.trust,
+            session_token=self.token,
+            default_at_version=sealed_at,
+            doctor_env_probes=_healthy_fake_probes(),
+        )
+        srv_at.start()
+        try:
+            hdr_at = {
+                'X-UDH-Token': self.token,
+                'Origin': f'http://127.0.0.1:{srv_at.port}',
+                'Sec-Fetch-Site': 'same-origin',
+            }
+            st_empty_at, _, b_empty_at = _http_req(
+                srv_at.port, 'POST', f'/api/runs/{run.run_id}/verify',
+                headers=hdr_at,
+                body=json.dumps({'request_id': 'req-empty-at', 'at_version': ''}).encode(),
+            )
+            self.assertEqual(st_empty_at, 400)
+            self.assertEqual(json.loads(b_empty_at.decode())['reason_code'], 'CORE_CONTRACT_ERROR')
+        finally:
+            srv_at.stop()
 
 
 if __name__ == '__main__':

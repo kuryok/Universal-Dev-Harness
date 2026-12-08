@@ -537,8 +537,8 @@ class SQLiteStore:
     ) -> dict:
         if type(limit) is not int or limit < 1 or limit > 200:
             raise CoreError('Limite de listagem inválido (esperado inteiro entre 1 e 200).')
-        if type(offset) is not int or offset < 0:
-            raise CoreError('Offset de listagem inválido (esperado inteiro não negativo).')
+        if type(offset) is not int or offset < 0 or offset > (1 << 63) - 1:
+            raise CoreError('Offset de listagem inválido (esperado inteiro não negativo até 64 bits).')
         if state is not None and (type(state) is not str or state not in VALID_V4_STATES):
             raise CoreError('Filtro de estado inválido; use PENDING, IN_PROGRESS, BLOCKED ou DONE.')
         if spec_id is not None:
