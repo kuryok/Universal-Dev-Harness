@@ -21,9 +21,9 @@
   - [x] Criar `contracts/udh-api.openapi.json` (OpenAPI 3.1 JSON) e `tests/test_openapi_contract.py` + `tests/test_web_api_hardening.py` + adições em `tests/test_guided_ui.py` e `tests/test_app_cli.py`.
   - [x] Rodar guarda estrutural (`18/18`), suíte focada (`29/29`), suíte complementar completa (`440/440` `PASS`, `0` skips com `UDH_TEST_OPENSPEC` + `UDH_TEST_DISCOVERY_PI=1`, `192,099s`) e revisão independente R2/F-02 `PASS` (`0` BLOCKER, `0` MAJOR, `1` MINOR).
 
-- [ ] **T2 — Fila limitada de Jobs Assíncronos (`202 Accepted`) e Feed de Eventos (`C9-02`):**
-  - [ ] Redigir e aprovar delta T2 ([`t2-async-jobs-and-events.md`](t2-async-jobs-and-events.md) redigido e com **R2/F-02 documental `PASS` `0/0/0`**; **aguardando aprovação humana** antes de codificar).
-  - [ ] Implementar `udh/web/jobs.py`, rotas em `udh/web/server.py`, atualizar `contracts/udh-api.openapi.json`, escrever `tests/test_web_jobs.py` e concluir verificação + R2/F-02 `PASS`.
+- [x] **T2 — Fila limitada de Jobs Assíncronos (`202 Accepted`) e Feed de Eventos (`C9-02`, candidatos `52bc9d1` + `aec4936`):**
+  - [x] Redigir e aprovar delta T2 ([`t2-async-jobs-and-events.md`](t2-async-jobs-and-events.md), R2/F-02 documental `PASS` `0/0/0` e aprovação humana).
+  - [x] Implementar [`udh/web/jobs.py`](../../../udh/web/jobs.py), rotas em [`udh/web/server.py`](../../../udh/web/server.py), atualizar [`contracts/udh-api.openapi.json`](../../../contracts/udh-api.openapi.json) (`18` rotas / `20` operações, `SmokeResponse.additionalProperties=false`), escrever [`tests/test_web_jobs.py`](../../../tests/test_web_jobs.py), estender [`tests/test_openapi_contract.py`](../../../tests/test_openapi_contract.py) e concluir verificação (`18/18` estrutura, `22/22` focados, `451/451` complementares `0` skips em `193,072s`) + R2/F-02 `PASS` (`0/0/0`).
 
 - [ ] **T3 — Provedores e Cofre Local de Credenciais (`B1.5`, `§21.2`, `C9-03`):**
   - [ ] Redigir e aprovar delta T3 (contrato fechado de `udh/execution/providers.py` para `local_discovery`, `openrouter_free`, `opencode_zen_free`, redação `DEF-04`, `ProviderCredentialStore` `0700`/`0600` fora de SQLite/workspace/Git e rotas `/api/settings/providers*`).

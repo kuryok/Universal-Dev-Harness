@@ -59,7 +59,7 @@ O primeiro nível de `udh/` (ignorado `__pycache__/`) é fechado por `test_udh_t
 | **`udh/dependencies/`** | `dependency_policy.py`, `dependency_workflow.py`, `package_mediator.py`, `package_store.py`, `provision.py` | `udh/<modulo>.py` |
 | **`udh/delivery/`** | `preview.py`, `smoke.py`, `protected_app.py`, `export_delivery.py` | `udh/<modulo>.py` |
 | **`udh/knowledge/`** | `project_docs.py`, `pdf_extract.py`, `skill_catalog.py`, `reference_context.py` | `udh/<modulo>.py` |
-| **`udh/web/`** | `server.py`, `ui.py`, `__main__.py` *(novo)* | `udh/web.py`, `udh/web_ui.py` |
+| **`udh/web/`** | `server.py`, `jobs.py`, `ui.py`, `__main__.py` | `udh/web.py`, `udh/web_ui.py` |
 
 ## 4. Regras arquiteturais permanentes
 

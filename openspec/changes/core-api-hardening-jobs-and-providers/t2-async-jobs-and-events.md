@@ -1,6 +1,6 @@
 # Delta T2 — Fila Limitada de Jobs Assíncronos (`202 Accepted`) e Feed de Eventos (`C9-02`)
 
-- **Estado:** Revisão documental R2/F-02 `PASS` (`0/0/0`) — aguardando aprovação humana antes da implementação.
+- **Estado:** Aprovado, implementado e verificado (`52bc9d1` + `aec4936`, `18/18` estrutura, `451/451` complementares `0` skips, R2/F-02 `PASS` `0/0/0`).
 - **Branch dedicada:** `feat/change9-core-api-hardening-jobs-and-providers`
 - **Base:** [proposta do Change 9](proposal.md), [lista de tarefas](tasks.md), T1 verificado em `fb20919`, [baseline normativo rastreado](../../../docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) (`ADR-004`, `ADR-014`, `ADR-025`, `ADR-028`, `B1.3`, `B1.5`, `B1.7`, `B3.4`, `B3.6`, `DEF-04`), [governança do projeto](../../project.md) e [contrato estrutural](../../../docs/architecture/REPO-STRUCTURE.md).
 - **Referências de código/contrato atuais:** [`udh/web/server.py`](../../../udh/web/server.py) e [`contracts/udh-api.openapi.json`](../../../contracts/udh-api.openapi.json).
