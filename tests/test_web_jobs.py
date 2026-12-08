@@ -31,7 +31,6 @@ from udh.web.jobs import (
 )
 from udh.web.server import GuidedWebServer
 
-NON_CANONICAL_UUID = '00000000-0000-0000-0000-000000000000'.replace('-', '') + '0000'
 WRONG_HYPHEN_UUID = '111111111111-1111-1111-1111111111111'  # 36 chars of [0-9a-f-]
 
 
@@ -758,6 +757,73 @@ class WebJobsHTTPAndSecurityTests(unittest.TestCase):
                 kind='DOCTOR_CONFORMANCE', request_id='direct-after-stop',
                 fingerprint_payload={'x': 1}, task_fn=lambda _ev: {},
             )
+
+    def test_server_stop_cleanly_shuts_down_active_queued_jobs_and_previews(self):
+        run_id, digest = self._create_in_progress_promoted_run('srv-stop')
+        srv = GuidedWebServer(
+            core_service=self.core,
+            trust_store=self.trust,
+            session_token='c9-stop-token-0123456789abcdef',
+            default_at_version=self.at_version,
+            trusted_smoke_checks=(SmokeCheck(name='home', method='GET', path='/', expected_status=200),),
+            doctor_env_probes=_healthy_fake_probes(),
+            require_isolated_netns=False,
+            job_max_workers=1,
+            job_max_queued=4,
+        )
+        srv.start()
+        hdr = {
+            'X-UDH-Token': 'c9-stop-token-0123456789abcdef',
+            'Origin': f'http://127.0.0.1:{srv.port}',
+            'Sec-Fetch-Site': 'same-origin',
+        }
+        entered = threading.Event()
+
+        class FakeProc:
+            def __init__(self):
+                self.stopped = False
+            def stop(self):
+                self.stopped = True
+                return True
+
+        fake_proc = FakeProc()
+        try:
+            with (
+                patch.object(srv.preview_manager.runtime_manager, 'start_artifact_preview', return_value=fake_proc),
+                patch.object(preview_mod, 'uds_http_request', return_value=SimpleNamespace(status=200, reason='OK', headers=[], body=b'ok')),
+            ):
+                st_p, _, _ = _http_req(
+                    srv.port, 'POST', f'/api/runs/{run_id}/preview/start', headers=hdr,
+                    body=json.dumps({'embed_mode': 'tab', 'artifact_digest': digest}).encode(),
+                )
+                self.assertEqual(st_p, 200)
+
+            def blocking_worker(cancel_ev):
+                entered.set()
+                cancel_ev.wait(timeout=5.0)
+                raise JobCancelledError('server stopping')
+
+            j_run = srv.job_manager.submit(
+                kind='DOCTOR_CONFORMANCE', request_id='stop-run',
+                fingerprint_payload={'n': 1}, task_fn=blocking_worker,
+            )
+            self.assertTrue(entered.wait(timeout=5.0))
+
+            st_q, _, raw_q = _http_req(
+                srv.port, 'POST', '/api/doctor/conformance', headers=hdr,
+                body=json.dumps({'request_id': 'stop-queued'}).encode(),
+            )
+            self.assertEqual(st_q, 202)
+            j_queued = json.loads(raw_q.decode())['job']
+
+            srv.stop()
+            self.assertTrue(srv.job_manager.closed)
+            self.assertTrue(fake_proc.stopped)
+            self.assertEqual(srv.preview_manager.list_sessions_for_run(run_id), [])
+            self.assertEqual(srv.job_manager.get_job(j_run['job_id'])['status'], 'CANCELLED')
+            self.assertEqual(srv.job_manager.get_job(j_queued['job_id'])['status'], 'CANCELLED')
+        finally:
+            srv.stop()
 
 
 if __name__ == '__main__':
