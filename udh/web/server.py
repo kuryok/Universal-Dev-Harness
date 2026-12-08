@@ -51,6 +51,14 @@ from ..core.trust_store import (
     default_store_dir,
 )
 from .ui import APP_CSS, APP_JS, INDEX_HTML
+from .jobs import (
+    JobManager,
+    JobManagerClosedError,
+    JobNotFoundError,
+    JobQueueFullError,
+    VALID_JOB_KINDS,
+    VALID_JOB_STATES,
+)
 
 MAX_UI_BODY_BYTES = 256 * 1024
 MAX_PREVIEW_BODY_BYTES = 4 * 1024 * 1024
@@ -91,13 +99,32 @@ API_ROUTE_SPECS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ('/api/runs/{run_id}/preview/start', ('POST',)),
     ('/api/previews/{preview_id}/grant', ('POST',)),
     ('/api/previews/{preview_id}/stop', ('POST',)),
+    ('/api/doctor/conformance', ('POST',)),
+    ('/api/jobs', ('GET', 'POST')),
+    ('/api/jobs/{job_id}', ('GET',)),
+    ('/api/jobs/{job_id}/cancel', ('POST',)),
+    ('/api/events', ('GET',)),
 )
+MAX_INT64 = (1 << 63) - 1
+DOCTOR_ADAPTER_CHOICES = {
+    'pi': ('pi',),
+    'opencode': ('opencode',),
+    'all': ('pi', 'opencode'),
+}
+JOB_PAYLOAD_KEYS = {
+    'VERIFY_RUN': frozenset({'artifact_digest', 'at_version'}),
+    'SMOKE_RUN': frozenset({'artifact_digest'}),
+    'PREVIEW_START': frozenset({'artifact_digest', 'embed_mode'}),
+    'DOCTOR_CONFORMANCE': frozenset({'adapter', 'include_db'}),
+}
 
 RUN_DETAIL_RE = re.compile(r'^/api/runs/([0-9a-f-]{36})$')
 RUN_ACTION_RE = re.compile(
     r'^/api/runs/([0-9a-f-]{36})/(start|block|unblock|verify|smoke|deliver|preview/start)$'
 )
 PREVIEW_ACTION_RE = re.compile(r'^/api/previews/([0-9a-f]{24})/(grant|stop)$')
+JOB_DETAIL_RE = re.compile(r'^/api/jobs/([0-9a-f-]{36})$')
+JOB_CANCEL_RE = re.compile(r'^/api/jobs/([0-9a-f-]{36})/cancel$')
 
 
 class _InvalidQueryError(CoreError):
@@ -155,6 +182,30 @@ def _parse_strict_query(query: str, allowed_keys: frozenset[str]) -> dict[str, s
             raise _InvalidQueryError(f'Parâmetro de consulta vazio: {key}.')
         parsed[key] = val
     return parsed
+
+
+def _parse_bounded_query_int(raw: str, field: str, *, max_digits: int, low: int, high: int) -> int:
+    if len(raw) > max_digits or not re.fullmatch(r'[0-9]+', raw):
+        raise _InvalidQueryError(f'Parâmetro {field} deve ser um inteiro entre {low} e {high}.')
+    value = int(raw)
+    if value < low or value > high:
+        raise _InvalidQueryError(f'Parâmetro {field} deve estar entre {low} e {high}.')
+    return value
+
+
+def _require_async_flag(body: dict) -> bool:
+    if 'async' not in body:
+        return False
+    flag = body['async']
+    if type(flag) is not bool:
+        raise CoreError('Campo async deve ser booleano estrito (true ou false).')
+    return flag
+
+
+def _require_closed_keys(body: dict, allowed: frozenset[str], field: str) -> None:
+    unknown = sorted(set(body) - allowed)
+    if unknown:
+        raise CoreError(f'{field} contém chaves não permitidas: {", ".join(unknown)}.')
 
 
 def load_smoke_checks_file(path: str | Path) -> tuple[SmokeCheck, ...]:
@@ -575,8 +626,14 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
             self._route_api(route, parsed.query)
         except PreviewError as exc:
             self._send_ui_error(exc.status_code, exc.reason_code, str(exc), category='POLICY_VIOLATION')
+        except JobNotFoundError as exc:
+            self._send_ui_error(404, 'JOB_NOT_FOUND', str(exc), category='FUNCTIONAL_FAILURE')
         except NotFoundError as exc:
             self._send_ui_error(404, 'RUN_NOT_FOUND', str(exc), category='FUNCTIONAL_FAILURE')
+        except JobQueueFullError as exc:
+            self._send_ui_error(503, 'JOB_QUEUE_FULL', str(exc), category='FUNCTIONAL_FAILURE')
+        except JobManagerClosedError as exc:
+            self._send_ui_error(503, 'JOB_MANAGER_STOPPING', str(exc), category='FUNCTIONAL_FAILURE')
         except _InvalidQueryError as exc:
             self._send_ui_error(400, 'INVALID_QUERY', str(exc), category='FUNCTIONAL_FAILURE')
         except ConflictError as exc:
@@ -632,7 +689,248 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
         db_path = self.app.core_service.store.path
         return str(db_path) if db_path.is_file() else None
 
+    # ------------------------------------------------------------------ jobs assíncronos (C9-02)
+
+    def _submit_verify_job(self, run_id: str, request_id, artifact_digest_raw, at_version_raw) -> dict:
+        app = self.app
+        artifact_digest = self._resolve_artifact_digest(
+            run_id, {} if artifact_digest_raw is None else {'artifact_digest': artifact_digest_raw},
+        )
+        at_version = app.default_at_version if at_version_raw is None else at_version_raw
+        if not isinstance(at_version, str) or not AT_VERSION_RE.fullmatch(at_version):
+            raise CoreError('at_version inválido ou não configurado na TrustStore (esperado sha256:<64-hex>).')
+        req_id = require_text(request_id, 'Identificador da requisição')
+
+        def task(_cancel_event):
+            return app.executor.verify_run(
+                run_id,
+                request_id=req_id,
+                artifact_digest=artifact_digest,
+                at_version=at_version,
+                use_artifact_image=True,
+            )
+
+        return app.job_manager.submit(
+            kind='VERIFY_RUN',
+            request_id=req_id,
+            run_id=run_id,
+            fingerprint_payload={'run_id': run_id, 'artifact_digest': artifact_digest, 'at_version': at_version},
+            task_fn=task,
+        )
+
+    def _submit_smoke_job(self, run_id: str, request_id, artifact_digest_raw) -> dict:
+        app = self.app
+        artifact_digest = self._resolve_artifact_digest(
+            run_id, {} if artifact_digest_raw is None else {'artifact_digest': artifact_digest_raw},
+        )
+        if not app.trusted_smoke_checks:
+            raise CoreError('SMOKE_SPEC_UNCONFIGURED: contrato oficial de smoke_checks não configurado no Core.')
+        req_id = require_text(request_id, 'Identificador da requisição')
+        smoke_checks = app.trusted_smoke_checks
+
+        def task(_cancel_event):
+            return app.smoke_runner.run_smoke(
+                run_id,
+                request_id=req_id,
+                artifact_digest=artifact_digest,
+                smoke_checks=smoke_checks,
+            )
+
+        return app.job_manager.submit(
+            kind='SMOKE_RUN',
+            request_id=req_id,
+            run_id=run_id,
+            fingerprint_payload={'run_id': run_id, 'artifact_digest': artifact_digest},
+            task_fn=task,
+        )
+
+    def _submit_preview_job(self, run_id: str, request_id, artifact_digest_raw, embed_mode) -> dict:
+        app = self.app
+        artifact_digest = self._resolve_artifact_digest(
+            run_id, {} if artifact_digest_raw is None else {'artifact_digest': artifact_digest_raw},
+        )
+        if embed_mode not in ('tab', 'iframe'):
+            raise PreviewError('embed_mode inválido; use "tab" ou "iframe".', reason_code='INVALID_EMBED_MODE')
+        req_id = require_text(request_id, 'Identificador da requisição')
+
+        def task(_cancel_event):
+            res = app.preview_manager.start_preview(
+                run_id=run_id,
+                artifact_digest=artifact_digest,
+                embed_mode=embed_mode,
+            )
+            out = dict(res)
+            out['launch_url'] = f'http://{res["hostname"]}:{app.port}{RESERVED_AUTH_PATH}?grant={res["grant"]}'
+            return out
+
+        def cleanup(result):
+            try:
+                app.preview_manager.stop_preview(result['preview_id'])
+            except PreviewError as exc:
+                if exc.reason_code != 'PREVIEW_NOT_FOUND':
+                    raise
+
+        return app.job_manager.submit(
+            kind='PREVIEW_START',
+            request_id=req_id,
+            run_id=run_id,
+            fingerprint_payload={'run_id': run_id, 'artifact_digest': artifact_digest, 'embed_mode': embed_mode},
+            task_fn=task,
+            on_cancel_cleanup=cleanup,
+        )
+
+    def _submit_doctor_job(self, request_id, options: dict) -> dict:
+        app = self.app
+        adapter = options.get('adapter', 'all')
+        if not isinstance(adapter, str) or adapter not in DOCTOR_ADAPTER_CHOICES:
+            raise CoreError('adapter inválido; use "pi", "opencode" ou "all".')
+        include_db = options.get('include_db', True)
+        if type(include_db) is not bool:
+            raise CoreError('include_db deve ser booleano estrito.')
+        adapters = DOCTOR_ADAPTER_CHOICES[adapter]
+        req_id = require_text(request_id, 'Identificador da requisição')
+
+        def task(_cancel_event):
+            db_file = app.core_service.store.path
+            db_path = str(db_file) if include_db and db_file.is_file() else None
+            doctor_raw = app.core_service.doctor(
+                db_path=db_path,
+                store_dir=app.trust_store.root,
+                run_conformance=True,
+                adapters=adapters,
+                env_probes=app.doctor_env_probes,
+            )
+            return {'raw': doctor_raw, 'health': explain_doctor_report(doctor_raw)}
+
+        return app.job_manager.submit(
+            kind='DOCTOR_CONFORMANCE',
+            request_id=req_id,
+            run_id=None,
+            fingerprint_payload={'adapters': list(adapters), 'include_db': include_db},
+            task_fn=task,
+        )
+
+    def _send_job_accepted(self, job: dict) -> None:
+        self._send_json(202, {'job': job}, reason='Accepted')
+
+    def _handle_create_job(self, body: dict) -> dict:
+        _require_closed_keys(body, frozenset({'kind', 'request_id', 'run_id', 'payload'}), 'Corpo de /api/jobs')
+        kind = body.get('kind')
+        if not isinstance(kind, str) or kind not in VALID_JOB_KINDS:
+            raise CoreError('kind inválido; use VERIFY_RUN, SMOKE_RUN, PREVIEW_START ou DOCTOR_CONFORMANCE.')
+        if 'payload' in body:
+            payload = body['payload']
+            if not isinstance(payload, dict):
+                raise CoreError('payload deve ser um objeto JSON.')
+        else:
+            payload = {}
+        _require_closed_keys(payload, JOB_PAYLOAD_KEYS[kind], f'payload de {kind}')
+        request_id = body.get('request_id', '')
+        if kind == 'DOCTOR_CONFORMANCE':
+            if body.get('run_id') is not None:
+                raise CoreError('Job DOCTOR_CONFORMANCE não aceita run_id.')
+            return self._submit_doctor_job(request_id, payload)
+        run_id = require_canonical_uuid(body.get('run_id'), 'Identificador da execução')
+        if kind == 'VERIFY_RUN':
+            return self._submit_verify_job(run_id, request_id, payload.get('artifact_digest'), payload.get('at_version'))
+        if kind == 'SMOKE_RUN':
+            return self._submit_smoke_job(run_id, request_id, payload.get('artifact_digest'))
+        return self._submit_preview_job(
+            run_id, request_id, payload.get('artifact_digest'), payload.get('embed_mode', 'tab'),
+        )
+
+    def _route_jobs_api(self, route: str, query: str) -> bool:
+        """Roteia /api/doctor/conformance, /api/jobs* e /api/events; retorna False se não casar."""
+        if route == '/api/doctor/conformance':
+            if self.command != 'POST':
+                self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Use POST em /api/doctor/conformance.')
+                return True
+            _parse_strict_query(query, frozenset())
+            body = self._read_json_body()
+            if body is None:
+                return True
+            _require_closed_keys(
+                body, frozenset({'request_id', 'adapter', 'include_db'}), 'Corpo de /api/doctor/conformance',
+            )
+            options = {k: body[k] for k in ('adapter', 'include_db') if k in body}
+            self._send_job_accepted(self._submit_doctor_job(body.get('request_id', ''), options))
+            return True
+
+        if route == '/api/jobs':
+            if self.command == 'GET':
+                params = _parse_strict_query(query, frozenset({'status', 'kind', 'run_id', 'limit', 'offset'}))
+                status = params.get('status')
+                if status is not None and status not in VALID_JOB_STATES:
+                    raise _InvalidQueryError('Parâmetro status inválido.')
+                kind = params.get('kind')
+                if kind is not None and kind not in VALID_JOB_KINDS:
+                    raise _InvalidQueryError('Parâmetro kind inválido.')
+                run_id = params.get('run_id')
+                if run_id is not None:
+                    try:
+                        require_canonical_uuid(run_id, 'Parâmetro run_id')
+                    except CoreError as error:
+                        raise _InvalidQueryError('Parâmetro run_id deve ser UUID canônico.') from error
+                limit = _parse_bounded_query_int(params.get('limit', '50'), 'limit', max_digits=3, low=1, high=200)
+                offset = _parse_bounded_query_int(
+                    params.get('offset', '0'), 'offset', max_digits=19, low=0, high=MAX_INT64,
+                )
+                page = self.app.job_manager.list_jobs(
+                    status=status, kind=kind, run_id=run_id, limit=limit, offset=offset,
+                )
+                self._send_json(200, page)
+                return True
+            if self.command != 'POST':
+                self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Use GET ou POST em /api/jobs.')
+                return True
+            _parse_strict_query(query, frozenset())
+            body = self._read_json_body()
+            if body is None:
+                return True
+            self._send_job_accepted(self._handle_create_job(body))
+            return True
+
+        m_cancel = JOB_CANCEL_RE.fullmatch(route)
+        if m_cancel:
+            if self.command != 'POST':
+                self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Cancelamento de job exige POST.')
+                return True
+            _parse_strict_query(query, frozenset())
+            job_id = require_canonical_uuid(m_cancel.group(1), 'Identificador do job')
+            body = self._read_json_body()
+            if body is None:
+                return True
+            _require_closed_keys(body, frozenset(), 'Corpo do cancelamento de job')
+            self._send_json(200, {'job': self.app.job_manager.cancel_job(job_id)})
+            return True
+
+        m_job = JOB_DETAIL_RE.fullmatch(route)
+        if m_job:
+            if self.command != 'GET':
+                self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Use GET para consultar um job.')
+                return True
+            _parse_strict_query(query, frozenset())
+            job_id = require_canonical_uuid(m_job.group(1), 'Identificador do job')
+            self._send_json(200, {'job': self.app.job_manager.get_job(job_id)})
+            return True
+
+        if route == '/api/events':
+            if self.command != 'GET':
+                self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Use GET em /api/events.')
+                return True
+            params = _parse_strict_query(query, frozenset({'since_seq', 'limit'}))
+            since_seq = _parse_bounded_query_int(
+                params.get('since_seq', '0'), 'since_seq', max_digits=19, low=0, high=MAX_INT64,
+            )
+            limit = _parse_bounded_query_int(params.get('limit', '100'), 'limit', max_digits=3, low=1, high=500)
+            self._send_json(200, self.app.job_manager.list_events(since_seq=since_seq, limit=limit))
+            return True
+
+        return False
+
     def _route_api(self, route: str, query: str = '') -> None:
+        if self._route_jobs_api(route, query):
+            return
         if route == '/api/overview':
             if self.command != 'GET':
                 self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Use GET em /api/overview.')
@@ -785,6 +1083,11 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(200, res)
                 return
             if action == 'verify':
+                if _require_async_flag(body):
+                    self._send_job_accepted(self._submit_verify_job(
+                        run_id, body.get('request_id', ''), body.get('artifact_digest'), body.get('at_version'),
+                    ))
+                    return
                 artifact_digest = self._resolve_artifact_digest(run_id, body)
                 raw_at_version = body.get('at_version')
                 at_version = self.app.default_at_version if raw_at_version is None else raw_at_version
@@ -801,6 +1104,11 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(200, res)
                 return
             if action == 'smoke':
+                if _require_async_flag(body):
+                    self._send_job_accepted(self._submit_smoke_job(
+                        run_id, body.get('request_id', ''), body.get('artifact_digest'),
+                    ))
+                    return
                 artifact_digest = self._resolve_artifact_digest(run_id, body)
                 if not self.app.trusted_smoke_checks:
                     raise CoreError('SMOKE_SPEC_UNCONFIGURED: contrato oficial de smoke_checks não configurado no Core.')
@@ -823,6 +1131,11 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(200, res)
                 return
             if action == 'preview/start':
+                if _require_async_flag(body):
+                    self._send_job_accepted(self._submit_preview_job(
+                        run_id, body.get('request_id', ''), body.get('artifact_digest'), body.get('embed_mode', 'tab'),
+                    ))
+                    return
                 artifact_digest = self._resolve_artifact_digest(run_id, body)
                 embed_mode = body.get('embed_mode', 'tab')
                 res = self.app.preview_manager.start_preview(
@@ -1023,6 +1336,10 @@ class GuidedWebServer:
         doctor_env_probes: dict | None = None,
         require_isolated_netns: bool = True,
         frontend_dist_dir: str | Path | None = None,
+        job_max_workers: int = 2,
+        job_max_queued: int = 16,
+        job_max_retained: int = 128,
+        job_max_events: int = 1000,
     ):
         if host != '127.0.0.1':
             raise CoreError('Interface web local (B1.7) permite bind exclusivamente em 127.0.0.1.')
@@ -1067,6 +1384,13 @@ class GuidedWebServer:
             parse_trusted_smoke_checks(trusted_smoke_checks) if trusted_smoke_checks is not None else None
         )
         self.doctor_env_probes = doctor_env_probes
+        self.job_manager = JobManager(
+            max_workers=job_max_workers,
+            max_queued=job_max_queued,
+            max_retained_jobs=job_max_retained,
+            max_events=job_max_events,
+            redact_tokens=(self.session_token,),
+        )
 
         self._httpd: _HardenedThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
@@ -1101,7 +1425,10 @@ class GuidedWebServer:
         if self._thread is not None:
             self._thread.join(timeout=3.0)
             self._thread = None
-        self.preview_manager.stop_all()
+        try:
+            self.job_manager.shutdown(timeout=5.0)
+        finally:
+            self.preview_manager.stop_all()
 
     def __enter__(self) -> 'GuidedWebServer':
         self.start()

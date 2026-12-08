@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import tempfile
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -9,6 +10,7 @@ from uuid import uuid4
 
 from tests.test_guided_ui import _http_req
 from tests.test_web_api_hardening import _healthy_fake_probes
+from tests.test_web_jobs import _wait_terminal_http
 from udh.core.service import CoreService
 from udh.core.store import SQLiteStore
 from udh.core.trust_store import TrustStore
@@ -139,6 +141,12 @@ class OpenApiContractTests(unittest.TestCase):
             for route, methods in API_ROUTE_SPECS
             for method in methods
         }
+        self.assertEqual(len(doc.get('paths', {})), 18)
+        self.assertEqual(len(openapi_pairs), 20)
+        self.assertEqual(
+            doc['components']['schemas']['SmokeResponse'].get('additionalProperties'),
+            False,
+        )
         self.assertEqual(openapi_pairs, server_pairs, 'Divergência entre OpenAPI e API_ROUTE_SPECS do servidor')
 
     def test_live_server_responses_match_openapi_contract(self):
@@ -330,6 +338,113 @@ class OpenApiContractTests(unittest.TestCase):
                     )
                     self.assertEqual(st, 404)
                     validate_response('/api/previews/{preview_id}/stop', 'POST', 404, b)
+
+                    # Change 9 T2: respostas assíncronas 202 + /api/jobs* + /api/events + /api/doctor/conformance
+                    st, _, b = _http_req(
+                        srv.port, 'POST', '/api/doctor/conformance', headers=hdr,
+                        body=json.dumps({'request_id': 'oa-doc-conf'}).encode(),
+                    )
+                    self.assertEqual(st, 202, b.decode())
+                    doc_job = validate_response('/api/doctor/conformance', 'POST', 202, b)
+                    _wait_terminal_http(srv, hdr, doc_job['job']['job_id'])
+
+                    for async_route, async_body in (
+                        (f'/api/runs/{run_id}/verify', {'request_id': 'oa-ver-async', 'async': True}),
+                        (f'/api/runs/{run_id}/smoke', {'request_id': 'oa-smk-async', 'async': True}),
+                        (f'/api/runs/{run_id}/preview/start', {'request_id': 'oa-prv-async', 'async': True, 'artifact_digest': digest}),
+                    ):
+                        st, _, b = _http_req(
+                            srv.port, 'POST', async_route, headers=hdr,
+                            body=json.dumps(async_body).encode(),
+                        )
+                        self.assertEqual(st, 202, b.decode())
+                        oa_path = async_route.replace(run_id, '{run_id}')
+                        created_async = validate_response(oa_path, 'POST', 202, b)
+                        done_async = _wait_terminal_http(srv, hdr, created_async['job']['job_id'])
+                        if oa_path.endswith('/preview/start') and done_async['result']:
+                            _http_req(srv.port, 'POST', f"/api/previews/{done_async['result']['preview_id']}/stop", headers=hdr, body=b'{}')
+
+                    st, _, b = _http_req(
+                        srv.port, 'POST', '/api/jobs', headers=hdr,
+                        body=json.dumps({
+                            'kind': 'VERIFY_RUN', 'request_id': 'oa-post-job', 'run_id': run_id, 'payload': {},
+                        }).encode(),
+                    )
+                    self.assertEqual(st, 202, b.decode())
+                    posted_job = validate_response('/api/jobs', 'POST', 202, b)
+                    _wait_terminal_http(srv, hdr, posted_job['job']['job_id'])
+
+                    st, _, b = _http_req(
+                        srv.port, 'POST', '/api/jobs', headers=hdr,
+                        body=json.dumps({
+                            'kind': 'VERIFY_RUN', 'request_id': 'oa-post-job', 'run_id': run_id,
+                            'payload': {'at_version': 'sha256:' + ('f' * 64)},
+                        }).encode(),
+                    )
+                    self.assertEqual(st, 409)
+                    validate_response('/api/jobs', 'POST', 409, b)
+
+                    st, _, b = _http_req(srv.port, 'GET', '/api/jobs?limit=10&offset=0', headers=hdr)
+                    self.assertEqual(st, 200)
+                    validate_response('/api/jobs', 'GET', 200, b)
+
+                    st, _, b = _http_req(srv.port, 'GET', f"/api/jobs/{posted_job['job']['job_id']}", headers=hdr)
+                    self.assertEqual(st, 200)
+                    validate_response('/api/jobs/{job_id}', 'GET', 200, b)
+
+                    st, _, b = _http_req(srv.port, 'GET', f'/api/jobs/{uuid4()}', headers=hdr)
+                    self.assertEqual(st, 404)
+                    validate_response('/api/jobs/{job_id}', 'GET', 404, b)
+
+                    st, _, b = _http_req(
+                        srv.port, 'POST', f"/api/jobs/{posted_job['job']['job_id']}/cancel", headers=hdr, body=b'{}',
+                    )
+                    self.assertEqual(st, 409)
+                    validate_response('/api/jobs/{job_id}/cancel', 'POST', 409, b)
+
+                    st, _, b = _http_req(srv.port, 'POST', f'/api/jobs/{uuid4()}/cancel', headers=hdr, body=b'{}')
+                    self.assertEqual(st, 404)
+                    validate_response('/api/jobs/{job_id}/cancel', 'POST', 404, b)
+
+                    st, _, b = _http_req(srv.port, 'GET', '/api/events?since_seq=0&limit=50', headers=hdr)
+                    self.assertEqual(st, 200)
+                    validate_response('/api/events', 'GET', 200, b)
+
+                    # Validar Job cancelado (200) + Job FAILED (error nao nulo) + 503 JSON
+                    entered_c = threading.Event()
+                    release_c = threading.Event()
+
+                    def slow_verify_c(rid, *, request_id, artifact_digest, at_version, use_artifact_image=True):
+                        entered_c.set()
+                        release_c.wait(timeout=5.0)
+                        raise RuntimeError('boom')
+
+                    with patch.object(srv.executor, 'verify_run', side_effect=slow_verify_c):
+                        st, _, b = _http_req(
+                            srv.port, 'POST', '/api/jobs', headers=hdr,
+                            body=json.dumps({
+                                'kind': 'VERIFY_RUN', 'request_id': 'oa-cancel-200', 'run_id': run_id,
+                            }).encode(),
+                        )
+                        self.assertEqual(st, 202)
+                        cid = json.loads(b.decode())['job']['job_id']
+                        self.assertTrue(entered_c.wait(timeout=5.0))
+                        st, _, b = _http_req(srv.port, 'POST', f'/api/jobs/{cid}/cancel', headers=hdr, body=b'{}')
+                        self.assertEqual(st, 200)
+                        validate_response('/api/jobs/{job_id}/cancel', 'POST', 200, b)
+                        release_c.set()
+                        _wait_terminal_http(srv, hdr, cid)
+                        st, _, b = _http_req(srv.port, 'GET', f'/api/jobs/{cid}', headers=hdr)
+                        self.assertEqual(st, 200)
+                        validate_response('/api/jobs/{job_id}', 'GET', 200, b)
+
+                    srv.job_manager.shutdown()
+                    st, _, b = _http_req(
+                        srv.port, 'POST', '/api/jobs', headers=hdr,
+                        body=json.dumps({'kind': 'DOCTOR_CONFORMANCE', 'request_id': 'oa-503'}).encode(),
+                    )
+                    self.assertEqual(st, 503)
+                    validate_response('/api/jobs', 'POST', 503, b)
 
                 st, _, b = _http_req(
                     srv.port, 'POST', f'/api/runs/{run_id}/deliver', headers=hdr,

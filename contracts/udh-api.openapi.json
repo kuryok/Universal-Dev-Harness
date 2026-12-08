@@ -494,6 +494,16 @@
               }
             }
           },
+          "202": {
+            "description": "Job VERIFY_RUN enfileirado quando async=true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResponse"
+                }
+              }
+            }
+          },
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
@@ -519,7 +529,7 @@
             "$ref": "#/components/responses/Misdirected"
           },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
+            "$ref": "#/components/responses/JobServiceUnavailable"
           }
         }
       }
@@ -554,6 +564,16 @@
               }
             }
           },
+          "202": {
+            "description": "Job SMOKE_RUN enfileirado quando async=true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResponse"
+                }
+              }
+            }
+          },
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
@@ -579,7 +599,7 @@
             "$ref": "#/components/responses/Misdirected"
           },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
+            "$ref": "#/components/responses/JobServiceUnavailable"
           }
         }
       }
@@ -674,6 +694,16 @@
               }
             }
           },
+          "202": {
+            "description": "Job PREVIEW_START enfileirado quando async=true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResponse"
+                }
+              }
+            }
+          },
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
@@ -702,7 +732,7 @@
             "$ref": "#/components/responses/BadGateway"
           },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
+            "$ref": "#/components/responses/JobServiceUnavailable"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
@@ -825,6 +855,228 @@
           }
         }
       }
+    },
+    "/api/doctor/conformance": {
+      "post": {
+        "operationId": "runDoctorConformanceJob",
+        "summary": "Enfileira prova assíncrona de conformance multi-agente B1.3/B1.5 (202 Accepted).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DoctorConformanceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Job DOCTOR_CONFORMANCE enfileirado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResponse"
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/JobServiceUnavailable" }
+        }
+      }
+    },
+    "/api/jobs": {
+      "get": {
+        "operationId": "listJobs",
+        "summary": "Lista jobs assíncronos em memória com filtros e paginação determinística.",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": { "$ref": "#/components/schemas/JobStatus" }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": { "$ref": "#/components/schemas/JobKind" }
+          },
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "pattern": "^[0-9a-f-]{36}$" }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 200, "default": 50 }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 0, "default": 0 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de jobs.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/JobListResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      },
+      "post": {
+        "operationId": "createJob",
+        "summary": "Submete um job assíncrono limitado com idempotência por (kind, request_id).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateJobRequest" }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Job enfileirado.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/JobResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/JobServiceUnavailable" }
+        }
+      }
+    },
+    "/api/jobs/{job_id}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/JobIdPath" }
+      ],
+      "get": {
+        "operationId": "getJob",
+        "summary": "Consulta o estado atual de um job assíncrono.",
+        "responses": {
+          "200": {
+            "description": "Estado do job.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/JobResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/jobs/{job_id}/cancel": {
+      "parameters": [
+        { "$ref": "#/components/parameters/JobIdPath" }
+      ],
+      "post": {
+        "operationId": "cancelJob",
+        "summary": "Solicita cancelamento cooperativo (ou imediato na fila) de um job ativo.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Job atualizado após cancelamento ou solicitação cooperativa.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/JobResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/JobServiceUnavailable" }
+        }
+      }
+    },
+    "/api/events": {
+      "get": {
+        "operationId": "listJobEvents",
+        "summary": "Lê o ring-buffer monotônico de eventos de jobs a partir de since_seq.",
+        "parameters": [
+          {
+            "name": "since_seq",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 0, "default": 0 }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 500, "default": 100 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Eventos monotônicos posteriores a since_seq.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/EventFeedResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
     }
   },
   "components": {
@@ -852,6 +1104,15 @@
         "schema": {
           "type": "string",
           "pattern": "^[0-9a-f]{24}$"
+        }
+      },
+      "JobIdPath": {
+        "name": "job_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f-]{36}$"
         }
       }
     },
@@ -887,7 +1148,7 @@
         }
       },
       "NotFound": {
-        "description": "Recurso não encontrado (RUN_NOT_FOUND, PREVIEW_NOT_FOUND, NOT_FOUND).",
+        "description": "Recurso não encontrado (RUN_NOT_FOUND, JOB_NOT_FOUND, PREVIEW_NOT_FOUND, NOT_FOUND).",
         "content": {
           "application/json": {
             "schema": {
@@ -949,6 +1210,21 @@
       "ServiceUnavailable": {
         "description": "Limite de conexões simultâneas ativo.",
         "content": {
+          "text/plain": {
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "JobServiceUnavailable": {
+        "description": "Fila de jobs cheia (JOB_QUEUE_FULL), encerramento em curso (JOB_MANAGER_STOPPING) ou limite de conexões ativo.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          },
           "text/plain": {
             "schema": {
               "type": "string"
@@ -1331,7 +1607,8 @@
         "properties": {
           "request_id": { "type": "string", "minLength": 1 },
           "artifact_digest": { "type": "string" },
-          "at_version": { "type": "string" }
+          "at_version": { "type": "string" },
+          "async": { "type": "boolean", "default": false }
         },
         "additionalProperties": true
       },
@@ -1350,7 +1627,8 @@
         "required": ["request_id"],
         "properties": {
           "request_id": { "type": "string", "minLength": 1 },
-          "artifact_digest": { "type": "string" }
+          "artifact_digest": { "type": "string" },
+          "async": { "type": "boolean", "default": false }
         },
         "additionalProperties": true
       },
@@ -1362,7 +1640,7 @@
           "evidence_path": { "type": "string" },
           "report": { "type": "object" }
         },
-        "additionalProperties": true
+        "additionalProperties": false
       },
       "DeliverResponse": {
         "type": "object",
@@ -1376,8 +1654,10 @@
       "PreviewStartRequest": {
         "type": "object",
         "properties": {
+          "request_id": { "type": "string", "minLength": 1 },
           "embed_mode": { "type": "string", "enum": ["tab", "iframe"], "default": "tab" },
-          "artifact_digest": { "type": "string" }
+          "artifact_digest": { "type": "string" },
+          "async": { "type": "boolean", "default": false }
         },
         "additionalProperties": true
       },
@@ -1438,6 +1718,145 @@
           "cleanup_verified": { "type": "boolean" },
           "data_discarded": { "type": "boolean" },
           "ipc_removed": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      },
+      "JobStatus": {
+        "type": "string",
+        "enum": ["QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED"]
+      },
+      "JobKind": {
+        "type": "string",
+        "enum": ["VERIFY_RUN", "SMOKE_RUN", "PREVIEW_START", "DOCTOR_CONFORMANCE"]
+      },
+      "JobEventType": {
+        "type": "string",
+        "enum": [
+          "JOB_QUEUED",
+          "JOB_STARTED",
+          "JOB_CANCEL_REQUESTED",
+          "JOB_SUCCEEDED",
+          "JOB_FAILED",
+          "JOB_CANCELLED"
+        ]
+      },
+      "Job": {
+        "type": "object",
+        "required": [
+          "job_id",
+          "kind",
+          "status",
+          "request_id",
+          "run_id",
+          "cancel_requested",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "result",
+          "error"
+        ],
+        "properties": {
+          "job_id": { "type": "string" },
+          "kind": { "$ref": "#/components/schemas/JobKind" },
+          "status": { "$ref": "#/components/schemas/JobStatus" },
+          "request_id": { "type": "string" },
+          "run_id": { "type": ["string", "null"] },
+          "cancel_requested": { "type": "boolean" },
+          "created_at": { "type": "string" },
+          "started_at": { "type": ["string", "null"] },
+          "finished_at": { "type": ["string", "null"] },
+          "result": { "type": ["object", "null"] },
+          "error": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/ErrorEnvelope" },
+              { "type": "null" }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JobResponse": {
+        "type": "object",
+        "required": ["job"],
+        "properties": {
+          "job": { "$ref": "#/components/schemas/Job" }
+        },
+        "additionalProperties": false
+      },
+      "JobListResponse": {
+        "type": "object",
+        "required": ["jobs", "total", "limit", "offset", "has_more"],
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Job" }
+          },
+          "total": { "type": "integer" },
+          "limit": { "type": "integer" },
+          "offset": { "type": "integer" },
+          "has_more": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      },
+      "JobEvent": {
+        "type": "object",
+        "required": [
+          "seq",
+          "event_type",
+          "created_at",
+          "job_id",
+          "job_kind",
+          "job_status",
+          "run_id",
+          "reason_code",
+          "summary"
+        ],
+        "properties": {
+          "seq": { "type": "integer" },
+          "event_type": { "$ref": "#/components/schemas/JobEventType" },
+          "created_at": { "type": "string" },
+          "job_id": { "type": "string" },
+          "job_kind": { "$ref": "#/components/schemas/JobKind" },
+          "job_status": { "$ref": "#/components/schemas/JobStatus" },
+          "run_id": { "type": ["string", "null"] },
+          "reason_code": { "type": ["string", "null"] },
+          "summary": { "type": "string" }
+        },
+        "additionalProperties": false
+      },
+      "EventFeedResponse": {
+        "type": "object",
+        "required": ["events", "latest_seq", "oldest_seq", "has_more", "truncated"],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/JobEvent" }
+          },
+          "latest_seq": { "type": "integer" },
+          "oldest_seq": { "type": ["integer", "null"] },
+          "has_more": { "type": "boolean" },
+          "truncated": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      },
+      "CreateJobRequest": {
+        "type": "object",
+        "required": ["kind", "request_id"],
+        "properties": {
+          "kind": { "$ref": "#/components/schemas/JobKind" },
+          "request_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "run_id": { "type": ["string", "null"] },
+          "payload": { "type": "object" }
+        },
+        "additionalProperties": false
+      },
+      "DoctorConformanceRequest": {
+        "type": "object",
+        "required": ["request_id"],
+        "properties": {
+          "request_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "adapter": { "type": "string", "enum": ["pi", "opencode", "all"], "default": "all" },
+          "include_db": { "type": "boolean", "default": true }
         },
         "additionalProperties": false
       }
