@@ -1,0 +1,44 @@
+# Tarefas — Change 9: Endurecimento da API HTTP, Jobs Assíncronos, OpenAPI 3.1 e Provedores (`B1.5`)
+
+- **Branch dedicada:** `feat/change9-core-api-hardening-jobs-and-providers`
+- **Base:** `main` (`95e4a24`) · [Proposta completa](proposal.md)
+
+> **Nota para o implementador/revisor:** este change é **100% backend + contrato** (não criar `frontend/` agora). Nunca altere `bootstrap/slice1/**`, selos `v1–v6`, `udh/__main__.py`, `udh/operator.py`, `udh/core/policy.py`, `udh/core/domain.py`, `runtime/*.json` nem os arquivos históricos/baseline verificados por SHA-256. Apenas **T1** tem contrato e arquivos fechados em [proposal.md](proposal.md); **T2–T4** exigem deltas explícitos aprovados antes de codificar.
+
+- [x] **T0 — Reconciliação documental e abertura da especificação OpenSpec:**
+  - Criar a branch dedicada `feat/change9-core-api-hardening-jobs-and-providers` a partir de `main` limpa (`95e4a24`).
+  - Corrigir divergências reais em `openspec/project.md` (`B2.4` em fixture local vs egress público PyPI) e reconciliar `docs/frontend/*` com `main` (`b5446b9`, `bfd6f0f`, `c8ef041`, `5b95425`) e o erro factual de `strict_json_loads`.
+  - Redigir `proposal.md` + este `tasks.md` com as 4 decisões aprovadas e contrato fechado `C9-01` para T1.
+  - Sincronizar `STATE.md`, `MEMORY.md`, `AGENTS.md` e `README.md` respeitando limites estritos de linhas/palavras e validar links locais + `scripts/dev.py structure`.
+
+- [ ] **T1 — Endurecimento da API HTTP existente, CLI `v13`/`--frontend-dist` e OpenAPI 3.1 (`C9-01`, aguarda aprovação do contrato T1):**
+  - [ ] Definir `NotFoundError(CoreError)` em `udh/core/transitions.py`, lançá-la em `SQLiteStore._load_v4` quando run canônico não existir e mapear para `404 RUN_NOT_FOUND` em `udh/web/server.py`.
+  - [ ] Passar `trust_store=self.app.trust_store` em `POST /api/runs/{id}/start` (`udh/web/server.py`) para destravar runs gerenciados (`v6+`).
+  - [ ] Rejeitar chaves JSON duplicadas na borda HTTP (`udh/web/server.py:_read_json_body`) com `400 INVALID_JSON`, sem editar `udh/core/domain.py`.
+  - [ ] Implementar `query_runs` (`SQLiteStore`/`CoreService`), `GET /api/runs` paginado/filtrado, `GET /api/doctor`, passagem de `db_path` em `GET /api/overview` e guarda de `import pwd` em `udh/execution/doctor.py`.
+  - [ ] Tornar `environment_verified` em `CoreService.delivery_summary` derivado honestamente de `smoke_report` verificado (`None` quando ausente).
+  - [ ] Estender `udh/app.py` (`init --schema-version 13`, `web --schema-version/--at-version/--smoke-checks-file/--frontend-dist`) e `GuidedWebServer(..., frontend_dist_dir=...)` com leitura estática segura anti-symlink/anti-traversal/allowlist MIME e fallback integral em `udh/web/ui.py`.
+  - [ ] Criar `contracts/udh-api.openapi.json` (OpenAPI 3.1 JSON) e `tests/test_openapi_contract.py` + `tests/test_web_api_hardening.py` + adições em `tests/test_guided_ui.py` e `tests/test_app_cli.py`.
+  - [ ] Rodar testes focados + `scripts/dev.py structure` + suíte complementar + revisão independente R2/F-02 `PASS` de T1.
+
+- [ ] **T2 — Fila limitada de Jobs Assíncronos (`202 Accepted`) e Feed de Eventos (`C9-02`):**
+  - [ ] Redigir e aprovar delta T2 (contrato fechado de `udh/web/jobs.py`, endpoints `/api/jobs*`, `/api/events?since_seq=N`, `POST /api/doctor/conformance` e opt-in `"async": true` em `verify`/`smoke`/`preview/start`).
+  - [ ] Implementar `udh/web/jobs.py`, rotas em `udh/web/server.py`, atualizar `contracts/udh-api.openapi.json`, escrever `tests/test_web_jobs.py` e concluir verificação + R2/F-02 `PASS`.
+
+- [ ] **T3 — Provedores e Cofre Local de Credenciais (`B1.5`, `§21.2`, `C9-03`):**
+  - [ ] Redigir e aprovar delta T3 (contrato fechado de `udh/execution/providers.py` para `local_discovery`, `openrouter_free`, `opencode_zen_free`, redação `DEF-04`, `ProviderCredentialStore` `0700`/`0600` fora de SQLite/workspace/Git e rotas `/api/settings/providers*`).
+  - [ ] Implementar módulo, integração `InferenceGateway`/`doctor`/HTTP, atualizar `contracts/udh-api.openapi.json`, escrever `tests/test_providers_and_credentials.py` (100% offline) e concluir verificação + R2/F-02 `PASS`.
+
+- [ ] **T4 — Integração final, regressão completa e fechamento do Change 9 (`C9-04`):**
+  - [ ] Confirmar `git diff main -- bootstrap/slice1 udh/__main__.py udh/operator.py udh/core/policy.py udh/core/domain.py runtime` vazio.
+  - [ ] Executar `python3 scripts/dev.py structure`, `python3 scripts/dev.py test` (`0` skips), `python3 scripts/dev.py conformance` (`READY`), `python3 scripts/dev.py pocs` (`4/4` `PASS`) e `50/50` ATs selados (`v1–v6`, `0` infra) em Debian 13 nativo.
+  - [ ] Executar revisão independente final R2/F-02 `PASS` em sessão limpa, registrar `verification-summary.json` (`<= 32 KiB`), sincronizar documentos ativos e integrar em `main` após aprovação humana.
+
+## Comandos rápidos de verificação
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py structure
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py test
+PYTHONDONTWRITEBYTECODE=1 ./bin/udh doctor --conformance
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py pocs
+```

@@ -8,8 +8,8 @@ Atualizado: 08/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e confe
 - Governança em [openspec/project.md](openspec/project.md) (`bootstrap/slice1/` congelado, resumos `<= 32 KiB`, 1 branch por change).
 
 ## Próximo passo
-- Iniciar a especificação do Change 9 (API HTTP/jobs + provedores `B1.5`) / Change 10 (`frontend/`) / `UX-04` a partir de `main` limpa (ver [docs/frontend/RELATORIO.MD](docs/frontend/RELATORIO.MD)).
+- Branch `feat/change9-core-api-hardening-jobs-and-providers` (base `main` `95e4a24`), Change 9 ([proposal.md](openspec/changes/core-api-hardening-jobs-and-providers/proposal.md), [tasks.md](openspec/changes/core-api-hardening-jobs-and-providers/tasks.md)): T0 concluído (`docs/frontend/` e `openspec/project.md` reconciliados); revisar/aprovar contrato T1 (`C9-01`) e iniciar T1 (100% backend + `contracts/udh-api.openapi.json`; `frontend/` apenas no Change 10+ em worktree).
 
 ## Cuidados
 - No Windows com WSL2, rodar testes em clone LF dentro do ext4 (`/tmp`) — `core.autocrlf` CRLF no NTFS quebra digests/selos `v1` e sockets UDS.
-- Não alterar selos `v1–v6`, `bootstrap/slice1/`, `udh/operator.py`, `udh/core/policy.py`, `udh/__main__.py`, `udh/web/server.py` nem manifestos OCI não-`provision`; zero arquivos não-`.py` e zero shims em `udh/`.
+- Não alterar selos `v1–v6`, `bootstrap/slice1/`, `udh/operator.py`, `udh/core/policy.py`, `udh/core/domain.py`, `udh/__main__.py` nem manifestos OCI não-`provision`; `udh/web/server.py` só muda dentro do escopo aprovado do Change 9; zero arquivos não-`.py` e zero shims em `udh/`.

@@ -62,7 +62,7 @@ A interface organiza-se em **dois perfis de visualização sobre o mesmo núcleo
 | 2 | **Explorador de Arquivos** | Oculto (apenas resumo de arquivos afetados) | Árvore de arquivos + busca + visualização somente leitura / edição controlada | `NOT_IMPLEMENTED` para workspace (`project_docs.py` cobre só `docs/`) |
 | 3 | **Git, Branches, Worktrees e Checkpoints** | Botão "Pontos de recuperação" (checkpoints `F-03`) | Timeline de checkpoints `F-03`, status `git_dir` externo, diff entre commits, branches/worktrees | `PARTIAL` (checkpoints existem em `GET /api/runs/{id}`; Git UI `NOT_IMPLEMENTED`) |
 | 4 | **Documentos OpenSpec** | Leitura guiada da proposta/requisitos em linguagem clara | Visualizador de `proposal.md`/`tasks.md`/`specs/`, hash `spec_sha256` e validação `spec_handoff` | Backend `IMPLEMENTED_VERIFIED` (`spec_handoff`), **sem HTTP** |
-| 5 | **Conversação Contextual com Agentes** | Cartões estruturados de perguntas da Descoberta (`DISC-01`, máx. 3 perguntas/rodada) | Painel de descoberta + (futuro) chat consultivo contextual sobre ticket/diff/evidência | Descoberta `IMPLEMENTED_VERIFIED` (sem HTTP + bug `schema != 9`); chat livre `NOT_IMPLEMENTED` |
+| 5 | **Conversação Contextual com Agentes** | Cartões estruturados de perguntas da Descoberta (`DISC-01`, máx. 3 perguntas/rodada) | Painel de descoberta + (futuro) chat consultivo contextual sobre ticket/diff/evidência | Descoberta `IMPLEMENTED_VERIFIED` (sem HTTP; compatível com `v9–v13` desde `b5446b9`); chat livre `NOT_IMPLEMENTED` |
 | 6 | **Programação Guiada** | Barra de estágios `ADR-028` (`PENDING→DELIVERED`), explicações `ADR-025`, ações seguras habilitadas pelo Core | Mesma barra + inspeção do payload bruto de `delivery_summary` e transições | **Imediata** (`GET /api/overview`, `GET /api/runs/{id}`, ações de run) |
 | 7 | **Aprovações e Solicitações de Alterações** | Botões explícitos "Aprovar plano/spec", "Confirmar exclusão de dados (`PURGE_DATA`)" e "Solicitar alterações (`UX-02`)" | Mesmos gates com `expected_revision`, `spec_sha256`, `confirmation_sha256` e exceção de script `B2.5` | Aprovação de plano/purge/script no backend (sem HTTP); `UX-02` `PARTIAL` |
 | 8 | **Tickets e DAG** | Lista sequencial de etapas com progresso (`X de N concluídas`) | Grafo interativo React Flow (`ticket_plans` + `plan_execution_snapshot`), filtros por status e dependências | Backend `IMPLEMENTED_VERIFIED` (`ticket_store`), **sem HTTP** |
@@ -82,7 +82,7 @@ frontend/                          # Isolado de udh/ (preserva regra: somente .p
 ├── vite.config.ts                 # Build offline -> frontend/dist/; proxy dev -> 127.0.0.1:<port>
 ├── vitest.config.ts               # Runner Vitest + jsdom + setup MSW
 ├── playwright.config.ts           # E2E real contra GuidedWebServer
-├── openapi/                       # (Opcional) Contrato OpenAPI 3.1 JSON sincronizado
+├── openapi/                       # (Opcional) Artefatos gerados para o frontend a partir de contracts/udh-api.openapi.json (raiz)
 └── src/
     ├── main.tsx                   # Bootstrap: extrai #token= da URL -> memória -> replaceState
     ├── app/
@@ -188,9 +188,10 @@ Todo erro de API é convertido em `UdhApiError` com `status`, `reasonCode`, `mes
 Para respeitar integralmente a arquitetura local-first e a regra de **somente `.py` sob `udh/`**:
 1. **Desenvolvimento:** `vite dev` roda localmente com proxy de `/api/*` para `http://127.0.0.1:<core-port>` (ou abrindo direto via build local), sem dependência de rede externa.
 2. **Build de produção:** `npm run build` / `pnpm build` gera artefatos estáticos determinísticos em `frontend/dist/` (`index.html` + `assets/*.js` + `assets/*.css`, sem sourcemaps expostos em produção, sem fontes remotas).
-3. **Servir via `udh/web/server.py` (Proposta para Change OpenSpec futuro):**
+3. **Servir via `udh/web/server.py` (Escopo Change 9 T1):**
    - Adicionar parâmetro opcional `frontend_dist_dir: Path | None` em `GuidedWebServer` (e flag `--frontend-dist` na CLI), com validação anti-symlink/anti-traversal (mesmo padrão seguro de `project_docs.py`) servindo arquivos estáticos de `frontend/dist/` sob os mesmos cabeçalhos `B1.7` e CSP rigorosa.
    - Quando `--frontend-dist` não for fornecido, `udh/web/server.py` mantém fallback íntegro para `udh/web/ui.py` (`B1.7` mínimo), garantindo **zero quebra de retrocompatibilidade** nos testes existentes (`tests/test_guided_ui.py`).
 4. **Caminho de entrega incremental:**
-   - **Etapa 1 (Imediata após aprovação da arquitetura):** Shell React/TS/Vite + `shadcn/ui` + TanStack Query + Zustand + Zod integrado **exclusivamente** aos 12 endpoints reais de `udh/web/server.py` (substituindo/complementando `web_ui.py` sem precisar alterar o backend primeiro).
+   - **Etapa 0 (Change 9 — 100% Backend + Contrato):** Endurecer a API HTTP, expor jobs `202`/eventos, cofre de provedores `B1.5` e publicar `contracts/udh-api.openapi.json` (sem criar `frontend/` ainda).
+   - **Etapa 1 (Change 10+ — Worktree dedicada de Frontend):** Criar `frontend/` (React/TS/Vite + `shadcn/ui` + TanStack Query + Zustand + Zod) integrado aos endpoints reais + jobs `202` de `udh/web/server.py`, em worktree separada.
    - **Etapa 2:** Expandir UI conforme cada change OpenSpec de exposição HTTP no backend for aprovado e integrado em `main` (ver sequência sugerida no relatório final e em [FRONTEND-INTEGRATION-MATRIX.md](./FRONTEND-INTEGRATION-MATRIX.md)).

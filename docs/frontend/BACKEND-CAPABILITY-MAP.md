@@ -6,7 +6,8 @@
 
 | Campo | Valor verificado |
 |---|---|
-| **Commit de referência** | `01e912393c306e4a5d368040b5792959acbcf1ef` (`01e9123` — `docs(change8): fechar aceite selado e revisao independente`) |
+| **Commit de referência original** | `01e912393c306e4a5d368040b5792959acbcf1ef` (`01e9123` — `docs(change8): fechar aceite selado e revisao independente`) |
+| **Reconciliação pós-`01e9123`** | Reconciliado em `08/12/2026` contra `main` (`95e4a24`: `e2e-integration-fixes` `b5446b9`, Fases A/B `bfd6f0f`/`c8ef041`, Gateway/OpenCode `5b95425`) e Change 9 ([`core-api-hardening-jobs-and-providers`](../../openspec/changes/core-api-hardening-jobs-and-providers/proposal.md)) |
 | **Branch atual** | `feat/change8-docs-and-authorized-skills` (idêntica a `main` e `origin/main` no commit `01e9123`) |
 | **Branches não integradas em `main`** | Nenhuma (`git branch --no-merged main` vazio) |
 | **Tags anotadas presentes** | `v0.5-change5-discover-plan-tickets`, `v0.6-change6-execution-loop-and-protected-delivery`, `v0.7-change7-provision-profile-and-external-dependencies` *(observação: não existe tag `v0.8-*` para o Change 8)* |
@@ -222,7 +223,7 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 - **9. Lacunas:** `udh/web/server.py:807` inicializa banco novo apenas em `v4`; CLI `lifecycle.py` só migra até `v4` (`choices=(4,)` em `udh/core/lifecycle.py:34`); não há API HTTP de status/migração controlada de schema.
 
 ### CAP-03 — Políticas Determinísticas (`Policy v1/v2`) e Explicações `ADR-025`
-- **Classificação:** `PARTIAL` *(Policy v2 implementada e verificada para `EXECUTE_AGENT`/`ACCEPT_ARTIFACT`/`CONTINUE_AFTER_BLOCK`; porém `DELIVER_ARTIFACT` retorna `DENY` fixo divergindo de `CoreService.deliver_run`)*
+- **Classificação:** `PARTIAL` *(Policy v2 implementada e verificada para `EXECUTE_AGENT`/`ACCEPT_ARTIFACT`/`CONTINUE_AFTER_BLOCK`; `DELIVER_ARTIFACT` retorna `DENY` fixo — preservado no Change 9 por decisão aprovada para não alterar `policy_v2_sha256()`)*
 - **1. Localização:** `udh/core/policy.py:7-208` (`evaluate`, `policy_v2_sha256`), `udh/core/service.py:328-384` (`policy`, `authorize_agent_execution`), `udh/core/explanations.py:18-214` (`make_explanation`, `explain_*`).
 - **2. Contrato E/S:** `evaluate(run, action) -> dict` com `{policy_version, action, decision: ALLOW|DENY, reason_code, explanation, ...}`; `authorize_agent_execution(run_id, ..., policy_sha256) -> dict`; `explain_* -> dict` com os 4 campos ADR-025 (`what_happened`, `why_it_matters`, `what_was_verified`, `safe_next_action`).
 - **3. Pré-condições e estados:** Sem I/O em `policy.evaluate`; `authorize_agent_execution` exige `run` existente, `schema_version >= 4`, `IN_PROGRESS` e política compatível.
@@ -231,7 +232,7 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 - **6. Testes e evidências:** `tests/test_policy.py` (2), `tests/test_policy_infrastructure.py` (5), `tests/test_policy_v2_and_doctor.py` (7), `tests/test_guided_ui.py` (7).
 - **7. Acesso atual:** Serviço interno, CLI (`udh policy`), HTTP indireto (em `GET /api/runs/{id}` e envelopes de erro).
 - **8. Integração com frontend:** Explicações `ADR-025` já chegam em `/api/overview`, `/api/runs/{id}` e erros HTTP; consulta direta `GET /api/runs/{id}/policy` exige novo endpoint.
-- **9. Lacunas:** `udh/core/policy.py:161-162` ainda nega `DELIVER_ARTIFACT` incondicionalmente (`DELIVERY_GATE_UNAVAILABLE`), enquanto `CoreService.deliver_run` (`udh/core/service.py:296-326`) libera entrega por lógica própria.
+- **9. Lacunas:** `udh/core/policy.py:161-162` nega `DELIVER_ARTIFACT` (`DELIVERY_GATE_UNAVAILABLE`), enquanto `CoreService.deliver_run` (`udh/core/service.py:296-326`) libera entrega por lógica própria *(decisão aprovada do Change 9: manter `udh/core/policy.py` intocada para preservar `policy_v2_sha256()`)*.
 
 ### CAP-04 — Preflight `doctor`, Conformance Multi-Agente e Diagnósticos (`B1.3/B1.5`)
 - **Classificação:** `IMPLEMENTED_VERIFIED` *(em Debian/WSL2)* / `PARTIAL` *(no Windows nativo, onde `import pwd` no topo de `udh/execution/doctor.py:7` impede importação)*
@@ -281,17 +282,17 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 - **8. Integração com frontend:** Exibição de timeline de eventos, evidências e checkpoints de um run já é possível parcialmente via `GET /api/runs/{id}`; leitura do payload JSON detalhado da evidência (`read_evidence`) e logs de auditoria do gateway/mediador exigem novos endpoints somente leitura.
 - **9. Lacunas:** Sem endpoint para ler conteúdo de `evidence_ref` na `TrustStore`, sem stream/timeline unificada entre SQLite + auditoria de inferência + auditoria de pacotes, sem endpoint de `promote_run_artifact`.
 
-### CAP-08 — Descoberta Guiada e Perguntas ao Usuário (`DISC-01`, `v9`)
-- **Classificação:** `IMPLEMENTED_VERIFIED` *(em Debian/WSL2 com ensaio ao vivo via Ollama local e OpenSpec 2.1.1)* / `PARTIAL` *(no Windows nativo por `import resource` em `udh/discovery/discovery_flow.py:13` e travado em `schema_version == 9` em `udh/discovery/discovery_flow.py:176`)*
+### CAP-08 — Descoberta Guiada e Perguntas ao Usuário (`DISC-01`, `v9+`)
+- **Classificação:** `IMPLEMENTED_VERIFIED` *(em Debian/WSL2 com ensaio ao vivo via Ollama local e OpenSpec 2.1.1; compatível com `v9–v13` desde `b5446b9`)* / `PARTIAL` *(no Windows nativo por `import resource` em `udh/discovery/discovery_flow.py:13`)*
 - **1. Localização:** `udh/discovery/discovery.py:20-44` (`select_discovery_questions`), `udh/discovery/discovery_session.py:35-93` (`DiscoverySession`, `DiscoveryGap`), `udh/discovery/discovery_flow.py:51-485` (`DiscoveryConfig`, `DiscoveryFlow`), `udh/core/service.py:473-477` (`CoreService.discovery_flow`).
 - **2. Contrato E/S:** `DiscoveryFlow.create(change_id, summary, *, session_id=...)`; `discover(session_id, expected_revision, ...)` (gera até 3 perguntas com `options`); `answer(session_id, expected_revision, gap_id, answer)`; `confirm(session_id, expected_revision, gap_id)`; `draft(...)`; `approve(...)`; `handoff(...)`; `show(session_id)`.
-- **3. Pré-condições e estados:** Banco exatamente na versão `v9` (`udh/discovery/discovery_flow.py:176`: `if self._store._validate_schema(db) != 9:` — **bloqueia bancos v10–v13!**); até 3 rodadas de até 3 perguntas; `DiscoveryConfig` exige backend `stub`, `local` (loopback) ou `opencode_zen_free`.
+- **3. Pré-condições e estados:** Banco `>= v9` (`udh/discovery/discovery_flow.py:176`: `if self._store._validate_schema(db) < 9:`, corrigido em `b5446b9`); até 3 rodadas de até 3 perguntas; `DiscoveryConfig` exige backend `stub`, `local` (loopback) ou `opencode_zen_free`.
 - **4. Efeitos colaterais e transições:** Persiste JSON canônico em `discovery_sessions` com `revision` otimista; invoca `PiAdapter` (ou stub) via `InferenceGateway` sem ferramentas (`allow_tools=False`) e com skill `grill-with-docs-udh` em `discover`/`draft`; `handoff` escreve/valida snapshot OpenSpec.
-- **5. Erros e bloqueios:** `DiscoveryProposalError`, `DiscoverySessionError`, `DiscoveryFlowError` (incluindo incompatibilidade de schema `!= 9`, exceder 3 rodadas, lacuna não confirmada, falha de inferência).
-- **6. Testes e evidências:** `tests/test_discovery.py` (3), `tests/test_discovery_session.py` (4), `tests/test_discovery_flow.py` (10), ensaio ao vivo via Ollama local (`openspec/changes/discover-plan-tickets/verification-summary.json`).
+- **5. Erros e bloqueios:** `DiscoveryProposalError`, `DiscoverySessionError`, `DiscoveryFlowError` (incluindo schema `< 9`, exceder 3 rodadas, lacuna não confirmada, falha de inferência).
+- **6. Testes e evidências:** `tests/test_discovery.py` (3), `tests/test_discovery_session.py` (4), `tests/test_discovery_flow.py` (10), `tests/test_e2e_integration_fixes.py`, ensaio ao vivo via Ollama local (`openspec/changes/discover-plan-tickets/verification-summary.json`).
 - **7. Acesso atual:** Serviço interno (`CoreService.discovery_flow`) e CLI de ensaio (`udh/discovery/discovery_flow.py:main`). **Zero exposição HTTP.**
-- **8. Integração com frontend:** Exige correção do check `!= 9` para `< 9` (em change backend futuro), guard de `resource` para Windows e criação de endpoints HTTP `/api/discovery/sessions/*`.
-- **9. Lacunas:** Não exposto via HTTP; **incompatível com bancos v10–v13**; não suporta chat conversacional aberto além do protocolo estruturado de lacunas; não há listagem (`list_sessions`) em `DiscoveryFlow`.
+- **8. Integração com frontend:** Compatibilidade `v9–v13` já resolvida em `b5446b9`; exige guard de `resource` para Windows e criação de endpoints HTTP `/api/discovery/sessions/*`.
+- **9. Lacunas:** Não exposto via HTTP; não suporta chat conversacional aberto além do protocolo estruturado de lacunas; não há listagem (`list_sessions`) em `DiscoveryFlow`.
 
 ### CAP-09 — Artefatos OpenSpec, Validação de Snapshot e Aprovação Humana
 - **Classificação:** `IMPLEMENTED_VERIFIED` *(validação fail-closed de snapshot e aprovação de entrada de plano)* / `NOT_IMPLEMENTED` *(edição visual, diff interativo ou solicitações estruturadas de alteração `UX-02`)*
@@ -435,7 +436,7 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 - **6. Testes e evidências:** `tests/test_artifact_preview.py` (10), `tests/test_guided_ui.py` (7), Change 4 `PASS` (inclusive Firefox 153.7.0esr).
 - **7. Acesso atual:** HTTP (`udh/web/server.py`) e serviço interno.
 - **8. Integração com frontend:** **Imediata!** Todos os endpoints de ciclo de vida do preview (`start`, `grant`, `stop`, proxy `tab`/`iframe`) e `smoke` já existem via HTTP.
-- **9. Lacunas:** Apenas `app_type == 'web'` (`B3.7` CLI/API/lib não existe); `SmokeRunner.run_smoke` não grava `environment_verified` no JSON da evidência (ver Seção 7); `smoke` é síncrono na thread HTTP (risco com timeout de 15s em apps lentos).
+- **9. Lacunas:** Apenas `app_type == 'web'` (`B3.7` CLI/API/lib não existe); `smoke` é síncrono na thread HTTP (risco com timeout de 15s em apps lentos). *(`environment_verified` no `SmokeRunner` já resolvido em `b5446b9`.)*
 
 ### CAP-21 — Execução Protegida Persistente (`B3.8`, `v11`)
 - **Classificação:** `IMPLEMENTED_VERIFIED`
@@ -459,7 +460,7 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 - **6. Testes e evidências:** `tests/test_export_delivery.py` (6), Change 6 `PASS`.
 - **7. Acesso atual:** Serviço interno apenas (`DeliveryModalityManager`). **Zero exposição HTTP** (o `POST /api/runs/{id}/deliver` atual em `udh/web/server.py:508` usa `CoreService.deliver_run` da Change 4, **não** o `DeliveryModalityManager` v12!).
 - **8. Integração com frontend:** Entrega v4 simples já é acionável via `POST /api/runs/{id}/deliver`; gestão completa das modalidades `protected` vs `exported`, download/geração de bundle + `GUIDE.md` e aviso de `STALE` exigem endpoints v12 e alinhamento com `SmokeRunner`.
-- **9. Lacunas:** Desconectado de `udh/web/server.py`; `record_protected_delivery` exige `smoke_payload['environment_verified']` que `SmokeRunner.run_smoke` não grava; `SUPPORTED_EXPORT_STACK_PROFILES` ainda restrito a `python3-stdlib-web-v1` (exportação com wheels externos v13 não integrada).
+- **9. Lacunas:** Desconectado de `udh/web/server.py`; `SUPPORTED_EXPORT_STACK_PROFILES` ainda restrito a `python3-stdlib-web-v1` (exportação com wheels externos v13 não integrada). *(`environment_verified` no `SmokeRunner` já resolvido em `b5446b9`.)*
 
 ### CAP-23 — Documentos do Projeto (`DOC-01/02`) e Skills Autorizadas (`SKILL-01/02`)
 - **Classificação:** `IMPLEMENTED_VERIFIED` *(em Debian/WSL2; no Windows nativo, `project_docs` + `pdf_extract` funcionam em modo fallback sem atomicidade POSIX, enquanto `skill_catalog.load_skill` falha propositalmente com `SKILL_PLATFORM_UNSUPPORTED`)*
@@ -497,17 +498,15 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 
 > Todas as inconsistências abaixo foram verificadas diretamente no código-fonte no commit `01e9123` e são **relatadas sem correção silenciosa**, conforme exigido pela auditoria.
 
-1. **Bloqueio de `DiscoveryFlow` em bancos `v10–v13` (`udh/discovery/discovery_flow.py:176`):**
-   - `_transaction()` valida `if self._store._validate_schema(db) != 9:` (igualdade estrita `!= 9`, em vez de `< 9`).
-   - **Impacto real:** É **impossível** usar Descoberta (`v9`) no mesmo banco SQLite que usa Execution Loop/F-05 (`v10`), Protected Apps (`v11`), Export Delivery (`v12`) ou Dependências (`v13`)! Isso quebra a jornada contínua `DISCOVER → SPEC → PLAN → EXECUTE → DELIVER` em um único banco.
+1. **Bloqueio de `DiscoveryFlow` em bancos `v10–v13` (`udh/discovery/discovery_flow.py:176`) — RESOLVIDO em `b5446b9`:**
+   - Na auditoria `01e9123`, `_transaction()` validava `!= 9`; desde `b5446b9`, valida `self._store._validate_schema(db) < 9`, liberando uso no mesmo SQLite de `v9–v13`.
 2. **Quebra de `POST /api/runs/{id}/start` para runs gerenciados (`udh/web/server.py:451-457` vs `udh/core/store.py:695-701`):**
    - `udh/web/server.py:452` chama `self.app.core_service.start(run_id, expected_revision, request_id)` **sem** passar `trust_store=self.app.trust_store`.
    - Em `udh/core/store.py:695-701`, quando o run é gerenciado (`v6+`), `TicketStore.require_start_context(version, trust_store)` exige `trust_store` não nulo e lança `ConflictError` (HTTP `409`).
-3. **Incompatibilidade de contrato entre `SmokeRunner.run_smoke` (`udh/delivery/smoke.py:300-318`) e `DeliveryModalityManager.record_protected_delivery` (`udh/delivery/export_delivery.py:1371-1376`):**
-   - `record_protected_delivery` exige `smoke_payload.get('environment_verified') == target_env` (`'linux-x86_64-podman-rootless-offline'`), falhando com `UNSUPPORTED_PROTECTED_ENVIRONMENT` caso contrário.
-   - Contudo, `SmokeRunner.run_smoke()` grava `SMOKE_RESULT` **sem** a chave `environment_verified` (`udh/delivery/smoke.py:300-318`). Em `tests/test_export_delivery.py:263`, o teste injeta esse campo manualmente em um fixture sintético.
+3. **Incompatibilidade de contrato entre `SmokeRunner.run_smoke` (`udh/delivery/smoke.py:371-377`) e `DeliveryModalityManager.record_protected_delivery` (`udh/delivery/export_delivery.py:1371-1376`) — RESOLVIDO em `b5446b9`:**
+   - Desde `b5446b9`, `SmokeRunner.run_smoke()` grava `environment_verified` de forma fail-closed quando `verdict == 'PASS'` (verificado em `tests/test_e2e_integration_fixes.py`).
 4. **Divergência entre `Policy v2` (`udh/core/policy.py:161-162`) e `CoreService.deliver_run` (`udh/core/service.py:296-326`):**
-   - `evaluate(run, 'DELIVER_ARTIFACT')` em `udh/core/policy.py:161-162` ainda retorna sempre `DENY / DELIVERY_GATE_UNAVAILABLE`, mas `CoreService.deliver_run` e `DeliveryModalityManager` já implementam a entrega por lógica própria sem consultar `Policy v2`.
+   - `evaluate(run, 'DELIVER_ARTIFACT')` em `udh/core/policy.py:161-162` retorna sempre `DENY / DELIVERY_GATE_UNAVAILABLE`, enquanto `CoreService.deliver_run` e `DeliveryModalityManager` implementam a entrega por lógica própria *(decisão aprovada do Change 9: preservar `udh/core/policy.py` intocada para não invalidar `policy_v2_sha256()` / `B1.5`)*.
 5. **Strings de escopo hardcoded em `delivery_summary` e `web_ui.py` (`udh/core/service.py:291-293`, `udh/web/ui.py:453-454`):**
    - `delivery_summary` retorna valores literais fixos (`environment_verified: 'linux-x86_64-podman-rootless-offline'`, `delivery_mode: 'preview-protected-demo'`, `unverified_targets: ['wsl2', 'external_services_b3_5']`), desconectados do registro real `v12` (`delivery_records`) e do ambiente efetivo.
 6. **Portabilidade parcial no Windows nativo (comprovada em execução real nesta auditoria):**
@@ -518,7 +517,7 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
    - `udh/core/trust_store.py` apresenta rejeição de referências de evidência em Windows nativo (`TrustStoreError: Referência de evidência fora do local protegido esperado.` observado em `test_managed_ticket_runs` e `test_managed_ticket_acceptance`).
    - `udh/knowledge/pdf_extract.py:1` inicia com BOM UTF-8 (`U+FEFF`), exigindo `utf-8-sig` em leitores estritos.
 7. **Contradições documentais observadas:**
-   - `openspec/project.md:12` afirma que `B2.4` segue `NOT_RUN`, contradizendo as linhas `22` e `41` do mesmo arquivo (Change 7 `B2.1–B2.5` verificado `PASS` em fixture local; apenas egress público PyPI segue `NOT_RUN`).
+   - `openspec/project.md:12` afirmava que `B2.4` seguia `NOT_RUN`, contradizendo as linhas `22` e `42` do mesmo arquivo — **RESOLVIDO em `08/12/2026`** (apenas egress ao vivo no PyPI público segue `NOT_RUN`).
    - `udh/core/migrations.py:1` documenta `"Esquemas v2–v4"` embora implemente até `v13`; `udh/core/domain.py:1` menciona `v1–v4` e normaliza `Run.schema_version` de `v4..v13` para `4`; `udh/web/server.py:799,807` menciona e inicializa bancos novos apenas em `v4`.
 
 ---
