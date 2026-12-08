@@ -296,6 +296,23 @@ class TestOpenCodeManifestAndParser(unittest.TestCase):
         self.assertTrue(parsed_err['has_error_event'])
         self.assertIsNone(parsed_err['last_stop_reason'])
 
+        recovered_tool_stream = (
+            '{"type":"step_start","part":{"type":"step-start"}}\n'
+            '{"type":"tool_use","part":{"type":"tool","tool":"read","state":{"status":"error","error":"not found"}}}\n'
+            '{"type":"step_finish","part":{"type":"step-finish","reason":"tool-calls"}}\n'
+            '{"type":"step_start","part":{"type":"step-start"}}\n'
+            '{"type":"tool_use","part":{"type":"tool","tool":"write","state":{"status":"completed"}}}\n'
+            '{"type":"text","part":{"type":"text","text":"DONE"}}\n'
+            '{"type":"step_finish","part":{"type":"step-finish","reason":"stop"}}\n'
+        )
+        parsed_recovered = parse_opencode_jsonl(recovered_tool_stream)
+        self.assertEqual(parsed_recovered['malformed_lines'], 0)
+        self.assertEqual(parsed_recovered['tool_events_count'], 2)
+        self.assertEqual(parsed_recovered['tool_error_count'], 1)
+        self.assertFalse(parsed_recovered['has_error_event'])
+        self.assertEqual(parsed_recovered['last_stop_reason'], 'stop')
+        self.assertEqual(parsed_recovered['assistant_text'], 'DONE')
+
     def test_build_opencode_config_rejects_wildcard_case_and_str(self):
         for bad_tools in ('read', ('*',), ('WEBFETCH',), ('web*',), ('mcp_github',), ('webfetch',), ('task',)):
             with self.assertRaises(CoreError):

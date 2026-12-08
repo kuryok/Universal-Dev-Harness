@@ -85,6 +85,7 @@ def parse_opencode_jsonl(stdout: str) -> dict:
     malformed_lines = 0
     step_finish_reasons: list[str] = []
     error_events: list[dict] = []
+    tool_error_events: list[dict] = []
     text_parts: list[str] = []
     tool_events: list[dict] = []
 
@@ -116,7 +117,7 @@ def parse_opencode_jsonl(stdout: str) -> dict:
             tool_events.append(parsed)
             state = part.get('state') if isinstance(part.get('state'), dict) else {}
             if state.get('status') == 'error':
-                error_events.append(parsed)
+                tool_error_events.append(parsed)
         elif ev_type == 'step_finish':
             reason = part.get('reason')
             if isinstance(reason, str) and reason:
@@ -132,6 +133,7 @@ def parse_opencode_jsonl(stdout: str) -> dict:
         'malformed_lines': malformed_lines,
         'step_finishes_count': len(step_finish_reasons),
         'tool_events_count': len(tool_events),
+        'tool_error_count': len(tool_error_events),
         'last_stop_reason': last_stop_reason,
         'has_error_event': bool(error_events),
         'error_count': len(error_events),
