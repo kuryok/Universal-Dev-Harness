@@ -1,6 +1,6 @@
 # Delta T4 (`C9-04`) — Integração Final, Regressão Completa e Fechamento do Change 9
 
-- **Estado:** **Verificado (`READY_FOR_HUMAN_APPROVAL`, candidato `14e21e5`)** — `18/18` estrutura, `458/458` complementares (`0` skips, `232,518 s`), `doctor --conformance` `READY` (`pi` 1.2.0 + `opencode` 1.18.35), `4/4` POCs `PASS` (`24,381 s`), `50/50` ATs selados (`0` infra, `407,48 s`), R2/F-02 final `PASS` (`0/0/0`) e [`verification-summary.json`](verification-summary.json) gravado; aguardando aprovação humana explícita para merge fast-forward em `main`.
+- **Estado:** **Concluído, verificado e integrado em `main` (candidato `14e21e5`)** — `18/18` estrutura, `458/458` complementares (`0` skips, `232,518 s`), `doctor --conformance` `READY` (`pi` 1.2.0 + `opencode` 1.18.35), `4/4` POCs `PASS` (`24,381 s`), `50/50` ATs selados (`0` infra, `407,48 s`), R2/F-02 final `PASS` (`0/0/0`) e [`verification-summary.json`](verification-summary.json) gravado; integrado em `main` por fast-forward após aprovação humana explícita.
 - **Branch dedicada:** `feat/change9-core-api-hardening-jobs-and-providers` (base `main`: `95e4a24d18429e9ec80ab5d7ea294bc37d3d6276`)
 - **Referências:** [proposal.md](proposal.md) · [tasks.md](tasks.md) · [delta T2](t2-async-jobs-and-events.md) · [delta T3](t3-providers-and-credentials.md)
 

@@ -5,7 +5,7 @@
   "branch": "feat/change9-core-api-hardening-jobs-and-providers",
   "base_main_ref": "95e4a24d18429e9ec80ab5d7ea294bc37d3d6276",
   "candidate_ref": "14e21e5f78ab04d918770f171a66ad2bf8c1d763",
-  "merge_readiness": "READY_FOR_HUMAN_APPROVAL",
+  "merge_readiness": "MERGED_TO_MAIN",
   "execution_environment": {
     "platform": "Debian 13 Linux native",
     "kernel": "6.12.118+deb13-amd64",

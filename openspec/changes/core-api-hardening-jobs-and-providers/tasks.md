@@ -29,10 +29,10 @@
   - [x] Redigir e aprovar delta T3 ([`t3-providers-and-credentials.md`](t3-providers-and-credentials.md) com **R2/F-02 documental `PASS`** e aprovação humana).
   - [x] Implementar [`udh/execution/providers.py`](../../../udh/execution/providers.py), integração `InferenceGateway`/`doctor`/HTTP, atualizar [`contracts/udh-api.openapi.json`](../../../contracts/udh-api.openapi.json) (`21` rotas / `24` ops), escrever [`tests/test_providers_and_credentials.py`](../../../tests/test_providers_and_credentials.py) (100% offline) e concluir verificação + R2/F-02 `PASS` (`081692d` + `5038e71`: `18/18` estrutura, `31/31` focados, `458/458` complementares `0` skips, R2/F-02 `PASS` `0/0/0`).
 
-- [ ] **T4 — Integração final, regressão completa e fechamento do Change 9 (`C9-04`, candidato `14e21e5` `READY_FOR_HUMAN_APPROVAL`):**
+- [x] **T4 — Integração final, regressão completa e fechamento do Change 9 (`C9-04`, candidato `14e21e5` integrado em `main`):**
   - [x] Confirmar `git diff main -- bootstrap/slice1 udh/__main__.py udh/operator.py udh/core/policy.py udh/core/domain.py udh/execution/gateway.py runtime` vazio e OpenAPI finalizado em `"version": "0.9.0"` (`21` rotas / `24` operações).
   - [x] Executar `python3 scripts/dev.py structure` (`18/18`, `1,798 s`), `python3 scripts/dev.py test` (`458/458`, `0` skips, `232,518 s`), `./bin/udh doctor --conformance` & `python3 scripts/dev.py conformance` (`READY`: `pi` + `opencode`), `python3 scripts/dev.py pocs` (`4/4` `PASS`, `24,381 s`) e `50/50` ATs selados (`v1–v6`, `0` infra, `407,48 s`) em Debian 13 nativo.
-  - [ ] Executar revisão independente final R2/F-02 `PASS` (`0/0/0` concluído em `14e21e5`), registrar [`verification-summary.json`](verification-summary.json) (`<= 32 KiB` concluído), sincronizar documentos ativos (concluído) e integrar em `main` após aprovação humana *(pendente: aprovação humana para merge em `main`)*.
+  - [x] Executar revisão independente final R2/F-02 `PASS` (`0/0/0` concluído em `14e21e5`), registrar [`verification-summary.json`](verification-summary.json) (`<= 32 KiB`), sincronizar documentos ativos e integrar em `main` por fast-forward após aprovação humana explícita.
 
 ## Comandos rápidos de verificação
 
