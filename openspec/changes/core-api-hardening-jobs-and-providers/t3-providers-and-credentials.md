@@ -1,6 +1,6 @@
 # Delta T3 — Cofre Local de Provedores/Credenciais e Endpoints `/api/settings/providers*` (`B1.5` / `§21.2` / `C9-03`)
 
-- **Estado:** Revisão documental R2/F-02 `PASS` — aguardando aprovação humana antes da implementação.
+- **Estado:** **Aprovado, implementado e verificado** (`081692d` + `5038e71`, `18/18` estrutura, `458/458` complementares `0` skips, R2/F-02 `PASS` `0/0/0`).
 - **Branch dedicada:** `feat/change9-core-api-hardening-jobs-and-providers`
 - **Base:** [proposta do Change 9](proposal.md), [lista de tarefas](tasks.md), [Delta T2](t2-async-jobs-and-events.md), [baseline normativo rastreado](../../../docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) (`B1.3`, `B1.5`, `B1.7`, `§21.2`, `ADR-007`, `ADR-018`, `ADR-025`, `DEF-04`), [governança do projeto](../../project.md) e [contrato estrutural](../../../docs/architecture/REPO-STRUCTURE.md).
 - **Referências de código/contrato atuais:** [`udh/execution/gateway.py`](../../../udh/execution/gateway.py), [`udh/execution/doctor.py`](../../../udh/execution/doctor.py), [`udh/core/service.py`](../../../udh/core/service.py), [`udh/web/server.py`](../../../udh/web/server.py) e [`contracts/udh-api.openapi.json`](../../../contracts/udh-api.openapi.json).

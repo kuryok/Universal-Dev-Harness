@@ -54,7 +54,7 @@ O primeiro nível de `udh/` (ignorado `__pycache__/`) é fechado por `test_udh_t
 | **`udh/core/`** | `domain.py`, `store.py`, `migrations.py`, `transitions.py`, `lifecycle.py`, `policy.py`, `service.py`, `explanations.py`, `trust_store.py` | `udh/<modulo>.py` |
 | **`udh/discovery/`** | `discovery.py`, `discovery_flow.py`, `discovery_session.py`, `spec_handoff.py` | `udh/<modulo>.py` |
 | **`udh/planning/`** | `ticket_plan.py`, `ticket_store.py`, `ticket_contract.py`, `ticket_handoff.py`, `ticket_acceptance.py`, `plan_orchestrator.py` | `udh/<modulo>.py` |
-| **`udh/execution/`** | `runtime.py`, `gateway.py`, `executor.py`, `execution_loop.py`, `handoff.py`, `doctor.py`, `poc.py` | `udh/<modulo>.py` |
+| **`udh/execution/`** | `runtime.py`, `gateway.py`, `executor.py`, `execution_loop.py`, `handoff.py`, `providers.py`, `doctor.py`, `poc.py` | `udh/<modulo>.py` |
 | **`udh/adapters/`** | `__init__.py`, `pi.py`, `opencode.py` | `udh/adapters/<modulo>.py` *(mantidos)* |
 | **`udh/dependencies/`** | `dependency_policy.py`, `dependency_workflow.py`, `package_mediator.py`, `package_store.py`, `provision.py` | `udh/<modulo>.py` |
 | **`udh/delivery/`** | `preview.py`, `smoke.py`, `protected_app.py`, `export_delivery.py` | `udh/<modulo>.py` |

@@ -25,9 +25,9 @@
   - [x] Redigir e aprovar delta T2 ([`t2-async-jobs-and-events.md`](t2-async-jobs-and-events.md), R2/F-02 documental `PASS` `0/0/0` e aprovação humana).
   - [x] Implementar [`udh/web/jobs.py`](../../../udh/web/jobs.py), rotas em [`udh/web/server.py`](../../../udh/web/server.py), atualizar [`contracts/udh-api.openapi.json`](../../../contracts/udh-api.openapi.json) (`18` rotas / `20` operações, `SmokeResponse.additionalProperties=false`), escrever [`tests/test_web_jobs.py`](../../../tests/test_web_jobs.py), estender [`tests/test_openapi_contract.py`](../../../tests/test_openapi_contract.py) e concluir verificação (`18/18` estrutura, `22/22` focados, `451/451` complementares `0` skips em `193,072s`) + R2/F-02 `PASS` (`0/0/0`).
 
-- [ ] **T3 — Provedores e Cofre Local de Credenciais (`B1.5`, `§21.2`, `C9-03`):**
-  - [ ] Redigir e aprovar delta T3 ([`t3-providers-and-credentials.md`](t3-providers-and-credentials.md) redigido e com **R2/F-02 documental `PASS`**; **aguardando aprovação humana** antes de codificar).
-  - [ ] Implementar módulo, integração `InferenceGateway`/`doctor`/HTTP, atualizar `contracts/udh-api.openapi.json`, escrever `tests/test_providers_and_credentials.py` (100% offline) e concluir verificação + R2/F-02 `PASS`.
+- [x] **T3 — Provedores e Cofre Local de Credenciais (`B1.5`, `§21.2`, `C9-03`):**
+  - [x] Redigir e aprovar delta T3 ([`t3-providers-and-credentials.md`](t3-providers-and-credentials.md) com **R2/F-02 documental `PASS`** e aprovação humana).
+  - [x] Implementar [`udh/execution/providers.py`](../../../udh/execution/providers.py), integração `InferenceGateway`/`doctor`/HTTP, atualizar [`contracts/udh-api.openapi.json`](../../../contracts/udh-api.openapi.json) (`21` rotas / `24` ops), escrever [`tests/test_providers_and_credentials.py`](../../../tests/test_providers_and_credentials.py) (100% offline) e concluir verificação + R2/F-02 `PASS` (`081692d` + `5038e71`: `18/18` estrutura, `31/31` focados, `458/458` complementares `0` skips, R2/F-02 `PASS` `0/0/0`).
 
 - [ ] **T4 — Integração final, regressão completa e fechamento do Change 9 (`C9-04`):**
   - [ ] Confirmar `git diff main -- bootstrap/slice1 udh/__main__.py udh/operator.py udh/core/policy.py udh/core/domain.py runtime` vazio.
