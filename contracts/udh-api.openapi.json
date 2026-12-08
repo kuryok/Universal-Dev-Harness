@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Universal Dev Harness Core HTTP API",
-    "version": "0.9.0-t2",
-    "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (Change 9 T1–T2). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
+    "version": "0.9.0-t3",
+    "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (Change 9 T1–T3). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
   },
   "servers": [
     {
@@ -70,6 +70,15 @@
               "type": "string",
               "enum": ["true", "false"],
               "default": "true"
+            }
+          },
+          {
+            "name": "include_providers",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["true", "false"]
             }
           }
         ],
@@ -1077,6 +1086,135 @@
           "503": { "$ref": "#/components/responses/ServiceUnavailable" }
         }
       }
+    },
+    "/api/settings/providers": {
+      "get": {
+        "operationId": "listProviders",
+        "summary": "Lista o estado seguro dos 3 provedores suportados (zero segredos em texto claro).",
+        "responses": {
+          "200": {
+            "description": "Lista de provedores configurados/padrão.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ProviderListResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/settings/providers/{provider_id}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/ProviderIdPath" }
+      ],
+      "put": {
+        "operationId": "configureProvider",
+        "summary": "Configura ou atualiza provedor e credencial no cofre local isolado (0700/0600).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ConfigureProviderRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Provedor configurado sem exposição de segredo.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ProviderResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      },
+      "delete": {
+        "operationId": "deleteProvider",
+        "summary": "Remove configuração e credencial armazenada do provedor de forma idempotente.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Provedor removido (ou já ausente).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DeleteProviderResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/settings/providers/{provider_id}/test": {
+      "parameters": [
+        { "$ref": "#/components/parameters/ProviderIdPath" }
+      ],
+      "post": {
+        "operationId": "testProvider",
+        "summary": "Executa verificação determinística de conectividade e autenticação do provedor (B1.5).",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/TestProviderRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Diagnóstico do provedor (AVAILABLE ou INDISPONÍVEL).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ProviderTestResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
     }
   },
   "components": {
@@ -1114,6 +1252,15 @@
           "type": "string",
           "pattern": "^[0-9a-f-]{36}$"
         }
+      },
+      "ProviderIdPath": {
+        "name": "provider_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,64}$"
+        }
       }
     },
     "responses": {
@@ -1148,7 +1295,7 @@
         }
       },
       "NotFound": {
-        "description": "Recurso não encontrado (RUN_NOT_FOUND, JOB_NOT_FOUND, PREVIEW_NOT_FOUND, NOT_FOUND).",
+        "description": "Recurso não encontrado (RUN_NOT_FOUND, JOB_NOT_FOUND, PROVIDER_NOT_FOUND, PREVIEW_NOT_FOUND, NOT_FOUND).",
         "content": {
           "application/json": {
             "schema": {
@@ -1857,6 +2004,135 @@
           "request_id": { "type": "string", "minLength": 1, "maxLength": 256 },
           "adapter": { "type": "string", "enum": ["pi", "opencode", "all"], "default": "all" },
           "include_db": { "type": "boolean", "default": true }
+        },
+        "additionalProperties": false
+      },
+      "ProviderId": {
+        "type": "string",
+        "enum": ["local_discovery", "openrouter_free", "opencode_zen_free"]
+      },
+      "ProviderAvailability": {
+        "type": "string",
+        "enum": ["NOT_CONFIGURED", "UNVERIFIED", "AVAILABLE", "INDISPONÍVEL"]
+      },
+      "ProviderAuthMode": {
+        "type": "string",
+        "enum": ["none", "public", "api_key"]
+      },
+      "ProviderStatus": {
+        "type": "object",
+        "required": [
+          "provider_id",
+          "label",
+          "mode",
+          "host",
+          "configured",
+          "enabled",
+          "auth_mode",
+          "has_secret",
+          "port",
+          "default_model",
+          "availability",
+          "updated_at",
+          "last_tested_at",
+          "last_reason_code",
+          "last_verified_models_count"
+        ],
+        "properties": {
+          "provider_id": { "$ref": "#/components/schemas/ProviderId" },
+          "label": { "type": "string" },
+          "mode": { "type": "string", "enum": ["local", "cloud_free"] },
+          "host": { "type": "string" },
+          "configured": { "type": "boolean" },
+          "enabled": { "type": "boolean" },
+          "auth_mode": { "$ref": "#/components/schemas/ProviderAuthMode" },
+          "has_secret": { "type": "boolean" },
+          "port": { "type": ["integer", "null"] },
+          "default_model": { "type": ["string", "null"] },
+          "availability": { "$ref": "#/components/schemas/ProviderAvailability" },
+          "updated_at": { "type": ["string", "null"] },
+          "last_tested_at": { "type": ["string", "null"] },
+          "last_reason_code": { "type": ["string", "null"] },
+          "last_verified_models_count": { "type": ["integer", "null"] }
+        },
+        "additionalProperties": false
+      },
+      "ProviderListResponse": {
+        "type": "object",
+        "required": ["providers", "vault_status"],
+        "properties": {
+          "providers": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ProviderStatus" }
+          },
+          "vault_status": { "type": "string", "enum": ["READY"] }
+        },
+        "additionalProperties": false
+      },
+      "ConfigureProviderRequest": {
+        "type": "object",
+        "properties": {
+          "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+          "default_model": { "type": ["string", "null"] },
+          "enabled": { "type": "boolean" },
+          "api_key": { "type": "string", "minLength": 8 },
+          "use_public_token": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      },
+      "ProviderResponse": {
+        "type": "object",
+        "required": ["provider"],
+        "properties": {
+          "provider": { "$ref": "#/components/schemas/ProviderStatus" }
+        },
+        "additionalProperties": false
+      },
+      "DeleteProviderResponse": {
+        "type": "object",
+        "required": ["provider", "deleted"],
+        "properties": {
+          "provider": { "$ref": "#/components/schemas/ProviderStatus" },
+          "deleted": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      },
+      "TestProviderRequest": {
+        "type": "object",
+        "properties": {
+          "model": { "type": "string", "minLength": 1 }
+        },
+        "additionalProperties": false
+      },
+      "ProviderTestResponse": {
+        "type": "object",
+        "required": [
+          "provider",
+          "ok",
+          "availability",
+          "reason_code",
+          "checked_model",
+          "models_count",
+          "sample_models",
+          "explanation"
+        ],
+        "properties": {
+          "provider": { "$ref": "#/components/schemas/ProviderStatus" },
+          "ok": { "type": "boolean" },
+          "availability": { "$ref": "#/components/schemas/ProviderAvailability" },
+          "reason_code": { "type": "string" },
+          "checked_model": { "type": ["string", "null"] },
+          "models_count": { "type": "integer" },
+          "sample_models": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "explanation": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/ExplanationCard" },
+              { "type": "null" }
+            ]
+          }
         },
         "additionalProperties": false
       }

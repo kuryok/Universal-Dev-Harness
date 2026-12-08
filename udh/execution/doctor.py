@@ -21,6 +21,7 @@ from .runtime import (
     RuntimeIsolationError,
     RuntimeManager,
 )
+from .providers import ProviderCredentialStore, ProviderVaultError
 from ..core.store import SQLiteStore
 from ..core.trust_store import ADAPTER_NAME_RE, TrustStore, _read_regular_nofollow, default_store_dir
 
@@ -519,6 +520,94 @@ def _evaluate_runtime_live(
     )
 
 
+def _format_providers_check(
+    *,
+    vault_ok: bool,
+    providers: list[dict],
+    vault_reason_code: str | None = None,
+) -> dict:
+    if not vault_ok:
+        code = str(vault_reason_code or 'PROVIDER_VAULT_CORRUPT')
+        return {
+            'id': 'providers',
+            'status': 'NOT_READY',
+            'reason_code': 'PROVIDER_VAULT_INTEGRITY_FAILED',
+            'message': f'Falha de integridade no cofre de provedores ({code}).',
+            'next_action': 'Corrija permissões/symlinks ou remova o cofre adulterado antes de operar.',
+            'details': {
+                'vault_ok': False,
+                'vault_reason_code': code,
+                'unavailable_providers': [],
+                'providers': [],
+            },
+        }
+    active = [p for p in providers if isinstance(p, Mapping) and p.get('configured') and p.get('enabled')]
+    unavailable = [str(p['provider_id']) for p in active if p.get('availability') == 'INDISPONÍVEL']
+    if unavailable:
+        return {
+            'id': 'providers',
+            'status': 'LIMITED',
+            'reason_code': 'PROVIDER_UNAVAILABLE',
+            'message': f"Provedor(es) configurado(s) indisponível(is): {', '.join(unavailable)}.",
+            'next_action': 'Verifique a autenticação ou conectividade do(s) provedor(es) em Configurações -> Provedores.',
+            'details': {
+                'vault_ok': True,
+                'unavailable_providers': unavailable,
+                'providers': list(providers),
+            },
+        }
+    if active:
+        return {
+            'id': 'providers',
+            'status': 'READY',
+            'reason_code': 'PROVIDERS_READY',
+            'message': 'Cofre e provedor(es) configurados prontos.',
+            'next_action': 'Nenhuma ação necessária.',
+            'details': {
+                'vault_ok': True,
+                'unavailable_providers': [],
+                'providers': list(providers),
+            },
+        }
+    return {
+        'id': 'providers',
+        'status': 'READY',
+        'reason_code': 'PROVIDERS_NONE_CONFIGURED',
+        'message': 'Nenhum provedor remoto/local configurado no cofre.',
+        'next_action': 'Nenhuma ação necessária para uso offline; configure um provedor se desejar inferência.',
+        'details': {
+            'vault_ok': True,
+            'unavailable_providers': [],
+            'providers': list(providers),
+        },
+    }
+
+
+def _evaluate_providers(
+    *,
+    env_probes: Mapping | None,
+    provider_store: ProviderCredentialStore | None,
+    credentials_dir: str | Path | None,
+) -> dict | None:
+    if env_probes is not None and 'providers' in env_probes:
+        probe = env_probes['providers']
+        if not isinstance(probe, Mapping):
+            return _format_providers_check(vault_ok=False, providers=[], vault_reason_code='PROVIDER_VAULT_CORRUPT')
+        return _format_providers_check(
+            vault_ok=bool(probe.get('vault_ok', True)),
+            providers=list(probe.get('providers') or []),
+            vault_reason_code=probe.get('vault_error_code'),
+        )
+    if provider_store is None and credentials_dir is None:
+        return None
+    store_obj = provider_store if provider_store is not None else ProviderCredentialStore(credentials_dir)
+    try:
+        summaries = store_obj.list_providers()
+    except ProviderVaultError as exc:
+        return _format_providers_check(vault_ok=False, providers=[], vault_reason_code=exc.reason_code)
+    return _format_providers_check(vault_ok=True, providers=summaries)
+
+
 def run_doctor(
     *,
     db_path: str | Path | None = None,
@@ -528,8 +617,12 @@ def run_doctor(
     manifest_path: Path | None = None,
     opencode_manifest_path: Path | None = None,
     adapters: tuple[str, ...] | list[str] | None = None,
+    provider_store: ProviderCredentialStore | None = None,
+    credentials_dir: str | Path | None = None,
 ) -> dict:
     """Executa preflight Linux/Podman rootless, runtime/conformance multi-agente e verificação profunda opcional do banco."""
+    if provider_store is not None and credentials_dir is not None:
+        raise CoreError('Informe no máximo um entre provider_store e credentials_dir em run_doctor.')
     requested_adapters = _normalize_requested_adapters(
         adapters,
         manifest_path=manifest_path,
@@ -688,6 +781,14 @@ def run_doctor(
                 requested_adapters=requested_adapters,
             )
         )
+
+    providers_check = _evaluate_providers(
+        env_probes=env_probes,
+        provider_store=provider_store,
+        credentials_dir=credentials_dir,
+    )
+    if providers_check is not None:
+        checks.append(providers_check)
 
     statuses = {item['status'] for item in checks}
     if 'NOT_READY' in statuses:

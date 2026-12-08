@@ -1,6 +1,6 @@
 """Servidor loopback único do Core: interface guiada mínima (B1.7) + proxy de preview (B3.6)."""
 import argparse
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 import hmac
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -38,6 +38,12 @@ from ..delivery.preview import (
     PreviewError,
     PreviewManager,
     RESERVED_AUTH_PATH,
+)
+from ..execution.providers import (
+    ProviderCredentialStore,
+    ProviderNotFoundError,
+    ProviderVaultError,
+    VALID_PROVIDER_IDS,
 )
 from ..execution.runtime import RuntimeIsolationError, RuntimeManager
 from ..core.service import CoreService
@@ -104,6 +110,9 @@ API_ROUTE_SPECS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ('/api/jobs/{job_id}', ('GET',)),
     ('/api/jobs/{job_id}/cancel', ('POST',)),
     ('/api/events', ('GET',)),
+    ('/api/settings/providers', ('GET',)),
+    ('/api/settings/providers/{provider_id}', ('PUT', 'DELETE')),
+    ('/api/settings/providers/{provider_id}/test', ('POST',)),
 )
 MAX_INT64 = (1 << 63) - 1
 DOCTOR_ADAPTER_CHOICES = {
@@ -125,6 +134,8 @@ RUN_ACTION_RE = re.compile(
 PREVIEW_ACTION_RE = re.compile(r'^/api/previews/([0-9a-f]{24})/(grant|stop)$')
 JOB_DETAIL_RE = re.compile(r'^/api/jobs/([0-9a-f-]{36})$')
 JOB_CANCEL_RE = re.compile(r'^/api/jobs/([0-9a-f-]{36})/cancel$')
+PROVIDER_ITEM_RE = re.compile(r'^/api/settings/providers/([a-z0-9_-]{1,64})$')
+PROVIDER_TEST_RE = re.compile(r'^/api/settings/providers/([a-z0-9_-]{1,64})/test$')
 
 
 class _InvalidQueryError(CoreError):
@@ -626,6 +637,11 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
             self._route_api(route, parsed.query)
         except PreviewError as exc:
             self._send_ui_error(exc.status_code, exc.reason_code, str(exc), category='POLICY_VIOLATION')
+        except ProviderNotFoundError as exc:
+            self._send_ui_error(404, 'PROVIDER_NOT_FOUND', str(exc), category='FUNCTIONAL_FAILURE')
+        except ProviderVaultError as exc:
+            category = 'POLICY_VIOLATION' if exc.status_code == 403 else 'FUNCTIONAL_FAILURE'
+            self._send_ui_error(exc.status_code, exc.reason_code, str(exc), category=category)
         except JobNotFoundError as exc:
             self._send_ui_error(404, 'JOB_NOT_FOUND', str(exc), category='FUNCTIONAL_FAILURE')
         except NotFoundError as exc:
@@ -799,6 +815,7 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
                 run_conformance=True,
                 adapters=adapters,
                 env_probes=app.doctor_env_probes,
+                provider_store=(app.provider_store if app.provider_store.has_vault_on_disk() else None),
             )
             return {'raw': doctor_raw, 'health': explain_doctor_report(doctor_raw)}
 
@@ -928,8 +945,66 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
 
         return False
 
+    def _route_providers_api(self, route: str, query: str) -> bool:
+        """Roteia /api/settings/providers*; retorna False se não casar."""
+        if route == '/api/settings/providers':
+            if self.command != 'GET':
+                self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Use GET em /api/settings/providers.')
+                return True
+            _parse_strict_query(query, frozenset())
+            providers = self.app.provider_store.list_providers()
+            self._send_json(200, {'providers': providers, 'vault_status': 'READY'})
+            return True
+
+        m_test = PROVIDER_TEST_RE.fullmatch(route)
+        if m_test:
+            if self.command != 'POST':
+                self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Teste de provedor exige POST.')
+                return True
+            _parse_strict_query(query, frozenset())
+            provider_id = m_test.group(1)
+            body = self._read_json_body()
+            if body is None:
+                return True
+            _require_closed_keys(body, frozenset({'model'}), 'Corpo de teste do provedor')
+            if 'model' in body and not isinstance(body['model'], str):
+                raise CoreError('model deve ser texto não vazio quando informado.')
+            factory = self.app.provider_connection_factories.get(provider_id)
+            res = self.app.provider_store.test_provider(
+                provider_id,
+                model=body.get('model'),
+                connection_factory=factory,
+            )
+            self._send_json(200, res)
+            return True
+
+        m_item = PROVIDER_ITEM_RE.fullmatch(route)
+        if m_item:
+            if self.command not in ('PUT', 'DELETE'):
+                self._send_ui_error(
+                    405, 'METHOD_NOT_ALLOWED', 'Use PUT ou DELETE em /api/settings/providers/{provider_id}.',
+                )
+                return True
+            _parse_strict_query(query, frozenset())
+            provider_id = m_item.group(1)
+            body = self._read_json_body()
+            if body is None:
+                return True
+            if self.command == 'PUT':
+                updated = self.app.provider_store.configure_provider(provider_id, body)
+                self._send_json(200, {'provider': updated})
+                return True
+            _require_closed_keys(body, frozenset(), 'Corpo da remoção de provedor')
+            res = self.app.provider_store.delete_provider(provider_id)
+            self._send_json(200, res)
+            return True
+
+        return False
+
     def _route_api(self, route: str, query: str = '') -> None:
         if self._route_jobs_api(route, query):
+            return
+        if self._route_providers_api(route, query):
             return
         if route == '/api/overview':
             if self.command != 'GET':
@@ -940,6 +1015,7 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
                 db_path=self._effective_db_path(),
                 store_dir=self.app.trust_store.root,
                 env_probes=self.app.doctor_env_probes,
+                provider_store=(self.app.provider_store if self.app.provider_store.has_vault_on_disk() else None),
             )
             health = explain_doctor_report(doctor_raw)
             counts = self.app.core_service.count_runs_by_state()
@@ -957,14 +1033,24 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
             if self.command != 'GET':
                 self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Use GET em /api/doctor.')
                 return
-            params = _parse_strict_query(query, frozenset({'include_db'}))
+            params = _parse_strict_query(query, frozenset({'include_db', 'include_providers'}))
             include_db = params.get('include_db', 'true')
             if include_db not in ('true', 'false'):
                 raise _InvalidQueryError('Parâmetro include_db deve ser true ou false.')
+            include_providers = params.get('include_providers')
+            if include_providers is not None and include_providers not in ('true', 'false'):
+                raise _InvalidQueryError('Parâmetro include_providers deve ser true ou false.')
+            if include_providers == 'true':
+                prov_store = self.app.provider_store
+            elif include_providers == 'false':
+                prov_store = None
+            else:
+                prov_store = self.app.provider_store if self.app.provider_store.has_vault_on_disk() else None
             doctor_raw = self.app.core_service.doctor(
                 db_path=(self._effective_db_path() if include_db == 'true' else None),
                 store_dir=self.app.trust_store.root,
                 env_probes=self.app.doctor_env_probes,
+                provider_store=prov_store,
             )
             self._send_json(200, {
                 'raw': doctor_raw,
@@ -1340,6 +1426,9 @@ class GuidedWebServer:
         job_max_queued: int = 16,
         job_max_retained: int = 128,
         job_max_events: int = 1000,
+        provider_store: ProviderCredentialStore | None = None,
+        credentials_dir: str | Path | None = None,
+        provider_connection_factories: Mapping[str, Callable[[], object]] | None = None,
     ):
         if host != '127.0.0.1':
             raise CoreError('Interface web local (B1.7) permite bind exclusivamente em 127.0.0.1.')
@@ -1384,6 +1473,25 @@ class GuidedWebServer:
             parse_trusted_smoke_checks(trusted_smoke_checks) if trusted_smoke_checks is not None else None
         )
         self.doctor_env_probes = doctor_env_probes
+        if provider_store is not None and credentials_dir is not None:
+            raise CoreError('Informe no máximo um entre provider_store e credentials_dir em GuidedWebServer.')
+        if provider_store is not None:
+            if not isinstance(provider_store, ProviderCredentialStore):
+                raise CoreError('provider_store deve ser uma instância de ProviderCredentialStore.')
+            self.provider_store = provider_store
+        else:
+            self.provider_store = ProviderCredentialStore(
+                credentials_dir if credentials_dir is not None else (trust_store.root / 'credentials')
+            )
+        factories: dict[str, Callable[[], object]] = {}
+        if provider_connection_factories is not None:
+            if not isinstance(provider_connection_factories, Mapping):
+                raise CoreError('provider_connection_factories deve ser um mapeamento.')
+            for pid, factory in provider_connection_factories.items():
+                if pid not in VALID_PROVIDER_IDS or not callable(factory):
+                    raise CoreError('provider_connection_factories contém provedor inválido ou fábrica não chamável.')
+                factories[pid] = factory
+        self.provider_connection_factories = factories
         self.job_manager = JobManager(
             max_workers=job_max_workers,
             max_queued=job_max_queued,

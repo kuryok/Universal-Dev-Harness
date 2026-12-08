@@ -9,6 +9,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from tests.test_guided_ui import _http_req
+from tests.test_providers_and_credentials import _FakeCatalogConn
 from tests.test_web_api_hardening import _healthy_fake_probes
 from tests.test_web_jobs import _wait_terminal_http
 from udh.core.service import CoreService
@@ -141,8 +142,8 @@ class OpenApiContractTests(unittest.TestCase):
             for route, methods in API_ROUTE_SPECS
             for method in methods
         }
-        self.assertEqual(len(doc.get('paths', {})), 18)
-        self.assertEqual(len(openapi_pairs), 20)
+        self.assertEqual(len(doc.get('paths', {})), 21)
+        self.assertEqual(len(openapi_pairs), 24)
         self.assertEqual(
             doc['components']['schemas']['SmokeResponse'].get('additionalProperties'),
             False,
@@ -169,6 +170,13 @@ class OpenApiContractTests(unittest.TestCase):
                 trusted_smoke_checks=(SmokeCheck(name='home', method='GET', path='/', expected_status=200),),
                 doctor_env_probes=_healthy_fake_probes(),
                 require_isolated_netns=False,
+                provider_connection_factories={
+                    'openrouter_free': lambda: _FakeCatalogConn(
+                        200,
+                        json.dumps({'data': [{'id': 'qwen/free-oa:free', 'pricing': {'prompt': '0', 'completion': '0'}}]}).encode(),
+                    ),
+                    'local_discovery': lambda: _FakeCatalogConn(401, b'{}'),
+                },
             )
             srv.start()
             try:
@@ -452,6 +460,38 @@ class OpenApiContractTests(unittest.TestCase):
                 )
                 self.assertEqual(st, 200, b.decode())
                 validate_response('/api/runs/{run_id}/deliver', 'POST', 200, b)
+
+                # Change 9 T3: /api/settings/providers* + GET /api/doctor?include_providers=true
+                st, _, b = _http_req(srv.port, 'GET', '/api/settings/providers', headers=hdr)
+                self.assertEqual(st, 200)
+                validate_response('/api/settings/providers', 'GET', 200, b)
+
+                st, _, b = _http_req(
+                    srv.port, 'PUT', '/api/settings/providers/openrouter_free', headers=hdr,
+                    body=json.dumps({'api_key': 'SK_OA_CONTRACT_KEY_1234', 'default_model': 'qwen/free-oa:free'}).encode(),
+                )
+                self.assertEqual(st, 200)
+                validate_response('/api/settings/providers/{provider_id}', 'PUT', 200, b)
+
+                st, _, b = _http_req(srv.port, 'POST', '/api/settings/providers/openrouter_free/test', headers=hdr, body=b'{}')
+                self.assertEqual(st, 200)
+                validate_response('/api/settings/providers/{provider_id}/test', 'POST', 200, b)
+
+                st, _, b = _http_req(srv.port, 'POST', '/api/settings/providers/local_discovery/test', headers=hdr, body=b'{}')
+                self.assertEqual(st, 200)
+                validate_response('/api/settings/providers/{provider_id}/test', 'POST', 200, b)
+
+                st, _, b = _http_req(srv.port, 'GET', '/api/doctor?include_providers=true', headers=hdr)
+                self.assertEqual(st, 200)
+                validate_response('/api/doctor', 'GET', 200, b)
+
+                st, _, b = _http_req(srv.port, 'DELETE', '/api/settings/providers/openrouter_free', headers=hdr, body=b'{}')
+                self.assertEqual(st, 200)
+                validate_response('/api/settings/providers/{provider_id}', 'DELETE', 200, b)
+
+                st, _, b = _http_req(srv.port, 'PUT', '/api/settings/providers/openai', headers=hdr, body=b'{}')
+                self.assertEqual(st, 404)
+                validate_response('/api/settings/providers/{provider_id}', 'PUT', 404, b)
 
                 st, _, b = _http_req(srv.port, 'GET', '/api/overview')
                 self.assertEqual(st, 401)

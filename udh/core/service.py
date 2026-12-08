@@ -906,6 +906,8 @@ class CoreService:
         manifest_path=None,
         opencode_manifest_path=None,
         adapters=None,
+        provider_store=None,
+        credentials_dir=None,
     ) -> dict:
         from ..execution.doctor import run_doctor
 
@@ -917,4 +919,6 @@ class CoreService:
             manifest_path=manifest_path,
             opencode_manifest_path=opencode_manifest_path,
             adapters=adapters,
+            provider_store=provider_store,
+            credentials_dir=credentials_dir,
         )
