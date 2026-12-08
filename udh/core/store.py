@@ -14,13 +14,15 @@ from .domain import (
     Run,
     Transition,
     UnblockedEvent,
+    VALID_V4_STATES,
     require_run_id,
+    require_text,
     strict_json_loads,
 )
 from . import migrations
 from ..dependencies.package_store import check_integrity as check_dependency_integrity, require_legacy_path
 from ..planning.ticket_store import TicketStore, check_contract_integrity, check_managed_integrity
-from .transitions import ConflictError, EvidenceRequest
+from .transitions import ConflictError, EvidenceRequest, NotFoundError
 
 
 _NONEMPTY = "length(trim({field}, char(9)||char(10)||char(11)||char(12)||char(13)||' ')) > 0"
@@ -192,8 +194,9 @@ class SQLiteStore:
         migrations.check_v12_integrity(connection, self)
 
     def initialize(self, *, schema_version: int = 1) -> int:
-        if type(schema_version) is not int or schema_version not in (1, 4):
-            raise CoreError('Versão de inicialização inválida; use 1 ou 4.')
+        if type(schema_version) is not int or schema_version not in (1, 4, 13):
+            raise CoreError('Versão de inicialização inválida; use 1, 4 ou 13.')
+        need_migrate_to_13 = False
         with self._connection('rwc') as connection:
             connection.execute('BEGIN IMMEDIATE')
             try:
@@ -206,8 +209,13 @@ class SQLiteStore:
                         connection.execute('PRAGMA user_version = 1')
                     else:
                         migrations.init_v4(connection)
+                        need_migrate_to_13 = (schema_version == 13)
                 elif schema_version == 1:
                     self._validate_schema(connection, v1_only=True)
+                elif schema_version == 13:
+                    if version != 13:
+                        raise CoreError(f'Banco existente está em v{version}; migre explicitamente até v13.')
+                    self._validate_schema(connection)
                 else:
                     if version not in _LEDGER_VERSIONS:
                         raise CoreError('Banco existente não tem um esquema de ledger compatível.')
@@ -216,6 +224,9 @@ class SQLiteStore:
             except BaseException:
                 connection.rollback()
                 raise
+        if need_migrate_to_13:
+            for ver in range(5, 14):
+                getattr(self, f'migrate_v{ver}')()
         return schema_version
 
     @staticmethod
@@ -294,7 +305,7 @@ class SQLiteStore:
     def _load_v4(cls, connection: sqlite3.Connection, run_id: str) -> Run:
         row = connection.execute('SELECT * FROM "runs" WHERE id = ?', (run_id,)).fetchone()
         if row is None:
-            raise CoreError('Execução não encontrada.')
+            raise NotFoundError('Execução não encontrada.')
         transitions = tuple(
             cls._row_to_transition(item)
             for item in connection.execute(
@@ -514,6 +525,63 @@ class SQLiteStore:
                 connection.rollback()
                 raise
         return results
+
+    def query_runs(
+        self,
+        *,
+        state: str | None = None,
+        spec_id: str | None = None,
+        ticket_id: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> dict:
+        if type(limit) is not int or limit < 1 or limit > 200:
+            raise CoreError('Limite de listagem inválido (esperado inteiro entre 1 e 200).')
+        if type(offset) is not int or offset < 0:
+            raise CoreError('Offset de listagem inválido (esperado inteiro não negativo).')
+        if state is not None and (type(state) is not str or state not in VALID_V4_STATES):
+            raise CoreError('Filtro de estado inválido; use PENDING, IN_PROGRESS, BLOCKED ou DONE.')
+        if spec_id is not None:
+            require_text(spec_id, 'Identificador da especificação')
+        if ticket_id is not None:
+            require_text(ticket_id, 'Identificador do ticket')
+
+        clauses: list[str] = []
+        params: list[object] = []
+        if state is not None:
+            clauses.append('state = ?')
+            params.append(state)
+        if spec_id is not None:
+            clauses.append('spec_id = ?')
+            params.append(spec_id)
+        if ticket_id is not None:
+            clauses.append('ticket_id = ?')
+            params.append(ticket_id)
+        where = f' WHERE {" AND ".join(clauses)}' if clauses else ''
+
+        with self._connection('ro') as connection:
+            connection.execute('BEGIN')
+            try:
+                version = self._validate_schema(connection)
+                if version in (1, 2, 3) and ticket_id is not None:
+                    raise CoreError('Filtro ticket_id exige banco SQLite v4 ou superior.')
+                total = int(connection.execute(f'SELECT COUNT(*) FROM "runs"{where}', params).fetchone()[0])
+                rows = connection.execute(
+                    f'SELECT id FROM "runs"{where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?',
+                    (*params, limit, offset),
+                ).fetchall()
+                runs = [self._load(connection, row['id'], version=version) for row in rows]
+                connection.commit()
+            except BaseException:
+                connection.rollback()
+                raise
+        return {
+            'runs': runs,
+            'total': total,
+            'limit': limit,
+            'offset': offset,
+            'has_more': (offset + len(runs)) < total,
+        }
 
     def count_runs_by_state(self) -> dict[str, int]:
         counts = {'PENDING': 0, 'IN_PROGRESS': 0, 'BLOCKED': 0, 'DONE': 0}

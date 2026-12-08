@@ -279,6 +279,13 @@ class GuidedUISecurityAndUXTests(unittest.TestCase):
         self.assertEqual(st_unb, 200)
         self.assertEqual(self.core.show(r3.run_id).state, 'PENDING')
 
+    def test_nonexistent_run_returns_404_run_not_found(self):
+        port = self.server.port
+        hdr = {'X-UDH-Token': self.token, 'Origin': f'http://127.0.0.1:{port}', 'Sec-Fetch-Site': 'same-origin'}
+        st, _, body = _http_req(port, 'GET', '/api/runs/00000000-0000-4000-8000-000000000099', headers=hdr)
+        self.assertEqual(st, 404)
+        self.assertEqual(json.loads(body.decode())['reason_code'], 'RUN_NOT_FOUND')
+
 
 @unittest.skipUnless(_podman_ready_for_artifact(), 'Podman rootless ou imagem artifact-only indisponível')
 class GuidedUIEndToEndPodmanTests(unittest.TestCase):

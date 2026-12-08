@@ -12,7 +12,7 @@ from .core.domain import CoreError
 from .core.service import CoreService
 from .core.store import SQLiteStore
 from .core.trust_store import TrustStore
-from .web.server import GuidedWebServer
+from .web.server import GuidedWebServer, load_smoke_checks_file
 
 APP_NAME = 'universal-dev-harness'
 APP_VERSION = '0.8.0-dev'
@@ -73,7 +73,7 @@ def parser() -> argparse.ArgumentParser:
     _add_path_arguments(init_cmd)
     init_cmd.add_argument(
         '--schema-version',
-        choices=('1', '4'),
+        choices=('1', '4', '13'),
         default='4',
         help='versão do esquema inicial (padrão: 4)',
     )
@@ -108,6 +108,27 @@ def parser() -> argparse.ArgumentParser:
         type=_int_range(0, 65535, '--port'),
         default=0,
         help='porta local em 127.0.0.1 (0..65535, padrão: 0 efêmera)',
+    )
+    web_cmd.add_argument(
+        '--schema-version',
+        choices=('4', '13'),
+        default='4',
+        help='versão do esquema ao criar banco novo (padrão: 4)',
+    )
+    web_cmd.add_argument(
+        '--at-version',
+        default=None,
+        help='versão padrão de AT (sha256:<64-hex>)',
+    )
+    web_cmd.add_argument(
+        '--smoke-checks-file',
+        default=None,
+        help='arquivo JSON confiável de smoke checks',
+    )
+    web_cmd.add_argument(
+        '--frontend-dist',
+        default=None,
+        help='diretório estático compilado do frontend',
     )
 
     return root
@@ -180,9 +201,22 @@ def _cmd_web(args: argparse.Namespace) -> int:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     core = CoreService(SQLiteStore(str(db_path)))
     if not db_path.exists():
-        core.initialize(schema_version=4)
+        core.initialize(schema_version=int(args.schema_version))
     trust = TrustStore(store_path)
-    server = GuidedWebServer(core_service=core, trust_store=trust, host='127.0.0.1', port=args.port)
+    trusted_smoke_checks = (
+        load_smoke_checks_file(args.smoke_checks_file)
+        if args.smoke_checks_file is not None
+        else None
+    )
+    server = GuidedWebServer(
+        core_service=core,
+        trust_store=trust,
+        host='127.0.0.1',
+        port=args.port,
+        default_at_version=args.at_version,
+        trusted_smoke_checks=trusted_smoke_checks,
+        frontend_dist_dir=args.frontend_dist,
+    )
     stop_event = threading.Event()
     previous_handlers: dict[int, object] = {}
 

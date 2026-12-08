@@ -29,6 +29,10 @@ class AuthorizationError(CoreError):
     """A entrada não recebeu o contexto administrativo esperado."""
 
 
+class NotFoundError(CoreError):
+    """Recurso solicitado não existe no estado oficial do Core."""
+
+
 def operator_context_valid(context):
     # A autoridade real é o domínio do SO que entrega o banco ao controlador.
     # Validar estes metadados evita configuração ambígua; não autentica um JSON.

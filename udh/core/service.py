@@ -75,6 +75,23 @@ class CoreService:
     def list_runs(self, limit: int = 100) -> list[Run]:
         return self.store.list_runs(limit=limit)
 
+    def query_runs(
+        self,
+        *,
+        state: str | None = None,
+        spec_id: str | None = None,
+        ticket_id: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> dict:
+        return self.store.query_runs(
+            state=state,
+            spec_id=spec_id,
+            ticket_id=ticket_id,
+            limit=limit,
+            offset=offset,
+        )
+
     def count_runs_by_state(self) -> dict[str, int]:
         return self.store.count_runs_by_state()
 
@@ -191,6 +208,7 @@ class CoreService:
         stage = 'PENDING'
         latest_at_info: dict | None = None
         latest_smoke_info: dict | None = None
+        verified_environment: str | None = None
         at_passed = False
         smoke_passed = False
         has_stale_evidences = False
@@ -236,6 +254,10 @@ class CoreService:
                 latest_smoke = smoke_for_digest[-1]
                 smoke_report = self._verify_trusted_evidence_file(trust_store, latest_smoke)
                 smoke_verified = smoke_report is not None and latest_smoke.verdict == 'PASS'
+                if smoke_verified and smoke_report is not None:
+                    raw_env = smoke_report.get('environment_verified')
+                    if isinstance(raw_env, str) and raw_env.strip():
+                        verified_environment = raw_env.strip()
                 latest_smoke_info = {
                     'evidence_id': latest_smoke.evidence_id,
                     'verdict': latest_smoke.verdict,
@@ -288,7 +310,7 @@ class CoreService:
             'has_stale_evidences': has_stale_evidences,
             'has_unknown_pendencies': run.has_unknown_pendencies,
             'can_deliver': can_deliver,
-            'environment_verified': 'linux-x86_64-podman-rootless-offline',
+            'environment_verified': verified_environment,
             'delivery_mode': 'preview-protected-demo',
             'unverified_targets': ['wsl2', 'external_services_b3_5'],
         }

@@ -1,19 +1,28 @@
 """Servidor loopback único do Core: interface guiada mínima (B1.7) + proxy de preview (B3.6)."""
 import argparse
 from collections.abc import Sequence
+from contextlib import ExitStack
 import hmac
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
+import os
 from pathlib import Path
 import re
 import secrets
 import signal
 import socketserver
+import stat
 import sys
 import threading
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, parse_qsl, urlsplit
 
-from ..core.domain import CoreError, require_canonical_uuid, require_sha256, require_text, strict_json_loads
+from ..core.domain import (
+    CoreError,
+    VALID_V4_STATES,
+    require_canonical_uuid,
+    require_sha256,
+    require_text,
+)
 from ..execution.executor import TrustedExecutor
 from ..core.explanations import (
     explain_action_error,
@@ -34,12 +43,18 @@ from ..execution.runtime import RuntimeIsolationError, RuntimeManager
 from ..core.service import CoreService
 from ..delivery.smoke import SmokeCheck, SmokeRunner, parse_trusted_smoke_checks
 from ..core.store import SQLiteStore
-from ..core.transitions import AuthorizationError, ConflictError
-from ..core.trust_store import AT_VERSION_RE, TrustStore, TrustStoreError, default_store_dir
+from ..core.transitions import AuthorizationError, ConflictError, NotFoundError
+from ..core.trust_store import (
+    AT_VERSION_RE,
+    TrustStore,
+    TrustStoreError,
+    default_store_dir,
+)
 from .ui import APP_CSS, APP_JS, INDEX_HTML
 
 MAX_UI_BODY_BYTES = 256 * 1024
 MAX_PREVIEW_BODY_BYTES = 4 * 1024 * 1024
+MAX_STATIC_ASSET_BYTES = 4 * 1024 * 1024
 SOCKET_TIMEOUT_SECONDS = 15.0
 MAX_CONCURRENT_REQUESTS = 32
 DUPLICATE_CHECK_HEADERS = (
@@ -50,12 +65,222 @@ DUPLICATE_CHECK_HEADERS = (
     'Content-Length',
     'Transfer-Encoding',
 )
+STATIC_ASSET_MIME_TYPES = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.mjs': 'application/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.svg': 'image/svg+xml',
+    '.png': 'image/png',
+    '.ico': 'image/x-icon',
+    '.woff2': 'font/woff2',
+    '.json': 'application/json; charset=utf-8',
+    '.txt': 'text/plain; charset=utf-8',
+}
+API_ROUTE_SPECS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ('/api/overview', ('GET',)),
+    ('/api/doctor', ('GET',)),
+    ('/api/runs', ('GET', 'POST')),
+    ('/api/runs/{run_id}', ('GET',)),
+    ('/api/runs/{run_id}/start', ('POST',)),
+    ('/api/runs/{run_id}/block', ('POST',)),
+    ('/api/runs/{run_id}/unblock', ('POST',)),
+    ('/api/runs/{run_id}/verify', ('POST',)),
+    ('/api/runs/{run_id}/smoke', ('POST',)),
+    ('/api/runs/{run_id}/deliver', ('POST',)),
+    ('/api/runs/{run_id}/preview/start', ('POST',)),
+    ('/api/previews/{preview_id}/grant', ('POST',)),
+    ('/api/previews/{preview_id}/stop', ('POST',)),
+)
 
 RUN_DETAIL_RE = re.compile(r'^/api/runs/([0-9a-f-]{36})$')
 RUN_ACTION_RE = re.compile(
     r'^/api/runs/([0-9a-f-]{36})/(start|block|unblock|verify|smoke|deliver|preview/start)$'
 )
 PREVIEW_ACTION_RE = re.compile(r'^/api/previews/([0-9a-f]{24})/(grant|stop)$')
+
+
+class _InvalidQueryError(CoreError):
+    """Parâmetro de consulta HTTP inválido."""
+
+
+class _AssetTooLargeError(CoreError):
+    """Arquivo estático excede o limite permitido."""
+
+
+def _reject_non_finite_json(token: str):
+    raise CoreError(f'Constante JSON não finita não é permitida: {token}.')
+
+
+def _strict_json_loads_no_duplicates(raw_text: str, field: str):
+    if not isinstance(raw_text, str):
+        raise CoreError(f'{field} inválido.')
+
+    def _no_duplicate_pairs(pairs: list[tuple[str, object]]) -> dict:
+        obj: dict = {}
+        for key, val in pairs:
+            if key in obj:
+                raise CoreError(f'{field} contém chave JSON duplicada: {key!r}.')
+            obj[key] = val
+        return obj
+
+    try:
+        return json.loads(
+            raw_text,
+            parse_constant=_reject_non_finite_json,
+            object_pairs_hook=_no_duplicate_pairs,
+        )
+    except CoreError:
+        raise
+    except ValueError as error:
+        raise CoreError(f'{field} contém JSON inválido.') from error
+
+
+def _parse_strict_query(query: str, allowed_keys: frozenset[str]) -> dict[str, str]:
+    if not query:
+        return {}
+    if '' in query.split('&'):
+        raise _InvalidQueryError('Parâmetro de consulta vazio não é permitido.')
+    try:
+        pairs = parse_qsl(query, keep_blank_values=True, strict_parsing=True)
+    except ValueError as error:
+        raise _InvalidQueryError('Query string malformada.') from error
+    parsed: dict[str, str] = {}
+    for key, val in pairs:
+        if key not in allowed_keys:
+            raise _InvalidQueryError(f'Parâmetro de consulta não suportado: {key}.')
+        if key in parsed:
+            raise _InvalidQueryError(f'Parâmetro de consulta duplicado: {key}.')
+        if not val.strip():
+            raise _InvalidQueryError(f'Parâmetro de consulta vazio: {key}.')
+        parsed[key] = val
+    return parsed
+
+
+def load_smoke_checks_file(path: str | Path) -> tuple[SmokeCheck, ...]:
+    """Carrega e valida arquivo JSON oficial de smoke_checks sem seguir symlinks."""
+    candidate = Path(path).expanduser()
+    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+    try:
+        fd = os.open(candidate, flags)
+    except OSError as error:
+        raise CoreError('Arquivo smoke_checks ausente, symlink proibido ou inacessível.') from error
+    try:
+        with os.fdopen(fd, 'rb') as stream:
+            st = os.fstat(stream.fileno())
+            if not stat.S_ISREG(st.st_mode):
+                raise CoreError('Arquivo smoke_checks deve ser um arquivo regular (symlinks proibidos).')
+            if st.st_size > MAX_UI_BODY_BYTES:
+                raise CoreError('Arquivo smoke_checks excede o tamanho máximo permitido.')
+            raw_bytes = stream.read(MAX_UI_BODY_BYTES + 1)
+            if len(raw_bytes) > MAX_UI_BODY_BYTES:
+                raise CoreError('Arquivo smoke_checks excede o tamanho máximo permitido.')
+    except CoreError:
+        raise
+    except OSError as error:
+        raise CoreError('Não foi possível ler o arquivo smoke_checks.') from error
+    try:
+        parsed = _strict_json_loads_no_duplicates(raw_bytes.decode('utf-8'), 'Arquivo smoke_checks')
+    except UnicodeDecodeError as error:
+        raise CoreError('Não foi possível ler o arquivo smoke_checks como UTF-8.') from error
+    if not isinstance(parsed, list):
+        raise CoreError('Arquivo smoke_checks deve conter uma lista JSON de verificações.')
+    return parse_trusted_smoke_checks(parsed)
+
+
+def _open_dir_fd(target: Path | str, *, dir_fd: int | None):
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open(target, flags, dir_fd=dir_fd)
+    return fd
+
+
+def _read_static_asset(root_dir: Path, url_path: str) -> tuple[bytes, str] | None:
+    if not isinstance(url_path, str) or '\x00' in url_path or '\\' in url_path or '%' in url_path:
+        return None
+    if url_path == '/':
+        rel_path = 'index.html'
+    else:
+        if not url_path.startswith('/') or url_path.endswith('/'):
+            return None
+        rel_path = url_path[1:]
+    parts = rel_path.split('/')
+    if not parts or any(not seg or seg in ('.', '..') or seg.startswith('.') for seg in parts):
+        return None
+    mime_type = STATIC_ASSET_MIME_TYPES.get(Path(parts[-1]).suffix.lower())
+    if mime_type is None:
+        return None
+
+    if hasattr(os, 'O_DIRECTORY') and hasattr(os, 'O_NOFOLLOW'):
+        with ExitStack() as stack:
+            try:
+                cur_fd = _open_dir_fd(root_dir, dir_fd=None)
+            except OSError:
+                return None
+            stack.callback(os.close, cur_fd)
+            for seg in parts[:-1]:
+                try:
+                    next_fd = _open_dir_fd(seg, dir_fd=cur_fd)
+                except OSError:
+                    return None
+                stack.callback(os.close, next_fd)
+                cur_fd = next_fd
+            try:
+                file_fd = os.open(
+                    parts[-1],
+                    os.O_RDONLY | os.O_NOFOLLOW | getattr(os, 'O_NONBLOCK', 0),
+                    dir_fd=cur_fd,
+                )
+            except OSError:
+                return None
+            with os.fdopen(file_fd, 'rb') as stream:
+                st = os.fstat(stream.fileno())
+                if not stat.S_ISREG(st.st_mode):
+                    return None
+                if st.st_size > MAX_STATIC_ASSET_BYTES:
+                    raise _AssetTooLargeError('Asset estático excede o limite permitido (4 MiB).')
+                data = stream.read(MAX_STATIC_ASSET_BYTES + 1)
+                if len(data) > MAX_STATIC_ASSET_BYTES:
+                    raise _AssetTooLargeError('Asset estático excede o limite permitido (4 MiB).')
+                return data, mime_type
+
+    cur = root_dir
+    for seg in parts:
+        cur = cur / seg
+        try:
+            st = os.lstat(cur)
+        except OSError:
+            return None
+        if stat.S_ISLNK(st.st_mode):
+            return None
+    try:
+        resolved = cur.resolve(strict=True)
+        if not resolved.is_relative_to(root_dir):
+            return None
+        st = os.lstat(resolved)
+    except OSError:
+        return None
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+        return None
+    if st.st_size > MAX_STATIC_ASSET_BYTES:
+        raise _AssetTooLargeError('Asset estático excede o limite permitido (4 MiB).')
+    data = resolved.read_bytes()
+    if len(data) > MAX_STATIC_ASSET_BYTES:
+        raise _AssetTooLargeError('Asset estático excede o limite permitido (4 MiB).')
+    return data, mime_type
+
+
+def _validate_frontend_dist_dir(dist_dir: str | Path) -> Path:
+    candidate = Path(dist_dir).expanduser()
+    try:
+        st = os.lstat(candidate)
+    except OSError as error:
+        raise CoreError('Diretório frontend_dist inválido ou inacessível.') from error
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+        raise CoreError('frontend_dist deve ser um diretório real (symlinks proibidos).')
+    resolved = candidate.resolve(strict=True)
+    if _read_static_asset(resolved, '/') is None:
+        raise CoreError('frontend_dist deve conter index.html regular e válido.')
+    return resolved
 
 
 class _HardenedThreadingHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
@@ -291,22 +516,38 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
             return
 
         # Assets estáticos (somente GET/HEAD, sem expor dados ou tokens)
-        if route in ('/', '/assets/app.css', '/assets/app.js'):
-            if self.command not in ('GET', 'HEAD'):
-                self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Método não permitido para recurso estático.')
-                return
-            if route == '/':
-                self._send_bytes(200, 'OK', INDEX_HTML.encode('utf-8'),
-                                 content_type='text/html; charset=utf-8', include_ui_headers=True)
-            elif route == '/assets/app.css':
-                self._send_bytes(200, 'OK', APP_CSS.encode('utf-8'),
-                                 content_type='text/css; charset=utf-8', include_ui_headers=True)
-            else:
-                self._send_bytes(200, 'OK', APP_JS.encode('utf-8'),
-                                 content_type='application/javascript; charset=utf-8', include_ui_headers=True)
-            return
-
         if not route.startswith('/api/'):
+            if self.app.frontend_dist_dir is not None:
+                if self.command not in ('GET', 'HEAD'):
+                    self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Método não permitido para recurso estático.')
+                    return
+                try:
+                    asset = _read_static_asset(self.app.frontend_dist_dir, route)
+                except _AssetTooLargeError as exc:
+                    self._send_ui_error(413, 'PAYLOAD_TOO_LARGE', str(exc), category='FUNCTIONAL_FAILURE')
+                    return
+                if asset is None:
+                    self._send_ui_error(404, 'NOT_FOUND', 'Rota não encontrada.')
+                    return
+                body_bytes, content_type = asset
+                self._send_bytes(200, 'OK', body_bytes, content_type=content_type, include_ui_headers=True)
+                return
+
+            if route in ('/', '/assets/app.css', '/assets/app.js'):
+                if self.command not in ('GET', 'HEAD'):
+                    self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Método não permitido para recurso estático.')
+                    return
+                if route == '/':
+                    self._send_bytes(200, 'OK', INDEX_HTML.encode('utf-8'),
+                                     content_type='text/html; charset=utf-8', include_ui_headers=True)
+                elif route == '/assets/app.css':
+                    self._send_bytes(200, 'OK', APP_CSS.encode('utf-8'),
+                                     content_type='text/css; charset=utf-8', include_ui_headers=True)
+                else:
+                    self._send_bytes(200, 'OK', APP_JS.encode('utf-8'),
+                                     content_type='application/javascript; charset=utf-8', include_ui_headers=True)
+                return
+
             self._send_ui_error(404, 'NOT_FOUND', 'Rota não encontrada.')
             return
 
@@ -331,9 +572,13 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
             return
 
         try:
-            self._route_api(route)
+            self._route_api(route, parsed.query)
         except PreviewError as exc:
             self._send_ui_error(exc.status_code, exc.reason_code, str(exc), category='POLICY_VIOLATION')
+        except NotFoundError as exc:
+            self._send_ui_error(404, 'RUN_NOT_FOUND', str(exc), category='FUNCTIONAL_FAILURE')
+        except _InvalidQueryError as exc:
+            self._send_ui_error(400, 'INVALID_QUERY', str(exc), category='FUNCTIONAL_FAILURE')
         except ConflictError as exc:
             self._send_ui_error(409, 'STATE_CONFLICT', str(exc), category='FUNCTIONAL_FAILURE')
         except AuthorizationError as exc:
@@ -348,7 +593,7 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
         if not raw:
             return {}
         try:
-            parsed = strict_json_loads(raw.decode('utf-8'), 'Corpo JSON')
+            parsed = _strict_json_loads_no_duplicates(raw.decode('utf-8'), 'Corpo JSON')
         except (CoreError, UnicodeDecodeError) as exc:
             self._send_ui_error(400, 'INVALID_JSON', str(exc), category='FUNCTIONAL_FAILURE')
             return None
@@ -370,30 +615,37 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
             raise ConflictError('Nenhum artefato promovido e íntegro encontrado para esta execução.')
         return current
 
-    def _route_api(self, route: str) -> None:
+    @staticmethod
+    def _run_summary(run) -> dict:
+        return {
+            'run_id': run.run_id,
+            'spec_id': run.spec_id,
+            'spec_version': run.spec_version,
+            'ticket_id': run.ticket_id,
+            'mode': run.mode,
+            'state': run.state,
+            'revision': run.revision,
+            'created_at': run.created_at,
+        }
+
+    def _effective_db_path(self) -> str | None:
+        db_path = self.app.core_service.store.path
+        return str(db_path) if db_path.is_file() else None
+
+    def _route_api(self, route: str, query: str = '') -> None:
         if route == '/api/overview':
             if self.command != 'GET':
                 self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Use GET em /api/overview.')
                 return
+            _parse_strict_query(query, frozenset())
             doctor_raw = self.app.core_service.doctor(
+                db_path=self._effective_db_path(),
                 store_dir=self.app.trust_store.root,
                 env_probes=self.app.doctor_env_probes,
             )
             health = explain_doctor_report(doctor_raw)
             counts = self.app.core_service.count_runs_by_state()
-            runs = [
-                {
-                    'run_id': r.run_id,
-                    'spec_id': r.spec_id,
-                    'spec_version': r.spec_version,
-                    'ticket_id': r.ticket_id,
-                    'mode': r.mode,
-                    'state': r.state,
-                    'revision': r.revision,
-                    'created_at': r.created_at,
-                }
-                for r in self.app.core_service.list_runs(limit=100)
-            ]
+            runs = [self._run_summary(r) for r in self.app.core_service.list_runs(limit=100)]
             self._send_json(200, {
                 'health': health,
                 'counts': counts,
@@ -403,10 +655,60 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
             })
             return
 
-        if route == '/api/runs':
-            if self.command != 'POST':
-                self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Use POST em /api/runs.')
+        if route == '/api/doctor':
+            if self.command != 'GET':
+                self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Use GET em /api/doctor.')
                 return
+            params = _parse_strict_query(query, frozenset({'include_db'}))
+            include_db = params.get('include_db', 'true')
+            if include_db not in ('true', 'false'):
+                raise _InvalidQueryError('Parâmetro include_db deve ser true ou false.')
+            doctor_raw = self.app.core_service.doctor(
+                db_path=(self._effective_db_path() if include_db == 'true' else None),
+                store_dir=self.app.trust_store.root,
+                env_probes=self.app.doctor_env_probes,
+            )
+            self._send_json(200, {
+                'raw': doctor_raw,
+                'health': explain_doctor_report(doctor_raw),
+            })
+            return
+
+        if route == '/api/runs':
+            if self.command == 'GET':
+                params = _parse_strict_query(query, frozenset({'state', 'spec_id', 'ticket_id', 'limit', 'offset'}))
+                state = params.get('state')
+                if state is not None and state not in VALID_V4_STATES:
+                    raise _InvalidQueryError('Parâmetro state inválido; use PENDING, IN_PROGRESS, BLOCKED ou DONE.')
+                limit_raw = params.get('limit', '50')
+                if not re.fullmatch(r'[0-9]+', limit_raw):
+                    raise _InvalidQueryError('Parâmetro limit deve ser um inteiro entre 1 e 200.')
+                limit = int(limit_raw)
+                if limit < 1 or limit > 200:
+                    raise _InvalidQueryError('Parâmetro limit deve estar entre 1 e 200.')
+                offset_raw = params.get('offset', '0')
+                if not re.fullmatch(r'[0-9]+', offset_raw):
+                    raise _InvalidQueryError('Parâmetro offset deve ser um inteiro não negativo.')
+                offset = int(offset_raw)
+                page = self.app.core_service.query_runs(
+                    state=state,
+                    spec_id=params.get('spec_id'),
+                    ticket_id=params.get('ticket_id'),
+                    limit=limit,
+                    offset=offset,
+                )
+                self._send_json(200, {
+                    'runs': [self._run_summary(r) for r in page['runs']],
+                    'total': page['total'],
+                    'limit': page['limit'],
+                    'offset': page['offset'],
+                    'has_more': page['has_more'],
+                })
+                return
+            if self.command != 'POST':
+                self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Use GET ou POST em /api/runs.')
+                return
+            _parse_strict_query(query, frozenset())
             body = self._read_json_body()
             if body is None:
                 return
@@ -425,6 +727,7 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
             if self.command != 'GET':
                 self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Use GET para consultar uma execução.')
                 return
+            _parse_strict_query(query, frozenset())
             run_id = require_canonical_uuid(m_detail.group(1), 'Identificador da execução')
             run = self.app.core_service.show(run_id)
             delivery = self.app.core_service.delivery_summary(run_id, trust_store=self.app.trust_store)
@@ -442,6 +745,7 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
             if self.command != 'POST':
                 self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Ações de execução exigem POST.')
                 return
+            _parse_strict_query(query, frozenset())
             run_id = require_canonical_uuid(m_action.group(1), 'Identificador da execução')
             action = m_action.group(2)
             body = self._read_json_body()
@@ -453,6 +757,7 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
                     run_id,
                     body.get('expected_revision'),
                     body.get('request_id', ''),
+                    trust_store=self.app.trust_store,
                 )
                 self._send_json(200, res)
                 return
@@ -533,6 +838,7 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
             if self.command != 'POST':
                 self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Ações de preview exigem POST.')
                 return
+            _parse_strict_query(query, frozenset())
             preview_id = m_prev.group(1)
             action = m_prev.group(2)
             body = self._read_json_body()
@@ -713,17 +1019,25 @@ class GuidedWebServer:
         trusted_smoke_checks: Sequence[SmokeCheck | dict] | None = None,
         doctor_env_probes: dict | None = None,
         require_isolated_netns: bool = True,
+        frontend_dist_dir: str | Path | None = None,
     ):
         if host != '127.0.0.1':
             raise CoreError('Interface web local (B1.7) permite bind exclusivamente em 127.0.0.1.')
         if type(port) is not int or port < 0 or port > 65535:
             raise CoreError('Porta inválida (esperado 0..65535).')
+        if default_at_version is not None:
+            if not isinstance(default_at_version, str) or not AT_VERSION_RE.fullmatch(default_at_version):
+                raise CoreError('default_at_version inválido (esperado sha256:<64-hex>).')
         if session_token is not None:
             if not isinstance(session_token, str) or len(session_token) < 16:
                 raise CoreError('session_token deve conter ao menos 16 caracteres.')
             self.session_token = session_token
         else:
             self.session_token = secrets.token_urlsafe(32)
+
+        self.frontend_dist_dir: Path | None = (
+            _validate_frontend_dist_dir(frontend_dist_dir) if frontend_dist_dir is not None else None
+        )
 
         self.host = host
         self.core_service = core_service
@@ -796,25 +1110,57 @@ class GuidedWebServer:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description='Iniciar interface web guiada local do UDH (B1.7 + B3.6).')
-    parser.add_argument('--db', required=True, help='caminho do banco SQLite v4')
+    parser.add_argument('--db', required=True, help='caminho do banco SQLite (v4 ou v13 ao criar)')
     parser.add_argument('--store', default=None, help='caminho da TrustStore (padrão XDG)')
     parser.add_argument('--port', type=int, default=0, help='porta local em 127.0.0.1 (padrão: 0 efêmera)')
+    parser.add_argument(
+        '--schema-version',
+        choices=('4', '13'),
+        default='4',
+        help='versão inicial ao criar banco novo (padrão: 4)',
+    )
+    parser.add_argument('--at-version', default=None, help='versão padrão de AT (sha256:<64-hex>)')
+    parser.add_argument('--smoke-checks-file', default=None, help='arquivo JSON confiável de smoke checks')
+    parser.add_argument('--frontend-dist', default=None, help='diretório estático compilado do frontend')
     args = parser.parse_args(argv)
 
-    store = SQLiteStore(args.db)
-    core = CoreService(store)
-    if not Path(args.db).exists():
-        core.initialize(schema_version=4)
-    trust = TrustStore(args.store or default_store_dir())
+    try:
+        db_file = Path(args.db)
+        db_file.parent.mkdir(parents=True, exist_ok=True)
+        store = SQLiteStore(args.db)
+        core = CoreService(store)
+        if not db_file.exists():
+            core.initialize(schema_version=int(args.schema_version))
+        trust = TrustStore(args.store or default_store_dir())
+        trusted_smoke_checks = (
+            load_smoke_checks_file(args.smoke_checks_file)
+            if args.smoke_checks_file is not None
+            else None
+        )
+        server = GuidedWebServer(
+            core_service=core,
+            trust_store=trust,
+            host='127.0.0.1',
+            port=args.port,
+            default_at_version=args.at_version,
+            trusted_smoke_checks=trusted_smoke_checks,
+            frontend_dist_dir=args.frontend_dist,
+        )
+    except (CoreError, OSError, ValueError) as error:
+        print('Não foi possível iniciar o servidor web: ' + str(error), file=sys.stderr)
+        return 1
 
-    server = GuidedWebServer(core_service=core, trust_store=trust, host='127.0.0.1', port=args.port)
     stop_event = threading.Event()
+    previous_handlers: dict[int, object] = {}
 
-    def _handle_sig(_signum, _frame):
+    def _handle_signal(_signum, _frame):
         stop_event.set()
 
-    signal.signal(signal.SIGINT, _handle_sig)
-    signal.signal(signal.SIGTERM, _handle_sig)
+    is_main_thread = threading.current_thread() is threading.main_thread()
+    if is_main_thread:
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            previous_handlers[sig] = signal.getsignal(sig)
+            signal.signal(sig, _handle_signal)
 
     url = server.start()
     print(f'Painel guiado UDH pronto em: {url}', flush=True)
@@ -823,6 +1169,9 @@ def main(argv=None) -> int:
             stop_event.wait(0.5)
     finally:
         server.stop()
+        if is_main_thread:
+            for sig, prev in previous_handlers.items():
+                signal.signal(sig, prev)
     return 0
 
 

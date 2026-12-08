@@ -1,0 +1,228 @@
+"""Testes stdlib anti-drift para o contrato OpenAPI 3.1 (contracts/udh-api.openapi.json)."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from uuid import uuid4
+
+from tests.test_guided_ui import _http_req
+from tests.test_web_api_hardening import _healthy_fake_probes
+from udh.core.service import CoreService
+from udh.core.store import SQLiteStore
+from udh.core.trust_store import TrustStore
+from udh.web.server import API_ROUTE_SPECS, GuidedWebServer
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+OPENAPI_PATH = REPO_ROOT / 'contracts' / 'udh-api.openapi.json'
+HTTP_METHODS = frozenset({'get', 'post', 'put', 'patch', 'delete', 'head', 'options'})
+
+
+def _load_json_strict(path: Path) -> dict:
+    def _reject_const(token: str):
+        raise ValueError(f'Constante JSON inválida: {token}')
+
+    def _no_dups(pairs):
+        obj = {}
+        for k, v in pairs:
+            if k in obj:
+                raise ValueError(f'Chave duplicada no OpenAPI: {k}')
+            obj[k] = v
+        return obj
+
+    return json.loads(
+        path.read_text(encoding='utf-8'),
+        parse_constant=_reject_const,
+        object_pairs_hook=_no_dups,
+    )
+
+
+def _resolve_ref(doc: dict, ref: str):
+    if not isinstance(ref, str) or not ref.startswith('#/'):
+        raise AssertionError(f'$ref externo ou inválido não permitido: {ref!r}')
+    cur = doc
+    for part in ref[2:].split('/'):
+        part = part.replace('~1', '/').replace('~0', '~')
+        if not isinstance(cur, dict) or part not in cur:
+            raise AssertionError(f'$ref quebrado: {ref!r}')
+        cur = cur[part]
+    return cur
+
+
+def _collect_refs(node) -> list[str]:
+    refs: list[str] = []
+    if isinstance(node, dict):
+        if '$ref' in node:
+            refs.append(node['$ref'])
+        for v in node.values():
+            refs.extend(_collect_refs(v))
+    elif isinstance(node, list):
+        for item in node:
+            refs.extend(_collect_refs(item))
+    return refs
+
+
+def _assert_matches_schema(testcase: unittest.TestCase, doc: dict, value, schema: dict, *, ctx: str = ''):
+    if '$ref' in schema:
+        schema = _resolve_ref(doc, schema['$ref'])
+    if 'anyOf' in schema:
+        for alt in schema['anyOf']:
+            try:
+                _assert_matches_schema(testcase, doc, value, alt, ctx=ctx)
+                return
+            except AssertionError:
+                continue
+        testcase.fail(f'{ctx}: valor {value!r} não corresponde a nenhum ramo de anyOf')
+    if 'enum' in schema:
+        testcase.assertIn(value, schema['enum'], f'{ctx}: valor fora do enum')
+    expected_type = schema.get('type')
+    if expected_type is not None:
+        allowed_types = expected_type if isinstance(expected_type, list) else [expected_type]
+        matched = False
+        for t in allowed_types:
+            if t == 'null' and value is None:
+                matched = True
+            elif t == 'boolean' and type(value) is bool:
+                matched = True
+            elif t == 'integer' and type(value) is int:
+                matched = True
+            elif t == 'string' and isinstance(value, str):
+                matched = True
+            elif t == 'array' and isinstance(value, list):
+                matched = True
+            elif t == 'object' and isinstance(value, dict):
+                matched = True
+        testcase.assertTrue(matched, f'{ctx}: tipo inválido para {value!r}, esperado {allowed_types}')
+    if isinstance(value, dict):
+        for req_key in schema.get('required', []):
+            testcase.assertIn(req_key, value, f'{ctx}: campo obrigatório ausente: {req_key}')
+        props = schema.get('properties', {})
+        for k, v in value.items():
+            if k in props:
+                _assert_matches_schema(testcase, doc, v, props[k], ctx=f'{ctx}.{k}')
+            elif schema.get('additionalProperties') is False:
+                testcase.fail(f'{ctx}: campo inesperado {k!r}')
+    if isinstance(value, list) and 'items' in schema:
+        for idx, item in enumerate(value):
+            _assert_matches_schema(testcase, doc, item, schema['items'], ctx=f'{ctx}[{idx}]')
+
+
+class OpenApiContractTests(unittest.TestCase):
+    def test_openapi_document_validity_and_route_parity(self):
+        self.assertTrue(OPENAPI_PATH.is_file(), 'contracts/udh-api.openapi.json ausente')
+        doc = _load_json_strict(OPENAPI_PATH)
+        self.assertEqual(doc.get('openapi'), '3.1.0')
+
+        schemes = doc.get('components', {}).get('securitySchemes', {})
+        self.assertEqual(
+            schemes.get('ApiTokenAuth'),
+            {'type': 'apiKey', 'in': 'header', 'name': 'X-UDH-Token'},
+        )
+
+        for ref in _collect_refs(doc):
+            _resolve_ref(doc, ref)
+
+        openapi_pairs: set[tuple[str, str]] = set()
+        for path, item in doc.get('paths', {}).items():
+            for method, op in item.items():
+                if method.lower() in HTTP_METHODS:
+                    openapi_pairs.add((path, method.upper()))
+                    self.assertIn('responses', op)
+
+        server_pairs = {
+            (route, method.upper())
+            for route, methods in API_ROUTE_SPECS
+            for method in methods
+        }
+        self.assertEqual(openapi_pairs, server_pairs, 'Divergência entre OpenAPI e API_ROUTE_SPECS do servidor')
+
+    def test_live_server_responses_match_openapi_contract(self):
+        doc = _load_json_strict(OPENAPI_PATH)
+        with tempfile.TemporaryDirectory(prefix='udh-c9-openapi-') as tmpdir:
+            root = Path(tmpdir)
+            trust = TrustStore(root / 'trust')
+            core = CoreService(SQLiteStore(root / 'state.db'))
+            core.initialize(schema_version=13)
+            token = 'openapi-contract-token-0123456789'
+            srv = GuidedWebServer(
+                core_service=core,
+                trust_store=trust,
+                session_token=token,
+                doctor_env_probes=_healthy_fake_probes(),
+            )
+            srv.start()
+            try:
+                hdr = {
+                    'X-UDH-Token': token,
+                    'Origin': f'http://127.0.0.1:{srv.port}',
+                    'Sec-Fetch-Site': 'same-origin',
+                }
+
+                def validate_response(openapi_route: str, method: str, status: int, body_bytes: bytes):
+                    op = doc['paths'][openapi_route][method.lower()]
+                    resp_spec = op['responses'][str(status)]
+                    if '$ref' in resp_spec:
+                        resp_spec = _resolve_ref(doc, resp_spec['$ref'])
+                    schema = resp_spec['content']['application/json']['schema']
+                    parsed = json.loads(body_bytes.decode('utf-8'))
+                    _assert_matches_schema(self, doc, parsed, schema, ctx=f'{method} {openapi_route} -> {status}')
+                    return parsed
+
+                st, _, b = _http_req(srv.port, 'GET', '/api/overview', headers=hdr)
+                self.assertEqual(st, 200)
+                validate_response('/api/overview', 'GET', 200, b)
+
+                st, _, b = _http_req(srv.port, 'GET', '/api/doctor', headers=hdr)
+                self.assertEqual(st, 200)
+                validate_response('/api/doctor', 'GET', 200, b)
+
+                st, _, b = _http_req(
+                    srv.port, 'POST', '/api/runs', headers=hdr,
+                    body=json.dumps({'spec_id': 's1', 'spec_version': '1', 'request_id': 'oa-1'}).encode(),
+                )
+                self.assertEqual(st, 201)
+                created = validate_response('/api/runs', 'POST', 201, b)
+                run_id = created['run']['run_id']
+
+                st, _, b = _http_req(srv.port, 'GET', '/api/runs?limit=10&offset=0', headers=hdr)
+                self.assertEqual(st, 200)
+                validate_response('/api/runs', 'GET', 200, b)
+
+                st, _, b = _http_req(srv.port, 'GET', f'/api/runs/{run_id}', headers=hdr)
+                self.assertEqual(st, 200)
+                validate_response('/api/runs/{run_id}', 'GET', 200, b)
+
+                st, _, b = _http_req(srv.port, 'GET', f'/api/runs/{uuid4()}', headers=hdr)
+                self.assertEqual(st, 404)
+                validate_response('/api/runs/{run_id}', 'GET', 404, b)
+
+                st, _, b = _http_req(
+                    srv.port, 'POST', f'/api/runs/{run_id}/start', headers=hdr,
+                    body=json.dumps({'expected_revision': 0, 'request_id': 'oa-st'}).encode(),
+                )
+                self.assertEqual(st, 200)
+                validate_response('/api/runs/{run_id}/start', 'POST', 200, b)
+
+                st, _, b = _http_req(
+                    srv.port, 'POST', f'/api/runs/{run_id}/deliver', headers=hdr,
+                    body=json.dumps({'expected_revision': 1, 'request_id': 'oa-del'}).encode(),
+                )
+                self.assertEqual(st, 409)
+                validate_response('/api/runs/{run_id}/deliver', 'POST', 409, b)
+
+                st, _, b = _http_req(srv.port, 'GET', '/api/overview')
+                self.assertEqual(st, 401)
+                validate_response('/api/overview', 'GET', 401, b)
+
+                st, _, b = _http_req(srv.port, 'GET', '/api/overview', headers={'X-UDH-Token': 'wrong-token-123456'})
+                self.assertEqual(st, 403)
+                validate_response('/api/overview', 'GET', 403, b)
+
+                st, _, b = _http_req(srv.port, 'POST', '/api/overview', headers=hdr, body=b'{}')
+                self.assertEqual(st, 405)
+                validate_response('/api/overview', 'GET', 405, b)
+            finally:
+                srv.stop()
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -273,6 +273,90 @@ class AppCliTests(unittest.TestCase):
         )
         self.assertEqual(res_web_help.returncode, 0, res_web_help.stderr)
         self.assertIn('--db', res_web_help.stdout)
+        self.assertIn('--frontend-dist', res_web_help.stdout)
+
+    def test_init_schema_version_13_and_web_new_flags(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            db_v13 = root / 'init13.sqlite'
+            store_v13 = root / 'store13'
+            out_v13 = io.StringIO()
+            with redirect_stdout(out_v13):
+                rc = app_cli.main([
+                    'init', '--db', str(db_v13), '--store', str(store_v13), '--schema-version', '13',
+                ])
+            self.assertEqual(rc, 0)
+            self.assertEqual(json.loads(out_v13.getvalue())['schema_version'], 13)
+            conn = sqlite3.connect(str(db_v13))
+            try:
+                self.assertEqual(conn.execute('PRAGMA user_version').fetchone()[0], 13)
+            finally:
+                conn.close()
+
+            dist_dir = root / 'dist'
+            dist_dir.mkdir()
+            (dist_dir / 'index.html').write_text('<!doctype html><html><body>CLI Dist</body></html>', encoding='utf-8')
+            smoke_file = root / 'smoke.json'
+            smoke_file.write_text(
+                json.dumps([{'name': 'ready', 'method': 'GET', 'path': '/', 'expected_status': 200}]),
+                encoding='utf-8',
+            )
+            at_ver = 'sha256:' + ('a' * 64)
+            web_db = root / 'web13.sqlite'
+            web_store = root / 'web-store'
+            proc = subprocess.Popen(
+                [
+                    str(BIN_UDH), 'web',
+                    '--db', str(web_db),
+                    '--store', str(web_store),
+                    '--port', '0',
+                    '--schema-version', '13',
+                    '--at-version', at_ver,
+                    '--smoke-checks-file', str(smoke_file),
+                    '--frontend-dist', str(dist_dir),
+                ],
+                cwd=REPO_ROOT,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            try:
+                line = proc.stdout.readline()
+                match = _READY_URL_RE.search(line)
+                self.assertIsNotNone(match, f'URL não emitida: {line!r}')
+                port = int(match.group(1))
+                token = match.group(2)
+                with urllib.request.urlopen(f'http://127.0.0.1:{port}/', timeout=5) as resp:
+                    self.assertEqual(resp.status, 200)
+                    self.assertIn(b'CLI Dist', resp.read())
+                req = urllib.request.Request(
+                    f'http://127.0.0.1:{port}/api/overview',
+                    headers={'X-UDH-Token': token},
+                )
+                with urllib.request.urlopen(req, timeout=5) as ov_resp:
+                    ov = json.loads(ov_resp.read().decode('utf-8'))
+                    self.assertTrue(ov['has_default_at'])
+                    self.assertTrue(ov['has_trusted_smoke_checks'])
+                proc.send_signal(signal.SIGTERM)
+                _, err = proc.communicate(timeout=10)
+                self.assertEqual(proc.returncode, 0, f'stderr inesperado: {err}')
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.communicate(timeout=5)
+
+            conn2 = sqlite3.connect(str(web_db))
+            try:
+                self.assertEqual(conn2.execute('PRAGMA user_version').fetchone()[0], 13)
+            finally:
+                conn2.close()
+
+            stderr_bad = io.StringIO()
+            with redirect_stderr(stderr_bad):
+                rc_bad = app_cli.main([
+                    'web', '--db', str(web_db), '--store', str(web_store), '--at-version', 'bad-at',
+                ])
+            self.assertEqual(rc_bad, 1)
 
 
 if __name__ == '__main__':

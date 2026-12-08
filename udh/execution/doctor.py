@@ -4,7 +4,10 @@ import json
 import os
 from pathlib import Path
 import platform
-import pwd
+try:
+    import pwd
+except ImportError:
+    pwd = None
 import shutil
 import subprocess
 
@@ -88,11 +91,14 @@ def _has_subid_entry(content: str | None, username: str, uid: int) -> bool:
 def _collect_probes(env_probes: Mapping | None) -> dict:
     if env_probes is not None:
         return dict(env_probes)
-    uid = os.getuid()
-    try:
-        username = pwd.getpwuid(uid).pw_name
-    except KeyError:
-        username = str(uid)
+    uid = os.getuid() if hasattr(os, 'getuid') else None
+    if uid is not None and pwd is not None:
+        try:
+            username = pwd.getpwuid(uid).pw_name
+        except KeyError:
+            username = str(uid)
+    else:
+        username = os.environ.get('USERNAME') or os.environ.get('USER') or (str(uid) if uid is not None else 'unknown')
     proc_version = _read_text(Path('/proc/version')) or ''
     cgroup_controllers = _read_text(Path('/sys/fs/cgroup/cgroup.controllers'))
     unpriv_userns = _read_text(Path('/proc/sys/kernel/unprivileged_userns_clone'))

@@ -1,0 +1,1448 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Universal Dev Harness Core HTTP API",
+    "version": "0.9.0-t1",
+    "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (Change 9 T1). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:{port}",
+      "variables": {
+        "port": {
+          "default": "8000"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "ApiTokenAuth": []
+    }
+  ],
+  "paths": {
+    "/api/overview": {
+      "get": {
+        "operationId": "getOverview",
+        "summary": "Painel agregado inicial (doctor passivo, contadores por estado e últimas execuções).",
+        "responses": {
+          "200": {
+            "description": "Panorama agregado retornado com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "421": {
+            "$ref": "#/components/responses/Misdirected"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/api/doctor": {
+      "get": {
+        "operationId": "getDoctor",
+        "summary": "Diagnóstico passivo de prontidão do host e integridade opcional do SQLite.",
+        "parameters": [
+          {
+            "name": "include_db",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["true", "false"],
+              "default": "true"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Relatório bruto e explicação ADR-025 do doctor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoctorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "421": {
+            "$ref": "#/components/responses/Misdirected"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/api/runs": {
+      "get": {
+        "operationId": "listRuns",
+        "summary": "Lista execuções com filtros opcionais e paginação determinística.",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RunState"
+            }
+          },
+          {
+            "name": "spec_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "ticket_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de execuções.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "421": {
+            "$ref": "#/components/responses/Misdirected"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createRun",
+        "summary": "Cria uma nova execução no ledger SQLite (idempotente por request_id).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Execução criada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateRunResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "421": {
+            "$ref": "#/components/responses/Misdirected"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/RunIdPath"
+        }
+      ],
+      "get": {
+        "operationId": "getRunDetail",
+        "summary": "Detalhe completo da execução, entrega ADR-028, explicações ADR-025 e previews ativos.",
+        "responses": {
+          "200": {
+            "description": "Detalhe completo da execução.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "421": {
+            "$ref": "#/components/responses/Misdirected"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/start": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/RunIdPath"
+        }
+      ],
+      "post": {
+        "operationId": "startRun",
+        "summary": "Transiciona execução PENDING -> IN_PROGRESS (compatível com runs simples e gerenciados v6+).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransitionActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Transição registrada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransitionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "421": {
+            "$ref": "#/components/responses/Misdirected"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/block": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/RunIdPath"
+        }
+      ],
+      "post": {
+        "operationId": "blockRun",
+        "summary": "Bloqueia uma execução com categoria, reason_code, motivo e próxima ação.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlockRunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Bloqueio registrado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransitionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "421": {
+            "$ref": "#/components/responses/Misdirected"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/unblock": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/RunIdPath"
+        }
+      ],
+      "post": {
+        "operationId": "unblockRun",
+        "summary": "Desbloqueia uma execução BLOCKED retornando para PENDING.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnblockRunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Desbloqueio registrado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransitionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "421": {
+            "$ref": "#/components/responses/Misdirected"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/verify": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/RunIdPath"
+        }
+      ],
+      "post": {
+        "operationId": "verifyRun",
+        "summary": "Executa verificação de aceite protegida F-04 em contêiner artifact-only.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyRunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Evidência AT_RESULT registrada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "421": {
+            "$ref": "#/components/responses/Misdirected"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/smoke": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/RunIdPath"
+        }
+      ],
+      "post": {
+        "operationId": "smokeRun",
+        "summary": "Executa smoke test oficial B3.4 com reinício real em contêiner artifact-only.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmokeRunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Evidência SMOKE_RESULT registrada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmokeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "421": {
+            "$ref": "#/components/responses/Misdirected"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/deliver": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/RunIdPath"
+        }
+      ],
+      "post": {
+        "operationId": "deliverRun",
+        "summary": "Conclui entrega IN_PROGRESS -> DONE (DELIVERED) exigindo AT PASS e Smoke PASS.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransitionActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Entrega concluída.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliverResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "421": {
+            "$ref": "#/components/responses/Misdirected"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/preview/start": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/RunIdPath"
+        }
+      ],
+      "post": {
+        "operationId": "startPreview",
+        "summary": "Inicia preview isolado em subdomínio p-<24hex>.localhost com grant one-time.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewStartRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sessão de preview iniciada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewStartResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "421": {
+            "$ref": "#/components/responses/Misdirected"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/GatewayTimeout"
+          }
+        }
+      }
+    },
+    "/api/previews/{preview_id}/grant": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/PreviewIdPath"
+        }
+      ],
+      "post": {
+        "operationId": "issuePreviewGrant",
+        "summary": "Emite novo grant one-time para sessão de preview ativa.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Novo grant emitido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewGrantResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "421": {
+            "$ref": "#/components/responses/Misdirected"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/api/previews/{preview_id}/stop": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/PreviewIdPath"
+        }
+      ],
+      "post": {
+        "operationId": "stopPreview",
+        "summary": "Encerra sessão de preview e verifica descarte do contêiner e dados efêmeros.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Preview encerrado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewStopResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "421": {
+            "$ref": "#/components/responses/Misdirected"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ApiTokenAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-UDH-Token"
+      }
+    },
+    "parameters": {
+      "RunIdPath": {
+        "name": "run_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f-]{36}$"
+        }
+      },
+      "PreviewIdPath": {
+        "name": "preview_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{24}$"
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Requisição inválida (INVALID_JSON, INVALID_QUERY, CORE_CONTRACT_ERROR, etc.).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Cabeçalho X-UDH-Token ausente.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Token inválido ou violação de origem B1.7.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Recurso não encontrado (RUN_NOT_FOUND, PREVIEW_NOT_FOUND, NOT_FOUND).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "MethodNotAllowed": {
+        "description": "Método HTTP não habilitado para a rota.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Conflito de estado, revisão ou idempotência (STATE_CONFLICT).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "Corpo excede o limite permitido.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "Misdirected": {
+        "description": "Host inválido ou não autorizado (proteção DNS rebinding).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "BadGateway": {
+        "description": "Falha ao se comunicar com o aplicativo isolado de preview.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "ServiceUnavailable": {
+        "description": "Limite de conexões simultâneas ativo.",
+        "content": {
+          "text/plain": {
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "GatewayTimeout": {
+        "description": "Timeout do aplicativo isolado de preview.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "RunState": {
+        "type": "string",
+        "enum": ["PENDING", "IN_PROGRESS", "BLOCKED", "DONE"]
+      },
+      "RunMode": {
+        "type": ["string", "null"],
+        "enum": ["FAST", "STANDARD", "DEEP", null]
+      },
+      "ExplanationCard": {
+        "type": "object",
+        "required": [
+          "category",
+          "category_label",
+          "reason_code",
+          "severity",
+          "what_happened",
+          "why_it_matters",
+          "what_was_verified",
+          "safe_next_action",
+          "allows_bypass"
+        ],
+        "properties": {
+          "category": { "type": "string" },
+          "category_label": { "type": "string" },
+          "reason_code": { "type": "string" },
+          "severity": { "type": "string" },
+          "what_happened": { "type": "string" },
+          "why_it_matters": { "type": "string" },
+          "what_was_verified": { "type": "string" },
+          "safe_next_action": { "type": "string" },
+          "allows_bypass": { "type": "boolean" },
+          "unblock_note": { "type": "string" }
+        },
+        "additionalProperties": true
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "required": ["error", "reason_code", "explanation"],
+        "properties": {
+          "error": { "type": "string" },
+          "reason_code": { "type": "string" },
+          "explanation": {
+            "$ref": "#/components/schemas/ExplanationCard"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DoctorSummary": {
+        "type": "object",
+        "required": ["overall_status", "status_label", "checks_total", "checks_ready", "alerts"],
+        "properties": {
+          "overall_status": { "type": "string" },
+          "status_label": { "type": "string" },
+          "checks_total": { "type": "integer" },
+          "checks_ready": { "type": "integer" },
+          "alerts": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ExplanationCard" }
+          }
+        },
+        "additionalProperties": false
+      },
+      "DoctorResponse": {
+        "type": "object",
+        "required": ["raw", "health"],
+        "properties": {
+          "raw": { "type": "object" },
+          "health": {
+            "$ref": "#/components/schemas/DoctorSummary"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RunSummary": {
+        "type": "object",
+        "required": [
+          "run_id",
+          "spec_id",
+          "spec_version",
+          "ticket_id",
+          "mode",
+          "state",
+          "revision",
+          "created_at"
+        ],
+        "properties": {
+          "run_id": { "type": "string" },
+          "spec_id": { "type": "string" },
+          "spec_version": { "type": "string" },
+          "ticket_id": { "type": ["string", "null"] },
+          "mode": { "$ref": "#/components/schemas/RunMode" },
+          "state": { "$ref": "#/components/schemas/RunState" },
+          "revision": { "type": ["integer", "null"] },
+          "created_at": { "type": "string" }
+        },
+        "additionalProperties": false
+      },
+      "RunDetail": {
+        "type": "object",
+        "required": [
+          "run_id",
+          "request_id",
+          "spec_id",
+          "spec_version",
+          "state",
+          "created_at",
+          "events"
+        ],
+        "properties": {
+          "run_id": { "type": "string" },
+          "request_id": { "type": "string" },
+          "spec_id": { "type": "string" },
+          "spec_version": { "type": "string" },
+          "state": { "$ref": "#/components/schemas/RunState" },
+          "created_at": { "type": "string" },
+          "events": { "type": "array", "items": { "type": "object" } },
+          "schema_version": { "type": "integer" },
+          "revision": { "type": ["integer", "null"] },
+          "ticket_id": { "type": ["string", "null"] },
+          "mode": { "$ref": "#/components/schemas/RunMode" },
+          "updated_at": { "type": "string" },
+          "evidence_refs": { "type": "array", "items": { "type": "object" } },
+          "checkpoints": { "type": "array", "items": { "type": "object" } }
+        },
+        "additionalProperties": false
+      },
+      "OverviewResponse": {
+        "type": "object",
+        "required": [
+          "health",
+          "counts",
+          "runs",
+          "has_default_at",
+          "has_trusted_smoke_checks"
+        ],
+        "properties": {
+          "health": { "$ref": "#/components/schemas/DoctorSummary" },
+          "counts": {
+            "type": "object",
+            "required": ["PENDING", "IN_PROGRESS", "BLOCKED", "DONE"],
+            "properties": {
+              "PENDING": { "type": "integer" },
+              "IN_PROGRESS": { "type": "integer" },
+              "BLOCKED": { "type": "integer" },
+              "DONE": { "type": "integer" }
+            },
+            "additionalProperties": false
+          },
+          "runs": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/RunSummary" }
+          },
+          "has_default_at": { "type": "boolean" },
+          "has_trusted_smoke_checks": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      },
+      "RunListResponse": {
+        "type": "object",
+        "required": ["runs", "total", "limit", "offset", "has_more"],
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/RunSummary" }
+          },
+          "total": { "type": "integer" },
+          "limit": { "type": "integer" },
+          "offset": { "type": "integer" },
+          "has_more": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      },
+      "CreateRunRequest": {
+        "type": "object",
+        "required": ["spec_id", "spec_version", "request_id"],
+        "properties": {
+          "spec_id": { "type": "string", "minLength": 1 },
+          "spec_version": { "type": "string", "minLength": 1 },
+          "request_id": { "type": "string", "minLength": 1 },
+          "ticket_id": { "type": ["string", "null"] },
+          "mode": { "$ref": "#/components/schemas/RunMode" }
+        },
+        "additionalProperties": true
+      },
+      "CreateRunResponse": {
+        "type": "object",
+        "required": ["run"],
+        "properties": {
+          "run": { "$ref": "#/components/schemas/RunDetail" }
+        },
+        "additionalProperties": false
+      },
+      "DeliverySummary": {
+        "type": "object",
+        "required": [
+          "run_id",
+          "run_state",
+          "run_revision",
+          "delivery_stage",
+          "current_artifact_digest",
+          "artifact_intact",
+          "latest_promotion_evidence_id",
+          "latest_at",
+          "latest_smoke",
+          "at_passed",
+          "smoke_passed",
+          "has_stale_evidences",
+          "has_unknown_pendencies",
+          "can_deliver",
+          "environment_verified",
+          "delivery_mode",
+          "unverified_targets"
+        ],
+        "properties": {
+          "run_id": { "type": "string" },
+          "run_state": { "$ref": "#/components/schemas/RunState" },
+          "run_revision": { "type": "integer" },
+          "delivery_stage": {
+            "type": "string",
+            "enum": ["PENDING", "IMPLEMENTED", "TESTED", "ACCEPTED", "DELIVERED"]
+          },
+          "current_artifact_digest": { "type": ["string", "null"] },
+          "artifact_intact": { "type": "boolean" },
+          "latest_promotion_evidence_id": { "type": ["string", "null"] },
+          "latest_at": { "type": ["object", "null"] },
+          "latest_smoke": { "type": ["object", "null"] },
+          "at_passed": { "type": "boolean" },
+          "smoke_passed": { "type": "boolean" },
+          "has_stale_evidences": { "type": "boolean" },
+          "has_unknown_pendencies": { "type": "boolean" },
+          "can_deliver": { "type": "boolean" },
+          "environment_verified": { "type": ["string", "null"] },
+          "delivery_mode": { "type": "string" },
+          "unverified_targets": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        },
+        "additionalProperties": false
+      },
+      "PreviewSessionItem": {
+        "type": "object",
+        "required": [
+          "preview_id",
+          "run_id",
+          "artifact_digest",
+          "hostname",
+          "embed_mode",
+          "data_label",
+          "created_at"
+        ],
+        "properties": {
+          "preview_id": { "type": "string" },
+          "run_id": { "type": "string" },
+          "artifact_digest": { "type": "string" },
+          "hostname": { "type": "string" },
+          "embed_mode": { "type": "string", "enum": ["tab", "iframe"] },
+          "data_label": { "type": "string" },
+          "created_at": { "type": "string" }
+        },
+        "additionalProperties": false
+      },
+      "RunDetailResponse": {
+        "type": "object",
+        "required": [
+          "run",
+          "delivery",
+          "block_explanation",
+          "delivery_explanation",
+          "previews"
+        ],
+        "properties": {
+          "run": { "$ref": "#/components/schemas/RunDetail" },
+          "delivery": { "$ref": "#/components/schemas/DeliverySummary" },
+          "block_explanation": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/ExplanationCard" },
+              { "type": "null" }
+            ]
+          },
+          "delivery_explanation": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/ExplanationCard" },
+              { "type": "null" }
+            ]
+          },
+          "previews": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/PreviewSessionItem" }
+          }
+        },
+        "additionalProperties": false
+      },
+      "TransitionActionRequest": {
+        "type": "object",
+        "required": ["expected_revision", "request_id"],
+        "properties": {
+          "expected_revision": { "type": "integer", "minimum": 0 },
+          "request_id": { "type": "string", "minLength": 1 }
+        },
+        "additionalProperties": true
+      },
+      "BlockRunRequest": {
+        "type": "object",
+        "required": ["expected_revision", "request_id", "reason"],
+        "properties": {
+          "expected_revision": { "type": "integer", "minimum": 0 },
+          "request_id": { "type": "string", "minLength": 1 },
+          "reason": { "type": "string", "minLength": 1 },
+          "category": {
+            "type": "string",
+            "enum": ["POLICY_VIOLATION", "FUNCTIONAL_FAILURE", "ADMIN_PAUSE"]
+          },
+          "reason_code": { "type": "string" },
+          "next_action": { "type": "string" }
+        },
+        "additionalProperties": true
+      },
+      "UnblockRunRequest": {
+        "type": "object",
+        "required": ["expected_revision", "request_id", "reason"],
+        "properties": {
+          "expected_revision": { "type": "integer", "minimum": 0 },
+          "request_id": { "type": "string", "minLength": 1 },
+          "reason": { "type": "string", "minLength": 1 }
+        },
+        "additionalProperties": true
+      },
+      "TransitionResponse": {
+        "type": "object",
+        "required": [
+          "sequence",
+          "run_id",
+          "revision",
+          "operation",
+          "kind",
+          "to_state",
+          "request_id",
+          "created_at",
+          "actor_route",
+          "schema_version"
+        ],
+        "properties": {
+          "sequence": { "type": "integer" },
+          "run_id": { "type": "string" },
+          "revision": { "type": "integer" },
+          "operation": { "type": "string" },
+          "kind": { "type": "string" },
+          "from_state": { "type": ["string", "null"] },
+          "to_state": { "$ref": "#/components/schemas/RunState" },
+          "request_id": { "type": "string" },
+          "created_at": { "type": "string" },
+          "actor_route": { "type": "string" },
+          "schema_version": { "type": "integer" }
+        },
+        "additionalProperties": true
+      },
+      "VerifyRunRequest": {
+        "type": "object",
+        "required": ["request_id"],
+        "properties": {
+          "request_id": { "type": "string", "minLength": 1 },
+          "artifact_digest": { "type": "string" },
+          "at_version": { "type": "string" }
+        },
+        "additionalProperties": true
+      },
+      "VerifyResponse": {
+        "type": "object",
+        "required": ["run_id", "artifact_digest", "at_version", "report", "evidence"],
+        "properties": {
+          "run_id": { "type": "string" },
+          "artifact_digest": { "type": "string" },
+          "at_version": { "type": "string" },
+          "report": { "type": "object" },
+          "evidence": { "type": "object" },
+          "container_outcome": { "type": "string" },
+          "cleanup_verified": { "type": "boolean" }
+        },
+        "additionalProperties": true
+      },
+      "SmokeRunRequest": {
+        "type": "object",
+        "required": ["request_id"],
+        "properties": {
+          "request_id": { "type": "string", "minLength": 1 },
+          "artifact_digest": { "type": "string" }
+        },
+        "additionalProperties": true
+      },
+      "SmokeResponse": {
+        "type": "object",
+        "required": ["evidence", "evidence_path", "report"],
+        "properties": {
+          "evidence": { "type": "object" },
+          "evidence_path": { "type": "string" },
+          "report": { "type": "object" }
+        },
+        "additionalProperties": true
+      },
+      "DeliverResponse": {
+        "type": "object",
+        "required": ["completion", "delivery"],
+        "properties": {
+          "completion": { "$ref": "#/components/schemas/TransitionResponse" },
+          "delivery": { "$ref": "#/components/schemas/DeliverySummary" }
+        },
+        "additionalProperties": false
+      },
+      "PreviewStartRequest": {
+        "type": "object",
+        "properties": {
+          "embed_mode": { "type": "string", "enum": ["tab", "iframe"], "default": "tab" },
+          "artifact_digest": { "type": "string" }
+        },
+        "additionalProperties": true
+      },
+      "PreviewStartResponse": {
+        "type": "object",
+        "required": [
+          "preview_id",
+          "run_id",
+          "artifact_digest",
+          "hostname",
+          "embed_mode",
+          "data_label",
+          "grant",
+          "created_at",
+          "ttl_seconds",
+          "launch_url"
+        ],
+        "properties": {
+          "preview_id": { "type": "string" },
+          "run_id": { "type": "string" },
+          "artifact_digest": { "type": "string" },
+          "hostname": { "type": "string" },
+          "embed_mode": { "type": "string", "enum": ["tab", "iframe"] },
+          "data_label": { "type": "string" },
+          "grant": { "type": "string" },
+          "created_at": { "type": "string" },
+          "ttl_seconds": { "type": "integer" },
+          "launch_url": { "type": "string" }
+        },
+        "additionalProperties": false
+      },
+      "PreviewGrantResponse": {
+        "type": "object",
+        "required": [
+          "preview_id",
+          "hostname",
+          "grant",
+          "data_label",
+          "embed_mode",
+          "launch_url"
+        ],
+        "properties": {
+          "preview_id": { "type": "string" },
+          "hostname": { "type": "string" },
+          "grant": { "type": "string" },
+          "data_label": { "type": "string" },
+          "embed_mode": { "type": "string", "enum": ["tab", "iframe"] },
+          "launch_url": { "type": "string" }
+        },
+        "additionalProperties": false
+      },
+      "PreviewStopResponse": {
+        "type": "object",
+        "required": ["preview_id", "stopped", "cleanup_verified"],
+        "properties": {
+          "preview_id": { "type": "string" },
+          "stopped": { "type": "boolean" },
+          "cleanup_verified": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}
