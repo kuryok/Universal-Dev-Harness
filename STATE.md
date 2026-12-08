@@ -14,12 +14,12 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Change 9 (`T3–T4` na branch):** delta e cofre local de provedores/credenciais `B1.5` (`T3`) e regressão/fechamento (`T4`).
+- **Change 9 (`T3–T4` na branch):** delta **T3** ([`t3-providers-and-credentials.md`](openspec/changes/core-api-hardening-jobs-and-providers/t3-providers-and-credentials.md)) com R2/F-02 documental `PASS`, aguardando aprovação para codificar `udh/execution/providers.py`; fechamento (`T4`) pendente.
 - **Futuro produto:** Change 10 (`frontend/` em worktree dedicada), `UX-04`, `Codex`, interop `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Redigir e aprovar o **delta T3** (`udh/execution/providers.py`, cofre `0700`/`0600` e rotas `/api/settings/providers*` `B1.5`/`§21.2`) em [Change 9](openspec/changes/core-api-hardening-jobs-and-providers/proposal.md) na branch `feat/change9-core-api-hardening-jobs-and-providers`.
+Aprovar o [delta T3](openspec/changes/core-api-hardening-jobs-and-providers/t3-providers-and-credentials.md) (R2/F-02 documental `PASS`) para implementar `udh/execution/providers.py`, integração `doctor`/HTTP `/api/settings/providers*`, OpenAPI 3.1 e `tests/test_providers_and_credentials.py` na branch dedicada.
 
 ## Verificação
 

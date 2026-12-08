@@ -26,7 +26,7 @@
   - [x] Implementar [`udh/web/jobs.py`](../../../udh/web/jobs.py), rotas em [`udh/web/server.py`](../../../udh/web/server.py), atualizar [`contracts/udh-api.openapi.json`](../../../contracts/udh-api.openapi.json) (`18` rotas / `20` operações, `SmokeResponse.additionalProperties=false`), escrever [`tests/test_web_jobs.py`](../../../tests/test_web_jobs.py), estender [`tests/test_openapi_contract.py`](../../../tests/test_openapi_contract.py) e concluir verificação (`18/18` estrutura, `22/22` focados, `451/451` complementares `0` skips em `193,072s`) + R2/F-02 `PASS` (`0/0/0`).
 
 - [ ] **T3 — Provedores e Cofre Local de Credenciais (`B1.5`, `§21.2`, `C9-03`):**
-  - [ ] Redigir e aprovar delta T3 (contrato fechado de `udh/execution/providers.py` para `local_discovery`, `openrouter_free`, `opencode_zen_free`, redação `DEF-04`, `ProviderCredentialStore` `0700`/`0600` fora de SQLite/workspace/Git e rotas `/api/settings/providers*`).
+  - [ ] Redigir e aprovar delta T3 ([`t3-providers-and-credentials.md`](t3-providers-and-credentials.md) redigido e com **R2/F-02 documental `PASS`**; **aguardando aprovação humana** antes de codificar).
   - [ ] Implementar módulo, integração `InferenceGateway`/`doctor`/HTTP, atualizar `contracts/udh-api.openapi.json`, escrever `tests/test_providers_and_credentials.py` (100% offline) e concluir verificação + R2/F-02 `PASS`.
 
 - [ ] **T4 — Integração final, regressão completa e fechamento do Change 9 (`C9-04`):**
