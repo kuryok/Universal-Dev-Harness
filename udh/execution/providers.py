@@ -379,18 +379,21 @@ class ProviderCredentialStore:
             cur = anchor
             for part in rel_parts:
                 cur = cur / part
-                if not os.path.lexists(cur):
-                    os.mkdir(cur, mode=0o700)
-                    if os.name == 'posix':
-                        os.chmod(cur, 0o700)
-                else:
-                    st = os.lstat(cur)
-                    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
-                        raise ProviderVaultError(
-                            f'Entrada não-diretório ou symlink no caminho do cofre: {cur.name}.',
-                            reason_code='PROVIDER_VAULT_SYMLINK_FORBIDDEN',
-                            status_code=403,
-                        )
+                try:
+                    if not os.path.lexists(cur):
+                        os.mkdir(cur, mode=0o700)
+                        if os.name == 'posix':
+                            os.chmod(cur, 0o700)
+                    else:
+                        st = os.lstat(cur)
+                        if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+                            raise ProviderVaultError(
+                                f'Entrada não-diretório ou symlink no caminho do cofre: {cur.name}.',
+                                reason_code='PROVIDER_VAULT_SYMLINK_FORBIDDEN',
+                                status_code=403,
+                            )
+                except OSError as error:
+                    raise _map_open_error(error, 'diretório do cofre') from error
         return self._open_existing_dir_fd()
 
     def _read_vault_locked(self) -> tuple[dict, bool]:
@@ -486,6 +489,40 @@ class ProviderCredentialStore:
                     reason_code='PROVIDER_VAULT_CORRUPT',
                     status_code=409,
                 )
+            if not isinstance(entry.get('enabled'), bool):
+                raise ProviderVaultError(
+                    'enabled inválido no cofre.',
+                    reason_code='PROVIDER_VAULT_CORRUPT',
+                    status_code=409,
+                )
+            updated_at = entry.get('updated_at')
+            if not isinstance(updated_at, str) or not updated_at.strip():
+                raise ProviderVaultError(
+                    'updated_at inválido no cofre.',
+                    reason_code='PROVIDER_VAULT_CORRUPT',
+                    status_code=409,
+                )
+            if entry.get('default_model') is not None and not isinstance(entry.get('default_model'), str):
+                raise ProviderVaultError(
+                    'default_model inválido no cofre.',
+                    reason_code='PROVIDER_VAULT_CORRUPT',
+                    status_code=409,
+                )
+            if pid == 'local_discovery':
+                port = entry.get('port')
+                if entry.get('auth_mode') != 'none' or type(port) is not int or not (1 <= port <= 65535):
+                    raise ProviderVaultError(
+                        'Configuração de local_discovery inválida no cofre.',
+                        reason_code='PROVIDER_VAULT_CORRUPT',
+                        status_code=409,
+                    )
+            elif pid == 'openrouter_free':
+                if entry.get('auth_mode') != 'api_key':
+                    raise ProviderVaultError(
+                        'auth_mode inválido para openrouter_free no cofre.',
+                        reason_code='PROVIDER_VAULT_CORRUPT',
+                        status_code=409,
+                    )
 
     def _write_vault_locked(self, data: dict) -> None:
         payload = json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False).encode('utf-8')
@@ -500,10 +537,13 @@ class ProviderCredentialStore:
         use_dir_fd = hasattr(os, 'O_NOFOLLOW') and hasattr(os, 'O_DIRECTORY')
         try:
             open_flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0)
-            if use_dir_fd:
-                fd = os.open(tmp_name, open_flags, 0o600, dir_fd=dir_fd)
-            else:
-                fd = os.open(self.root / tmp_name, open_flags, 0o600)
+            try:
+                if use_dir_fd:
+                    fd = os.open(tmp_name, open_flags, 0o600, dir_fd=dir_fd)
+                else:
+                    fd = os.open(self.root / tmp_name, open_flags, 0o600)
+            except OSError as error:
+                raise _map_open_error(error, 'arquivo temporário do cofre') from error
             try:
                 with os.fdopen(fd, 'wb') as stream:
                     stream.write(payload)
@@ -517,7 +557,9 @@ class ProviderCredentialStore:
                     os.replace(self.root / tmp_name, self.root / PROVIDER_VAULT_FILENAME)
                 if os.name == 'posix':
                     os.fsync(dir_fd)
-            except BaseException:
+            except OSError as error:
+                raise _map_open_error(error, PROVIDER_VAULT_FILENAME) from error
+            finally:
                 try:
                     if use_dir_fd:
                         os.unlink(tmp_name, dir_fd=dir_fd)
@@ -525,7 +567,6 @@ class ProviderCredentialStore:
                         os.unlink(self.root / tmp_name)
                 except OSError:
                     pass
-                raise
         finally:
             os.close(dir_fd)
 
@@ -812,6 +853,8 @@ class ProviderCredentialStore:
                 if scanner is not None and scanner.contains_secret(chunk):
                     return 'SECRET_ECHO_BLOCKED', 'Resposta do endpoint ecoou o segredo configurado.', 0, []
                 buf.extend(chunk)
+            if timed_out.is_set() or time.monotonic() >= deadline:
+                return 'PROVIDER_TIMEOUT', 'Tempo limite excedido ao ler catálogo de modelos.', 0, []
             if len(buf) > MAX_PROVIDER_RESPONSE_BYTES:
                 return 'PROVIDER_RESPONSE_TOO_LARGE', 'Resposta do endpoint excedeu 4 MiB.', 0, []
 

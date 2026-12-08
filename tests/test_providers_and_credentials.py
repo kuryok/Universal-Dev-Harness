@@ -532,7 +532,11 @@ class ProviderVaultUnitTests(unittest.TestCase):
             httpd.server_close()
             t_http.join(timeout=3.0)
 
-        # Adulteracao do cofre -> NOT_READY
+        # Adulteracao do cofre -> NOT_READY (inclui credentials_dir dentro de .git capturado no doctor)
+        rep_git = run_doctor(env_probes=_healthy_fake_probes(), credentials_dir=self.root / '.git' / 'creds')
+        self.assertEqual(rep_git['overall_status'], 'NOT_READY')
+        self.assertEqual({c['id']: c for c in rep_git['checks']}['providers']['reason_code'], 'PROVIDER_VAULT_INTEGRITY_FAILED')
+
         os.chmod(self.root / 'vault', 0o755)
         rep_bad = run_doctor(env_probes=_healthy_fake_probes(), provider_store=store)
         self.assertEqual(rep_bad['overall_status'], 'NOT_READY')

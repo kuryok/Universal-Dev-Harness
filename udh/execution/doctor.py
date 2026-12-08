@@ -600,8 +600,8 @@ def _evaluate_providers(
         )
     if provider_store is None and credentials_dir is None:
         return None
-    store_obj = provider_store if provider_store is not None else ProviderCredentialStore(credentials_dir)
     try:
+        store_obj = provider_store if provider_store is not None else ProviderCredentialStore(credentials_dir)
         summaries = store_obj.list_providers()
     except ProviderVaultError as exc:
         return _format_providers_check(vault_ok=False, providers=[], vault_reason_code=exc.reason_code)
