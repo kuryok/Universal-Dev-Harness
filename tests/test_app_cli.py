@@ -358,6 +358,72 @@ class AppCliTests(unittest.TestCase):
                 ])
             self.assertEqual(rc_bad, 1)
 
+    def test_web_workspace_and_docs_root_flags_and_disjunction(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            db_path = root / 'cli-c10.sqlite'
+            store_dir = root / 'cli-store'
+            ws_dir = root / 'workspace'
+            ws_dir.mkdir()
+            (ws_dir / 'hello.txt').write_text('ok\n', encoding='utf-8')
+            docs_dir = ws_dir / 'docs'
+            docs_dir.mkdir()
+            (docs_dir / 'readme.md').write_text('# Doc\nConteúdo.\n', encoding='utf-8')
+
+            proc = subprocess.Popen(
+                [
+                    str(BIN_UDH), 'web',
+                    '--db', str(db_path),
+                    '--store', str(store_dir),
+                    '--port', '0',
+                    '--workspace', str(ws_dir),
+                    '--docs-root', str(docs_dir),
+                ],
+                cwd=REPO_ROOT,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            try:
+                line = proc.stdout.readline()
+                match = _READY_URL_RE.search(line)
+                self.assertIsNotNone(match, f'URL não emitida: {line!r}')
+                port = int(match.group(1))
+                token = match.group(2)
+                req = urllib.request.Request(
+                    f'http://127.0.0.1:{port}/api/docs',
+                    headers={'X-UDH-Token': token},
+                )
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    self.assertEqual(resp.status, 200)
+                    payload = json.loads(resp.read().decode('utf-8'))
+                    self.assertEqual([d['relative_path'] for d in payload['docs']], ['readme.md'])
+                proc.send_signal(signal.SIGTERM)
+                _, err = proc.communicate(timeout=10)
+                self.assertEqual(proc.returncode, 0, f'stderr inesperado: {err}')
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.communicate(timeout=5)
+
+            # Falha fechada quando workspace == store ou symlink
+            stderr_overlap = io.StringIO()
+            with redirect_stderr(stderr_overlap):
+                rc_overlap = app_cli.main([
+                    'web', '--db', str(db_path), '--store', str(store_dir), '--workspace', str(store_dir),
+                ])
+            self.assertEqual(rc_overlap, 1)
+
+            if hasattr(os, 'symlink'):
+                ws_link = root / 'ws-link'
+                ws_link.symlink_to(ws_dir)
+                stderr_sym = io.StringIO()
+                with redirect_stderr(stderr_sym):
+                    rc_sym = app_cli.main([
+                        'web', '--db', str(db_path), '--store', str(store_dir), '--workspace', str(ws_link),
+                    ])
+                self.assertEqual(rc_sym, 1)
+
 
 if __name__ == '__main__':
     unittest.main()

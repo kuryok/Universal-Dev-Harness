@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Universal Dev Harness Core HTTP API",
-    "version": "0.9.0",
-    "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (Change 9). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
+    "version": "0.10.0-t1",
+    "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (Change 10 T1). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
   },
   "servers": [
     {
@@ -1215,6 +1215,430 @@
           "503": { "$ref": "#/components/responses/ServiceUnavailable" }
         }
       }
+    },
+    "/api/runs/{run_id}/promote": {
+      "parameters": [
+        { "$ref": "#/components/parameters/RunIdPath" }
+      ],
+      "post": {
+        "operationId": "promoteRunArtifact",
+        "summary": "Promove o workspace configurado no servidor para artefato imutável na TrustStore (FE-11).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PromoteRunRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Artefato promovido e evidência ARTIFACT_PROMOTION registrada.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PromoteRunResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/runs/{run_id}/policy": {
+      "parameters": [
+        { "$ref": "#/components/parameters/RunIdPath" }
+      ],
+      "get": {
+        "operationId": "evaluateRunPolicy",
+        "summary": "Avalia decisão determinística de política v1/v2 para uma execução (FE-11).",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": ["READ_RUN", "TRANSITION_RUN", "EXECUTE_AGENT", "ACCEPT_ARTIFACT", "DELIVER_ARTIFACT"]
+            }
+          },
+          {
+            "name": "adapter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["pi", "opencode"],
+              "default": "pi"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Decisão determinística da política.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RunPolicyResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/runs/{run_id}/evidence/{evidence_id}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/RunIdPath" },
+        { "$ref": "#/components/parameters/EvidenceIdPath" }
+      ],
+      "get": {
+        "operationId": "getRunEvidence",
+        "summary": "Lê e verifica integridade SHA-256 do payload JSON de evidência na TrustStore (FE-11).",
+        "responses": {
+          "200": {
+            "description": "Metadados e payload verificado da evidência.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RunEvidenceResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/runs/{run_id}/checkpoints": {
+      "parameters": [
+        { "$ref": "#/components/parameters/RunIdPath" }
+      ],
+      "post": {
+        "operationId": "recordRunCheckpoint",
+        "summary": "Registra checkpoint F-03 idempotente na execução (FE-11).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CheckpointRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Checkpoint persistido (ou replay idempotente).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CheckpointResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/runs/{run_id}/complete": {
+      "parameters": [
+        { "$ref": "#/components/parameters/RunIdPath" }
+      ],
+      "post": {
+        "operationId": "completeRun",
+        "summary": "Conclui execução IN_PROGRESS -> DONE com evidência oficial verificada na TrustStore (FE-11).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CompleteRunRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Execução concluída (ou replay idempotente).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CompleteRunResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/adapters": {
+      "get": {
+        "operationId": "listAdapters",
+        "summary": "Lista adaptadores suportados e seleção determinística ADR-026 fail-closed (FE-12).",
+        "parameters": [
+          {
+            "name": "preferred",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["pi", "opencode"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estado de conformidade e seleção determinística de adaptadores.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdaptersResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/models/free": {
+      "get": {
+        "operationId": "listFreeModels",
+        "summary": "Consulta somente leitura de modelos gratuitos disponíveis por provedor sem mutar o cofre (FE-12).",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ProviderId",
+              "default": "opencode_zen_free"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista verificada de modelos gratuitos ou diagnóstico estruturado.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FreeModelsResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/docs": {
+      "get": {
+        "operationId": "listProjectDocs",
+        "summary": "Lista documentos sob docs/ configurado no servidor com selo não confiável (FE-21).",
+        "responses": {
+          "200": {
+            "description": "Catálogo determinístico de docs/.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DocListResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/docs/read": {
+      "post": {
+        "operationId": "readProjectDoc",
+        "summary": "Lê trecho limitado de MD/TXT/PDF em docs/ com proveniência SHA-256 (FE-21).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/DocReadRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Trecho extraído de docs/ sob fronteira não confiável.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DocReadResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/docs/read-batch": {
+      "post": {
+        "operationId": "readProjectDocsBatch",
+        "summary": "Lê lote de trechos em docs/ respeitando orçamento total (FE-21).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/DocReadBatchRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Lote de trechos extraídos de docs/.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DocReadBatchResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/skills": {
+      "get": {
+        "operationId": "listAuthorizedSkills",
+        "summary": "Lista skills autorizadas elegíveis para fase e stack_profile (FE-21).",
+        "parameters": [
+          {
+            "name": "phase",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": ["DISCOVER", "SPEC", "PLAN", "REVIEW"]
+            }
+          },
+          {
+            "name": "stack_profile",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "minLength": 1 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Catálogo de skills elegíveis.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SkillListResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/skills/{skill_id}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/SkillIdPath" }
+      ],
+      "get": {
+        "operationId": "getAuthorizedSkill",
+        "summary": "Carrega conteúdo verificado por SHA-256 de uma skill autorizada e referências (FE-21).",
+        "parameters": [
+          {
+            "name": "phase",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": ["DISCOVER", "SPEC", "PLAN", "REVIEW"]
+            }
+          },
+          {
+            "name": "stack_profile",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "minLength": 1 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Skill autorizada e referências verificadas.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SkillDetailResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "501": { "$ref": "#/components/responses/NotImplemented" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
     }
   },
   "components": {
@@ -1260,6 +1684,24 @@
         "schema": {
           "type": "string",
           "pattern": "^[a-z0-9_-]{1,64}$"
+        }
+      },
+      "EvidenceIdPath": {
+        "name": "evidence_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f-]{36}$"
+        }
+      },
+      "SkillIdPath": {
+        "name": "skill_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
         }
       }
     },
@@ -1381,6 +1823,16 @@
       },
       "GatewayTimeout": {
         "description": "Timeout do aplicativo isolado de preview.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "NotImplemented": {
+        "description": "Recurso ou capacidade não suportada nesta plataforma (ex.: SKILL_PLATFORM_UNSUPPORTED).",
         "content": {
           "application/json": {
             "schema": {
@@ -2133,6 +2585,436 @@
               { "type": "null" }
             ]
           }
+        },
+        "additionalProperties": false
+      },
+      "PromoteRunRequest": {
+        "type": "object",
+        "required": ["request_id"],
+        "properties": {
+          "request_id": { "type": "string", "minLength": 1 },
+          "stack_profile": { "type": "string", "minLength": 1, "default": "python3-stdlib-web-v1" },
+          "commit_sha": { "type": ["string", "null"] }
+        },
+        "additionalProperties": false
+      },
+      "PromoteRunResponse": {
+        "type": "object",
+        "required": ["artifact_manifest", "evidence", "report"],
+        "properties": {
+          "artifact_manifest": { "type": "object" },
+          "evidence": { "type": "object" },
+          "report": { "type": "object" }
+        },
+        "additionalProperties": false
+      },
+      "PolicyDecision": {
+        "type": "object",
+        "required": [
+          "policy_version",
+          "policy_sha256",
+          "run_id",
+          "state",
+          "action",
+          "decision",
+          "reason_code",
+          "message",
+          "next_action"
+        ],
+        "properties": {
+          "policy_version": { "type": "integer" },
+          "policy_sha256": { "type": "string" },
+          "run_id": { "type": "string" },
+          "state": { "$ref": "#/components/schemas/RunState" },
+          "revision": { "type": "integer" },
+          "action": { "type": "string" },
+          "decision": { "type": "string", "enum": ["ALLOW", "DENY"] },
+          "reason_code": { "type": "string" },
+          "message": { "type": "string" },
+          "next_action": { "type": "string" }
+        },
+        "additionalProperties": false
+      },
+      "RunPolicyResponse": {
+        "type": "object",
+        "required": ["policy"],
+        "properties": {
+          "policy": { "$ref": "#/components/schemas/PolicyDecision" }
+        },
+        "additionalProperties": false
+      },
+      "EvidenceRef": {
+        "type": "object",
+        "required": [
+          "evidence_id",
+          "run_id",
+          "request_id",
+          "kind",
+          "verdict",
+          "artifact_digest",
+          "evidence_sha256",
+          "at_version",
+          "commit_sha",
+          "collector_route",
+          "summary_ref",
+          "created_at"
+        ],
+        "properties": {
+          "evidence_id": { "type": "string" },
+          "run_id": { "type": "string" },
+          "request_id": { "type": "string" },
+          "kind": { "type": "string" },
+          "verdict": { "type": "string" },
+          "artifact_digest": { "type": "string" },
+          "evidence_sha256": { "type": "string" },
+          "at_version": { "type": ["string", "null"] },
+          "commit_sha": { "type": ["string", "null"] },
+          "collector_route": { "type": "string" },
+          "summary_ref": { "type": "string" },
+          "created_at": { "type": "string" }
+        },
+        "additionalProperties": false
+      },
+      "RunEvidenceResponse": {
+        "type": "object",
+        "required": ["evidence_ref", "payload"],
+        "properties": {
+          "evidence_ref": { "$ref": "#/components/schemas/EvidenceRef" },
+          "payload": { "type": "object" }
+        },
+        "additionalProperties": false
+      },
+      "CheckpointRequest": {
+        "type": "object",
+        "required": ["expected_revision", "request_id", "last_confirmed_step"],
+        "properties": {
+          "expected_revision": { "type": "integer", "minimum": 0 },
+          "request_id": { "type": "string", "minLength": 1 },
+          "last_confirmed_step": { "type": "string", "minLength": 1 },
+          "base_commit_sha": { "type": ["string", "null"] },
+          "head_commit_sha": { "type": ["string", "null"] },
+          "worktree_snapshot_sha256": { "type": ["string", "null"] },
+          "evidence_hashes": { "type": "array", "items": { "type": "string" } },
+          "external_idempotency_keys": { "type": "array", "items": { "type": "string" } },
+          "unknown_pendencies": { "type": "array", "items": { "type": "string" } }
+        },
+        "additionalProperties": false
+      },
+      "CheckpointRecord": {
+        "type": "object",
+        "required": [
+          "checkpoint_id",
+          "run_id",
+          "run_revision",
+          "request_id",
+          "last_confirmed_step",
+          "base_commit_sha",
+          "head_commit_sha",
+          "worktree_snapshot_sha256",
+          "evidence_hashes",
+          "external_idempotency_keys",
+          "unknown_pendencies",
+          "created_at",
+          "schema_version"
+        ],
+        "properties": {
+          "checkpoint_id": { "type": "string" },
+          "run_id": { "type": "string" },
+          "run_revision": { "type": "integer" },
+          "request_id": { "type": "string" },
+          "last_confirmed_step": { "type": "string" },
+          "base_commit_sha": { "type": ["string", "null"] },
+          "head_commit_sha": { "type": ["string", "null"] },
+          "worktree_snapshot_sha256": { "type": ["string", "null"] },
+          "evidence_hashes": { "type": "array", "items": { "type": "string" } },
+          "external_idempotency_keys": { "type": "array", "items": { "type": "string" } },
+          "unknown_pendencies": { "type": "array", "items": { "type": "string" } },
+          "created_at": { "type": "string" },
+          "schema_version": { "type": "integer" }
+        },
+        "additionalProperties": false
+      },
+      "CheckpointResponse": {
+        "type": "object",
+        "required": ["checkpoint"],
+        "properties": {
+          "checkpoint": { "$ref": "#/components/schemas/CheckpointRecord" }
+        },
+        "additionalProperties": false
+      },
+      "CompleteRunRequest": {
+        "type": "object",
+        "required": ["expected_revision", "request_id", "evidence_id"],
+        "properties": {
+          "expected_revision": { "type": "integer", "minimum": 0 },
+          "request_id": { "type": "string", "minLength": 1 },
+          "evidence_id": { "type": "string", "pattern": "^[0-9a-f-]{36}$" }
+        },
+        "additionalProperties": false
+      },
+      "CompleteRunResponse": {
+        "type": "object",
+        "required": ["completion", "run"],
+        "properties": {
+          "completion": { "$ref": "#/components/schemas/TransitionResponse" },
+          "run": { "$ref": "#/components/schemas/RunDetail" }
+        },
+        "additionalProperties": false
+      },
+      "AdapterItem": {
+        "type": "object",
+        "required": ["adapter", "conformant", "preferred_default", "conformance_details"],
+        "properties": {
+          "adapter": { "type": "string", "enum": ["pi", "opencode"] },
+          "conformant": { "type": "boolean" },
+          "preferred_default": { "type": "boolean" },
+          "conformance_details": { "type": "object" }
+        },
+        "additionalProperties": false
+      },
+      "AdapterSelection": {
+        "type": "object",
+        "required": ["selected_adapter", "reason_code", "candidates", "fallback_used"],
+        "properties": {
+          "selected_adapter": { "type": "string", "enum": ["pi", "opencode"] },
+          "reason_code": { "type": "string" },
+          "candidates": { "type": "array", "items": { "type": "string" } },
+          "fallback_used": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      },
+      "AdapterSelectionError": {
+        "type": "object",
+        "required": ["reason_code", "message"],
+        "properties": {
+          "reason_code": { "type": "string" },
+          "message": { "type": "string" }
+        },
+        "additionalProperties": false
+      },
+      "AdaptersResponse": {
+        "type": "object",
+        "required": [
+          "overall_status",
+          "canonical_order",
+          "conformant_adapters",
+          "adapters",
+          "selected_adapter",
+          "selection_error"
+        ],
+        "properties": {
+          "overall_status": { "type": "string", "enum": ["READY", "READY_WITH_LIMITS", "NOT_READY"] },
+          "canonical_order": { "type": "array", "items": { "type": "string" } },
+          "conformant_adapters": { "type": "array", "items": { "type": "string" } },
+          "adapters": { "type": "array", "items": { "$ref": "#/components/schemas/AdapterItem" } },
+          "selected_adapter": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/AdapterSelection" },
+              { "type": "null" }
+            ]
+          },
+          "selection_error": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/AdapterSelectionError" },
+              { "type": "null" }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "FreeModelsResponse": {
+        "type": "object",
+        "required": ["provider_id", "ok", "reason_code", "models", "models_count", "explanation"],
+        "properties": {
+          "provider_id": { "$ref": "#/components/schemas/ProviderId" },
+          "ok": { "type": "boolean" },
+          "reason_code": { "type": "string" },
+          "models": { "type": "array", "items": { "type": "string" } },
+          "models_count": { "type": "integer", "minimum": 0 },
+          "explanation": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/ExplanationCard" },
+              { "type": "null" }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "DocCatalogEntry": {
+        "type": "object",
+        "required": ["relative_path", "media_type", "size_bytes", "sha256", "supported", "reason_code"],
+        "properties": {
+          "relative_path": { "type": "string" },
+          "media_type": { "type": ["string", "null"] },
+          "size_bytes": { "type": "integer", "minimum": 0 },
+          "sha256": { "type": ["string", "null"] },
+          "supported": { "type": "boolean" },
+          "reason_code": { "type": ["string", "null"] }
+        },
+        "additionalProperties": false
+      },
+      "DocListResponse": {
+        "type": "object",
+        "required": ["docs", "trust_boundary"],
+        "properties": {
+          "docs": { "type": "array", "items": { "$ref": "#/components/schemas/DocCatalogEntry" } },
+          "trust_boundary": { "type": "object" }
+        },
+        "additionalProperties": false
+      },
+      "DocReadRequest": {
+        "type": "object",
+        "required": ["rel_path"],
+        "properties": {
+          "rel_path": { "type": "string", "minLength": 1 },
+          "line_start": { "type": "integer", "minimum": 1, "default": 1 },
+          "line_end": { "type": ["integer", "null"], "minimum": 1 },
+          "section": { "type": ["string", "null"] },
+          "page_start": { "type": ["integer", "null"], "minimum": 1 },
+          "page_end": { "type": ["integer", "null"], "minimum": 1 }
+        },
+        "additionalProperties": false
+      },
+      "DocPageSpan": {
+        "type": "object",
+        "required": ["page_number", "start_char", "end_char"],
+        "properties": {
+          "page_number": { "type": "integer", "minimum": 1 },
+          "start_char": { "type": "integer", "minimum": 0 },
+          "end_char": { "type": "integer", "minimum": 1 }
+        },
+        "additionalProperties": false
+      },
+      "DocExcerpt": {
+        "type": "object",
+        "required": [
+          "relative_path",
+          "media_type",
+          "sha256",
+          "size_bytes",
+          "total_lines",
+          "line_start",
+          "line_end",
+          "section",
+          "content",
+          "content_chars",
+          "truncated",
+          "trust_boundary"
+        ],
+        "properties": {
+          "relative_path": { "type": "string" },
+          "media_type": { "type": "string", "enum": ["text/markdown", "text/plain", "application/pdf"] },
+          "sha256": { "type": "string" },
+          "size_bytes": { "type": "integer", "minimum": 0 },
+          "total_lines": { "type": ["integer", "null"] },
+          "line_start": { "type": ["integer", "null"] },
+          "line_end": { "type": ["integer", "null"] },
+          "section": { "type": ["string", "null"] },
+          "content": { "type": "string" },
+          "content_chars": { "type": "integer", "minimum": 0 },
+          "truncated": { "type": "boolean" },
+          "trust_boundary": { "type": "object" },
+          "total_pages": { "type": ["integer", "null"] },
+          "page_start": { "type": ["integer", "null"] },
+          "page_end": { "type": ["integer", "null"] },
+          "page_spans": { "type": "array", "items": { "$ref": "#/components/schemas/DocPageSpan" } }
+        },
+        "additionalProperties": false
+      },
+      "DocReadResponse": {
+        "type": "object",
+        "required": ["excerpt"],
+        "properties": {
+          "excerpt": { "$ref": "#/components/schemas/DocExcerpt" }
+        },
+        "additionalProperties": false
+      },
+      "DocReadBatchRequest": {
+        "type": "object",
+        "required": ["queries"],
+        "properties": {
+          "queries": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/components/schemas/DocReadRequest" }
+          }
+        },
+        "additionalProperties": false
+      },
+      "DocReadBatchResponse": {
+        "type": "object",
+        "required": ["excerpts", "total_chars", "trust_boundary"],
+        "properties": {
+          "excerpts": { "type": "array", "items": { "$ref": "#/components/schemas/DocExcerpt" } },
+          "total_chars": { "type": "integer", "minimum": 0 },
+          "trust_boundary": { "type": "object" }
+        },
+        "additionalProperties": false
+      },
+      "SkillReferencePin": {
+        "type": "object",
+        "required": ["relative_path", "sha256"],
+        "properties": {
+          "relative_path": { "type": "string" },
+          "sha256": { "type": "string" }
+        },
+        "additionalProperties": false
+      },
+      "SkillCatalogEntry": {
+        "type": "object",
+        "required": ["skill_id", "relative_path", "sha256", "phases", "stack_profiles", "reference_pins"],
+        "properties": {
+          "skill_id": { "type": "string" },
+          "relative_path": { "type": "string" },
+          "sha256": { "type": "string" },
+          "phases": { "type": "array", "items": { "type": "string" } },
+          "stack_profiles": { "type": ["array", "null"], "items": { "type": "string" } },
+          "reference_pins": { "type": "array", "items": { "$ref": "#/components/schemas/SkillReferencePin" } }
+        },
+        "additionalProperties": false
+      },
+      "SkillListResponse": {
+        "type": "object",
+        "required": ["phase", "stack_profile", "skills", "trust_boundary"],
+        "properties": {
+          "phase": { "type": "string", "enum": ["DISCOVER", "SPEC", "PLAN", "REVIEW"] },
+          "stack_profile": { "type": ["string", "null"] },
+          "skills": { "type": "array", "items": { "$ref": "#/components/schemas/SkillCatalogEntry" } },
+          "trust_boundary": { "type": "object" }
+        },
+        "additionalProperties": false
+      },
+      "LoadedSkillReference": {
+        "type": "object",
+        "required": ["relative_path", "sha256", "size_bytes", "text", "trust_boundary"],
+        "properties": {
+          "relative_path": { "type": "string" },
+          "sha256": { "type": "string" },
+          "size_bytes": { "type": "integer", "minimum": 0 },
+          "text": { "type": "string" },
+          "trust_boundary": { "type": "object" }
+        },
+        "additionalProperties": false
+      },
+      "LoadedSkill": {
+        "type": "object",
+        "required": ["skill_id", "relative_path", "sha256", "size_bytes", "text", "trust_boundary", "references"],
+        "properties": {
+          "skill_id": { "type": "string" },
+          "relative_path": { "type": "string" },
+          "sha256": { "type": "string" },
+          "size_bytes": { "type": "integer", "minimum": 0 },
+          "text": { "type": "string" },
+          "trust_boundary": { "type": "object" },
+          "references": { "type": "array", "items": { "$ref": "#/components/schemas/LoadedSkillReference" } }
+        },
+        "additionalProperties": false
+      },
+      "SkillDetailResponse": {
+        "type": "object",
+        "required": ["skill"],
+        "properties": {
+          "skill": { "$ref": "#/components/schemas/LoadedSkill" }
         },
         "additionalProperties": false
       }

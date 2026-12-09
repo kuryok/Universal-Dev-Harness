@@ -39,6 +39,9 @@ from ..delivery.preview import (
     PreviewManager,
     RESERVED_AUTH_PATH,
 )
+from ..knowledge.pdf_extract import PdfExtractionError
+from ..knowledge.project_docs import ProjectDocsError, validate_docs_root
+from ..knowledge.skill_catalog import SkillCatalogError
 from ..execution.providers import (
     ProviderCredentialStore,
     ProviderNotFoundError,
@@ -55,6 +58,19 @@ from ..core.trust_store import (
     TrustStore,
     TrustStoreError,
     default_store_dir,
+)
+from .routes_core import (
+    CORE_EXTRA_ROUTE_SPECS,
+    EvidenceIntegrityError,
+    EvidenceNotFoundError,
+    ServerContextUnconfiguredError,
+    route_core_extra_api,
+)
+from .routes_knowledge import (
+    KNOWLEDGE_ROUTE_SPECS,
+    route_knowledge_api,
+    status_for_docs_error,
+    status_for_skill_error,
 )
 from .ui import APP_CSS, APP_JS, INDEX_HTML
 from .jobs import (
@@ -113,6 +129,8 @@ API_ROUTE_SPECS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ('/api/settings/providers', ('GET',)),
     ('/api/settings/providers/{provider_id}', ('PUT', 'DELETE')),
     ('/api/settings/providers/{provider_id}/test', ('POST',)),
+    *CORE_EXTRA_ROUTE_SPECS,
+    *KNOWLEDGE_ROUTE_SPECS,
 )
 MAX_INT64 = (1 << 63) - 1
 DOCTOR_ADAPTER_CHOICES = {
@@ -343,6 +361,71 @@ def _validate_frontend_dist_dir(dist_dir: str | Path) -> Path:
     if _read_static_asset(resolved, '/') is None:
         raise CoreError('frontend_dist deve conter index.html regular e válido.')
     return resolved
+
+
+def _normalize_cli_dir_path(raw: str) -> Path:
+    if not isinstance(raw, str) or not raw.strip():
+        raise CoreError('Caminho de diretório informado na CLI não pode ser vazio.')
+    return Path(os.path.abspath(os.path.expanduser(raw)))
+
+
+def _validate_absolute_real_dir(raw: str | Path, label: str) -> Path:
+    if not isinstance(raw, (str, Path)):
+        raise CoreError(f'{label} deve ser um caminho válido.')
+    raw_str = os.fspath(raw)
+    if not raw_str or '\x00' in raw_str:
+        raise CoreError(f'{label} é vazio ou contém byte NUL.')
+    raw_segments = [seg for chunk in raw_str.split('/') for seg in chunk.split('\\')]
+    candidate = Path(raw_str)
+    if not candidate.is_absolute():
+        raise CoreError(f'{label} deve ser um caminho absoluto.')
+    if any(seg in ('.', '..') for seg in raw_segments) or any(part in ('.', '..') for part in candidate.parts):
+        raise CoreError(f'{label} não pode conter segmentos "." ou "..".')
+    parts = candidate.parts
+    if not parts:
+        raise CoreError(f'{label} inválido.')
+    prefix = Path(parts[0])
+    last_stat = None
+    for part in (None, *parts[1:]):
+        if part is not None:
+            prefix = prefix / part
+        try:
+            st = os.lstat(prefix)
+        except OSError as error:
+            raise CoreError(f'{label} ou um de seus diretórios pais não existe ou é inacessível.') from error
+        if stat.S_ISLNK(st.st_mode):
+            raise CoreError(f'{label} proíbe links simbólicos em qualquer componente do caminho.')
+        last_stat = st
+    if last_stat is None or not stat.S_ISDIR(last_stat.st_mode):
+        raise CoreError(f'{label} deve ser um diretório regular existente.')
+    if hasattr(os, 'O_DIRECTORY') and hasattr(os, 'O_NOFOLLOW'):
+        try:
+            fd = os.open(candidate, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        except OSError as error:
+            raise CoreError(f'{label} inválido, symlink proibido ou inacessível.') from error
+        os.close(fd)
+        if os.path.realpath(candidate) != str(candidate):
+            raise CoreError(f'Resolução real de {label} diverge do caminho informado (symlink proibido).')
+    return candidate.resolve(strict=True)
+
+
+def _assert_disjoint_from_core_paths(
+    candidate: Path,
+    *,
+    label: str,
+    trust_store: TrustStore,
+    provider_store: ProviderCredentialStore,
+    db_path: Path,
+) -> None:
+    cand = candidate.resolve()
+    targets = (
+        ('TrustStore', trust_store.root.resolve()),
+        ('cofre de credenciais', provider_store.root.resolve()),
+        ('banco SQLite', db_path.resolve()),
+    )
+    for target_label, target_resolved in targets:
+        if cand == target_resolved or cand.is_relative_to(target_resolved) or target_resolved.is_relative_to(cand):
+            raise CoreError(f'{label} deve ser estritamente disjunto de {target_label}.')
 
 
 class _HardenedThreadingHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
@@ -642,6 +725,25 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
         except ProviderVaultError as exc:
             category = 'POLICY_VIOLATION' if exc.status_code == 403 else 'FUNCTIONAL_FAILURE'
             self._send_ui_error(exc.status_code, exc.reason_code, str(exc), category=category)
+        except ServerContextUnconfiguredError as exc:
+            self._send_ui_error(409, exc.reason_code, str(exc), category='FUNCTIONAL_FAILURE')
+        except EvidenceNotFoundError as exc:
+            self._send_ui_error(404, 'EVIDENCE_NOT_FOUND', str(exc), category='FUNCTIONAL_FAILURE')
+        except EvidenceIntegrityError as exc:
+            self._send_ui_error(409, 'EVIDENCE_INTEGRITY_VIOLATION', str(exc), category='POLICY_VIOLATION')
+        except (ProjectDocsError, PdfExtractionError) as exc:
+            self._send_json(status_for_docs_error(exc.reason_code), {
+                'error': str(exc),
+                'reason_code': exc.reason_code,
+                'explanation': dict(exc.explanation),
+            })
+        except SkillCatalogError as exc:
+            self._send_ui_error(
+                status_for_skill_error(exc.reason_code),
+                exc.reason_code,
+                str(exc),
+                category='POLICY_VIOLATION',
+            )
         except JobNotFoundError as exc:
             self._send_ui_error(404, 'JOB_NOT_FOUND', str(exc), category='FUNCTIONAL_FAILURE')
         except NotFoundError as exc:
@@ -704,6 +806,15 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
     def _effective_db_path(self) -> str | None:
         db_path = self.app.core_service.store.path
         return str(db_path) if db_path.is_file() else None
+
+    def _parse_query(self, query: str, allowed_keys: frozenset[str]) -> dict[str, str]:
+        return _parse_strict_query(query, allowed_keys)
+
+    def _check_closed_keys(self, body: dict, allowed: frozenset[str], field: str) -> None:
+        _require_closed_keys(body, allowed, field)
+
+    def _invalid_query(self, message: str):
+        raise _InvalidQueryError(message)
 
     # ------------------------------------------------------------------ jobs assíncronos (C9-02)
 
@@ -1005,6 +1116,10 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
         if self._route_jobs_api(route, query):
             return
         if self._route_providers_api(route, query):
+            return
+        if route_core_extra_api(self, route, query):
+            return
+        if route_knowledge_api(self, route, query):
             return
         if route == '/api/overview':
             if self.command != 'GET':
@@ -1429,6 +1544,8 @@ class GuidedWebServer:
         provider_store: ProviderCredentialStore | None = None,
         credentials_dir: str | Path | None = None,
         provider_connection_factories: Mapping[str, Callable[[], object]] | None = None,
+        workspace_dir: str | Path | None = None,
+        docs_root: str | Path | None = None,
     ):
         if host != '127.0.0.1':
             raise CoreError('Interface web local (B1.7) permite bind exclusivamente em 127.0.0.1.')
@@ -1492,6 +1609,36 @@ class GuidedWebServer:
                     raise CoreError('provider_connection_factories contém provedor inválido ou fábrica não chamável.')
                 factories[pid] = factory
         self.provider_connection_factories = factories
+        if workspace_dir is not None:
+            resolved_ws = _validate_absolute_real_dir(workspace_dir, 'workspace_dir')
+            _assert_disjoint_from_core_paths(
+                resolved_ws,
+                label='workspace_dir',
+                trust_store=trust_store,
+                provider_store=self.provider_store,
+                db_path=core_service.store.path,
+            )
+            self.workspace_dir: Path | None = resolved_ws
+        else:
+            self.workspace_dir = None
+
+        if docs_root is not None:
+            try:
+                validated_docs = validate_docs_root(docs_root)
+            except ProjectDocsError as exc:
+                raise CoreError(str(exc)) from exc
+            resolved_docs = validated_docs.resolve(strict=True)
+            _assert_disjoint_from_core_paths(
+                resolved_docs,
+                label='docs_root',
+                trust_store=trust_store,
+                provider_store=self.provider_store,
+                db_path=core_service.store.path,
+            )
+            self.docs_root: Path | None = resolved_docs
+        else:
+            self.docs_root = None
+
         self.job_manager = JobManager(
             max_workers=job_max_workers,
             max_queued=job_max_queued,
@@ -1560,6 +1707,8 @@ def main(argv=None) -> int:
     parser.add_argument('--at-version', default=None, help='versão padrão de AT (sha256:<64-hex>)')
     parser.add_argument('--smoke-checks-file', default=None, help='arquivo JSON confiável de smoke checks')
     parser.add_argument('--frontend-dist', default=None, help='diretório estático compilado do frontend')
+    parser.add_argument('--workspace', default=None, help='diretório do workspace do projeto')
+    parser.add_argument('--docs-root', default=None, help='diretório docs/ do projeto')
     args = parser.parse_args(argv)
 
     try:
@@ -1583,6 +1732,8 @@ def main(argv=None) -> int:
             default_at_version=args.at_version,
             trusted_smoke_checks=trusted_smoke_checks,
             frontend_dist_dir=args.frontend_dist,
+            workspace_dir=_normalize_cli_dir_path(args.workspace) if args.workspace is not None else None,
+            docs_root=_normalize_cli_dir_path(args.docs_root) if args.docs_root is not None else None,
         )
     except (CoreError, OSError, ValueError) as error:
         print('Não foi possível iniciar o servidor web: ' + str(error), file=sys.stderr)

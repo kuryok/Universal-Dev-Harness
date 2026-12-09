@@ -12,7 +12,7 @@ from .core.domain import CoreError
 from .core.service import CoreService
 from .core.store import SQLiteStore
 from .core.trust_store import TrustStore
-from .web.server import GuidedWebServer, load_smoke_checks_file
+from .web.server import GuidedWebServer, _normalize_cli_dir_path, load_smoke_checks_file
 
 APP_NAME = 'universal-dev-harness'
 APP_VERSION = '0.8.0-dev'
@@ -130,6 +130,16 @@ def parser() -> argparse.ArgumentParser:
         default=None,
         help='diretório estático compilado do frontend',
     )
+    web_cmd.add_argument(
+        '--workspace',
+        default=None,
+        help='diretório do workspace do projeto',
+    )
+    web_cmd.add_argument(
+        '--docs-root',
+        default=None,
+        help='diretório docs/ do projeto',
+    )
 
     return root
 
@@ -216,6 +226,8 @@ def _cmd_web(args: argparse.Namespace) -> int:
         default_at_version=args.at_version,
         trusted_smoke_checks=trusted_smoke_checks,
         frontend_dist_dir=args.frontend_dist,
+        workspace_dir=_normalize_cli_dir_path(args.workspace) if args.workspace is not None else None,
+        docs_root=_normalize_cli_dir_path(args.docs_root) if args.docs_root is not None else None,
     )
     stop_event = threading.Event()
     previous_handlers: dict[int, object] = {}

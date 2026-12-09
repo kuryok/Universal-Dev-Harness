@@ -120,7 +120,7 @@ class OpenApiContractTests(unittest.TestCase):
         self.assertTrue(OPENAPI_PATH.is_file(), 'contracts/udh-api.openapi.json ausente')
         doc = _load_json_strict(OPENAPI_PATH)
         self.assertEqual(doc.get('openapi'), '3.1.0')
-        self.assertEqual(doc.get('info', {}).get('version'), '0.9.0')
+        self.assertEqual(doc.get('info', {}).get('version'), '0.10.0-t1')
 
         schemes = doc.get('components', {}).get('securitySchemes', {})
         self.assertEqual(
@@ -143,8 +143,8 @@ class OpenApiContractTests(unittest.TestCase):
             for route, methods in API_ROUTE_SPECS
             for method in methods
         }
-        self.assertEqual(len(doc.get('paths', {})), 21)
-        self.assertEqual(len(openapi_pairs), 24)
+        self.assertEqual(len(doc.get('paths', {})), 33)
+        self.assertEqual(len(openapi_pairs), 36)
         self.assertEqual(
             doc['components']['schemas']['SmokeResponse'].get('additionalProperties'),
             False,
@@ -162,6 +162,13 @@ class OpenApiContractTests(unittest.TestCase):
             at_src.mkdir()
             (at_src / 'test_ok.py').write_text('import unittest\nclass T(unittest.TestCase):\n    def test_ok(self): pass\n', encoding='utf-8')
             at_ver = trust.seal_at_suite(at_src)['at_version']
+            ws_dir = root / 'workspace'
+            ws_dir.mkdir()
+            (ws_dir / 'app.py').write_text('print("oa")\n', encoding='utf-8')
+            docs_dir = ws_dir / 'docs'
+            docs_dir.mkdir()
+            (docs_dir / 'guide.md').write_text('# Guia\nLinha 1.\n', encoding='utf-8')
+            (docs_dir / 'notes.txt').write_text('Nota 1.\n', encoding='utf-8')
             token = 'openapi-contract-token-0123456789'
             srv = GuidedWebServer(
                 core_service=core,
@@ -171,12 +178,18 @@ class OpenApiContractTests(unittest.TestCase):
                 trusted_smoke_checks=(SmokeCheck(name='home', method='GET', path='/', expected_status=200),),
                 doctor_env_probes=_healthy_fake_probes(),
                 require_isolated_netns=False,
+                workspace_dir=ws_dir,
+                docs_root=docs_dir,
                 provider_connection_factories={
                     'openrouter_free': lambda: _FakeCatalogConn(
                         200,
                         json.dumps({'data': [{'id': 'qwen/free-oa:free', 'pricing': {'prompt': '0', 'completion': '0'}}]}).encode(),
                     ),
                     'local_discovery': lambda: _FakeCatalogConn(401, b'{}'),
+                    'opencode_zen_free': lambda: _FakeCatalogConn(
+                        200,
+                        json.dumps({'data': [{'id': 'glm-4.5-free'}]}).encode(),
+                    ),
                 },
             )
             srv.start()
@@ -505,6 +518,118 @@ class OpenApiContractTests(unittest.TestCase):
                 st, _, b = _http_req(srv.port, 'POST', '/api/overview', headers=hdr, body=b'{}')
                 self.assertEqual(st, 405)
                 validate_response('/api/overview', 'GET', 405, b)
+
+                # Change 10 T1: 12 novas rotas FE-11, saldo FE-12 e FE-21
+                st, _, b = _http_req(
+                    srv.port, 'POST', '/api/runs', headers=hdr,
+                    body=json.dumps({'spec_id': 's-c10', 'spec_version': '1', 'request_id': 'oa-c10-run'}).encode(),
+                )
+                self.assertEqual(st, 201)
+                run2_id = json.loads(b.decode())['run']['run_id']
+                st, _, b = _http_req(
+                    srv.port, 'POST', f'/api/runs/{run2_id}/start', headers=hdr,
+                    body=json.dumps({'expected_revision': 0, 'request_id': 'oa-c10-st'}).encode(),
+                )
+                self.assertEqual(st, 200)
+
+                st, _, b = _http_req(
+                    srv.port, 'POST', f'/api/runs/{run2_id}/promote', headers=hdr,
+                    body=json.dumps({'request_id': 'oa-c10-promo'}).encode(),
+                )
+                self.assertEqual(st, 200, b.decode())
+                promo2 = validate_response('/api/runs/{run_id}/promote', 'POST', 200, b)
+                promo2_ev_id = promo2['evidence']['evidence_id']
+                digest2 = promo2['artifact_manifest']['artifact_digest']
+
+                st, _, b = _http_req(
+                    srv.port, 'GET', f'/api/runs/{run2_id}/policy?action=READ_RUN', headers=hdr,
+                )
+                self.assertEqual(st, 200, b.decode())
+                validate_response('/api/runs/{run_id}/policy', 'GET', 200, b)
+
+                st, _, b = _http_req(
+                    srv.port, 'GET', f'/api/runs/{run2_id}/evidence/{promo2_ev_id}', headers=hdr,
+                )
+                self.assertEqual(st, 200, b.decode())
+                validate_response('/api/runs/{run_id}/evidence/{evidence_id}', 'GET', 200, b)
+
+                st, _, b = _http_req(
+                    srv.port, 'POST', f'/api/runs/{run2_id}/checkpoints', headers=hdr,
+                    body=json.dumps({
+                        'expected_revision': 1,
+                        'request_id': 'oa-c10-chk',
+                        'last_confirmed_step': 'PROMOTED',
+                    }).encode(),
+                )
+                self.assertEqual(st, 200, b.decode())
+                validate_response('/api/runs/{run_id}/checkpoints', 'POST', 200, b)
+
+                at_path, at_sha = trust.save_evidence(run2_id, 'oa-c10-at', {
+                    'schema_version': 1, 'run_id': run2_id, 'request_id': 'oa-c10-at',
+                    'kind': 'AT_RESULT', 'verdict': 'PASS', 'artifact_digest': digest2,
+                })
+                at_rec = core.record_evidence(
+                    run2_id, 'oa-c10-at', kind='AT_RESULT', verdict='PASS',
+                    artifact_digest=digest2, evidence_sha256=at_sha,
+                    collector_route='TRUSTED_EXECUTOR',
+                    summary_ref=str(at_path.relative_to(trust.root)),
+                )
+                st, _, b = _http_req(
+                    srv.port, 'POST', f'/api/runs/{run2_id}/complete', headers=hdr,
+                    body=json.dumps({
+                        'expected_revision': 1,
+                        'request_id': 'oa-c10-comp',
+                        'evidence_id': at_rec['evidence_id'],
+                    }).encode(),
+                )
+                self.assertEqual(st, 200, b.decode())
+                validate_response('/api/runs/{run_id}/complete', 'POST', 200, b)
+
+                st, _, b = _http_req(srv.port, 'GET', '/api/adapters', headers=hdr)
+                self.assertEqual(st, 200, b.decode())
+                validate_response('/api/adapters', 'GET', 200, b)
+
+                st, _, b = _http_req(srv.port, 'GET', '/api/models/free', headers=hdr)
+                self.assertEqual(st, 200, b.decode())
+                validate_response('/api/models/free', 'GET', 200, b)
+
+                st, _, b = _http_req(srv.port, 'GET', '/api/docs', headers=hdr)
+                self.assertEqual(st, 200, b.decode())
+                validate_response('/api/docs', 'GET', 200, b)
+
+                st, _, b = _http_req(
+                    srv.port, 'POST', '/api/docs/read', headers=hdr,
+                    body=json.dumps({'rel_path': 'guide.md', 'line_start': 1, 'line_end': 2}).encode(),
+                )
+                self.assertEqual(st, 200, b.decode())
+                validate_response('/api/docs/read', 'POST', 200, b)
+
+                st, _, b = _http_req(
+                    srv.port, 'POST', '/api/docs/read-batch', headers=hdr,
+                    body=json.dumps({
+                        'queries': [
+                            {'rel_path': 'guide.md', 'line_start': 1, 'line_end': 1},
+                            {'rel_path': 'notes.txt', 'line_start': 1, 'line_end': 1},
+                        ],
+                    }).encode(),
+                )
+                self.assertEqual(st, 200, b.decode())
+                validate_response('/api/docs/read-batch', 'POST', 200, b)
+
+                st, _, b = _http_req(
+                    srv.port, 'GET', '/api/skills?phase=REVIEW&stack_profile=python3-stdlib-web-v1', headers=hdr,
+                )
+                self.assertEqual(st, 200, b.decode())
+                validate_response('/api/skills', 'GET', 200, b)
+
+                st, _, b = _http_req(
+                    srv.port,
+                    'GET',
+                    '/api/skills/security-best-practices?phase=REVIEW&stack_profile=python3-stdlib-web-v1',
+                    headers=hdr,
+                )
+                self.assertEqual(st, 200, b.decode())
+                validate_response('/api/skills/{skill_id}', 'GET', 200, b)
             finally:
                 srv.stop()
 

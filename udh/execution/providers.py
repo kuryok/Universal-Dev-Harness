@@ -1043,3 +1043,110 @@ class ProviderCredentialStore:
             'sample_models': sample,
             'explanation': None,
         }
+
+    def list_free_models(
+        self,
+        provider_id: str,
+        *,
+        connection_factory: Callable[[], http.client.HTTPConnection] | None = None,
+        timeout_seconds: float = DEFAULT_TEST_TIMEOUT_SECONDS,
+    ) -> dict:
+        """Consulta somente leitura de modelos gratuitos disponíveis no provedor (sem gravar no cofre)."""
+        pid = _require_valid_provider_id(provider_id)
+        if (isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float))
+                or not (0.05 <= timeout_seconds <= 10.0)):
+            raise CoreError('timeout_seconds deve estar entre 0.05 e 10.0 segundos.')
+        timeout_val = float(timeout_seconds)
+
+        with self._lock:
+            vault, _ = self._read_vault_locked()
+            entry = vault['providers'].get(pid)
+            snapshot = dict(entry) if entry is not None else None
+
+        if snapshot is not None and not snapshot.get('enabled', True):
+            return {
+                'provider_id': pid,
+                'ok': False,
+                'reason_code': 'PROVIDER_DISABLED',
+                'models': [],
+                'models_count': 0,
+                'explanation': _diagnostic_explanation('PROVIDER_DISABLED', f'Provedor {pid} está desabilitado.'),
+            }
+
+        port: int | None = None
+        secret: str | None = None
+        redact: tuple[str, ...] = ()
+
+        if pid == 'local_discovery':
+            port = snapshot.get('port', DEFAULT_LOCAL_DISCOVERY_PORT) if snapshot is not None else DEFAULT_LOCAL_DISCOVERY_PORT
+        elif pid == 'opencode_zen_free':
+            if snapshot is None or snapshot.get('auth_mode') == 'public':
+                secret = OPENCODE_ZEN_PUBLIC_TOKEN
+            else:
+                raw_secret = snapshot.get('api_key')
+                if not isinstance(raw_secret, str) or not raw_secret:
+                    return {
+                        'provider_id': pid,
+                        'ok': False,
+                        'reason_code': 'PROVIDER_SECRET_MISSING',
+                        'models': [],
+                        'models_count': 0,
+                        'explanation': _diagnostic_explanation(
+                            'PROVIDER_SECRET_MISSING', f'Credencial do provedor {pid} ausente.',
+                        ),
+                    }
+                secret = raw_secret
+                redact = (raw_secret,)
+        else:  # openrouter_free
+            if snapshot is None:
+                return {
+                    'provider_id': pid,
+                    'ok': False,
+                    'reason_code': 'PROVIDER_NOT_CONFIGURED',
+                    'models': [],
+                    'models_count': 0,
+                    'explanation': _diagnostic_explanation(
+                        'PROVIDER_NOT_CONFIGURED', f'Provedor {pid} ainda não configurado.',
+                    ),
+                }
+            raw_secret = snapshot.get('api_key')
+            if not isinstance(raw_secret, str) or not raw_secret:
+                return {
+                    'provider_id': pid,
+                    'ok': False,
+                    'reason_code': 'PROVIDER_SECRET_MISSING',
+                    'models': [],
+                    'models_count': 0,
+                    'explanation': _diagnostic_explanation(
+                        'PROVIDER_SECRET_MISSING', f'Credencial do provedor {pid} ausente.',
+                    ),
+                }
+            secret = raw_secret
+            redact = (raw_secret,)
+
+        err_code, err_detail, models_count, verified = self._query_models_catalog(
+            pid,
+            port=port,
+            secret=secret,
+            connection_factory=connection_factory,
+            timeout_seconds=timeout_val,
+        )
+        if err_code is not None:
+            safe_detail = _sanitize_text(err_detail, redact_tokens=redact) or f'Falha ao consultar modelos de {pid}.'
+            return {
+                'provider_id': pid,
+                'ok': False,
+                'reason_code': err_code,
+                'models': [],
+                'models_count': 0,
+                'explanation': _diagnostic_explanation(err_code, safe_detail),
+            }
+
+        return {
+            'provider_id': pid,
+            'ok': True,
+            'reason_code': 'PROVIDER_READY',
+            'models': list(verified),
+            'models_count': models_count,
+            'explanation': None,
+        }
