@@ -13,4 +13,4 @@ Atualizado: 08/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e confe
 
 ## Cuidados
 - No Windows com WSL2, rodar testes em clone LF dentro do ext4 (`/tmp`) — `core.autocrlf` CRLF no NTFS quebra digests/selos `v1` e sockets UDS.
-- Não alterar selos `v1–v6`, `bootstrap/slice1/`, `udh/operator.py`, `udh/core/policy.py`, `udh/core/domain.py`, `udh/__main__.py` nem manifestos OCI não-`provision`; `udh/web/server.py` só muda dentro do escopo aprovado do Change 9; zero arquivos não-`.py` e zero shims em `udh/`.
+- Não alterar selos `v1–v6`, `bootstrap/slice1/`, `udh/operator.py`, `udh/core/policy.py`, `udh/core/domain.py`, `udh/__main__.py` nem `runtime/*.json`; `udh/web/server.py` só muda dentro de change OpenSpec aprovado; zero arquivos não-`.py` e zero shims em `udh/`.
