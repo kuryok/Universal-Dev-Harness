@@ -1,23 +1,23 @@
 # Tarefas — Change 10: Exposição HTTP Completa dos Fluxos dos Changes 5–8 e OpenAPI 1.0.0
 
-- **Branch dedicada prevista:** `feat/change10-http-api-full-backend-exposure`
-- **Base:** `main` (pós-Change 9) · [Proposta completa](proposal.md)
+- **Branch dedicada:** `feat/change10-http-api-full-backend-exposure`
+- **Base:** `main` (`5ebf960`) · [Proposta completa](proposal.md)
 
 > **Nota para o implementador/revisor:** este change é **100% backend + contrato OpenAPI 3.1** (proibido criar `frontend/` agora). Nunca altere `bootstrap/slice1/**`, selos `v1–v6`, `udh/__main__.py`, `udh/operator.py`, `udh/core/policy.py`, `udh/core/domain.py`, `runtime/*.json`, o schema SQLite (`v1–v13`) nem os 4 arquivos históricos/baseline verificados por SHA-256. Apenas **T1 (`C10-01`)** tem contrato e lista fechada de arquivos permitidos em [proposal.md](proposal.md); **T2–T6** exigem deltas/checklists explícitos com revisão documental R2/F-02 `PASS` e aprovação humana antes de codificar.
 
-- [ ] **T0 — Revisão documental, decisão sobre pendências em `main` e abertura da branch dedicada:**
-  - Decidir e registrar em `main` o destino dos 3 arquivos de governança/retomada atualmente modificados localmente (`AGENTS.md`, `MEMORY.md`, `openspec/project.md`).
-  - Submeter esta especificação ([proposal.md](proposal.md) e este `tasks.md`) à revisão documental independente **R2/F-02 (`PASS`)**.
-  - Obter **aprovação humana explícita** das 6 decisões arquiteturais e do contrato fechado **T1 (`C10-01`)**.
-  - Criar a branch dedicada `feat/change10-http-api-full-backend-exposure` a partir de `main` limpa antes de iniciar qualquer implementação.
+- [x] **T0 — Revisão documental, decisão sobre pendências em `main` e abertura da branch dedicada (`5ebf960` + `7cd8004`):**
+  - [x] Commitar em `main` os 3 arquivos pendentes (`AGENTS.md`, `MEMORY.md`, `openspec/project.md` — commit `5ebf960`).
+  - [x] Submeter esta especificação ([proposal.md](proposal.md) e este `tasks.md`) à revisão documental independente **R2/F-02**, corrigir os achados em [proposal.md](proposal.md) e obter **revalidação documental R2/F-02 `PASS` (`0 BLOCKER, 0 MAJOR`)** sobre `7cd8004`.
+  - [x] Registrar **aprovação humana explícita** das 6 decisões arquiteturais e do contrato fechado **T1 (`C10-01`)** (`09/12/2026`).
+  - [x] Criar a branch dedicada `feat/change10-http-api-full-backend-exposure` a partir de `main` limpa (`5ebf960`).
 
-- [ ] **T1 — Ciclo complementar (`FE-11`), saldo diagnóstico (`FE-12`), Docs/Skills (`FE-21`) e OpenAPI `0.10.0-t1` (`C10-01`, contrato fechado na Seção 5 de [proposal.md](proposal.md)):**
-  - [ ] Adicionar `workspace_dir` e `docs_root` em `GuidedWebServer.__init__` (`udh/web/server.py`) com validação anti-symlink e disjunção obrigatória contra `trust_store.root`, `provider_store.root` e `db_path`, além das flags `--workspace` e `--docs-root` em `udh/app.py` (`web`) e `udh/web/server.py` (`main`).
-  - [ ] Implementar `ProviderCredentialStore.list_free_models` somente leitura em `udh/execution/providers.py` (sem mutar `providers.v1.json`, respeitando `enabled=False`, `OPENCODE_ZEN_PUBLIC_TOKEN`, `DEF-04` e `SecretWindowScanner`).
-  - [ ] Criar `udh/web/routes_core.py` com `POST /api/runs/{run_id}/promote`, `GET /api/runs/{run_id}/policy`, `GET /api/runs/{run_id}/evidence/{evidence_id}`, `POST /api/runs/{run_id}/checkpoints`, `POST /api/runs/{run_id}/complete`, `GET /api/adapters` e `GET /api/models/free`, além de `ServerContextUnconfiguredError`, `EvidenceNotFoundError` e `EvidenceIntegrityError`.
-  - [ ] Criar `udh/web/routes_knowledge.py` com `GET /api/docs`, `POST /api/docs/read`, `POST /api/docs/read-batch`, `GET /api/skills` e `GET /api/skills/{skill_id}`, mapeando `ProjectDocsError`, `PdfExtractionError` e `SkillCatalogError` em `udh/web/server.py:_handle_ui` com preservação de `reason_code` e `explanation` `ADR-025`.
-  - [ ] Atualizar `API_ROUTE_SPECS` em `udh/web/server.py`, evoluir `contracts/udh-api.openapi.json` para `"0.10.0-t1"` (`33` rotas / `36` operações), estender `tests/test_openapi_contract.py` e `tests/test_app_cli.py`, e criar `tests/test_web_core_and_knowledge_api.py` (100% offline).
-  - [ ] Executar `scripts/dev.py structure`, suíte focada, suíte complementar (`0` skips em Linux com `UDH_TEST_OPENSPEC` + `UDH_TEST_DISCOVERY_PI=1`) e revisão independente **R2/F-02 `PASS`**.
+- [x] **T1 — Ciclo complementar (`FE-11`), saldo diagnóstico (`FE-12`), Docs/Skills (`FE-21`) e OpenAPI `0.10.0-t1` (`C10-01`, candidato `f6cb1b7`):**
+  - [x] Adicionar `workspace_dir` e `docs_root` em `GuidedWebServer.__init__` (`udh/web/server.py`) com validação anti-symlink e disjunção obrigatória contra `trust_store.root`, `provider_store.root` e `db_path`, além das flags `--workspace` e `--docs-root` em `udh/app.py` (`web`) e `udh/web/server.py` (`main`).
+  - [x] Implementar `ProviderCredentialStore.list_free_models` somente leitura em `udh/execution/providers.py` (sem mutar `providers.v1.json`, respeitando `enabled=False`, `OPENCODE_ZEN_PUBLIC_TOKEN`, `DEF-04` e `SecretWindowScanner`).
+  - [x] Criar `udh/web/routes_core.py` com `POST /api/runs/{run_id}/promote`, `GET /api/runs/{run_id}/policy`, `GET /api/runs/{run_id}/evidence/{evidence_id}`, `POST /api/runs/{run_id}/checkpoints`, `POST /api/runs/{run_id}/complete`, `GET /api/adapters` e `GET /api/models/free`, além de `ServerContextUnconfiguredError`, `EvidenceNotFoundError` e `EvidenceIntegrityError`.
+  - [x] Criar `udh/web/routes_knowledge.py` com `GET /api/docs`, `POST /api/docs/read`, `POST /api/docs/read-batch`, `GET /api/skills` e `GET /api/skills/{skill_id}`, mapeando `ProjectDocsError`, `PdfExtractionError` e `SkillCatalogError` em `udh/web/server.py:_handle_ui` com preservação de `reason_code` e `explanation` `ADR-025`.
+  - [x] Atualizar `API_ROUTE_SPECS` em `udh/web/server.py`, evoluir `contracts/udh-api.openapi.json` para `"0.10.0-t1"` (`33` rotas / `36` operações), estender `tests/test_openapi_contract.py` e `tests/test_app_cli.py`, e criar `tests/test_web_core_and_knowledge_api.py` (100% offline).
+  - [x] Executar `scripts/dev.py structure` (`19/19 OK`), suíte focada (`56/56 OK`, `0` skips), suíte complementar completa (`466/466 OK`, `0` skips, `232,318s` com `UDH_TEST_OPENSPEC` + `UDH_TEST_DISCOVERY_PI=1`) e revisão independente de código **R2/F-02 `PASS` (`0 BLOCKER, 0 MAJOR`, `1 MINOR` não bloqueante)** sobre `f6cb1b7`.
 
 - [ ] **T2 — Descoberta `DISC-01` (`FE-13`), validação de snapshot OpenSpec (`FE-14`) e OpenAPI `0.10.0-t2` (`C10-02`):**
   - [ ] Redigir e aprovar delta `t2-discovery-and-spec-validation.md` (R2/F-02 documental `PASS` e aprovação humana).
