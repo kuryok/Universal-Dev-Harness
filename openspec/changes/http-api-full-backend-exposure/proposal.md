@@ -29,7 +29,7 @@ Este change é **100% backend + contrato OpenAPI 3.1**: não cria `frontend/` ne
 
 1. **Zero caminhos de filesystem vindos de clientes HTTP (Anti-Traversal / Anti-LFI):**
    - Nenhum endpoint HTTP aceita `source_dir`, `workspace`, `git_dir`, `docs_root`, `output_dir`, `protected_data_root`, `cli_path`, `node_dir` ou `skill_path` no corpo JSON ou na query string.
-   - Todas as raízes confiáveis do projeto/ambiente são configuradas exclusivamente no servidor (`GuidedWebServer` e flags CLI de `udh web` / `udh.web.server`), com validação anti-symlink e disjunção obrigatória contra `trust_store.root`, `provider_store.root` e `db_path`.
+   - Todas as raízes confiáveis do projeto/ambiente são configuradas exclusivamente no servidor (`GuidedWebServer` e flags CLI de `udh web` / `udh.web.server`), com validação anti-symlink e disjunção obrigatória contra `trust_store.root`, `provider_store.root` e `db_path`. O [delta T2](t2-discovery-and-spec-validation.md) propõe aceitar o atalho final do executável OpenSpec no layout npm, com execução pelo alvo canônico verificado.
    - Quando uma raiz necessária não estiver configurada no servidor, o endpoint falha fechado com **HTTP `409`** (`category='FUNCTIONAL_FAILURE'`) e `reason_code` específico: `WORKSPACE_UNCONFIGURED`, `DOCS_ROOT_UNCONFIGURED`, `GIT_DIR_UNCONFIGURED`, `DISCOVERY_UNCONFIGURED`, `EXPORTS_ROOT_UNCONFIGURED` ou `OPENSPEC_CLI_UNCONFIGURED`.
 
 2. **Modularização sob `udh/web/` sem violar o contrato estrutural:**
@@ -45,7 +45,7 @@ Este change é **100% backend + contrato OpenAPI 3.1**: não cria `frontend/` ne
 
 4. **Operações longas sobre `JobManager` (`202 Accepted` + `GET /api/events`):**
    - Operações de LLM, Podman ou CLI longa executam no [`JobManager`](../../../udh/web/jobs.py) retornando `202 Accepted` e emitindo eventos monotônicos consultáveis via `GET /api/events?since_seq=N`:
-     - `T2`: `DISCOVERY_ROUND` (`discover`), `DISCOVERY_DRAFT` (`draft`), `DISCOVERY_HANDOFF` (`handoff`).
+     - `T2`: `DISCOVERY_ROUND` (`discover`), `DISCOVERY_DRAFT` (`draft`), `DISCOVERY_HANDOFF` (`handoff`) e `SPEC_VALIDATE` (validação diagnóstica conforme o [delta T2](t2-discovery-and-spec-validation.md)).
      - `T3`: `PLAN_RUN_NEXT` (`plans/{change_id}/run-next`).
      - `T4`: `EXPORT_DELIVERY` (`runs/{run_id}/deliveries/export`) e opt-in `"async": true` em `protected-apps/{app_id}/start` e `restart` (`PROTECTED_APP_START` / `PROTECTED_APP_RESTART`).
      - `T5`: `DEPENDENCY_PREPARE`, `DEPENDENCY_BUILD`, `DEPENDENCY_RUN_ARTIFACT`.

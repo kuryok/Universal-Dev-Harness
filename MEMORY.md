@@ -1,6 +1,6 @@
 # UDH — retomada curta
 
-Atualizado: 08/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e conferir Git. Memória não aprova requisitos nem substitui evidências.
+Atualizado em 10/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e conferir Git. Memória não aprova requisitos nem substitui evidências.
 
 ## Estado confirmado
 - **Fases A (`bfd6f0f`) e B (`c8ef041`) integradas em `main`:** raiz limpa, `pyproject.toml`/`bin/udh`/`scripts/dev.py` e `udh/` modularizado em 4 entrypoints + 9 subpacotes (`0` shims, `17/17` estrutura, `427/427`, `50/50` ATs, R2/F-02 `PASS` `0/0/0`; [resumo Fase B](openspec/changes/udh-domain-modularization/verification-summary.json)).
@@ -9,7 +9,8 @@ Atualizado: 08/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e confe
 - Governança em [openspec/project.md](openspec/project.md) (`bootstrap/slice1/` congelado, resumos `<= 32 KiB`, 1 branch por change).
 
 ## Próximo passo
-- `main` verde pós-Change 9 ([proposal.md](openspec/changes/core-api-hardening-jobs-and-providers/proposal.md), [tasks.md](openspec/changes/core-api-hardening-jobs-and-providers/tasks.md)); próximo passo: Change 10+ (`frontend/` em worktree dedicada ou exposição HTTP dos Changes 5–8).
+- Branch `feat/change10-http-api-full-backend-exposure`. T1 (`f6cb1b7`) verificada: `19/19` estrutura, `466/466` complementares (`0` skips), R2/F-02 `PASS`. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
+- T2 (`e3c2a15`): implementada após aprovação humana, com `19/19` estrutura e `64` focados aprovados (`1` skip do Pi real). Retomar a suíte completa e o R2/F-02 de código onde o Podman rootless consiga usar as imagens OCI. [Delta T2](openspec/changes/http-api-full-backend-exposure/t2-discovery-and-spec-validation.md)
 
 ## Cuidados
 - No Windows com WSL2, rodar testes em clone LF dentro do ext4 (`/tmp`) — `core.autocrlf` CRLF no NTFS quebra digests/selos `v1` e sockets UDS.

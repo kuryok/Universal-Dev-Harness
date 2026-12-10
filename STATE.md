@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Atualizado: 08/12/2026. **Change 9 (`core-api-hardening-jobs-and-providers`, candidato `14e21e5`) integrado em `main`** (após Changes 1–8, `e2e-integration-fixes`, Fases A/B e `5b95425`).
+10/12/2026. **Change 10** na branch `feat/change10-http-api-full-backend-exposure`: T1 verificada, T2 candidata em `e3c2a15`. Change 9 (`14e21e5`) está em `main`.
 
 Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativo: [baseline](docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) + [openspec/project.md](openspec/project.md); [v2.5.1](docs/architecture/UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é nota derivada; estrutura em [REPO-STRUCTURE.md](docs/architecture/REPO-STRUCTURE.md).
 
@@ -14,14 +14,16 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Pendente
 
-- **Futuro produto:** Change 10+ (`frontend/` em worktree dedicada ou exposição HTTP dos Changes 5–8), `UX-04`, `Codex`, interop `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` e instalador. Ainda não é MVP liberável completo.
+- **Futuro produto:** concluir exposição HTTP dos Changes 5–8, depois tratar `frontend/` em worktree dedicada, `UX-04`, `Codex`, interop `WSL2` (`B1.1b`), `Chromium/Chrome`, `Memorix`, `Judge` e instalador. Ainda não é MVP liberável completo.
 
 ## Próxima tarefa
 
-Iniciar próximo change (Change 10+: `frontend/` em worktree dedicada ou exposição HTTP dos fluxos dos Changes 5–8) a partir de `main` verde.
+Revalidar o [candidato T2](openspec/changes/http-api-full-backend-exposure/tasks.md) em ambiente com Podman rootless operacional e imagens OCI disponíveis, depois concluir o R2/F-02 de código.
 
 ## Verificação
 
+- **Change 10 T2:** OpenAPI `0.10.0-t2` (`42` rotas / `46` operações), descoberta guiada e diagnóstico OpenSpec em jobs `202`. `19/19` estrutura e `64` focados aprovados (`1` skip, Pi real). Suíte completa e POCs bloqueadas pelo Podman rootless. R2/F-02 documental `PASS`, revisão preliminar sem bloqueantes ou maiores.
+- **Change 10 T1 (`f6cb1b7`):** `19/19` estrutura, `56/56` focados e `466/466` complementares (`0` skips), R2/F-02 `PASS`. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
 - **Change 9 integrado em `main` (`14e21e5`, Debian 13 nativo):** `18/18` estrutura (`1,798 s`), `458/458` (`0` skips, `232,518 s`), `doctor --conformance` `READY`, `4/4` POCs (`24,381 s`), `50/50` ATs (`0` infra, `407,48 s`), R2/F-02 `PASS` (`0/0/0`). [Resumo](openspec/changes/core-api-hardening-jobs-and-providers/verification-summary.json)
 - **T1–T3 anteriores na branch (`fb20919`, `52bc9d1`+`aec4936`, `081692d`+`5038e71`):** endurecimento HTTP/CLI `v13`, jobs `202` e cofre `B1.5` (`440/440`, `451/451`, `458/458` `0` skips, R2/F-02 `PASS`).
 - **Correções Gateway/OpenCode (`5b95425`, Debian 13 nativo):** clamp de tokens e `tool_error_count`; `427/427` (`0` skips), `doctor --conformance` `READY`, `4/4` POCs, `50/50` ATs (`0` infra), R2/F-02 `PASS` (`0/0/0`) e teste live HEL 0.1.3.

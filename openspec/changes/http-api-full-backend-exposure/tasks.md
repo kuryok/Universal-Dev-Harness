@@ -20,8 +20,12 @@
   - [x] Executar `scripts/dev.py structure` (`19/19 OK`), suíte focada (`56/56 OK`, `0` skips), suíte complementar completa (`466/466 OK`, `0` skips, `232,318s` com `UDH_TEST_OPENSPEC` + `UDH_TEST_DISCOVERY_PI=1`) e revisão independente de código **R2/F-02 `PASS` (`0 BLOCKER, 0 MAJOR`, `1 MINOR` não bloqueante)** sobre `f6cb1b7`.
 
 - [ ] **T2 — Descoberta `DISC-01` (`FE-13`), validação de snapshot OpenSpec (`FE-14`) e OpenAPI `0.10.0-t2` (`C10-02`):**
-  - [ ] Redigir e aprovar delta `t2-discovery-and-spec-validation.md` (R2/F-02 documental `PASS` e aprovação humana).
-  - [ ] Implementar `DiscoveryFlow.list_sessions` (leitura de `discovery_sessions` sem alterar schema SQLite), guarda portátil para `resource`/`O_DIRECTORY`, `udh/web/routes_discovery.py`, jobs `DISCOVERY_ROUND` / `DISCOVERY_DRAFT` / `DISCOVERY_HANDOFF` (`202 Accepted`), rotas `/api/discovery/sessions*` + `POST /api/specs/validate`, atualizar `contracts/udh-api.openapi.json` (`0.10.0-t2`), escrever testes focados 100% offline e concluir verificação + R2/F-02 `PASS`.
+  - [x] Redigir e ajustar o [delta T2](t2-discovery-and-spec-validation.md) e registrar a revalidação documental R2/F-02 `PASS` em 10/12/2026 (`0 BLOCKER`, `0 MAJOR`).
+  - [x] Registrar aprovação humana explícita do delta revisado (10/12/2026).
+  - [x] Implementar a listagem de sessões, as guardas portáteis, as rotas de descoberta e diagnóstico, os quatro jobs `202` e o OpenAPI `0.10.0-t2` no candidato `e3c2a15`.
+  - [x] Verificar estrutura (`19/19` em cópia limpa), paridade OpenAPI (`42` rotas / `46` operações) e suíte focada (`64` aprovados, `1` skip do Pi real). Diagnóstico e handoff exercitados com OpenSpec real. Revisão de código preliminar sem achados bloqueantes ou maiores após as correções.
+  - [ ] Reexecutar o gate completo com Podman rootless e concluir R2/F-02 formal de código. O ambiente atual nega `newuidmap`; `conformance` deu `NOT_READY`, as POCs pararam na primeira imagem indisponível e os 50 ATs selados não foram executados.
+    - Comparação offline no mesmo ambiente: `e3c2a15` executou `481` testes (`440` aprovados, `5` falhas, `21` erros, `15` skips). Todas as falhas e erros também ocorreram na base `8c43d4b`. A corrida do teste da fila, observada na base, foi corrigida com sincronização e asserções preservadas.
 
 - [ ] **T3 — Planos, DAG, orquestração `F-05`, revisão `F-02` (`FE-14`–`FE-17`) e OpenAPI `0.10.0-t3` (`C10-03`):**
   - [ ] Redigir e aprovar delta `t3-plans-orchestration-and-review.md` (R2/F-02 documental `PASS` e aprovação humana).
