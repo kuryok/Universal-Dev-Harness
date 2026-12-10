@@ -18,11 +18,11 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Próxima tarefa
 
-Revalidar o [candidato T2](openspec/changes/http-api-full-backend-exposure/tasks.md) em ambiente com Podman rootless operacional e imagens OCI disponíveis, depois concluir o R2/F-02 de código.
+Executar os 50 aceites selados do [candidato T2](openspec/changes/http-api-full-backend-exposure/tasks.md) e concluir o R2/F-02 de código.
 
 ## Verificação
 
-- **Change 10 T2:** OpenAPI `0.10.0-t2` (`42` rotas / `46` operações), descoberta guiada e diagnóstico OpenSpec em jobs `202`. `19/19` estrutura e `64` focados aprovados (`1` skip, Pi real). Suíte completa e POCs bloqueadas pelo Podman rootless. R2/F-02 documental `PASS`, revisão preliminar sem bloqueantes ou maiores.
+- **Change 10 T2:** OpenAPI `0.10.0-t2` (`42` rotas / `46` operações). Digest original do Pi restaurado. `19/19` estrutura, `481/481` complementares (`0` skips), preflight `READY`, `4/4` POCs. R2/F-02 documental `PASS`.
 - **Change 10 T1 (`f6cb1b7`):** `19/19` estrutura, `56/56` focados e `466/466` complementares (`0` skips), R2/F-02 `PASS`. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
 - **Change 9 integrado em `main` (`14e21e5`, Debian 13 nativo):** `18/18` estrutura (`1,798 s`), `458/458` (`0` skips, `232,518 s`), `doctor --conformance` `READY`, `4/4` POCs (`24,381 s`), `50/50` ATs (`0` infra, `407,48 s`), R2/F-02 `PASS` (`0/0/0`). [Resumo](openspec/changes/core-api-hardening-jobs-and-providers/verification-summary.json)
 - **T1–T3 anteriores na branch (`fb20919`, `52bc9d1`+`aec4936`, `081692d`+`5038e71`):** endurecimento HTTP/CLI `v13`, jobs `202` e cofre `B1.5` (`440/440`, `451/451`, `458/458` `0` skips, R2/F-02 `PASS`).

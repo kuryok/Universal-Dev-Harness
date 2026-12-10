@@ -10,7 +10,7 @@ Atualizado em 10/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e con
 
 ## Próximo passo
 - Branch `feat/change10-http-api-full-backend-exposure`. T1 (`f6cb1b7`) verificada: `19/19` estrutura, `466/466` complementares (`0` skips), R2/F-02 `PASS`. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
-- T2 (`e3c2a15`): implementada após aprovação humana, com `19/19` estrutura e `64` focados aprovados (`1` skip do Pi real). Retomar a suíte completa e o R2/F-02 de código onde o Podman rootless consiga usar as imagens OCI. [Delta T2](openspec/changes/http-api-full-backend-exposure/t2-discovery-and-spec-validation.md)
+- T2 (`e3c2a15`): digest original do Pi restaurado via tag local. Preflight `READY`, `4/4` POCs e `481/481` complementares (`0` skips). Retomar nos 50 aceites selados e no R2/F-02 formal. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
 
 ## Cuidados
 - No Windows com WSL2, rodar testes em clone LF dentro do ext4 (`/tmp`) — `core.autocrlf` CRLF no NTFS quebra digests/selos `v1` e sockets UDS.
