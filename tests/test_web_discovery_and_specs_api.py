@@ -1,0 +1,376 @@
+"""Cobre a descoberta e a validação OpenSpec pela entrada HTTP, sem rede externa."""
+
+from hashlib import sha256
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Event
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+from tests.test_discovery_flow import DRAFT, GAP, SKILL
+from tests.test_openapi_contract import OPENAPI_PATH, _assert_matches_schema, _load_json_strict
+from udh.core.domain import CoreError
+from udh.core.service import CoreService
+from udh.core.store import SQLiteStore
+from udh.core.trust_store import TrustStore
+from udh.discovery.discovery_flow import DiscoveryConfig
+from udh.discovery.spec_handoff import _CLIError, snapshot_digest
+from udh.execution.providers import ProviderVaultError
+from udh.web.server import GuidedWebServer, _GuidedRequestHandler
+
+SESSIONS = '/api/discovery/sessions'
+TERMINAL = {'FAILED', 'SUCCEEDED', 'CANCELLED'}
+
+
+class _MemoryHandler(_GuidedRequestHandler):
+    def setup(self):
+        self.rfile = BytesIO(self.request)
+        self.wfile = BytesIO()
+
+    def finish(self):
+        self.response = self.wfile.getvalue()
+        self.rfile.close()
+        self.wfile.close()
+
+
+class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.trust = TrustStore(self.root / 'trust')
+        self.core = CoreService(SQLiteStore(self.root / 'state.db'))
+        self.core.initialize(schema_version=13)
+        self.cli = self.root / 'tools' / 'openspec'
+        self.config = DiscoveryConfig(SKILL, 11434, 'test-model', self.trust, self.cli, self.cli.parent)
+        self.app = self.make_server(openspec_cli_path=self.cli, discovery_config=self.config)
+        self.contract = _load_json_strict(OPENAPI_PATH)
+
+    def make_server(self, **kwargs):
+        app = GuidedWebServer(core_service=self.core, trust_store=self.trust, port=8000, **kwargs)
+        self.addCleanup(app.stop)
+        return app
+
+    def send(self, method, route, body=None, *, token=True, app=None):
+        app = self.app if app is None else app
+        host = f'127.0.0.1:{app.port}'
+        raw = b'' if body is None else body if isinstance(body, bytes) else json.dumps(body).encode()
+        auth = f'X-UDH-Token: {app.session_token}\r\n' if token else ''
+        headers = (f'{method} {route} HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\n'
+                   f'Sec-Fetch-Site: same-origin\r\n{auth}Content-Length: {len(raw)}\r\n'
+                   'Connection: close\r\n\r\n')
+        handler = _MemoryHandler(headers.encode() + raw, ('127.0.0.1', 41234), SimpleNamespace(app=app))
+        metadata, _, payload = handler.response.partition(b'\r\n\r\n')
+        return int(metadata.split()[1]), json.loads(payload)
+
+    def request(self, method, path, body=None, *, status=200, schema=None, **kwargs):
+        actual, result = self.send(method, path, body, **kwargs)
+        self.assertEqual(actual, status, result)
+        if schema is not None:
+            _assert_matches_schema(self, self.contract, result, self.contract['components']['schemas'][schema])
+        return result
+
+    def create(self):
+        return self.request('POST', SESSIONS, {'change_id': 'sample', 'idea': 'Restaurar tela.'},
+                            status=201, schema='DiscoverySessionResponse')['session']
+
+    def job(self, route, body):
+        return self.request('POST', route, body, status=202, schema='JobResponse')['job']
+
+    def terminal(self, job, *, app=None, timeout=3):
+        app = self.app if app is None else app
+        with app.job_manager._cond:
+            done = app.job_manager._cond.wait_for(
+                lambda: app.job_manager.get_job(job['job_id'])['status'] in TERMINAL, timeout=timeout)
+        self.assertTrue(done, job)
+        return self.request('GET', '/api/jobs/' + job['job_id'], schema='JobResponse', app=app)['job']
+
+    @staticmethod
+    def validation_body(request_id='diagnose'):
+        artifacts = {**DRAFT, 'specs': DRAFT['specs'].copy()}
+        encoded = {'proposal': artifacts['proposal'].encode(), 'tasks': artifacts['tasks'].encode(),
+                   'specs': {key: value.encode() for key, value in artifacts['specs'].items()}}
+        return {'request_id': request_id, 'change_id': 'sample', 'revision': 'r4',
+                'expected_snapshot_sha256': snapshot_digest('sample', encoded), 'artifacts': artifacts}
+
+    @staticmethod
+    def cli_success(command, **_kwargs):
+        if command[1] == '--version':
+            return 0, b'2.1.1'
+        if command[-1] == '--help':
+            return 0, b'  --strict\n'
+        return 0, b'{"items":[{"type":"change","id":"sample","valid":true}]}'
+
+    def test_missing_session_in_worker_and_replay_precedence_across_routes(self):
+        session_id = str(uuid4())
+        path = f'{SESSIONS}/{session_id}/discover'
+        body = {'request_id': 'missing', 'expected_revision': 0}
+        initial = self.job(path, body)
+        terminal = self.terminal(initial)
+        self.assertEqual(terminal['error']['reason_code'], 'DISCOVERY_SESSION_NOT_FOUND')
+        replay = self.request('POST', '/api/jobs',
+                              {'kind': 'DISCOVERY_ROUND', 'request_id': 'missing',
+                               'payload': {'session_id': session_id, 'expected_revision': 0}}, status=202)
+        self.assertEqual(replay['job']['job_id'], initial['job_id'])
+        conflict = self.request('POST', f'{SESSIONS}/{uuid4()}/discover', body, status=409)
+        self.assertEqual(conflict['reason_code'], 'STATE_CONFLICT')
+        self.request('GET', f'{SESSIONS}/{session_id}', status=404)
+
+    def pending_draft(self):
+        session = self.create()
+        base = f"{SESSIONS}/{session['session_id']}"
+        self.request('GET', SESSIONS + '?status=DISCOVERY&limit=1', schema='DiscoverySessionListResponse')
+        replies = [SimpleNamespace(ok=True, assistant_text=json.dumps(doc)) for doc in
+                   ({'gaps': [GAP]}, DRAFT)]
+        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), patch(
+                'udh.discovery.discovery_flow.PiAdapter.run', side_effect=replies):
+            result = self.terminal(self.job(base + '/discover', {'expected_revision': 0, 'request_id': 'round'}))
+            session = result['result']['session']
+            answer = 'Restaurar a última tela.'
+            session = self.request('POST', base + '/answers', {
+                'expected_revision': session['revision'], 'gap_id': GAP['id'], 'answer': answer})['session']
+            session = self.request('POST', base + '/confirm', {
+                'expected_revision': session['revision'], 'gap_id': GAP['id'],
+                'answer_sha256': sha256(answer.encode()).hexdigest()})['session']
+            result = self.terminal(self.job(base + '/draft', {
+                'expected_revision': session['revision'], 'request_id': 'draft'}))
+            session = result['result']['session']
+        self.assertEqual(session['status'], 'DRAFT')
+        return base, session
+
+    def test_http_discovery_cycle_requires_explicit_approval_after_diagnostic(self):
+        base, session = self.pending_draft()
+        self.request('GET', base, schema='DiscoverySessionResponse')
+        with patch('udh.discovery.spec_handoff._invoke', side_effect=self.cli_success):
+            validated = self.terminal(self.job('/api/specs/validate', self.validation_body()))
+            self.assertTrue(validated['result']['valid'], validated)
+            self.assertEqual(self.request('GET', base)['session'], session)
+            denied = self.terminal(self.job(base + '/handoff', {
+                'expected_revision': session['revision'], 'request_id': 'denied'}))
+            self.assertEqual(denied['error']['reason_code'], 'STATE_CONFLICT')
+            approved = self.request('POST', base + '/approve', {'expected_revision': session['revision'],
+                                    'snapshot_sha256': session['snapshot_sha256'],
+                                    'approval_ref': 'revisão humana'})['session']
+            ready = self.terminal(self.job(base + '/handoff', {
+                'expected_revision': approved['revision'], 'request_id': 'accepted'}))
+        self.assertEqual(ready['result']['session']['status'], 'SPEC_READY')
+        _assert_matches_schema(self, self.contract, ready['result'], self.contract['components']['schemas'][
+            'DiscoverySessionResponse'])
+        self.assertTrue(self.request('GET', '/api/events?since_seq=0')['events'])
+
+    def test_diagnostic_is_bounded_and_idempotent_and_reports_negative_results(self):
+        self.app.job_manager.max_workers = 1
+        self.app.job_manager.max_queued = 1
+        entered, release = Event(), Event()
+        self.addCleanup(release.set)
+
+        def slow(command, **kwargs):
+            if command[1] == '--version':
+                entered.set()
+                self.assertTrue(release.wait(3))
+            return self.cli_success(command, **kwargs)
+
+        body = self.validation_body()
+        with patch('udh.discovery.spec_handoff._invoke', side_effect=slow):
+            job = self.job('/api/specs/validate', body)
+            self.assertTrue(entered.wait(3))
+            replay = self.request('POST', '/api/specs/validate', body, status=202)
+            self.assertEqual(replay['job']['job_id'], job['job_id'])
+            self.request('POST', '/api/specs/validate', {**body, 'revision': 'r5'}, status=409)
+            queued = self.request('POST', '/api/specs/validate', self.validation_body('queued'), status=202)['job']
+            self.request('POST', '/api/specs/validate', self.validation_body('queue-full'), status=503)
+            self.request('POST', '/api/jobs/' + queued['job_id'] + '/cancel')
+            release.set()
+            self.assertTrue(self.terminal(job)['result']['valid'])
+        with patch('udh.discovery.spec_handoff._invoke') as invoke:
+            result = self.terminal(self.job('/api/specs/validate', {
+                **self.validation_body('mismatch'), 'expected_snapshot_sha256': '0' * 64}))
+            invoke.assert_not_called()
+        self.assertEqual(result['result']['code'], 'SNAPSHOT_DIGEST_MISMATCH')
+        for code in ('CLI_MISSING', 'CLI_TIMEOUT'):
+            with self.subTest(code=code), patch('udh.discovery.spec_handoff._invoke', side_effect=_CLIError(code)):
+                result = self.terminal(self.job('/api/specs/validate', self.validation_body(code)))
+                self.assertFalse(result['result']['valid'])
+                self.assertEqual(result['result']['code'], code)
+        self.request('POST', '/api/jobs', {'kind': 'SPEC_VALIDATE', 'request_id': 'generic'}, status=400)
+
+    def test_utf8_parsing_and_body_limits_fail_before_mutation(self):
+        session = self.create()
+        base = f"{SESSIONS}/{session['session_id']}"
+        for route, body, code in (
+            (SESSIONS, {'change_id': 'sample', 'idea': '\ud800'}, 'CORE_CONTRACT_ERROR'),
+            (SESSIONS, {'\ud800': 'value'}, 'CORE_CONTRACT_ERROR'),
+            (SESSIONS, br'{"\ud800":1,"\ud800":2}', 'INVALID_JSON'),
+            ('/api/specs/validate', br'{"artifacts":{"\ud800":1,"\ud800":2}}', 'INVALID_JSON'),
+            ('/api/specs/validate', {**self.validation_body(), 'artifacts': {'specs': {'\ud800': ''}}},
+             'SPEC_SNAPSHOT_INVALID'),
+            ('/api/jobs', {'kind': 'DISCOVERY_ROUND', 'request_id': '\ud800'}, 'CORE_CONTRACT_ERROR'),
+            ('/api/jobs', {'kind': 'DISCOVERY_ROUND', 'payload': {'\ud800': 1}}, 'CORE_CONTRACT_ERROR'),
+            (base + '/approve', {'expected_revision': 0, 'snapshot_sha256': '0' * 64, 'approval_ref': '\ud800'},
+             'CORE_CONTRACT_ERROR'),
+            (SESSIONS, b'{"extra":' + b'[' * 2000 + b'0' + b']' * 2000 + b'}', 'INVALID_JSON'),
+        ):
+            with self.subTest(route=route, code=code, case=repr(body)[:60]):
+                self.assertEqual(self.request('POST', route, body, status=400)['reason_code'], code)
+        for route in (SESSIONS, '/api/specs/validate', *(base + '/' + action for action in
+                     ('discover', 'draft', 'handoff', 'answers', 'confirm', 'approve'))):
+            self.assertEqual(self.request('POST', route, b' ' * (256 * 1024 + 1), status=413)['reason_code'],
+                             'PAYLOAD_TOO_LARGE')
+        self.assertEqual(self.request('GET', base)['session'], session)
+        self.assertFalse(self.request('GET', '/api/jobs')['jobs'])
+        self.request('GET', SESSIONS, status=401, token=False)
+
+    def test_unconfigured_and_protected_paths(self):
+        app = self.make_server()
+        self.assertEqual(self.request('GET', SESSIONS, app=app, status=409)['reason_code'], 'DISCOVERY_UNCONFIGURED')
+        self.assertEqual(self.request('POST', '/api/specs/validate', self.validation_body(), app=app, status=409)[
+            'reason_code'], 'OPENSPEC_CLI_UNCONFIGURED')
+        self.cli.parent.mkdir()
+        target = self.cli.parent / 'script'
+        target.touch()
+        self.cli.symlink_to(target.name)
+        configured = self.make_server(openspec_cli_path=self.cli)
+        self.assertEqual(configured.openspec_cli_path, target)
+        self.assertEqual(configured.openspec_node_dir, self.cli.parent)
+        self.cli.unlink()
+        self.cli.symlink_to(self.root / 'elsewhere')
+        self.assertTrue(configured.openspec_guard())
+        self.assertEqual(configured.openspec_cli_path, target)
+        target.unlink()
+        target.symlink_to(self.root / 'elsewhere')
+        self.assertFalse(configured.openspec_guard())
+        self.trust.root.mkdir(exist_ok=True)
+        protected = self.trust.root / 'link'
+        protected.symlink_to(self.cli.parent / 'plain')
+        with self.assertRaises(CoreError):
+            self.make_server(openspec_cli_path=protected, openspec_node_dir=self.cli.parent)
+        alias = self.root / 'alias'
+        alias.symlink_to(self.cli.parent, target_is_directory=True)
+        with self.assertRaises(CoreError):
+            self.make_server(openspec_cli_path=alias / 'openspec')
+        with self.assertRaises(CoreError):
+            self.make_server(openspec_cli_path=self.cli, openspec_node_dir=alias)
+
+    def test_guard_checks_paths_between_subprocesses_for_both_kinds(self):
+        base, session = self.pending_draft()
+        approved = self.request('POST', base + '/approve', {'expected_revision': session['revision'],
+                                'snapshot_sha256': session['snapshot_sha256'],
+                                'approval_ref': 'revisão humana'})['session']
+        self.cli.parent.mkdir()
+
+        def switch_during_version(command, **kwargs):
+            self.assertEqual(command[1], '--version')
+            self.cli.unlink()
+            self.cli.symlink_to(self.root / 'substituto')
+            return self.cli_success(command, **kwargs)
+
+        for route, body in (
+            ('/api/specs/validate', self.validation_body()),
+            (base + '/handoff', {'expected_revision': approved['revision'], 'request_id': 'changed-cli'}),
+        ):
+            with self.subTest(route=route):
+                self.cli.touch()
+                with patch('udh.discovery.spec_handoff._invoke', side_effect=switch_during_version) as invoke:
+                    job = self.terminal(self.job(route, body))
+                self.assertEqual(invoke.call_count, 1)
+                if route.endswith('/handoff'):
+                    self.assertEqual(job['status'], 'FAILED')
+                    self.assertEqual(job['error']['reason_code'], 'DISCOVERY_FLOW_ERROR')
+                    self.assertEqual(self.request('GET', base)['session'], approved)
+                else:
+                    self.assertEqual(job['result']['code'], 'CLI_INCOMPATIBLE')
+                self.cli.unlink()
+
+    def test_known_private_values_are_not_echoed(self):
+        base = f"{SESSIONS}/{self.create()['session_id']}"
+        for private in (self.app.session_token, str(self.trust.root), str(self.cli)):
+            result = self.request('POST', base + '/discover', {
+                'expected_revision': 0, 'request_id': private}, status=400)
+            self.assertNotIn(private, json.dumps(result))
+        self.assertFalse(self.request('GET', '/api/jobs')['jobs'])
+
+        result = self.request('POST', '/api/jobs', {'kind': 'DISCOVERY_ROUND', str(self.trust.root): True},
+                              status=400)
+        self.assertNotIn(str(self.trust.root), json.dumps(result))
+
+    def test_agent_output_with_private_path_is_rejected_before_session_update(self):
+        session = self.create()
+        base = f"{SESSIONS}/{session['session_id']}"
+        proposal = {'gaps': [{**GAP, 'question': str(self.trust.root)}]}
+        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), patch(
+                'udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+                    ok=True, assistant_text=json.dumps(proposal))):
+            result = self.terminal(self.job(base + '/discover', {'request_id': 'private', 'expected_revision': 0}))
+        self.assertEqual(result['status'], 'FAILED')
+        self.assertNotIn(str(self.trust.root), json.dumps(result))
+        stored = self.app.discovery_flow.show(session['session_id'])
+        self.assertEqual(stored['discovery_attempts'], 1)
+        self.assertEqual(stored['rounds'], 0)
+        self.assertEqual(stored['open_gaps'], [])
+
+    def test_invalid_agent_proposal_has_its_own_job_reason(self):
+        session = self.create()
+        path = f"{SESSIONS}/{session['session_id']}/discover"
+        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), patch(
+                'udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+                    ok=True, assistant_text='{"gaps":[{"id":"incompleta"}]}')):
+            result = self.terminal(self.job(path, {'request_id': 'invalid-proposal', 'expected_revision': 0}))
+        self.assertEqual(result['status'], 'FAILED')
+        self.assertEqual(result['error']['reason_code'], 'DISCOVERY_PROPOSAL_INVALID')
+
+    def test_gateway_rate_limit_becomes_a_sanitized_failed_job(self):
+        session = self.create()
+        base = f"{SESSIONS}/{session['session_id']}"
+
+        def interrupted(*, gateway, **_kwargs):
+            path = gateway.config.audit_path
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('{"verdict":"provider_http_429"}\n', encoding='utf-8')
+            return SimpleNamespace(ok=False, reason_code='AGENT_STREAM_INTERRUPTED')
+
+        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), patch(
+                'udh.discovery.discovery_flow.PiAdapter.run', side_effect=interrupted):
+            result = self.terminal(self.job(base + '/discover', {'request_id': 'rate-limit', 'expected_revision': 0}))
+        self.assertEqual(result['status'], 'FAILED')
+        self.assertEqual(result['error']['reason_code'], 'DISCOVERY_FLOW_ERROR')
+        self.assertNotIn(str(self.trust.root), json.dumps(result))
+        self.assertEqual(self.request('GET', base)['session']['rounds'], 0)
+
+    def test_vault_errors_keep_reason_but_hide_internal_message(self):
+        def failed_vault():
+            raise ProviderVaultError(f'Caminho protegido: {self.trust.root}', reason_code='PROVIDER_VAULT_UNSAFE')
+
+        config = DiscoveryConfig.for_opencode_zen_free(
+            skill_path=SKILL, model='demo-free', trust_store=self.trust, cli_path=self.cli,
+            node_dir=self.cli.parent, secret_resolver=failed_vault)
+        app = self.make_server(discovery_config=config)
+        session = self.request('POST', SESSIONS, {'change_id': 'sample', 'idea': 'Uma ideia.'},
+                               app=app, status=201)['session']
+        job = self.request('POST', f"{SESSIONS}/{session['session_id']}/discover", {
+            'expected_revision': 0, 'request_id': 'vault-test'}, app=app, status=202)['job']
+        result = self.terminal(job, app=app)
+        self.assertEqual(result['error']['reason_code'], 'PROVIDER_VAULT_UNSAFE')
+        self.assertNotIn(str(self.trust.root), json.dumps(result))
+
+    @unittest.skipUnless(os.environ.get('UDH_TEST_OPENSPEC'), 'CLI OpenSpec real não configurada')
+    def test_real_openspec_diagnostic_worker(self):
+        cli = Path(os.environ['UDH_TEST_OPENSPEC'])
+        app = self.make_server(openspec_cli_path=cli)
+        job = self.request('POST', '/api/specs/validate', self.validation_body(), app=app, status=202)['job']
+        result = self.terminal(job, app=app, timeout=50)
+        self.assertEqual(result['result']['code'], 'VALIDATED', result)
+        base, session = self.pending_draft()
+        handoff_config = DiscoveryConfig(SKILL, 11434, 'test-model', self.trust, cli, cli.parent)
+        handoff_app = self.make_server(discovery_config=handoff_config)
+        session = self.request('POST', base + '/approve', {'expected_revision': session['revision'],
+                               'snapshot_sha256': session['snapshot_sha256'], 'approval_ref': 'revisão humana'},
+                               app=handoff_app)['session']
+        job = self.request('POST', base + '/handoff', {'expected_revision': session['revision'],
+                           'request_id': 'real-handoff'}, app=handoff_app, status=202)['job']
+        result = self.terminal(job, app=handoff_app, timeout=50)
+        self.assertEqual(result['result']['session']['status'], 'SPEC_READY', result)

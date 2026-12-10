@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Universal Dev Harness Core HTTP API",
-    "version": "0.10.0-t1",
-    "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (Change 10 T1). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
+    "version": "0.10.0-t2",
+    "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (Change 10 T2). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
   },
   "servers": [
     {
@@ -1639,6 +1639,361 @@
           "503": { "$ref": "#/components/responses/ServiceUnavailable" }
         }
       }
+    },
+    "/api/discovery/sessions": {
+      "get": {
+        "operationId": "listDiscoverySessions",
+        "summary": "Lista resumos de sessões de descoberta.",
+        "parameters": [
+          {
+            "name": "change_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {"$ref": "#/components/schemas/DiscoveryStatus"}
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807, "default": 0}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista resumos de sessões de descoberta.",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/DiscoverySessionListResponse"}}
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "405": {"$ref": "#/components/responses/MethodNotAllowed"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "421": {"$ref": "#/components/responses/Misdirected"}
+        }
+      },
+      "post": {
+        "operationId": "createDiscoverySession",
+        "summary": "Cria uma sessão de descoberta.",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DiscoveryCreateRequest"}}}
+        },
+        "responses": {
+          "201": {
+            "description": "Cria uma sessão de descoberta.",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/DiscoverySessionResponse"}}
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "405": {"$ref": "#/components/responses/MethodNotAllowed"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "413": {"$ref": "#/components/responses/PayloadTooLarge"},
+          "421": {"$ref": "#/components/responses/Misdirected"}
+        }
+      }
+    },
+    "/api/discovery/sessions/{session_id}": {
+      "parameters": [
+        {
+          "name": "session_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getDiscoverySession",
+        "summary": "Consulta uma sessão de descoberta.",
+        "responses": {
+          "200": {
+            "description": "Consulta uma sessão de descoberta.",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/DiscoverySessionResponse"}}
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "405": {"$ref": "#/components/responses/MethodNotAllowed"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "421": {"$ref": "#/components/responses/Misdirected"}
+        }
+      }
+    },
+    "/api/discovery/sessions/{session_id}/discover": {
+      "parameters": [
+        {
+          "name": "session_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "startDiscoveryRound",
+        "summary": "Enfileira uma rodada de descoberta.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {"schema": {"$ref": "#/components/schemas/DiscoveryAsyncActionRequest"}}
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Enfileira uma rodada de descoberta.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/JobResponse"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "405": {"$ref": "#/components/responses/MethodNotAllowed"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "413": {"$ref": "#/components/responses/PayloadTooLarge"},
+          "421": {"$ref": "#/components/responses/Misdirected"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
+        }
+      }
+    },
+    "/api/discovery/sessions/{session_id}/answers": {
+      "parameters": [
+        {
+          "name": "session_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "recordDiscoveryAnswer",
+        "summary": "Registra resposta a uma lacuna.",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DiscoveryAnswerRequest"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "Registra resposta a uma lacuna.",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/DiscoverySessionResponse"}}
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "405": {"$ref": "#/components/responses/MethodNotAllowed"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "413": {"$ref": "#/components/responses/PayloadTooLarge"},
+          "421": {"$ref": "#/components/responses/Misdirected"}
+        }
+      }
+    },
+    "/api/discovery/sessions/{session_id}/confirm": {
+      "parameters": [
+        {
+          "name": "session_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "confirmDiscoveryGap",
+        "summary": "Confirma a resposta vigente de uma lacuna.",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DiscoveryConfirmRequest"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "Confirma a resposta vigente de uma lacuna.",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/DiscoverySessionResponse"}}
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "405": {"$ref": "#/components/responses/MethodNotAllowed"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "413": {"$ref": "#/components/responses/PayloadTooLarge"},
+          "421": {"$ref": "#/components/responses/Misdirected"}
+        }
+      }
+    },
+    "/api/discovery/sessions/{session_id}/draft": {
+      "parameters": [
+        {
+          "name": "session_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "startDiscoveryDraft",
+        "summary": "Enfileira a elaboração do rascunho.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {"schema": {"$ref": "#/components/schemas/DiscoveryAsyncActionRequest"}}
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Enfileira a elaboração do rascunho.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/JobResponse"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "405": {"$ref": "#/components/responses/MethodNotAllowed"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "413": {"$ref": "#/components/responses/PayloadTooLarge"},
+          "421": {"$ref": "#/components/responses/Misdirected"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
+        }
+      }
+    },
+    "/api/discovery/sessions/{session_id}/approve": {
+      "parameters": [
+        {
+          "name": "session_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "approveDiscoveryDraft",
+        "summary": "Registra a aprovação explícita do rascunho vigente.",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DiscoveryApproveRequest"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "Registra a aprovação explícita do rascunho vigente.",
+            "content": {
+              "application/json": {"schema": {"$ref": "#/components/schemas/DiscoverySessionResponse"}}
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "405": {"$ref": "#/components/responses/MethodNotAllowed"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "413": {"$ref": "#/components/responses/PayloadTooLarge"},
+          "421": {"$ref": "#/components/responses/Misdirected"}
+        }
+      }
+    },
+    "/api/discovery/sessions/{session_id}/handoff": {
+      "parameters": [
+        {
+          "name": "session_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "startDiscoveryHandoff",
+        "summary": "Enfileira o encaminhamento de um rascunho aprovado.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {"schema": {"$ref": "#/components/schemas/DiscoveryAsyncActionRequest"}}
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Enfileira o encaminhamento de um rascunho aprovado.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/JobResponse"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "405": {"$ref": "#/components/responses/MethodNotAllowed"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "413": {"$ref": "#/components/responses/PayloadTooLarge"},
+          "421": {"$ref": "#/components/responses/Misdirected"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
+        }
+      }
+    },
+    "/api/specs/validate": {
+      "post": {
+        "operationId": "validateSpecSnapshot",
+        "summary": "Enfileira diagnóstico de snapshot OpenSpec sem registrar aprovação ou transição.",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SpecValidateRequest"}}}
+        },
+        "responses": {
+          "202": {
+            "description": "Enfileira diagnóstico de snapshot OpenSpec sem registrar aprovação ou transição.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/JobResponse"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "405": {"$ref": "#/components/responses/MethodNotAllowed"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "413": {"$ref": "#/components/responses/PayloadTooLarge"},
+          "421": {"$ref": "#/components/responses/Misdirected"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
+        }
+      }
     }
   },
   "components": {
@@ -2326,7 +2681,16 @@
       },
       "JobKind": {
         "type": "string",
-        "enum": ["VERIFY_RUN", "SMOKE_RUN", "PREVIEW_START", "DOCTOR_CONFORMANCE"]
+        "enum": [
+          "VERIFY_RUN",
+          "SMOKE_RUN",
+          "PREVIEW_START",
+          "DOCTOR_CONFORMANCE",
+          "DISCOVERY_ROUND",
+          "DISCOVERY_DRAFT",
+          "DISCOVERY_HANDOFF",
+          "SPEC_VALIDATE"
+        ]
       },
       "JobEventType": {
         "type": "string",
@@ -2355,24 +2719,46 @@
           "error"
         ],
         "properties": {
-          "job_id": { "type": "string" },
-          "kind": { "$ref": "#/components/schemas/JobKind" },
-          "status": { "$ref": "#/components/schemas/JobStatus" },
-          "request_id": { "type": "string" },
-          "run_id": { "type": ["string", "null"] },
-          "cancel_requested": { "type": "boolean" },
-          "created_at": { "type": "string" },
-          "started_at": { "type": ["string", "null"] },
-          "finished_at": { "type": ["string", "null"] },
-          "result": { "type": ["object", "null"] },
-          "error": {
-            "anyOf": [
-              { "$ref": "#/components/schemas/ErrorEnvelope" },
-              { "type": "null" }
-            ]
-          }
+          "job_id": {"type": "string"},
+          "kind": {"$ref": "#/components/schemas/JobKind"},
+          "status": {"$ref": "#/components/schemas/JobStatus"},
+          "request_id": {"type": "string"},
+          "run_id": {"type": ["string", "null"]},
+          "cancel_requested": {"type": "boolean"},
+          "created_at": {"type": "string"},
+          "started_at": {"type": ["string", "null"]},
+          "finished_at": {"type": ["string", "null"]},
+          "result": {"type": ["object", "null"]},
+          "error": {"anyOf": [{"$ref": "#/components/schemas/ErrorEnvelope"}, {"type": "null"}]}
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": ["DISCOVERY_ROUND", "DISCOVERY_DRAFT", "DISCOVERY_HANDOFF"]
+                }
+              }
+            },
+            "then": {
+              "properties": {"run_id": {"type": "null"}},
+              "if": {"properties": {"status": {"const": "SUCCEEDED"}}},
+              "then": {"properties": {"result": {"$ref": "#/components/schemas/DiscoverySessionResponse"}}},
+              "else": {"properties": {"result": {"type": "null"}}}
+            }
+          },
+          {
+            "if": {"properties": {"kind": {"const": "SPEC_VALIDATE"}}},
+            "then": {
+              "properties": {"run_id": {"type": "null"}},
+              "if": {"properties": {"status": {"const": "SUCCEEDED"}}},
+              "then": {"properties": {"result": {"$ref": "#/components/schemas/SpecValidationResult"}}},
+              "else": {"properties": {"result": {"type": "null"}}}
+            }
+          }
+        ]
       },
       "JobResponse": {
         "type": "object",
@@ -2442,12 +2828,56 @@
         "type": "object",
         "required": ["kind", "request_id"],
         "properties": {
-          "kind": { "$ref": "#/components/schemas/JobKind" },
-          "request_id": { "type": "string", "minLength": 1, "maxLength": 256 },
-          "run_id": { "type": ["string", "null"] },
-          "payload": { "type": "object" }
+          "kind": {
+            "type": "string",
+            "enum": [
+              "VERIFY_RUN",
+              "SMOKE_RUN",
+              "PREVIEW_START",
+              "DOCTOR_CONFORMANCE",
+              "DISCOVERY_ROUND",
+              "DISCOVERY_DRAFT",
+              "DISCOVERY_HANDOFF"
+            ]
+          },
+          "request_id": {"type": "string", "minLength": 1, "maxLength": 256},
+          "run_id": {"type": ["string", "null"]},
+          "payload": {"type": "object"}
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "kind": {"type": "string", "enum": ["DISCOVERY_ROUND", "DISCOVERY_DRAFT", "DISCOVERY_HANDOFF"]}
+          }
+        },
+        "then": {
+          "required": ["payload"],
+          "properties": {
+            "request_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "allOf": [
+                {"pattern": "[^\t-\r\u001c-        -         　]"},
+                {"not": {"pattern": "[\r\n\u0000]"}}
+              ]
+            },
+            "run_id": {"type": "null"},
+            "payload": {
+              "type": "object",
+              "required": ["session_id", "expected_revision"],
+              "properties": {
+                "session_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+                },
+                "expected_revision": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807}
+              },
+              "additionalProperties": false
+            }
+          }
+        }
       },
       "DoctorConformanceRequest": {
         "type": "object",
@@ -2696,7 +3126,7 @@
           "worktree_snapshot_sha256": { "type": ["string", "null"] },
           "evidence_hashes": { "type": "array", "items": { "type": "string" } },
           "external_idempotency_keys": { "type": "array", "items": { "type": "string" } },
-          "unknown_pendencies": { "type": "array", "items": { "type": "string" } }
+          "unknown_pendencies": { "type": "array", "items": { "$ref": "#/components/schemas/UnknownCheckpointPendingItem" } }
         },
         "additionalProperties": false
       },
@@ -2728,7 +3158,7 @@
           "worktree_snapshot_sha256": { "type": ["string", "null"] },
           "evidence_hashes": { "type": "array", "items": { "type": "string" } },
           "external_idempotency_keys": { "type": "array", "items": { "type": "string" } },
-          "unknown_pendencies": { "type": "array", "items": { "type": "string" } },
+          "unknown_pendencies": { "type": "array", "items": { "$ref": "#/components/schemas/UnknownCheckpointPendingItem" } },
           "created_at": { "type": "string" },
           "schema_version": { "type": "integer" }
         },
@@ -3017,6 +3447,328 @@
           "skill": { "$ref": "#/components/schemas/LoadedSkill" }
         },
         "additionalProperties": false
+      },
+      "DiscoveryStatus": {"type": "string", "enum": ["DISCOVERY", "DRAFT", "SPEC_READY"]},
+      "DiscoveryGapImpact": {"type": "string", "enum": ["behavior", "data", "delivery", "cosmetic"]},
+      "DiscoveryGap": {
+        "type": "object",
+        "required": ["id", "impact", "reason", "question", "answer", "confirmed_answer_sha256"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1, "maxLength": 64},
+          "impact": {"$ref": "#/components/schemas/DiscoveryGapImpact"},
+          "reason": {"type": "string"},
+          "question": {"type": "string"},
+          "answer": {"anyOf": [{"type": "string", "maxLength": 1024}, {"type": "null"}]},
+          "confirmed_answer_sha256": {"anyOf": [{"type": "string", "pattern": "^[a-f0-9]{64}$"}, {"type": "null"}]}
+        },
+        "additionalProperties": false
+      },
+      "DiscoveryDraft": {
+        "type": "object",
+        "required": ["proposal", "tasks", "specs"],
+        "properties": {
+          "proposal": {"type": "string", "description": "Markdown com 1 a 65.536 bytes UTF-8."},
+          "tasks": {"type": "string", "description": "Markdown com 1 a 65.536 bytes UTF-8."},
+          "specs": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            },
+            "minProperties": 1,
+            "maxProperties": 16,
+            "additionalProperties": {"type": "string", "description": "Markdown com 1 a 65.536 bytes UTF-8."}
+          },
+          "design": {"type": "string", "description": "Markdown com 1 a 65.536 bytes UTF-8."}
+        },
+        "additionalProperties": false,
+        "description": "Total máximo de 262.144 bytes UTF-8 de Markdown, além do limite do corpo HTTP."
+      },
+      "DiscoveryApproval": {
+        "type": "object",
+        "required": ["ref", "revision", "sha256"],
+        "properties": {
+          "ref": {"type": "string", "maxLength": 256, "pattern": "[^\t-\r\u001c-        -         　]"},
+          "revision": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+        },
+        "additionalProperties": false
+      },
+      "DiscoveryHandoff": {
+        "type": "object",
+        "required": ["request_id", "requested_revision", "snapshot_sha256", "cli_version"],
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "allOf": [
+              {"pattern": "[^\t-\r\u001c-        -         　]"},
+              {"not": {"pattern": "[\r\n\u0000]"}}
+            ]
+          },
+          "requested_revision": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807},
+          "snapshot_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+          "cli_version": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+        },
+        "additionalProperties": false
+      },
+      "DiscoverySession": {
+        "type": "object",
+        "required": [
+          "session_id",
+          "change_id",
+          "revision",
+          "status",
+          "rounds",
+          "discovery_attempts",
+          "draft_attempts",
+          "ready_for_document_review",
+          "snapshot_sha256",
+          "open_gaps",
+          "draft",
+          "approval",
+          "handoff"
+        ],
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+          },
+          "change_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "revision": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807},
+          "status": {"$ref": "#/components/schemas/DiscoveryStatus"},
+          "rounds": {"type": "integer", "minimum": 0, "maximum": 3},
+          "discovery_attempts": {"type": "integer", "minimum": 0, "maximum": 3},
+          "draft_attempts": {"type": "integer", "minimum": 0, "maximum": 1},
+          "ready_for_document_review": {"type": "boolean"},
+          "snapshot_sha256": {"anyOf": [{"type": "string", "pattern": "^[a-f0-9]{64}$"}, {"type": "null"}]},
+          "open_gaps": {"type": "array", "items": {"$ref": "#/components/schemas/DiscoveryGap"}},
+          "draft": {"anyOf": [{"$ref": "#/components/schemas/DiscoveryDraft"}, {"type": "null"}]},
+          "approval": {"anyOf": [{"$ref": "#/components/schemas/DiscoveryApproval"}, {"type": "null"}]},
+          "handoff": {"anyOf": [{"$ref": "#/components/schemas/DiscoveryHandoff"}, {"type": "null"}]}
+        },
+        "additionalProperties": false
+      },
+      "DiscoverySessionSummary": {
+        "type": "object",
+        "required": [
+          "session_id",
+          "change_id",
+          "revision",
+          "status",
+          "rounds",
+          "discovery_attempts",
+          "draft_attempts",
+          "ready_for_document_review",
+          "snapshot_sha256",
+          "open_gaps_count",
+          "has_draft",
+          "has_approval",
+          "has_handoff"
+        ],
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+          },
+          "change_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "revision": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807},
+          "status": {"$ref": "#/components/schemas/DiscoveryStatus"},
+          "rounds": {"type": "integer", "minimum": 0, "maximum": 3},
+          "discovery_attempts": {"type": "integer", "minimum": 0, "maximum": 3},
+          "draft_attempts": {"type": "integer", "minimum": 0, "maximum": 1},
+          "ready_for_document_review": {"type": "boolean"},
+          "snapshot_sha256": {"anyOf": [{"type": "string", "pattern": "^[a-f0-9]{64}$"}, {"type": "null"}]},
+          "open_gaps_count": {"type": "integer", "minimum": 0, "maximum": 16},
+          "has_draft": {"type": "boolean"},
+          "has_approval": {"type": "boolean"},
+          "has_handoff": {"type": "boolean"}
+        },
+        "additionalProperties": false
+      },
+      "DiscoverySessionResponse": {
+        "type": "object",
+        "required": ["session"],
+        "properties": {"session": {"$ref": "#/components/schemas/DiscoverySession"}},
+        "additionalProperties": false
+      },
+      "DiscoverySessionListResponse": {
+        "type": "object",
+        "required": ["sessions", "total", "limit", "offset", "has_more"],
+        "properties": {
+          "sessions": {"type": "array", "items": {"$ref": "#/components/schemas/DiscoverySessionSummary"}},
+          "total": {"type": "integer", "minimum": 0},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 200},
+          "offset": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807},
+          "has_more": {"type": "boolean"}
+        },
+        "additionalProperties": false
+      },
+      "DiscoveryCreateRequest": {
+        "type": "object",
+        "required": ["change_id", "idea"],
+        "properties": {
+          "change_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "idea": {"type": "string", "pattern": "[^\t-\r\u001c-        -         　]"},
+          "context": {"type": "string", "default": ""}
+        },
+        "additionalProperties": false
+      },
+      "DiscoveryAsyncActionRequest": {
+        "type": "object",
+        "required": ["expected_revision", "request_id"],
+        "properties": {
+          "expected_revision": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807},
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "allOf": [
+              {"pattern": "[^\t-\r\u001c-        -         　]"},
+              {"not": {"pattern": "[\r\n\u0000]"}}
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "DiscoveryAnswerRequest": {
+        "type": "object",
+        "required": ["expected_revision", "gap_id", "answer"],
+        "properties": {
+          "expected_revision": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807},
+          "gap_id": {"type": "string", "minLength": 1, "maxLength": 64},
+          "answer": {"type": "string", "minLength": 1, "maxLength": 1024}
+        },
+        "additionalProperties": false
+      },
+      "DiscoveryConfirmRequest": {
+        "type": "object",
+        "required": ["expected_revision", "gap_id", "answer_sha256"],
+        "properties": {
+          "expected_revision": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807},
+          "gap_id": {"type": "string", "minLength": 1, "maxLength": 64},
+          "answer_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+        },
+        "additionalProperties": false
+      },
+      "DiscoveryApproveRequest": {
+        "type": "object",
+        "required": ["expected_revision", "snapshot_sha256", "approval_ref"],
+        "properties": {
+          "expected_revision": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807},
+          "snapshot_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+          "approval_ref": {"type": "string", "maxLength": 256, "pattern": "[^\t-\r\u001c-        -         　]"}
+        },
+        "additionalProperties": false
+      },
+      "SpecValidationCode": {
+        "type": "string",
+        "enum": [
+          "VALIDATED",
+          "VALIDATION_REJECTED",
+          "SNAPSHOT_DIGEST_MISMATCH",
+          "CLI_MISSING",
+          "CLI_INCOMPATIBLE",
+          "CLI_TIMEOUT",
+          "CLI_OUTPUT_LIMIT",
+          "CLI_OUTPUT_INVALID",
+          "SNAPSHOT_CHANGED"
+        ]
+      },
+      "SpecArtifactsRequest": {
+        "type": "object",
+        "required": ["proposal", "tasks", "specs"],
+        "properties": {
+          "proposal": {"type": "string", "description": "Markdown com 1 a 65.536 bytes UTF-8."},
+          "tasks": {"type": "string", "description": "Markdown com 1 a 65.536 bytes UTF-8."},
+          "specs": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            },
+            "minProperties": 1,
+            "maxProperties": 16,
+            "additionalProperties": {"type": "string", "description": "Markdown com 1 a 65.536 bytes UTF-8."}
+          },
+          "design": {"type": "string", "description": "Markdown com 1 a 65.536 bytes UTF-8."}
+        },
+        "additionalProperties": false,
+        "description": "Total máximo de 262.144 bytes UTF-8 de Markdown, além do limite do corpo HTTP."
+      },
+      "SpecValidateRequest": {
+        "type": "object",
+        "required": ["request_id", "change_id", "revision", "artifacts", "expected_snapshot_sha256"],
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "allOf": [
+              {"pattern": "[^\t-\r\u001c-        -         　]"},
+              {"not": {"pattern": "[\r\n\u0000]"}}
+            ]
+          },
+          "change_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "revision": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "artifacts": {"$ref": "#/components/schemas/SpecArtifactsRequest"},
+          "expected_snapshot_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+        },
+        "additionalProperties": false
+      },
+      "SpecValidationResult": {
+        "type": "object",
+        "required": ["change_id", "revision", "snapshot_sha256", "code", "cli_version", "valid"],
+        "properties": {
+          "change_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "revision": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "snapshot_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+          "code": {"$ref": "#/components/schemas/SpecValidationCode"},
+          "cli_version": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "valid": {"type": "boolean"}
+        },
+        "additionalProperties": false,
+        "if": {"properties": {"code": {"const": "VALIDATED"}}},
+        "then": {"properties": {"valid": {"const": true}}},
+        "else": {"properties": {"valid": {"const": false}}}
+      },
+      "UnknownCheckpointPendingItem": {
+        "anyOf": [
+          {"type": "string", "pattern": "[^\t-\r\u001c-        -         　]"},
+          {"type": "object", "minProperties": 1}
+        ]
       }
     }
   }

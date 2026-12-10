@@ -97,6 +97,12 @@ class SpecHandoffTests(unittest.TestCase):
         self.assertEqual(result.snapshot_sha256, snapshot_digest(CHANGE, artifacts()))
         self.assertEqual((result.change_id, result.revision), (CHANGE, REVISION))
 
+    def test_snapshot_validation_fails_closed_without_posix_guards(self):
+        with patch('udh.discovery.spec_handoff._POSIX_SNAPSHOT_SUPPORTED', False), patch(
+                'udh.discovery.spec_handoff.subprocess.Popen') as spawn:
+            self.assertEqual(self.validate(Path('/missing/openspec')).code, 'CLI_INCOMPATIBLE')
+            spawn.assert_not_called()
+
     def test_cli_failures_are_closed(self):
         cases = (
             (Path('openspec'), 'CLI_INCOMPATIBLE'), (Path('/no-udh-openspec'), 'CLI_MISSING'),

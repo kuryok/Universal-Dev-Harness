@@ -10,12 +10,16 @@ import json
 import os
 from pathlib import Path
 import re
-import resource
 import shutil
 import sys
 import tempfile
 import time
 from uuid import uuid4
+
+try:
+    import resource
+except ImportError:
+    resource = None
 
 from ..knowledge import skill_catalog
 from ..adapters.pi import PiAdapter
@@ -28,6 +32,7 @@ from ..execution.gateway import (
     list_opencode_zen_free_models,
 )
 from ..core.policy import policy_v2_sha256
+from ..execution.providers import ProviderVaultError
 from ..execution.runtime import ResourceLimits
 from .spec_handoff import snapshot_digest, validate_spec_snapshot
 from ..core.transitions import ConflictError
@@ -38,6 +43,7 @@ _DISCOVERY_SKILL_ID = 'grill-with-docs-udh'
 _CHANGE_ID = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 _REASON_CODE_RE = re.compile(r'^[A-Z][A-Z0-9_]{1,63}$')
 _GATEWAY_VERDICT_RE = re.compile(r'^[a-z0-9_]{1,64}$')
+VALID_DISCOVERY_STATUSES = ('DISCOVERY', 'DRAFT', 'SPEC_READY')
 _CONTEXT_LIMIT = 8192
 _SUMMARY_MAX_BYTES = 32768
 _FORBIDDEN_SUMMARY_DIRS = ('udh', 'runtime', 'tests', 'bootstrap', '.git')
@@ -45,6 +51,14 @@ _FORBIDDEN_SUMMARY_DIRS = ('udh', 'runtime', 'tests', 'bootstrap', '.git')
 
 class DiscoveryFlowError(CoreError):
     """O fluxo não conseguiu produzir ou verificar uma proposta válida."""
+
+
+class DiscoverySessionNotFoundError(DiscoveryFlowError):
+    """A sessão solicitada não existe."""
+
+
+class DiscoverySchemaRequiredError(DiscoveryFlowError):
+    """O banco precisa do schema de descoberta."""
 
 
 @dataclass(frozen=True)
@@ -59,13 +73,17 @@ class DiscoveryConfig:
     secret_resolver: Callable[[], str | None] | None = None
     connection_factory: Callable[[], http.client.HTTPConnection] | None = None
     timeout_seconds: int = 30
+    before_cli: Callable[[], bool] | None = None
+    validate_public: Callable[[dict], None] | None = None
 
     def __post_init__(self):
         if (self.backend not in ('local_discovery', 'opencode_zen_free')
                 or type(self.model) is not str
                 or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}', self.model)
                 or not isinstance(self.trust_store, TrustStore)
-                or type(self.timeout_seconds) is not int):
+                or type(self.timeout_seconds) is not int
+                or (self.before_cli is not None and not callable(self.before_cli))
+                or (self.validate_public is not None and not callable(self.validate_public))):
             raise DiscoveryFlowError('Configuração de descoberta inválida.')
         if self.backend == 'local_discovery':
             if (type(self.port) is not int or not 1 <= self.port <= 65535
@@ -174,7 +192,7 @@ class DiscoveryFlow:
         with self._store._connection('rw' if write else 'ro') as db:
             db.execute('BEGIN IMMEDIATE' if write else 'BEGIN')
             if self._store._validate_schema(db) < 9:
-                raise DiscoveryFlowError('Sessões de descoberta requerem migração explícita para SQLite v9 ou superior.')
+                raise DiscoverySchemaRequiredError('Sessões de descoberta requerem migração explícita para SQLite v9 ou superior.')
             yield db
             db.commit()
 
@@ -183,23 +201,68 @@ class DiscoveryFlow:
         require_canonical_uuid(sid, 'ID da sessão de descoberta')
         row = db.execute('SELECT * FROM discovery_sessions WHERE session_id = ?', (sid,)).fetchone()
         if row is None:
-            raise DiscoveryFlowError('Sessão de descoberta não encontrada.')
+            raise DiscoverySessionNotFoundError('Sessão de descoberta não encontrada.')
         return row, strict_json_loads(row['payload_json'], 'Sessão de descoberta')
 
     @staticmethod
     def _state(data):
         return DiscoverySession(data['rounds'], tuple(DiscoveryGap(**gap) for gap in data['gaps']))
 
-    @classmethod
-    def _public(cls, row, data, revision=None):
-        state = cls._state(data)
-        return {**{key: data[key] for key in ('rounds', 'discovery_attempts', 'draft_attempts', 'draft',
+    def _public(self, row, data, revision=None):
+        state = self._state(data)
+        session = {**{key: data[key] for key in ('rounds', 'discovery_attempts', 'draft_attempts', 'draft',
                                               'snapshot_sha256', 'approval', 'handoff')},
                 'session_id': row['session_id'], 'change_id': row['change_id'],
                 'revision': row['revision'] if revision is None else revision,
                 'open_gaps': [asdict(gap) for gap in state.open_gaps],
                 'ready_for_document_review': state.ready_for_document_review,
                 'status': 'SPEC_READY' if data['handoff'] else ('DRAFT' if data['draft'] else 'DISCOVERY')}
+        if self._config.validate_public is not None:
+            self._config.validate_public(session)
+        return session
+
+    @classmethod
+    def _summary(cls, row, data):
+        state = cls._state(data)
+        status = 'SPEC_READY' if data['handoff'] else ('DRAFT' if data['draft'] else 'DISCOVERY')
+        return {
+            'session_id': row['session_id'], 'change_id': row['change_id'], 'revision': row['revision'],
+            'status': status, 'rounds': data['rounds'], 'discovery_attempts': data['discovery_attempts'],
+            'draft_attempts': data['draft_attempts'], 'open_gaps_count': len(state.open_gaps),
+            'ready_for_document_review': state.ready_for_document_review,
+            'has_draft': bool(data['draft']), 'snapshot_sha256': data['snapshot_sha256'],
+            'has_approval': bool(data['approval']), 'has_handoff': bool(data['handoff']),
+        }
+
+    def list_sessions(self, *, change_id=None, status=None, limit=50, offset=0):
+        """Consulta resumos das sessões sem gravar no banco."""
+        if change_id is not None and (type(change_id) is not str or len(change_id) > 64
+                                      or not _CHANGE_ID.fullmatch(change_id)):
+            raise DiscoveryFlowError('ID de change inválido para descoberta.')
+        if status is not None and (type(status) is not str or status not in VALID_DISCOVERY_STATUSES):
+            raise DiscoveryFlowError('Status de descoberta inválido.')
+        if type(limit) is not int or not 1 <= limit <= 200 or type(offset) is not int or not 0 <= offset < 1 << 63:
+            raise DiscoveryFlowError('Paginação de descoberta inválida.')
+        page = []
+        total = 0
+        with self._transaction() as db:
+            columns = 'SELECT session_id, change_id, revision, payload_json FROM discovery_sessions'
+            order = ' ORDER BY rowid DESC, session_id DESC'
+            rows = (db.execute(columns + order) if change_id is None else
+                    db.execute(columns + ' WHERE change_id = ?' + order, (change_id,)))
+            for row in rows:
+                data = strict_json_loads(row['payload_json'], 'Sessão de descoberta')
+                summary = self._summary(row, data)
+                if status is not None and summary['status'] != status:
+                    continue
+                if offset <= total < offset + limit:
+                    page.append(summary)
+                total += 1
+        result = {'sessions': page, 'total': total, 'limit': limit, 'offset': offset,
+                  'has_more': offset + len(page) < total}
+        if self._config.validate_public is not None:
+            self._config.validate_public(result)
+        return result
 
     @staticmethod
     def _expect_revision(row, revision):
@@ -212,12 +275,12 @@ class DiscoveryFlow:
         if data['handoff']:
             raise ConflictError('Sessão já encaminhada para SPEC.')
 
-    @classmethod
-    def _save(cls, db, row, data):
+    def _save(self, db, row, data):
         rev = row['revision'] + 1
+        session = self._public(row, data, revision=rev)
         db.execute('UPDATE discovery_sessions SET revision = ?, payload_json = ? WHERE session_id = ?',
                    (rev, json.dumps(data, ensure_ascii=False, separators=(',', ':')), row['session_id']))
-        return cls._public(row, data, revision=rev)
+        return session
 
     def create(self, change_id, idea, *, context=''):
         if type(change_id) is not str or len(change_id) > 64 or not _CHANGE_ID.fullmatch(change_id):
@@ -290,6 +353,8 @@ class DiscoveryFlow:
                     limits=ResourceLimits(memory_mb=512, pids_limit=96, cpus=1, timeout_seconds=container_timeout),
                     forbidden_rw_roots=(config.trust_store.root,),
                 )
+        except ProviderVaultError:
+            raise
         except (CoreError, OSError) as error:
             tag = type(error).__name__
             raise DiscoveryFlowError(f'Não foi possível executar o agente de descoberta ({tag}).') from None
@@ -379,7 +444,8 @@ class DiscoveryFlow:
             identity = (row['change_id'], approval['revision'], approval['sha256'])
             artifacts = _artifacts(data['draft'])
         result = validate_spec_snapshot(identity[0], identity[1], artifacts, approval=identity,
-                                        cli_path=self._config.cli_path, node_dir=self._config.node_dir)
+                                        cli_path=self._config.cli_path, node_dir=self._config.node_dir,
+                                        **({'before_cli': self._config.before_cli} if self._config.before_cli else {}))
         if result.code != 'VALIDATED' or (result.change_id, result.revision, result.snapshot_sha256) != identity:
             raise DiscoveryFlowError(f'Encaminhamento não validado pela CLI: {result.code}.')
         with self._transaction(write=True) as db:
@@ -607,7 +673,7 @@ def run_opencode_zen_trial(
             'handoff': c2_handoff,
         }
 
-    usage_self = resource.getrusage(resource.RUSAGE_SELF)
+    peak_rss_kib = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss if resource is not None else None
     summary = {
         'schema_version': 1,
         'profile': 'opencode_zen_free_gateway_mediated',
@@ -617,7 +683,7 @@ def run_opencode_zen_trial(
         'model': model,
         'skill_sha256': skill_entry.sha256,
         'elapsed_seconds': round(time.monotonic() - started, 3),
-        'peak_rss_kib': usage_self.ru_maxrss,
+        'peak_rss_kib': peak_rss_kib,
         'cases': cases,
         'verdict': 'PASS' if all(item['ok'] for item in cases.values()) else 'FAIL',
     }

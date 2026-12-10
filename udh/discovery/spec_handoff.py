@@ -23,7 +23,11 @@ _SLUG = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 _REVISION = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}')
 _OTHER_DELTAS = re.compile(r'^\s*##[ \t]+(?:MODIFIED|REMOVED|RENAMED)[ \t]+Requirements\b', re.M | re.I)
 _DOCUMENTS = {'proposal', 'tasks', 'specs'}
-_DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+_DIR_FLAGS = os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0) | getattr(os, 'O_NOFOLLOW', 0)
+_POSIX_SNAPSHOT_SUPPORTED = (
+    all(hasattr(os, flag) for flag in ('O_DIRECTORY', 'O_NOFOLLOW', 'O_NONBLOCK', 'killpg'))
+    and os.open in os.supports_dir_fd and os.scandir in os.supports_fd and hasattr(signal, 'SIGKILL')
+)
 
 
 class SnapshotError(ValueError):
@@ -89,6 +93,8 @@ def snapshot_digest(change_id, artifacts) -> str:
 
 
 def _matches_snapshot(root, expected):
+    if not _POSIX_SNAPSHOT_SUPPORTED:
+        return False
     directories = {parent.as_posix() for name in expected for parent in Path(name).parents}
     remaining = set(expected)
 
@@ -196,8 +202,28 @@ def _verdict(returncode, stdout, change_id):
     return 'VALIDATED' if returncode == 0 and item['valid'] else 'VALIDATION_REJECTED'
 
 
-def validate_spec_snapshot(change_id, revision, artifacts, *, approval, cli_path, node_dir) -> SpecValidationResult:
+def validate_spec_snapshot(change_id, revision, artifacts, *, approval, cli_path, node_dir,
+                           before_cli=None) -> SpecValidationResult:
     """Executa a CLI configurada sobre os bytes vinculados pela aprovação confiável."""
+    return _validate(change_id, revision, artifacts, identity=approval, mismatch='APPROVAL_MISMATCH',
+                     cli_path=cli_path, node_dir=node_dir, before_cli=before_cli)
+
+
+def diagnose_spec_snapshot(change_id, revision, artifacts, *, expected_snapshot_sha256, cli_path,
+                           node_dir, before_cli=None) -> SpecValidationResult:
+    """Diagnostica o snapshot sem registrar aprovação ou transição."""
+    return _validate(change_id, revision, artifacts, identity=(change_id, revision, expected_snapshot_sha256),
+                     mismatch='SNAPSHOT_DIGEST_MISMATCH', cli_path=cli_path, node_dir=node_dir, before_cli=before_cli)
+
+
+def spec_snapshot_identity(change_id, revision, artifacts):
+    """Valida e calcula a identidade documental sem invocar a CLI."""
+    if type(revision) is not str or not _REVISION.fullmatch(revision):
+        raise SnapshotError('Revisão documental inválida.')
+    return change_id, revision, snapshot_digest(change_id, artifacts)
+
+
+def _validate(change_id, revision, artifacts, *, identity, mismatch, cli_path, node_dir, before_cli):
     if type(revision) is not str or not _REVISION.fullmatch(revision):
         raise SnapshotError('Revisão documental inválida.')
     files = _files(change_id, artifacts)
@@ -207,9 +233,11 @@ def validate_spec_snapshot(change_id, revision, artifacts, *, approval, cli_path
     def result(code):
         return SpecValidationResult(change_id, revision, digest, code, version)
 
-    if (type(approval) is not tuple or any(type(value) is not str for value in approval)
-            or approval != (change_id, revision, digest)):
-        return result('APPROVAL_MISMATCH')
+    if (type(identity) is not tuple or any(type(value) is not str for value in identity)
+            or identity != (change_id, revision, digest)):
+        return result(mismatch)
+    if not _POSIX_SNAPSHOT_SUPPORTED:
+        return result('CLI_INCOMPATIBLE')
     cli_path, node_dir = Path(cli_path), Path(node_dir)
     if not cli_path.is_absolute() or not node_dir.is_absolute() or ':' in str(node_dir):
         return result('CLI_INCOMPATIBLE')
@@ -231,6 +259,8 @@ def validate_spec_snapshot(change_id, revision, artifacts, *, approval, cli_path
         def run(*args):
             if not _matches_snapshot(cwd, expected):
                 raise _CLIError('SNAPSHOT_CHANGED')
+            if before_cli is not None and not before_cli():
+                raise _CLIError('CLI_INCOMPATIBLE')
             try:
                 return _invoke([str(cli_path), *args], cwd=cwd, env=env)
             finally:

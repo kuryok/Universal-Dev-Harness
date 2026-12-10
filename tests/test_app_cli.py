@@ -274,6 +274,9 @@ class AppCliTests(unittest.TestCase):
         self.assertEqual(res_web_help.returncode, 0, res_web_help.stderr)
         self.assertIn('--db', res_web_help.stdout)
         self.assertIn('--frontend-dist', res_web_help.stdout)
+        for flag in ('--openspec-cli', '--node-dir', '--discovery-backend', '--discovery-model',
+                     '--discovery-port', '--discovery-skill', '--discovery-timeout'):
+            self.assertIn(flag, res_web_help.stdout)
 
     def test_init_schema_version_13_and_web_new_flags(self):
         with tempfile.TemporaryDirectory() as tmpdir:

@@ -12,6 +12,8 @@ from .core.domain import CoreError
 from .core.service import CoreService
 from .core.store import SQLiteStore
 from .core.trust_store import TrustStore
+from .execution.providers import ProviderCredentialStore
+from .web.routes_discovery import add_discovery_flags, build_cli_discovery_config
 from .web.server import GuidedWebServer, _normalize_cli_dir_path, load_smoke_checks_file
 
 APP_NAME = 'universal-dev-harness'
@@ -141,6 +143,7 @@ def parser() -> argparse.ArgumentParser:
         help='diretório docs/ do projeto',
     )
 
+    add_discovery_flags(web_cmd)
     return root
 
 
@@ -213,6 +216,8 @@ def _cmd_web(args: argparse.Namespace) -> int:
     if not db_path.exists():
         core.initialize(schema_version=int(args.schema_version))
     trust = TrustStore(store_path)
+    provider_store = ProviderCredentialStore(trust.root / 'credentials')
+    discovery_options = build_cli_discovery_config(args, trust, provider_store)
     trusted_smoke_checks = (
         load_smoke_checks_file(args.smoke_checks_file)
         if args.smoke_checks_file is not None
@@ -228,6 +233,8 @@ def _cmd_web(args: argparse.Namespace) -> int:
         frontend_dist_dir=args.frontend_dist,
         workspace_dir=_normalize_cli_dir_path(args.workspace) if args.workspace is not None else None,
         docs_root=_normalize_cli_dir_path(args.docs_root) if args.docs_root is not None else None,
+        provider_store=provider_store,
+        **discovery_options,
     )
     stop_event = threading.Event()
     previous_handlers: dict[int, object] = {}

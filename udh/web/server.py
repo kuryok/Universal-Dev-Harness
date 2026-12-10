@@ -66,6 +66,17 @@ from .routes_core import (
     ServerContextUnconfiguredError,
     route_core_extra_api,
 )
+from .routes_discovery import (
+    DISCOVERY_JOB_KINDS,
+    DISCOVERY_ROUTE_SPECS,
+    add_discovery_flags,
+    build_cli_discovery_config,
+    configure_discovery_flow,
+    configure_discovery_paths,
+    route_discovery_api,
+    submit_discovery_job,
+    validate_body_text,
+)
 from .routes_knowledge import (
     KNOWLEDGE_ROUTE_SPECS,
     route_knowledge_api,
@@ -74,12 +85,14 @@ from .routes_knowledge import (
 )
 from .ui import APP_CSS, APP_JS, INDEX_HTML
 from .jobs import (
+    DISCOVERY_ERRORS,
     JobManager,
     JobManagerClosedError,
     JobNotFoundError,
     JobQueueFullError,
     VALID_JOB_KINDS,
     VALID_JOB_STATES,
+    discovery_error_details,
 )
 
 MAX_UI_BODY_BYTES = 256 * 1024
@@ -131,6 +144,7 @@ API_ROUTE_SPECS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ('/api/settings/providers/{provider_id}/test', ('POST',)),
     *CORE_EXTRA_ROUTE_SPECS,
     *KNOWLEDGE_ROUTE_SPECS,
+    *DISCOVERY_ROUTE_SPECS,
 )
 MAX_INT64 = (1 << 63) - 1
 DOCTOR_ADAPTER_CHOICES = {
@@ -143,6 +157,7 @@ JOB_PAYLOAD_KEYS = {
     'SMOKE_RUN': frozenset({'artifact_digest'}),
     'PREVIEW_START': frozenset({'artifact_digest', 'embed_mode'}),
     'DOCTOR_CONFORMANCE': frozenset({'adapter', 'include_db'}),
+    **{kind: frozenset({'session_id', 'expected_revision'}) for kind in DISCOVERY_JOB_KINDS.values()},
 }
 
 RUN_DETAIL_RE = re.compile(r'^/api/runs/([0-9a-f-]{36})$')
@@ -176,7 +191,7 @@ def _strict_json_loads_no_duplicates(raw_text: str, field: str):
         obj: dict = {}
         for key, val in pairs:
             if key in obj:
-                raise CoreError(f'{field} contém chave JSON duplicada: {key!r}.')
+                raise CoreError(f'{field} contém chave JSON duplicada.')
             obj[key] = val
         return obj
 
@@ -204,7 +219,7 @@ def _parse_strict_query(query: str, allowed_keys: frozenset[str]) -> dict[str, s
     parsed: dict[str, str] = {}
     for key, val in pairs:
         if key not in allowed_keys:
-            raise _InvalidQueryError(f'Parâmetro de consulta não suportado: {key}.')
+            raise _InvalidQueryError('Parâmetro de consulta não suportado.')
         if key in parsed:
             raise _InvalidQueryError(f'Parâmetro de consulta duplicado: {key}.')
         if not val.strip():
@@ -758,10 +773,13 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
             self._send_ui_error(409, 'STATE_CONFLICT', str(exc), category='FUNCTIONAL_FAILURE')
         except AuthorizationError as exc:
             self._send_ui_error(403, 'AUTHORIZATION_DENIED', str(exc), category='POLICY_VIOLATION')
+        except tuple(DISCOVERY_ERRORS) as exc:
+            status, reason, message = discovery_error_details(exc)
+            self._send_ui_error(status, reason, message, category='FUNCTIONAL_FAILURE')
         except (CoreError, TrustStoreError, RuntimeIsolationError) as exc:
             self._send_ui_error(400, 'CORE_CONTRACT_ERROR', str(exc), category='FUNCTIONAL_FAILURE')
 
-    def _read_json_body(self) -> dict | None:
+    def _read_json_body(self, *, max_depth: int | None = None) -> dict | None:
         raw = self._read_body(max_bytes=MAX_UI_BODY_BYTES)
         if raw is None:
             return None
@@ -769,8 +787,20 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
             return {}
         try:
             parsed = _strict_json_loads_no_duplicates(raw.decode('utf-8'), 'Corpo JSON')
-        except (CoreError, UnicodeDecodeError) as exc:
+            pending = [(parsed, 0)] if max_depth is not None else []
+            while pending:
+                value, depth = pending.pop()
+                if depth > max_depth:
+                    raise RecursionError
+                if isinstance(value, dict):
+                    pending.extend((child, depth + 1) for child in value.values())
+                elif isinstance(value, list):
+                    pending.extend((child, depth + 1) for child in value)
+        except CoreError as exc:
             self._send_ui_error(400, 'INVALID_JSON', str(exc), category='FUNCTIONAL_FAILURE')
+            return None
+        except (UnicodeDecodeError, RecursionError):
+            self._send_ui_error(400, 'INVALID_JSON', 'Corpo JSON inválido.', category='FUNCTIONAL_FAILURE')
             return None
         if not isinstance(parsed, dict):
             self._send_ui_error(400, 'INVALID_JSON', 'Corpo JSON deve ser um objeto.', category='FUNCTIONAL_FAILURE')
@@ -806,6 +836,8 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
     def _effective_db_path(self) -> str | None:
         db_path = self.app.core_service.store.path
         return str(db_path) if db_path.is_file() else None
+
+    _parse_bounded_query_int = staticmethod(_parse_bounded_query_int)
 
     def _parse_query(self, query: str, allowed_keys: frozenset[str]) -> dict[str, str]:
         return _parse_strict_query(query, allowed_keys)
@@ -942,10 +974,11 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
         self._send_json(202, {'job': job}, reason='Accepted')
 
     def _handle_create_job(self, body: dict) -> dict:
-        _require_closed_keys(body, frozenset({'kind', 'request_id', 'run_id', 'payload'}), 'Corpo de /api/jobs')
         kind = body.get('kind')
-        if not isinstance(kind, str) or kind not in VALID_JOB_KINDS:
-            raise CoreError('kind inválido; use VERIFY_RUN, SMOKE_RUN, PREVIEW_START ou DOCTOR_CONFORMANCE.')
+        validate_body_text(body, private_text=self.app.discovery_private_text)
+        _require_closed_keys(body, frozenset({'kind', 'request_id', 'run_id', 'payload'}), 'Corpo de /api/jobs')
+        if not isinstance(kind, str) or kind not in JOB_PAYLOAD_KEYS:
+            raise CoreError('Tipo de job inválido para esta rota.')
         if 'payload' in body:
             payload = body['payload']
             if not isinstance(payload, dict):
@@ -958,6 +991,11 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
             if body.get('run_id') is not None:
                 raise CoreError('Job DOCTOR_CONFORMANCE não aceita run_id.')
             return self._submit_doctor_job(request_id, payload)
+        if kind in DISCOVERY_JOB_KINDS.values():
+            if body.get('run_id') is not None:
+                raise CoreError('Job de descoberta não aceita run_id.')
+            return submit_discovery_job(self.app, kind=kind, session_id=payload.get('session_id'),
+                                        expected_revision=payload.get('expected_revision'), request_id=request_id)
         run_id = require_canonical_uuid(body.get('run_id'), 'Identificador da execução')
         if kind == 'VERIFY_RUN':
             return self._submit_verify_job(run_id, request_id, payload.get('artifact_digest'), payload.get('at_version'))
@@ -1012,7 +1050,7 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
                 self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Use GET ou POST em /api/jobs.')
                 return True
             _parse_strict_query(query, frozenset())
-            body = self._read_json_body()
+            body = self._read_json_body(max_depth=128)
             if body is None:
                 return True
             self._send_job_accepted(self._handle_create_job(body))
@@ -1120,6 +1158,8 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
         if route_core_extra_api(self, route, query):
             return
         if route_knowledge_api(self, route, query):
+            return
+        if route_discovery_api(self, route, query):
             return
         if route == '/api/overview':
             if self.command != 'GET':
@@ -1546,6 +1586,9 @@ class GuidedWebServer:
         provider_connection_factories: Mapping[str, Callable[[], object]] | None = None,
         workspace_dir: str | Path | None = None,
         docs_root: str | Path | None = None,
+        openspec_cli_path: str | Path | None = None,
+        openspec_node_dir: str | Path | None = None,
+        discovery_config=None,
     ):
         if host != '127.0.0.1':
             raise CoreError('Interface web local (B1.7) permite bind exclusivamente em 127.0.0.1.')
@@ -1639,6 +1682,24 @@ class GuidedWebServer:
         else:
             self.docs_root = None
 
+        protected = (trust_store.root, self.provider_store.root, core_service.store.path)
+
+        def check_disjoint(path, label):
+            _assert_disjoint_from_core_paths(path, label=label, trust_store=trust_store,
+                                             provider_store=self.provider_store, db_path=core_service.store.path)
+
+        protected = tuple(path.resolve() for path in protected) if openspec_cli_path or discovery_config else ()
+        self.openspec_cli_path, self.openspec_node_dir, self.openspec_guard = configure_discovery_paths(
+            openspec_cli_path, openspec_node_dir, protected=protected, check_disjoint=check_disjoint)
+        self.discovery_config, self.discovery_flow = configure_discovery_flow(
+            self, discovery_config, protected=protected, check_disjoint=check_disjoint)
+        self.discovery_private_text = tuple(str(value) for value in (
+            self.session_token, *protected, openspec_cli_path, openspec_node_dir,
+            self.openspec_cli_path, self.openspec_node_dir,
+            *((self.discovery_config.skill_path, self.discovery_config.cli_path, self.discovery_config.node_dir,
+               discovery_config.cli_path, discovery_config.node_dir) if self.discovery_config is not None else ()),
+        ) if value is not None)
+
         self.job_manager = JobManager(
             max_workers=job_max_workers,
             max_queued=job_max_queued,
@@ -1709,6 +1770,7 @@ def main(argv=None) -> int:
     parser.add_argument('--frontend-dist', default=None, help='diretório estático compilado do frontend')
     parser.add_argument('--workspace', default=None, help='diretório do workspace do projeto')
     parser.add_argument('--docs-root', default=None, help='diretório docs/ do projeto')
+    add_discovery_flags(parser)
     args = parser.parse_args(argv)
 
     try:
@@ -1719,6 +1781,8 @@ def main(argv=None) -> int:
         if not db_file.exists():
             core.initialize(schema_version=int(args.schema_version))
         trust = TrustStore(args.store or default_store_dir())
+        provider_store = ProviderCredentialStore(trust.root / 'credentials')
+        discovery_options = build_cli_discovery_config(args, trust, provider_store)
         trusted_smoke_checks = (
             load_smoke_checks_file(args.smoke_checks_file)
             if args.smoke_checks_file is not None
@@ -1734,6 +1798,8 @@ def main(argv=None) -> int:
             frontend_dist_dir=args.frontend_dist,
             workspace_dir=_normalize_cli_dir_path(args.workspace) if args.workspace is not None else None,
             docs_root=_normalize_cli_dir_path(args.docs_root) if args.docs_root is not None else None,
+            provider_store=provider_store,
+            **discovery_options,
         )
     except (CoreError, OSError, ValueError) as error:
         print('Não foi possível iniciar o servidor web: ' + str(error), file=sys.stderr)

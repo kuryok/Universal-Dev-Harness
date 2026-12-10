@@ -1,5 +1,6 @@
 """Testes stdlib anti-drift para o contrato OpenAPI 3.1 (contracts/udh-api.openapi.json)."""
 import json
+import re
 from pathlib import Path
 import tempfile
 import threading
@@ -71,6 +72,23 @@ def _collect_refs(node) -> list[str]:
 def _assert_matches_schema(testcase: unittest.TestCase, doc: dict, value, schema: dict, *, ctx: str = ''):
     if '$ref' in schema:
         schema = _resolve_ref(doc, schema['$ref'])
+    for child in schema.get('allOf', ()):
+        _assert_matches_schema(testcase, doc, value, child, ctx=ctx)
+    if 'if' in schema:
+        try:
+            _assert_matches_schema(testcase, doc, value, schema['if'], ctx=ctx)
+        except AssertionError:
+            branch = 'else'
+        else:
+            branch = 'then'
+        if branch in schema:
+            _assert_matches_schema(testcase, doc, value, schema[branch], ctx=ctx)
+    if 'const' in schema:
+        testcase.assertEqual(value, schema['const'], ctx)
+    if isinstance(value, str) and 'pattern' in schema:
+        testcase.assertIsNotNone(re.search(schema['pattern'], value), ctx)
+    if isinstance(value, dict) and 'minProperties' in schema:
+        testcase.assertGreaterEqual(len(value), schema['minProperties'], ctx)
     if 'anyOf' in schema:
         for alt in schema['anyOf']:
             try:
@@ -120,7 +138,7 @@ class OpenApiContractTests(unittest.TestCase):
         self.assertTrue(OPENAPI_PATH.is_file(), 'contracts/udh-api.openapi.json ausente')
         doc = _load_json_strict(OPENAPI_PATH)
         self.assertEqual(doc.get('openapi'), '3.1.0')
-        self.assertEqual(doc.get('info', {}).get('version'), '0.10.0-t1')
+        self.assertEqual(doc.get('info', {}).get('version'), '0.10.0-t2')
 
         schemes = doc.get('components', {}).get('securitySchemes', {})
         self.assertEqual(
@@ -143,13 +161,32 @@ class OpenApiContractTests(unittest.TestCase):
             for route, methods in API_ROUTE_SPECS
             for method in methods
         }
-        self.assertEqual(len(doc.get('paths', {})), 33)
-        self.assertEqual(len(openapi_pairs), 36)
+        self.assertEqual(len(doc.get('paths', {})), 42)
+        self.assertEqual(len(openapi_pairs), 46)
         self.assertEqual(
             doc['components']['schemas']['SmokeResponse'].get('additionalProperties'),
             False,
         )
         self.assertEqual(openapi_pairs, server_pairs, 'Divergência entre OpenAPI e API_ROUTE_SPECS do servidor')
+
+    def test_new_job_variants_and_checkpoint_pending_items_match_contract(self):
+        doc = _load_json_strict(OPENAPI_PATH)
+        schemas = doc['components']['schemas']
+        pending = {'$ref': schemas['CheckpointRecord']['properties']['unknown_pendencies']['items']['$ref']}
+        for value in (' análise ', {'reason': 'aguardando'}):
+            _assert_matches_schema(self, doc, value, pending)
+        for value in ('', '  	', {}, 12):
+            with self.subTest(value=value), self.assertRaises(AssertionError):
+                _assert_matches_schema(self, doc, value, pending)
+
+        job = {'kind': 'DISCOVERY_ROUND', 'request_id': 'round',
+               'payload': {'session_id': str(uuid4()), 'expected_revision': 2}}
+        _assert_matches_schema(self, doc, job, schemas['CreateJobRequest'])
+        for invalid in ({'kind': 'SPEC_VALIDATE', 'request_id': 'round'},
+                        {**job, 'run_id': str(uuid4())}, {**job, 'payload': {}},
+                        {**job, 'payload': {**job['payload'], 'path': 'unexpected'}}):
+            with self.subTest(invalid=invalid), self.assertRaises(AssertionError):
+                _assert_matches_schema(self, doc, invalid, schemas['CreateJobRequest'])
 
     def test_live_server_responses_match_openapi_contract(self):
         doc = _load_json_strict(OPENAPI_PATH)

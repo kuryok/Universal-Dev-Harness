@@ -18,12 +18,28 @@ from ..core.explanations import explain_action_error
 from ..core.transitions import AuthorizationError, ConflictError, NotFoundError
 from ..core.trust_store import TrustStoreError
 from ..delivery.preview import PreviewError
+from ..discovery.discovery import DiscoveryProposalError
+from ..discovery.discovery_flow import DiscoveryFlowError, DiscoverySchemaRequiredError, DiscoverySessionNotFoundError
+from ..discovery.discovery_session import DiscoverySessionError
+from ..discovery.spec_handoff import SnapshotError
+from ..execution.providers import ProviderVaultError
 from ..execution.runtime import RuntimeIsolationError
 
 VALID_JOB_STATES = ('QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLED')
 ACTIVE_JOB_STATES = frozenset({'QUEUED', 'RUNNING'})
 TERMINAL_JOB_STATES = frozenset({'SUCCEEDED', 'FAILED', 'CANCELLED'})
-VALID_JOB_KINDS = ('VERIFY_RUN', 'SMOKE_RUN', 'PREVIEW_START', 'DOCTOR_CONFORMANCE')
+VALID_JOB_KINDS = (
+    'VERIFY_RUN', 'SMOKE_RUN', 'PREVIEW_START', 'DOCTOR_CONFORMANCE',
+    'DISCOVERY_ROUND', 'DISCOVERY_DRAFT', 'DISCOVERY_HANDOFF', 'SPEC_VALIDATE',
+)
+DISCOVERY_ERRORS = {
+    DiscoverySessionNotFoundError: (404, 'DISCOVERY_SESSION_NOT_FOUND', 'Sessão de descoberta não encontrada.'),
+    DiscoverySchemaRequiredError: (409, 'DISCOVERY_SCHEMA_REQUIRED', 'O banco precisa do schema de descoberta.'),
+    DiscoveryFlowError: (400, 'DISCOVERY_FLOW_ERROR', 'O fluxo de descoberta não concluiu a operação.'),
+    SnapshotError: (400, 'SPEC_SNAPSHOT_INVALID', 'Os artefatos não atendem ao contrato do snapshot.'),
+    DiscoveryProposalError: (400, 'DISCOVERY_PROPOSAL_INVALID', 'A proposta não atende ao contrato de descoberta.'),
+    DiscoverySessionError: (400, 'DISCOVERY_SESSION_INVALID', 'Os dados não atendem ao contrato da sessão.'),
+}
 RUN_BOUND_JOB_KINDS = frozenset({'VERIFY_RUN', 'SMOKE_RUN', 'PREVIEW_START'})
 VALID_EVENT_TYPES = (
     'JOB_QUEUED',
@@ -37,6 +53,13 @@ MAX_REQUEST_ID_CHARS = 256
 MAX_ERROR_TEXT_CHARS = 500
 GENERIC_JOB_FAILURE_MESSAGE = 'Falha interna ao executar o job no Core.'
 MAX_INT64 = (1 << 63) - 1
+
+
+def discovery_error_details(exc):
+    # O fluxo preserva a exceção legada para chamadores diretos e encadeia a causa.
+    if type(exc) is DiscoveryFlowError and isinstance(exc.__cause__, (DiscoverySessionError, DiscoveryProposalError)):
+        exc = exc.__cause__
+    return next(details for kind, details in DISCOVERY_ERRORS.items() if isinstance(exc, kind))
 
 
 class JobQueueFullError(CoreError):
@@ -213,6 +236,12 @@ class JobManager:
     def _classify_exception(self, exc: BaseException) -> dict:
         if isinstance(exc, PreviewError):
             return self._error_envelope(str(exc.reason_code), str(exc), 'POLICY_VIOLATION')
+        if isinstance(exc, ProviderVaultError):
+            category = 'POLICY_VIOLATION' if exc.status_code == 403 else 'FUNCTIONAL_FAILURE'
+            return self._error_envelope(exc.reason_code, 'Falha ao acessar o cofre de provedores.', category)
+        if isinstance(exc, tuple(DISCOVERY_ERRORS)):
+            _, reason, message = discovery_error_details(exc)
+            return self._error_envelope(reason, message, 'FUNCTIONAL_FAILURE')
         if isinstance(exc, NotFoundError):
             return self._error_envelope('RUN_NOT_FOUND', str(exc), 'FUNCTIONAL_FAILURE')
         if isinstance(exc, ConflictError):
@@ -255,7 +284,7 @@ class JobManager:
         if kind in RUN_BOUND_JOB_KINDS:
             require_canonical_uuid(run_id, 'Identificador da execução')
         elif run_id is not None:
-            raise CoreError('Job DOCTOR_CONFORMANCE não aceita run_id.')
+            raise CoreError(f'Job {kind} não aceita run_id.')
         if not callable(task_fn):
             raise CoreError('task_fn deve ser chamável.')
         if on_cancel_cleanup is not None and not callable(on_cancel_cleanup):

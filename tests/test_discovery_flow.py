@@ -53,6 +53,23 @@ class _UDSConnection(HTTPConnection):
 
 
 class DiscoveryFlowTests(unittest.TestCase):
+    def test_lists_persisted_sessions_with_filter_and_pagination(self):
+        self.core.migrate(9)
+        flow = self.flow()
+        first = flow.create('sample', 'Primeira ideia.')
+        second = flow.create('sample', 'Segunda ideia.')
+        flow.create('other', 'Outra ideia.')
+        page = flow.list_sessions(change_id='sample', status='DISCOVERY', limit=1)
+        self.assertEqual(page['total'], 2)
+        self.assertTrue(page['has_more'])
+        self.assertEqual(page['sessions'][0]['session_id'], second['session_id'])
+        tail = flow.list_sessions(change_id='sample', limit=1, offset=1)
+        self.assertEqual(tail['sessions'][0]['session_id'], first['session_id'])
+        self.assertNotIn('draft', tail['sessions'][0])
+        self.assertFalse(tail['has_more'])
+        with self.assertRaises(DiscoveryFlowError):
+            flow.list_sessions(limit=True)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

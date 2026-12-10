@@ -205,6 +205,11 @@ class JobManagerUnitTests(unittest.TestCase):
                 )
                 job_ids[req_id] = (job['job_id'], expected_code, expected_cat, fixed_msg)
 
+            with jm._cond:
+                self.assertTrue(jm._cond.wait_for(
+                    lambda: all(jm._jobs[jid].status in TERMINAL_JOB_STATES for jid, *_ in job_ids.values()),
+                    timeout=5.0,
+                ))
             nan_job = jm.submit(
                 kind='DOCTOR_CONFORMANCE', request_id='bad-nan',
                 fingerprint_payload={'case': 'bad-nan'}, task_fn=lambda _ev: {'val': float('nan')},
