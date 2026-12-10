@@ -975,7 +975,8 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
 
     def _handle_create_job(self, body: dict) -> dict:
         kind = body.get('kind')
-        validate_body_text(body, private_text=self.app.discovery_private_text)
+        if kind in DISCOVERY_JOB_KINDS.values():
+            validate_body_text(body, private_text=self.app.discovery_private_text)
         _require_closed_keys(body, frozenset({'kind', 'request_id', 'run_id', 'payload'}), 'Corpo de /api/jobs')
         if not isinstance(kind, str) or kind not in JOB_PAYLOAD_KEYS:
             raise CoreError('Tipo de job inválido para esta rota.')

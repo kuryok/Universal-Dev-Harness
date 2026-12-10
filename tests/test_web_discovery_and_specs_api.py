@@ -298,6 +298,26 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
                               status=400)
         self.assertNotIn(str(self.trust.root), json.dumps(result))
 
+    def test_legacy_doctor_job_accepts_opaque_request_id_containing_node_path(self):
+        request_id = f'legacy:{self.cli.parent}:conformance'
+        with patch.object(self.core, 'doctor', return_value={'checks': []}):
+            job = self.job('/api/jobs', {'kind': 'DOCTOR_CONFORMANCE', 'request_id': request_id})
+            self.terminal(job)
+        self.assertEqual(job['request_id'], request_id)
+
+    def test_legacy_handoff_id_is_representable_and_http_input_remains_strict(self):
+        base, session = self.pending_draft()
+        approved = self.request('POST', base + '/approve', {'expected_revision': session['revision'],
+                                'snapshot_sha256': session['snapshot_sha256'],
+                                'approval_ref': 'revisão humana'})['session']
+        legacy_id = 'linha um\r\nlinha dois\x00'
+        self.request('POST', base + '/handoff', {
+            'expected_revision': approved['revision'], 'request_id': legacy_id}, status=400)
+        with patch('udh.discovery.spec_handoff._invoke', side_effect=self.cli_success):
+            self.core.discovery_flow(self.config).handoff(session['session_id'], approved['revision'], legacy_id)
+        persisted = self.request('GET', base, schema='DiscoverySessionResponse')['session']
+        self.assertEqual(persisted['handoff']['request_id'], legacy_id)
+
     def test_agent_output_with_private_path_is_rejected_before_session_update(self):
         session = self.create()
         base = f"{SESSIONS}/{session['session_id']}"

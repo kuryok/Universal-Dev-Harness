@@ -74,6 +74,9 @@ def _assert_matches_schema(testcase: unittest.TestCase, doc: dict, value, schema
         schema = _resolve_ref(doc, schema['$ref'])
     for child in schema.get('allOf', ()):
         _assert_matches_schema(testcase, doc, value, child, ctx=ctx)
+    if 'not' in schema:
+        with testcase.assertRaises(AssertionError, msg=ctx):
+            _assert_matches_schema(testcase, doc, value, schema['not'], ctx=ctx)
     if 'if' in schema:
         try:
             _assert_matches_schema(testcase, doc, value, schema['if'], ctx=ctx)
@@ -183,6 +186,7 @@ class OpenApiContractTests(unittest.TestCase):
                'payload': {'session_id': str(uuid4()), 'expected_revision': 2}}
         _assert_matches_schema(self, doc, job, schemas['CreateJobRequest'])
         for invalid in ({'kind': 'SPEC_VALIDATE', 'request_id': 'round'},
+                        {**job, 'request_id': 'linha um\r\nlinha dois\x00'},
                         {**job, 'run_id': str(uuid4())}, {**job, 'payload': {}},
                         {**job, 'payload': {**job['payload'], 'path': 'unexpected'}}):
             with self.subTest(invalid=invalid), self.assertRaises(AssertionError):

@@ -25,7 +25,8 @@
   - [x] Implementar a listagem de sessões, as guardas portáteis, as rotas de descoberta e diagnóstico, os quatro jobs `202` e o OpenAPI `0.10.0-t2` no candidato `e3c2a15`.
   - [x] Verificar estrutura (`19/19` em cópia limpa), paridade OpenAPI (`42` rotas / `46` operações) e suíte focada (`64` aprovados, `1` skip do Pi real). Diagnóstico e handoff exercitados com OpenSpec real. Revisão de código preliminar sem achados bloqueantes ou maiores após as correções.
   - [x] Revalidar em Debian 13 com os digests rastreados. A imagem Pi `bed9a71…` estava sem tag e voltou a ser encontrada por digest após receber a tag local `localhost/udh-runtime:udh-t2-original-bed9a71`. `conformance` `READY`, `13/13` focados com Pi e OpenSpec reais, `4/4` POCs `PASS` e `481/481` complementares em `209,504 s` (`0` skips).
-  - [ ] Executar os 50 aceites selados e concluir o R2/F-02 formal de código.
+  - [x] Executar os aceites selados contra `e3c2a1584b3c3a327d80e1ed6bc233333e0adef9`: `50/50` métodos únicos (`v1` 10/10, `v2` 11/11, `v5` 13/13 e `v6` 16/16), `714` chamadas auditadas, zero falhas, erros, skips ou ocorrências de infraestrutura, limpeza confirmada nos quatro selos (`398,177 s`).
+  - [ ] Concluir o R2/F-02 formal de código.
 
 - [ ] **T3 — Planos, DAG, orquestração `F-05`, revisão `F-02` (`FE-14`–`FE-17`) e OpenAPI `0.10.0-t3` (`C10-03`):**
   - [ ] Redigir e aprovar delta `t3-plans-orchestration-and-review.md` (R2/F-02 documental `PASS` e aprovação humana).
