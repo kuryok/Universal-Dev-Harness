@@ -514,6 +514,9 @@ class CoreService:
     def get_ticket_plan_head(self, change_id):
         return self._tickets.get_head(change_id)
 
+    def list_ticket_plans(self, *, limit=50, after_change_id=None):
+        return self._tickets.list_plans(limit=limit, after_change_id=after_change_id)
+
     def create_managed_ticket_run(self, ref, *, approval_revision, plan_sha256, ticket_id, request_id, mode) -> Run:
         """Cria a execução vinculada por solicitação do chamador confiável do Core."""
         return self._tickets.create_managed_run(

@@ -22,16 +22,27 @@ from ..discovery.discovery import DiscoveryProposalError
 from ..discovery.discovery_flow import DiscoveryFlowError, DiscoverySchemaRequiredError, DiscoverySessionNotFoundError
 from ..discovery.discovery_session import DiscoverySessionError
 from ..discovery.spec_handoff import SnapshotError
+from ..execution.execution_loop import ExecutionLoopError
 from ..execution.providers import ProviderVaultError
 from ..execution.runtime import RuntimeIsolationError
+from ..planning.plan_orchestrator import PlanOrchestrationError
+from ..planning.ticket_plan import TicketPlanError
+from ..planning.ticket_store import TicketPlanInputError, TicketPlanSchemaRequiredError
 
 VALID_JOB_STATES = ('QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLED')
 ACTIVE_JOB_STATES = frozenset({'QUEUED', 'RUNNING'})
 TERMINAL_JOB_STATES = frozenset({'SUCCEEDED', 'FAILED', 'CANCELLED'})
 VALID_JOB_KINDS = (
     'VERIFY_RUN', 'SMOKE_RUN', 'PREVIEW_START', 'DOCTOR_CONFORMANCE',
-    'DISCOVERY_ROUND', 'DISCOVERY_DRAFT', 'DISCOVERY_HANDOFF', 'SPEC_VALIDATE',
+    'DISCOVERY_ROUND', 'DISCOVERY_DRAFT', 'DISCOVERY_HANDOFF', 'SPEC_VALIDATE', 'PLAN_RUN_NEXT',
 )
+PLANNING_ERRORS = {
+    TicketPlanError: (400, 'INVALID_TICKET_PLAN', 'Os dados do plano não atendem ao contrato.'),
+    TicketPlanInputError: (400, 'INVALID_TICKET_PLAN', 'Os dados do plano não atendem ao contrato.'),
+    TicketPlanSchemaRequiredError: (409, 'PLAN_SCHEMA_REQUIRED', 'O banco precisa do schema do planejamento.'),
+    ExecutionLoopError: (409, 'PLAN_EXECUTION_ERROR', 'Falha estrutural ao executar o passo do plano.'),
+    PlanOrchestrationError: (409, 'PLAN_EXECUTION_ERROR', 'Falha estrutural ao executar o passo do plano.'),
+}
 DISCOVERY_ERRORS = {
     DiscoverySessionNotFoundError: (404, 'DISCOVERY_SESSION_NOT_FOUND', 'Sessão de descoberta não encontrada.'),
     DiscoverySchemaRequiredError: (409, 'DISCOVERY_SCHEMA_REQUIRED', 'O banco precisa do schema de descoberta.'),
@@ -233,9 +244,13 @@ class JobManager:
             'explanation': explain_action_error(clean_code, clean, category=category),
         }
 
-    def _classify_exception(self, exc: BaseException) -> dict:
+    def _classify_exception(self, exc: BaseException, *, kind: str) -> dict:
+        detail = 'O passo do plano falhou.' if kind == 'PLAN_RUN_NEXT' else str(exc)
+        for error_type, (_, reason, message) in PLANNING_ERRORS.items():
+            if isinstance(exc, error_type):
+                return self._error_envelope(reason, message, 'FUNCTIONAL_FAILURE')
         if isinstance(exc, PreviewError):
-            return self._error_envelope(str(exc.reason_code), str(exc), 'POLICY_VIOLATION')
+            return self._error_envelope(str(exc.reason_code), detail, 'POLICY_VIOLATION')
         if isinstance(exc, ProviderVaultError):
             category = 'POLICY_VIOLATION' if exc.status_code == 403 else 'FUNCTIONAL_FAILURE'
             return self._error_envelope(exc.reason_code, 'Falha ao acessar o cofre de provedores.', category)
@@ -243,13 +258,13 @@ class JobManager:
             _, reason, message = discovery_error_details(exc)
             return self._error_envelope(reason, message, 'FUNCTIONAL_FAILURE')
         if isinstance(exc, NotFoundError):
-            return self._error_envelope('RUN_NOT_FOUND', str(exc), 'FUNCTIONAL_FAILURE')
+            return self._error_envelope('RUN_NOT_FOUND', detail, 'FUNCTIONAL_FAILURE')
         if isinstance(exc, ConflictError):
-            return self._error_envelope('STATE_CONFLICT', str(exc), 'FUNCTIONAL_FAILURE')
+            return self._error_envelope('STATE_CONFLICT', detail, 'FUNCTIONAL_FAILURE')
         if isinstance(exc, AuthorizationError):
-            return self._error_envelope('AUTHORIZATION_DENIED', str(exc), 'POLICY_VIOLATION')
+            return self._error_envelope('AUTHORIZATION_DENIED', detail, 'POLICY_VIOLATION')
         if isinstance(exc, (CoreError, TrustStoreError, RuntimeIsolationError)):
-            return self._error_envelope('CORE_CONTRACT_ERROR', str(exc), 'FUNCTIONAL_FAILURE')
+            return self._error_envelope('CORE_CONTRACT_ERROR', detail, 'FUNCTIONAL_FAILURE')
         return self._error_envelope('JOB_EXECUTION_ERROR', GENERIC_JOB_FAILURE_MESSAGE, 'FUNCTIONAL_FAILURE')
 
     # ------------------------------------------------------------------ submissão
@@ -382,7 +397,7 @@ class JobManager:
                 self._emit_locked('JOB_CANCELLED', rec)
             return
         except Exception as exc:  # noqa: BLE001 - classificação ADR-025 determinística
-            error = self._classify_exception(exc)
+            error = self._classify_exception(exc, kind=rec.kind)
             with self._lock:
                 if cancel_event.is_set():
                     rec.cancel_requested = True

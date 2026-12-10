@@ -427,6 +427,25 @@ class AppCliTests(unittest.TestCase):
                     ])
                 self.assertEqual(rc_sym, 1)
 
+    def test_both_web_entrypoints_parse_planning_flags_and_reject_partial_seal(self):
+        for module in ('udh.app', 'udh.web.server'):
+            with self.subTest(module=module), tempfile.TemporaryDirectory() as tmpdir:
+                root = Path(tmpdir)
+                command = [sys.executable, '-m', module]
+                if module == 'udh.app':
+                    command.append('web')
+                help_result = subprocess.run([*command, '--help'], cwd=REPO_ROOT, text=True, capture_output=True)
+                self.assertEqual(help_result.returncode, 0, help_result.stderr)
+                for flag in ('--git-dir', '--plan-gateway-backend', '--integrated-at-version',
+                             '--integrated-at-manifest-sha256'):
+                    self.assertIn(flag, help_result.stdout)
+                invalid = subprocess.run([
+                    *command, '--db', str(root / 'cli.sqlite'), '--store', str(root / 'trust'),
+                    '--plan-gateway-backend', 'stub', '--integrated-at-version', 'sha256:' + 'a' * 64,
+                ], cwd=REPO_ROOT, text=True, capture_output=True, timeout=5)
+                self.assertEqual(invalid.returncode, 1, invalid.stderr)
+                self.assertIn('Hash do manifesto integrado', invalid.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

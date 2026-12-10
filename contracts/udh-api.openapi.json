@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Universal Dev Harness Core HTTP API",
-    "version": "0.10.0-t2",
-    "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (Change 10 T2). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
+    "version": "0.10.0-t3",
+    "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (Change 10 T3). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
   },
   "servers": [
     {
@@ -1249,7 +1249,8 @@
           "413": { "$ref": "#/components/responses/PayloadTooLarge" },
           "421": { "$ref": "#/components/responses/Misdirected" },
           "503": { "$ref": "#/components/responses/ServiceUnavailable" }
-        }
+        },
+        "description": "Retorna 409 WORKSPACE_BUSY enquanto o workspace estiver em uso por outra operação."
       }
     },
     "/api/runs/{run_id}/policy": {
@@ -1994,6 +1995,804 @@
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }
       }
+    },
+    "/api/plans/{change_id}": {
+      "parameters": [
+        {
+          "name": "change_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getTicketPlan",
+        "summary": "Consulta um plano. Informe os dois campos de identidade ou deixe ambos vazios.",
+        "parameters": [
+          {
+            "name": "spec_version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+            }
+          },
+          {
+            "name": "spec_sha256",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consulta um plano. Informe os dois campos de identidade ou deixe ambos vazios.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TicketPlanResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "421": { "$ref": "#/components/responses/Misdirected" }
+        }
+      }
+    },
+    "/api/plans/approve-input": {
+      "get": {
+        "operationId": "getLegacyApproveInputPlan",
+        "summary": "Consulta um plano. Informe os dois campos de identidade ou deixe ambos vazios.",
+        "parameters": [
+          {
+            "name": "spec_version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+            }
+          },
+          {
+            "name": "spec_sha256",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consulta um plano. Informe os dois campos de identidade ou deixe ambos vazios.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TicketPlanResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "421": { "$ref": "#/components/responses/Misdirected" }
+        }
+      },
+      "post": {
+        "operationId": "approveTicketInput",
+        "summary": "Fixa a entrada após o handoff OpenSpec aprovado.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PlanApprovalRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Fixa a entrada após o handoff OpenSpec aprovado.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PlanHeadResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" }
+        }
+      }
+    },
+    "/api/plans": {
+      "get": {
+        "operationId": "listTicketPlans",
+        "summary": "Lista cabeças de planos por identificador e cursor exclusivos.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "after_change_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista cabeças de planos por identificador e cursor exclusivos.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PlanListResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "421": { "$ref": "#/components/responses/Misdirected" }
+        }
+      }
+    },
+    "/api/plans/{change_id}/head": {
+      "parameters": [
+        {
+          "name": "change_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getTicketPlanHead",
+        "summary": "Consulta a aprovação vigente do plano.",
+        "responses": {
+          "200": {
+            "description": "Consulta a aprovação vigente do plano.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PlanHeadResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "421": { "$ref": "#/components/responses/Misdirected" }
+        }
+      }
+    },
+    "/api/plans/{change_id}/snapshot": {
+      "parameters": [
+        {
+          "name": "change_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getPlanSnapshot",
+        "summary": "Consulta o DAG e a execução da geração ativa em uma única leitura.",
+        "parameters": [
+          {
+            "name": "spec_version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+            }
+          },
+          {
+            "name": "spec_sha256",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "name": "approval_revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9223372036854775807
+            }
+          },
+          {
+            "name": "plan_sha256",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consulta o DAG e a execução da geração ativa em uma única leitura.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PlanSnapshotResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "421": { "$ref": "#/components/responses/Misdirected" }
+        }
+      }
+    },
+    "/api/plans/{change_id}/materialize": {
+      "parameters": [
+        {
+          "name": "change_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "materializeTicketPlan",
+        "summary": "Materializa o plano de tickets aprovado.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PlanMaterializeRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Materializa o plano de tickets aprovado.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TicketPlanResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" }
+        }
+      }
+    },
+    "/api/plans/{change_id}/reconcile": {
+      "parameters": [
+        {
+          "name": "change_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "reconcileTicketPlan",
+        "summary": "Ativa o digest materializado da aprovação vigente.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PlanReconcileRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ativa o digest materializado da aprovação vigente.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PlanHeadResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" }
+        }
+      }
+    },
+    "/api/plans/{change_id}/tickets/{ticket_id}/runs": {
+      "parameters": [
+        {
+          "name": "change_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          }
+        },
+        {
+          "name": "ticket_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "createManagedTicketRun",
+        "summary": "Cria um run gerenciado para o ticket.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/TicketRunRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Cria um run gerenciado para o ticket.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CreateRunResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" }
+        }
+      }
+    },
+    "/api/plans/{change_id}/run-next": {
+      "parameters": [
+        {
+          "name": "change_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "submitPlanRunNext",
+        "summary": "Solicita um passo do plano. A deduplicação vale enquanto o job estiver retido.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PlanRunNextRequest" }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Solicita um passo do plano. A deduplicação vale enquanto o job estiver retido.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/JobResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/JobServiceUnavailable" }
+        }
+      }
+    },
+    "/api/plans/{change_id}/integration-run": {
+      "parameters": [
+        {
+          "name": "change_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getPlanIntegrationRun",
+        "summary": "Consulta o vínculo com o run de integração da geração.",
+        "parameters": [
+          {
+            "name": "spec_version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+            }
+          },
+          {
+            "name": "spec_sha256",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "name": "approval_revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9223372036854775807
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consulta o vínculo com o run de integração da geração.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PlanIntegrationRunResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "421": { "$ref": "#/components/responses/Misdirected" }
+        }
+      }
+    },
+    "/api/runs/{run_id}/contract": {
+      "parameters": [
+        {
+          "name": "run_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getManagedTicketContract",
+        "summary": "Consulta o contrato B4.2 de um run existente.",
+        "responses": {
+          "200": {
+            "description": "Consulta o contrato B4.2 de um run existente.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ManagedTicketContractReadResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "421": { "$ref": "#/components/responses/Misdirected" }
+        }
+      },
+      "post": {
+        "operationId": "registerManagedTicketContract",
+        "summary": "Registra o contrato B4.2 aprovado pelo operador.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ManagedTicketContractRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Registra o contrato B4.2 aprovado pelo operador.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ManagedTicketContractResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" }
+        }
+      }
+    },
+    "/api/runs/{run_id}/handoff-context": {
+      "parameters": [
+        {
+          "name": "run_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getManagedTicketHandoff",
+        "summary": "Revalida as evidências e o contexto de handoff.",
+        "responses": {
+          "200": {
+            "description": "Revalida as evidências e o contexto de handoff.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ManagedTicketHandoffResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "421": { "$ref": "#/components/responses/Misdirected" }
+        }
+      }
+    },
+    "/api/runs/{run_id}/attempts": {
+      "parameters": [
+        {
+          "name": "run_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listManagedTicketAttempts",
+        "summary": "Lista tentativas registradas em ordem por revisão e tentativa.",
+        "parameters": [
+          {
+            "name": "run_revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9223372036854775807
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista tentativas registradas em ordem por revisão e tentativa.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ManagedTicketAttemptsResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "421": { "$ref": "#/components/responses/Misdirected" }
+        }
+      }
+    },
+    "/api/runs/{run_id}/review-context": {
+      "parameters": [
+        {
+          "name": "run_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "readManagedTicketReviewContext",
+        "summary": "Consulta referências para revisão com metadados de confiança.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ManagedTicketReviewContextRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Consulta referências para revisão com metadados de confiança.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ManagedTicketReviewContextResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "501": { "$ref": "#/components/responses/NotImplemented" }
+        }
+      }
+    },
+    "/api/runs/{run_id}/reviews": {
+      "parameters": [
+        {
+          "name": "run_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "recordManagedTicketReview",
+        "summary": "Registra a confirmação humana da revisão independente.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ManagedTicketReviewRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Registra a confirmação humana da revisão independente.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ManagedTicketReviewResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" }
+        }
+      }
+    },
+    "/api/runs/{run_id}/accept": {
+      "parameters": [
+        {
+          "name": "run_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "acceptManagedTicket",
+        "summary": "Registra o aceite após revalidar as evidências oficiais.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ManagedTicketAcceptRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Registra o aceite após revalidar as evidências oficiais.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ManagedTicketAcceptResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" }
+        }
+      }
     }
   },
   "components": {
@@ -2689,7 +3488,8 @@
           "DISCOVERY_ROUND",
           "DISCOVERY_DRAFT",
           "DISCOVERY_HANDOFF",
-          "SPEC_VALIDATE"
+          "SPEC_VALIDATE",
+          "PLAN_RUN_NEXT"
         ]
       },
       "JobEventType": {
@@ -2743,19 +3543,100 @@
               }
             },
             "then": {
-              "properties": {"run_id": {"type": "null"}},
-              "if": {"properties": {"status": {"const": "SUCCEEDED"}}},
-              "then": {"properties": {"result": {"$ref": "#/components/schemas/DiscoverySessionResponse"}}},
-              "else": {"properties": {"result": {"type": "null"}}}
+              "properties": {
+                "run_id": {
+                  "type": "null"
+                }
+              },
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "SUCCEEDED"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "result": { "$ref": "#/components/schemas/DiscoverySessionResponse" }
+                }
+              },
+              "else": {
+                "properties": {
+                  "result": {
+                    "type": "null"
+                  }
+                }
+              }
             }
           },
           {
-            "if": {"properties": {"kind": {"const": "SPEC_VALIDATE"}}},
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "SPEC_VALIDATE"
+                }
+              }
+            },
             "then": {
-              "properties": {"run_id": {"type": "null"}},
-              "if": {"properties": {"status": {"const": "SUCCEEDED"}}},
-              "then": {"properties": {"result": {"$ref": "#/components/schemas/SpecValidationResult"}}},
-              "else": {"properties": {"result": {"type": "null"}}}
+              "properties": {
+                "run_id": {
+                  "type": "null"
+                }
+              },
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "SUCCEEDED"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "result": { "$ref": "#/components/schemas/SpecValidationResult" }
+                }
+              },
+              "else": {
+                "properties": {
+                  "result": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "PLAN_RUN_NEXT"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "run_id": {
+                  "type": "null"
+                }
+              },
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "SUCCEEDED"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "result": { "$ref": "#/components/schemas/PlanRunNextResult" }
+                }
+              },
+              "else": {
+                "properties": {
+                  "result": {
+                    "type": "null"
+                  }
+                }
+              }
             }
           }
         ]
@@ -3766,6 +4647,1394 @@
           {"type": "string", "pattern": "[^\t-\r\u001c-        -         　]"},
           {"type": "object", "minProperties": 1}
         ]
+      },
+      "PlanHead": {
+        "type": "object",
+        "required": ["change_id", "spec_version", "spec_sha256", "revision", "active_plan_sha256"],
+        "properties": {
+          "change_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "active_plan_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PlanHeadResponse": {
+        "type": "object",
+        "required": ["head"],
+        "properties": {
+          "head": { "$ref": "#/components/schemas/PlanHead" }
+        },
+        "additionalProperties": false
+      },
+      "PlanListResponse": {
+        "type": "object",
+        "required": ["plans", "next_after_change_id"],
+        "properties": {
+          "plans": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/PlanHead" },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "next_after_change_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PlanApprovalRequest": {
+        "type": "object",
+        "required": ["session_id", "tasks", "task_details"],
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "tasks": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 128,
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+            },
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+              },
+              "minItems": 1,
+              "maxItems": 32
+            }
+          },
+          "task_details": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 128,
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+            },
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "required": ["mode", "depends_on", "objective", "checks"],
+                  "properties": {
+                    "mode": {
+                      "const": "direct"
+                    },
+                    "depends_on": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                      },
+                      "minItems": 0,
+                      "maxItems": 127
+                    },
+                    "objective": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "checks": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512
+                      },
+                      "minItems": 1,
+                      "maxItems": 16
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "required": ["mode", "depends_on"],
+                  "properties": {
+                    "mode": {
+                      "const": "split"
+                    },
+                    "depends_on": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                      },
+                      "minItems": 0,
+                      "maxItems": 127
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "expected": {
+            "type": "object",
+            "required": ["spec_version", "spec_sha256", "revision"],
+            "properties": {
+              "spec_version": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+              },
+              "spec_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9223372036854775807
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManagedTicket": {
+        "type": "object",
+        "required": ["id", "objective", "coverage", "depends_on", "checks"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "objective": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "coverage": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["task_id", "criterion_id"],
+              "properties": {
+                "task_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                },
+                "criterion_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 128
+          },
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+            },
+            "minItems": 0,
+            "maxItems": 127
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "minItems": 1,
+            "maxItems": 16
+          }
+        },
+        "additionalProperties": false
+      },
+      "TicketPlan": {
+        "type": "object",
+        "required": ["change_id", "spec_version", "spec_sha256", "tickets"],
+        "properties": {
+          "change_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "tickets": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ManagedTicket" },
+            "minItems": 1,
+            "maxItems": 128
+          }
+        },
+        "additionalProperties": false
+      },
+      "TicketPlanResponse": {
+        "type": "object",
+        "required": ["plan", "plan_sha256"],
+        "properties": {
+          "plan": { "$ref": "#/components/schemas/TicketPlan" },
+          "plan_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PlanMaterializeRequest": {
+        "type": "object",
+        "required": ["spec_version", "spec_sha256", "expected_revision"],
+        "properties": {
+          "spec_version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "proposal": { "$ref": "#/components/schemas/TicketPlan" }
+        },
+        "additionalProperties": false
+      },
+      "PlanReconcileRequest": {
+        "type": "object",
+        "required": ["spec_version", "spec_sha256", "expected_revision", "plan_sha256"],
+        "properties": {
+          "spec_version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "plan_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PlanRunNextRequest": {
+        "type": "object",
+        "required": ["spec_version", "spec_sha256", "approval_revision", "plan_sha256", "request_id"],
+        "properties": {
+          "spec_version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "approval_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "plan_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "additionalProperties": false
+      },
+      "TicketRunRequest": {
+        "type": "object",
+        "required": ["spec_version", "spec_sha256", "approval_revision", "plan_sha256", "request_id", "mode"],
+        "properties": {
+          "spec_version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "approval_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "plan_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "mode": { "$ref": "#/components/schemas/RunMode" }
+        },
+        "additionalProperties": false
+      },
+      "ManagedTicketContractInput": {
+        "type": "object",
+        "required": ["approval_ref", "at_version", "at_manifest_sha256", "coverage", "context_ids", "allowed_context_ids", "unresolved_gaps"],
+        "properties": {
+          "approval_ref": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "at_version": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          },
+          "at_manifest_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "coverage": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["task_id", "criterion_id", "test_ids"],
+              "properties": {
+                "task_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                },
+                "criterion_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                },
+                "test_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "minItems": 1,
+                  "maxItems": 16
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 128
+          },
+          "context_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+            },
+            "minItems": 0,
+            "maxItems": 32
+          },
+          "allowed_context_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+            },
+            "minItems": 0,
+            "maxItems": 32
+          },
+          "unresolved_gaps": {
+            "type": "array",
+            "items": {},
+            "minItems": 0,
+            "maxItems": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManagedTicketContract": {
+        "type": "object",
+        "required": ["change_id", "spec_version", "spec_sha256", "approval_revision", "plan_sha256", "run_id", "ticket_id", "approval_ref", "at_version", "at_manifest_sha256", "coverage", "context_ids", "allowed_context_ids", "unresolved_gaps"],
+        "properties": {
+          "change_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "approval_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "plan_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "ticket_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "approval_ref": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "at_version": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          },
+          "at_manifest_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "coverage": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["task_id", "criterion_id", "test_ids"],
+              "properties": {
+                "task_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                },
+                "criterion_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                },
+                "test_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "minItems": 1,
+                  "maxItems": 16
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 128
+          },
+          "context_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+            },
+            "minItems": 0,
+            "maxItems": 32
+          },
+          "allowed_context_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+            },
+            "minItems": 0,
+            "maxItems": 32
+          },
+          "unresolved_gaps": {
+            "type": "array",
+            "items": {},
+            "minItems": 0,
+            "maxItems": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManagedTicketContractRequest": {
+        "type": "object",
+        "required": ["expected_revision", "contract"],
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          },
+          "contract": { "$ref": "#/components/schemas/ManagedTicketContractInput" }
+        },
+        "additionalProperties": false
+      },
+      "ManagedTicketContractResponse": {
+        "type": "object",
+        "required": ["contract", "contract_sha256"],
+        "properties": {
+          "contract": { "$ref": "#/components/schemas/ManagedTicketContract" },
+          "contract_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManagedTicketContractReadResponse": {
+        "oneOf": [
+          { "$ref": "#/components/schemas/ManagedTicketContractResponse" },
+          {
+            "type": "object",
+            "required": ["contract", "contract_sha256"],
+            "properties": {
+              "contract": {
+                "type": "null"
+              },
+              "contract_sha256": {
+                "type": "null"
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      },
+      "ManagedTicketAttempt": {
+        "type": "object",
+        "required": ["id", "run_id", "run_revision", "attempt_number", "request_id", "adapter", "outcome", "phase", "summary", "evidence_sha256", "failed_checks", "duration_seconds", "created_at"],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "run_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "attempt_number": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "adapter": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "outcome": {
+            "type": "string",
+            "enum": ["VERIFIED_PASS", "VERIFIED_PASS_OVER_BUDGET", "TEST_FAILED", "ATTEMPT_TIMEOUT", "AGENT_POLICY_VIOLATION", "AGENT_INTEGRITY_VIOLATION", "AGENT_EXECUTION_ERROR", "PROTECTED_TEST_TAMPERING", "VERIFIER_CONTRACT_VIOLATION", "VERIFIER_POLICY_VIOLATION"]
+          },
+          "phase": {
+            "type": "string",
+            "enum": ["pre_agent_integrity", "agent_step", "post_agent_integrity", "verify_step", "post_verify_integrity"]
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "evidence_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failed_checks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "duration_seconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManagedTicketAttemptsResponse": {
+        "type": "object",
+        "required": ["attempts"],
+        "properties": {
+          "attempts": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ManagedTicketAttempt" }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManagedTicketAcceptance": {
+        "type": "object",
+        "required": ["change_id", "spec_version", "spec_sha256", "approval_revision", "plan_sha256", "run_id", "ticket_id", "run_revision", "rule_version", "contract_sha256", "at_version", "commit_sha", "artifact_digest", "at_evidence_id", "at_evidence_sha256", "policy_sha256", "review_evidence_id", "review_evidence_sha256", "request_id", "created_at", "snapshot_sha256"],
+        "properties": {
+          "change_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "approval_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "plan_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "ticket_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "run_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "rule_version": {
+            "const": "managed-ticket-acceptance-v1"
+          },
+          "contract_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "at_version": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          },
+          "commit_sha": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "artifact_digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "at_evidence_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "at_evidence_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "policy_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "review_evidence_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "review_evidence_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "snapshot_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManagedTicketAcceptRequest": {
+        "type": "object",
+        "required": ["expected_revision", "request_id", "at_evidence_id", "review_evidence_id"],
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "at_evidence_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "review_evidence_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManagedTicketAcceptResponse": {
+        "type": "object",
+        "required": ["acceptance"],
+        "properties": {
+          "acceptance": { "$ref": "#/components/schemas/ManagedTicketAcceptance" }
+        },
+        "additionalProperties": false
+      },
+      "ManagedTicketReviewContextRequest": {
+        "type": "object",
+        "required": [],
+        "properties": {
+          "stack_profile": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "queries": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ManagedTicketReviewDocQuery" },
+            "minItems": 0,
+            "maxItems": 4
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManagedTicketReviewDocQuery": {
+        "allOf": [
+          { "$ref": "#/components/schemas/DocReadRequest" },
+          {
+            "properties": {
+              "line_start": { "minimum": 1, "maximum": 9223372036854775807 },
+              "line_end": { "minimum": 1, "maximum": 9223372036854775807 },
+              "page_start": { "minimum": 1, "maximum": 9223372036854775807 },
+              "page_end": { "minimum": 1, "maximum": 9223372036854775807 }
+            }
+          }
+        ]
+      },
+      "ManagedTicketReviewContextResponse": {
+        "type": "object",
+        "required": ["context"],
+        "properties": {
+          "context": {
+            "type": "object",
+            "required": ["phase", "stack_profile", "documents", "skills"],
+            "properties": {
+              "phase": {
+                "const": "REVIEW"
+              },
+              "stack_profile": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "documents": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/DocExcerpt" }
+              },
+              "skills": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/LoadedSkill" }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManagedTicketReviewRequest": {
+        "type": "object",
+        "required": ["expected_revision", "request_id", "at_evidence_id", "independent_context", "review_context_ref", "confirmation_ref", "findings"],
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "at_evidence_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "independent_context": {
+            "const": true
+          },
+          "review_context_ref": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+          },
+          "confirmation_ref": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "severity", "resolution"],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"]
+                },
+                "resolution": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 64
+          }
+        },
+        "additionalProperties": false
+      },
+      "PlanIntegrationRun": {
+        "type": "object",
+        "required": ["change_id", "spec_version", "spec_sha256", "approval_revision", "plan_sha256", "integration_run_id", "request_id", "created_at", "run"],
+        "properties": {
+          "change_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "approval_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "plan_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "integration_run_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "run": { "$ref": "#/components/schemas/RunDetail" }
+        },
+        "additionalProperties": false
+      },
+      "PlanIntegrationRunResponse": {
+        "type": "object",
+        "required": ["integration"],
+        "properties": {
+          "integration": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/PlanIntegrationRun" },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PlanSnapshotResponse": {
+        "type": "object",
+        "required": ["snapshot"],
+        "properties": {
+          "snapshot": {
+            "type": "object",
+            "required": ["head", "plan", "plan_sha256", "tickets", "integration"],
+            "properties": {
+              "head": { "$ref": "#/components/schemas/PlanHead" },
+              "plan": { "$ref": "#/components/schemas/TicketPlan" },
+              "plan_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "tickets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["ticket", "run", "contract", "contract_sha256", "acceptance", "attempts"],
+                  "properties": {
+                    "ticket": { "$ref": "#/components/schemas/ManagedTicket" },
+                    "run": { "$ref": "#/components/schemas/RunDetail" },
+                    "contract": { "$ref": "#/components/schemas/ManagedTicketContract" },
+                    "contract_sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "acceptance": {
+                      "anyOf": [
+                        { "$ref": "#/components/schemas/ManagedTicketAcceptance" },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "attempts": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/ManagedTicketAttempt" }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "integration": {
+                "anyOf": [
+                  { "$ref": "#/components/schemas/PlanIntegrationRun" },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManagedTicketHandoffResponse": {
+        "type": "object",
+        "required": ["context"],
+        "properties": {
+          "context": {
+            "type": "object",
+            "required": ["run", "contract", "contract_sha256", "ticket", "predecessors"],
+            "properties": {
+              "run": { "$ref": "#/components/schemas/RunDetail" },
+              "contract": { "$ref": "#/components/schemas/ManagedTicketContract" },
+              "contract_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "ticket": { "$ref": "#/components/schemas/ManagedTicket" },
+              "predecessors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["ticket_id", "run", "checkpoint", "acceptance"],
+                  "properties": {
+                    "ticket_id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                    },
+                    "run": { "$ref": "#/components/schemas/RunDetail" },
+                    "checkpoint": { "$ref": "#/components/schemas/ManagedHandoffCheckpoint" },
+                    "acceptance": { "$ref": "#/components/schemas/ManagedTicketAcceptance" }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "PlanRunNextResult": {
+        "type": "object",
+        "required": ["status", "change_id", "spec_version", "spec_sha256", "approval_revision", "plan_sha256", "reason_code", "requires_independent_review", "ticket_id", "run_id", "run_revision", "adapter", "attempts", "at_evidence_id", "at_evidence_sha256", "integration_run_id", "integration_run_revision", "artifact_digest", "commit_sha", "f05_evidence_id", "smoke_evidence_id", "delivery", "explanation"],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["PLAN_BLOCKED", "AWAITING_INDEPENDENT_REVIEW", "READY_FOR_DELIVERY", "DELIVERED"]
+          },
+          "change_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "approval_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "plan_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "reason_code": {
+            "type": "string"
+          },
+          "requires_independent_review": {
+            "type": "boolean"
+          },
+          "ticket_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "run_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9223372036854775807
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "adapter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attempts": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ManagedTicketAttempt" }
+          },
+          "at_evidence_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at_evidence_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "integration_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "integration_run_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9223372036854775807
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "artifact_digest": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "commit_sha": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "f05_evidence_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "smoke_evidence_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delivery": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/DeliverySummary" },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "explanation": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/ExplanationCard" },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManagedTicketReviewResponse": {
+        "type": "object",
+        "required": ["review"],
+        "properties": {
+          "review": {
+            "type": "object",
+            "required": ["evidence_id", "run_id", "request_id", "kind", "verdict", "artifact_digest", "evidence_sha256", "at_version", "commit_sha", "collector_route", "summary_ref", "created_at", "schema_version"],
+            "properties": {
+              "evidence_id": {
+                "type": "string"
+              },
+              "run_id": {
+                "type": "string"
+              },
+              "request_id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "verdict": {
+                "type": "string"
+              },
+              "artifact_digest": {
+                "type": "string"
+              },
+              "evidence_sha256": {
+                "type": "string"
+              },
+              "at_version": {
+                "type": ["string", "null"]
+              },
+              "commit_sha": {
+                "type": ["string", "null"]
+              },
+              "collector_route": {
+                "type": "string"
+              },
+              "summary_ref": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "schema_version": {
+                "const": 4
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManagedHandoffCheckpoint": {
+        "type": "object",
+        "required": ["checkpoint_id", "run_id", "run_revision", "request_id", "last_confirmed_step", "base_commit_sha", "head_commit_sha", "worktree_snapshot_sha256", "evidence_hashes", "external_idempotency_keys", "unknown_pendencies", "created_at"],
+        "properties": {
+          "checkpoint_id": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "run_revision": {
+            "type": "integer"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "last_confirmed_step": {
+            "type": "string"
+          },
+          "base_commit_sha": {
+            "type": ["string", "null"]
+          },
+          "head_commit_sha": {
+            "type": ["string", "null"]
+          },
+          "worktree_snapshot_sha256": {
+            "type": ["string", "null"]
+          },
+          "evidence_hashes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "external_idempotency_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unknown_pendencies": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/UnknownCheckpointPendingItem" }
+          },
+          "created_at": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       }
     }
   }

@@ -100,6 +100,15 @@ def _assert_matches_schema(testcase: unittest.TestCase, doc: dict, value, schema
             except AssertionError:
                 continue
         testcase.fail(f'{ctx}: valor {value!r} não corresponde a nenhum ramo de anyOf')
+    if 'oneOf' in schema:
+        matched = 0
+        for alt in schema['oneOf']:
+            try:
+                _assert_matches_schema(testcase, doc, value, alt, ctx=ctx)
+            except AssertionError:
+                continue
+            matched += 1
+        testcase.assertEqual(matched, 1, f'{ctx}: esperado um único ramo de oneOf')
     if 'enum' in schema:
         testcase.assertIn(value, schema['enum'], f'{ctx}: valor fora do enum')
     expected_type = schema.get('type')
@@ -141,7 +150,7 @@ class OpenApiContractTests(unittest.TestCase):
         self.assertTrue(OPENAPI_PATH.is_file(), 'contracts/udh-api.openapi.json ausente')
         doc = _load_json_strict(OPENAPI_PATH)
         self.assertEqual(doc.get('openapi'), '3.1.0')
-        self.assertEqual(doc.get('info', {}).get('version'), '0.10.0-t2')
+        self.assertEqual(doc.get('info', {}).get('version'), '0.10.0-t3')
 
         schemes = doc.get('components', {}).get('securitySchemes', {})
         self.assertEqual(
@@ -164,8 +173,8 @@ class OpenApiContractTests(unittest.TestCase):
             for route, methods in API_ROUTE_SPECS
             for method in methods
         }
-        self.assertEqual(len(doc.get('paths', {})), 42)
-        self.assertEqual(len(openapi_pairs), 46)
+        self.assertEqual(len(doc.get('paths', {})), 58)
+        self.assertEqual(len(openapi_pairs), 64)
         self.assertEqual(
             doc['components']['schemas']['SmokeResponse'].get('additionalProperties'),
             False,
@@ -186,6 +195,7 @@ class OpenApiContractTests(unittest.TestCase):
                'payload': {'session_id': str(uuid4()), 'expected_revision': 2}}
         _assert_matches_schema(self, doc, job, schemas['CreateJobRequest'])
         for invalid in ({'kind': 'SPEC_VALIDATE', 'request_id': 'round'},
+                        {'kind': 'PLAN_RUN_NEXT', 'request_id': 'plan'},
                         {**job, 'request_id': 'linha um\r\nlinha dois\x00'},
                         {**job, 'run_id': str(uuid4())}, {**job, 'payload': {}},
                         {**job, 'payload': {**job['payload'], 'path': 'unexpected'}}):

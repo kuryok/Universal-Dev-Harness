@@ -2,6 +2,7 @@
 import argparse
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
+from copy import deepcopy
 import hmac
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
@@ -12,6 +13,7 @@ import secrets
 import signal
 import socketserver
 import stat
+from subprocess import SubprocessError
 import sys
 import threading
 from urllib.parse import parse_qs, parse_qsl, urlsplit
@@ -24,6 +26,7 @@ from ..core.domain import (
     require_text,
 )
 from ..execution.executor import TrustedExecutor
+from ..execution.handoff import _ensure_external_git_dir, _run_git_core
 from ..core.explanations import (
     explain_action_error,
     explain_delivery_block,
@@ -83,9 +86,19 @@ from .routes_knowledge import (
     status_for_docs_error,
     status_for_skill_error,
 )
+from .routes_planning import (
+    PLANNING_ROUTE_SPECS,
+    PlanningHttpError,
+    add_planning_flags,
+    is_planning_path,
+    planning_cli_options,
+    route_planning_api,
+    validate_plan_seal,
+)
 from .ui import APP_CSS, APP_JS, INDEX_HTML
 from .jobs import (
     DISCOVERY_ERRORS,
+    PLANNING_ERRORS,
     JobManager,
     JobManagerClosedError,
     JobNotFoundError,
@@ -145,6 +158,7 @@ API_ROUTE_SPECS: tuple[tuple[str, tuple[str, ...]], ...] = (
     *CORE_EXTRA_ROUTE_SPECS,
     *KNOWLEDGE_ROUTE_SPECS,
     *DISCOVERY_ROUTE_SPECS,
+    *PLANNING_ROUTE_SPECS,
 )
 MAX_INT64 = (1 << 63) - 1
 DOCTOR_ADAPTER_CHOICES = {
@@ -550,6 +564,15 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def _send_json(self, status: int, payload: dict, *, reason: str = '') -> None:
+        if status >= 400 and getattr(self, '_planning_request', False):
+            try:
+                validate_body_text(payload, private_text=self.app.planning_private_text)
+            except CoreError:
+                code = payload['reason_code']
+                message = 'A operação de planejamento falhou.'
+                category = payload['explanation']['category']
+                payload = {'error': message, 'reason_code': code,
+                           'explanation': explain_action_error(code, message, category=category)}
         raw = json.dumps(payload, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
         self._send_bytes(
             status,
@@ -662,6 +685,7 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
         self._send_ui_error(421, 'INVALID_HOST', 'Host não autorizado (proteção contra DNS rebinding).')
 
     def _handle_ui(self) -> None:
+        self._planning_request = False
         ui_origin = f'http://127.0.0.1:{self.app.port}'
         origin = self.headers.get('Origin')
         if origin is not None and origin.strip() != ui_origin:
@@ -670,6 +694,7 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
 
         parsed = urlsplit(self.path)
         route = parsed.path
+        self._planning_request = is_planning_path(route)
 
         if self.command == 'OPTIONS':
             self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Método OPTIONS não habilitado.')
@@ -742,6 +767,11 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
             self._send_ui_error(exc.status_code, exc.reason_code, str(exc), category=category)
         except ServerContextUnconfiguredError as exc:
             self._send_ui_error(409, exc.reason_code, str(exc), category='FUNCTIONAL_FAILURE')
+        except PlanningHttpError as exc:
+            self._send_ui_error(exc.status, exc.reason_code, str(exc), category='FUNCTIONAL_FAILURE')
+        except tuple(PLANNING_ERRORS) as exc:
+            status, reason, message = next(details for kind, details in PLANNING_ERRORS.items() if isinstance(exc, kind))
+            self._send_ui_error(status, reason, message, category='FUNCTIONAL_FAILURE')
         except EvidenceNotFoundError as exc:
             self._send_ui_error(404, 'EVIDENCE_NOT_FOUND', str(exc), category='FUNCTIONAL_FAILURE')
         except EvidenceIntegrityError as exc:
@@ -1161,6 +1191,8 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
         if route_knowledge_api(self, route, query):
             return
         if route_discovery_api(self, route, query):
+            return
+        if route_planning_api(self, route, query):
             return
         if route == '/api/overview':
             if self.command != 'GET':
@@ -1590,6 +1622,11 @@ class GuidedWebServer:
         openspec_cli_path: str | Path | None = None,
         openspec_node_dir: str | Path | None = None,
         discovery_config=None,
+        git_dir: str | Path | None = None,
+        plan_gateway_config_factory: Callable | None = None,
+        integrated_at_version: str | None = None,
+        integrated_at_manifest_sha256: str | None = None,
+        plan_context_refs: Mapping | None = None,
     ):
         if host != '127.0.0.1':
             raise CoreError('Interface web local (B1.7) permite bind exclusivamente em 127.0.0.1.')
@@ -1666,6 +1703,20 @@ class GuidedWebServer:
         else:
             self.workspace_dir = None
 
+        self.workspace_operation_lock = threading.Lock()
+        self.git_dir = None if git_dir is None else _validate_absolute_real_dir(git_dir, 'git_dir')
+        if self.git_dir is not None:
+            self.validate_plan_paths()
+        validate_plan_seal(integrated_at_version, integrated_at_manifest_sha256)
+        if plan_gateway_config_factory is not None and not callable(plan_gateway_config_factory):
+            raise CoreError('A fábrica de Gateway do plano deve ser chamável.')
+        if plan_context_refs is not None and not isinstance(plan_context_refs, Mapping):
+            raise CoreError('As referências de contexto do plano devem ser um mapeamento.')
+        self.plan_gateway_config_factory = plan_gateway_config_factory
+        self.integrated_at_version = integrated_at_version
+        self.integrated_at_manifest_sha256 = integrated_at_manifest_sha256
+        self.plan_context_refs = deepcopy(dict(plan_context_refs or {}))
+
         if docs_root is not None:
             try:
                 validated_docs = validate_docs_root(docs_root)
@@ -1700,6 +1751,13 @@ class GuidedWebServer:
             *((self.discovery_config.skill_path, self.discovery_config.cli_path, self.discovery_config.node_dir,
                discovery_config.cli_path, discovery_config.node_dir) if self.discovery_config is not None else ()),
         ) if value is not None)
+        self.planning_private_text = tuple(dict.fromkeys((
+            *self.discovery_private_text,
+            *(str(path.resolve()) for path in (
+                trust_store.root, self.provider_store.root, core_service.store.path,
+                self.workspace_dir, self.git_dir, self.docs_root,
+            ) if path is not None and path.parent != path),
+        )))
 
         self.job_manager = JobManager(
             max_workers=job_max_workers,
@@ -1712,6 +1770,31 @@ class GuidedWebServer:
         self._httpd: _HardenedThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
         self.port: int = port
+
+    def validate_plan_paths(self) -> None:
+        if self.workspace_dir is None or self.git_dir is None:
+            raise CoreError('A orquestração exige workspace e git_dir externo.')
+        workspace = _validate_absolute_real_dir(self.workspace_dir, 'workspace_dir')
+        git_dir = _validate_absolute_real_dir(self.git_dir, 'git_dir')
+        _ensure_external_git_dir(git_dir, workspace)
+        for path, label in ((workspace, 'workspace_dir'), (git_dir, 'git_dir')):
+            _assert_disjoint_from_core_paths(path, label=label, trust_store=self.trust_store,
+                                             provider_store=self.provider_store, db_path=self.core_service.store.path)
+        try:
+            objects = _validate_absolute_real_dir(git_dir / 'objects', 'diretório de objetos Git')
+            _validate_absolute_real_dir(git_dir / 'refs', 'diretório de referências Git')
+            _validate_absolute_real_dir(objects / 'info', 'diretório de configuração de objetos Git')
+            regular_metadata = all(stat.S_ISREG((git_dir / name).lstat().st_mode) for name in ('HEAD', 'config'))
+            redirects_metadata = any(os.path.lexists(path) for path in (
+                git_dir / 'commondir', objects / 'info' / 'alternates',
+            ))
+            if not regular_metadata or redirects_metadata:
+                raise CoreError('Metadados do Git externo devem ficar no próprio repositório.')
+            probe = _run_git_core(git_dir, workspace, ['rev-parse', '--absolute-git-dir'], check=False)
+        except (CoreError, OSError, SubprocessError):
+            raise CoreError('git_dir deve apontar para um repositório Git externo inicializado.') from None
+        if probe.returncode or Path(probe.stdout.removesuffix('\n')) != git_dir:
+            raise CoreError('git_dir deve apontar para um repositório Git externo inicializado.')
 
     @property
     def ui_url(self) -> str:
@@ -1772,6 +1855,7 @@ def main(argv=None) -> int:
     parser.add_argument('--workspace', default=None, help='diretório do workspace do projeto')
     parser.add_argument('--docs-root', default=None, help='diretório docs/ do projeto')
     add_discovery_flags(parser)
+    add_planning_flags(parser)
     args = parser.parse_args(argv)
 
     try:
@@ -1801,6 +1885,7 @@ def main(argv=None) -> int:
             docs_root=_normalize_cli_dir_path(args.docs_root) if args.docs_root is not None else None,
             provider_store=provider_store,
             **discovery_options,
+            **planning_cli_options(args, _normalize_cli_dir_path),
         )
     except (CoreError, OSError, ValueError) as error:
         print('Não foi possível iniciar o servidor web: ' + str(error), file=sys.stderr)

@@ -197,6 +197,14 @@ def _build_plan(spec, proposal):
     return validate_ticket_plan(approved, {**ref, 'tickets': list(tickets.values())})
 
 
+class TicketPlanInputError(CoreError):
+    """Entrada de planejamento rejeitada pelo domínio."""
+
+
+class TicketPlanSchemaRequiredError(CoreError):
+    """Banco sem a versão mínima exigida pela operação."""
+
+
 class TicketStore:
     """Mantém o histórico de entrada e plano e o ponteiro vigente no mesmo SQLite."""
 
@@ -210,12 +218,12 @@ class TicketStore:
             try:
                 version = self.store._validate_schema(db)
                 if version < minimum_version:
-                    raise CoreError(f'Operação do PLAN exige banco SQLite v{minimum_version} ou posterior.')
+                    raise TicketPlanSchemaRequiredError(f'Operação do PLAN exige banco SQLite v{minimum_version} ou posterior.')
                 yield db
                 db.commit()
             except TicketPlanError as error:
                 db.rollback()
-                raise CoreError(str(error)) from error
+                raise TicketPlanInputError(str(error)) from error
             except BaseException:
                 db.rollback()
                 raise
@@ -590,6 +598,21 @@ class TicketStore:
         with self._transaction() as db:
             _require_identifier(change_id, 'change_id')
             return self._head(db, change_id)
+
+    def list_plans(self, *, limit=50, after_change_id=None):
+        with self._transaction() as db:
+            if type(limit) is not int or not 1 <= limit <= 100:
+                raise TicketPlanError('Limite deve ser um inteiro entre 1 e 100.')
+            if after_change_id is not None:
+                _require_identifier(after_change_id, 'after_change_id')
+            rows = db.execute(
+                'SELECT change_id, spec_version, spec_sha256, revision, active_plan_sha256 '
+                'FROM ticket_plan_heads WHERE change_id COLLATE BINARY > ? '
+                'ORDER BY change_id COLLATE BINARY ASC LIMIT ?',
+                (after_change_id or '', limit + 1),
+            ).fetchall()
+            return {'plans': [dict(row) for row in rows[:limit]],
+                    'next_after_change_id': rows[limit - 1]['change_id'] if len(rows) > limit else None}
 
     def managed_handoff_context(self, run_id, *, trust_store):
         """Lê e revalida atomicamente estado persistido, contrato B4.2 e aceites/checkpoints das predecessoras."""

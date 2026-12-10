@@ -48,6 +48,23 @@ class TicketPersistenceTests(unittest.TestCase):
         with self.core.store._connection('ro') as db:
             return db.execute(sql).fetchone()[0]
 
+    def test_lists_only_approved_heads_in_binary_order_across_pages(self):
+        with self.assertRaises(CoreError):
+            self.core.list_ticket_plans()
+        self.core.migrate(5)
+        self.assertEqual(self.core.list_ticket_plans(), {'plans': [], 'next_after_change_id': None})
+        for change in ('Beta', 'alpha', 'A.legacy'):
+            self.core.approve_ticket_input({**approved(), 'change_id': change})
+        earlier = self.core.list_ticket_plans(limit=2)
+        later = self.core.list_ticket_plans(limit=2, after_change_id=earlier['next_after_change_id'])
+        self.assertEqual([row['change_id'] for row in earlier['plans']], ['A.legacy', 'Beta'])
+        self.assertEqual([row['change_id'] for row in later['plans']], ['alpha'])
+        self.assertIsNone(later['next_after_change_id'])
+        self.assertEqual(self.scalar('SELECT count(*) FROM ticket_plans'), 0)
+        for limit in (0, 101, True):
+            with self.assertRaises(CoreError):
+                self.core.list_ticket_plans(limit=limit)
+
     def test_migrates_v4_explicitly_and_preserves_ledger(self):
         run = self.core.create('legacy', '1', 'create')
         self.core.start(run.run_id, 0, 'start')

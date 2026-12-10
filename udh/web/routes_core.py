@@ -144,6 +144,9 @@ def route_core_extra_api(handler, route: str, query: str) -> bool:
             commit_sha = body.get('commit_sha')
             if commit_sha is not None:
                 require_sha1(commit_sha, 'Commit SHA')
+            if not app.workspace_operation_lock.acquire(blocking=False):
+                raise ServerContextUnconfiguredError('Workspace ocupado por outra operação.',
+                                                     reason_code='WORKSPACE_BUSY')
             try:
                 res = app.core_service.promote_run_artifact(
                     run_id,
@@ -157,6 +160,8 @@ def route_core_extra_api(handler, route: str, query: str) -> bool:
                 raise TrustStoreError(
                     _sanitize_host_paths(str(exc), app.workspace_dir, app.trust_store.root)
                 ) from exc
+            finally:
+                app.workspace_operation_lock.release()
             handler._send_json(200, {
                 'artifact_manifest': res['artifact_manifest'],
                 'evidence': res['evidence'],
