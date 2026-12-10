@@ -10,7 +10,7 @@ Atualizado em 10/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e con
 
 ## Próximo passo
 - Branch `feat/change10-http-api-full-backend-exposure`. T1 (`f6cb1b7`) e T2 (`21d3a92`) verificadas e fechadas. T2: `19/19` estrutura, `67/67` focados (`0` skips), `483/483` complementares (`0` skips), `doctor --conformance` `READY`, `4/4` POCs, `50/50` ATs selados (`0` infra) e R2/F-02 `PASS` (`0/0/2` MINOR não bloqueantes). [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
-- Próximo: T3 — redigir e aprovar o delta `t3-plans-orchestration-and-review.md` (R2/F-02 documental e aprovação humana) antes de implementar planos/orquestração.
+- T3 fechada em `8cfd4b5` (`495/495`, `50/50` aceites e R2/F-02 `PASS`). Próximo passo na mesma branch: redigir e aprovar o delta T4 de aplicativos protegidos e exportação. [Resumo T3](openspec/changes/http-api-full-backend-exposure/verification-summary.json)
 
 ## Cuidados
 - No Windows com WSL2, rodar testes em clone LF dentro do ext4 (`/tmp`) — `core.autocrlf` CRLF no NTFS quebra digests/selos `v1` e sockets UDS.

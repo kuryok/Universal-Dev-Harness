@@ -31,9 +31,14 @@
 
   > **Dívida técnica registrada da T2 (MINOR, não bloqueante):** (1) capturar `RecursionError` de payloads persistidos profundos em `DiscoveryFlow._load`/`list_sessions` e converter em erro determinístico; (2) documentar ou mitigar a leitura HTTP de sessões legadas criadas pela CLI que contenham texto privado (comportamento fail-closed), sem relaxar a validação. Tratar em incremento posterior.
 
-- [ ] **T3 — Planos, DAG, orquestração `F-05`, revisão `F-02` (`FE-14`–`FE-17`) e OpenAPI `0.10.0-t3` (`C10-03`):**
-  - [ ] Redigir e aprovar delta `t3-plans-orchestration-and-review.md` (R2/F-02 documental `PASS` e aprovação humana).
-  - [ ] Implementar `TicketStore.list_plans` / `CoreService.list_ticket_plans` (sem alterar schema SQLite), `udh/web/routes_planning.py`, configuração confiável de `git_dir` externo no servidor, job `PLAN_RUN_NEXT` (`202 Accepted`), mapeamento explícito de `TicketPlanError`/`ExecutionLoopError`/`SnapshotError`, rotas `/api/plans*` e `/api/runs/{id}/contract|handoff-context|attempts|review-context|reviews|accept`, atualizar `contracts/udh-api.openapi.json` (`0.10.0-t3`), escrever testes focados e concluir verificação + R2/F-02 `PASS`.
+- [x] **T3 — Planos, DAG, orquestração `F-05`, revisão `F-02` (`FE-14`–`FE-17`) e OpenAPI `0.10.0-t3` (`C10-03`):**
+  - [x] Redigir o [delta T3](t3-plans-orchestration-and-review.md).
+  - [x] Revalidar o delta em sessão independente R2/F-02 em 10/12/2026 (`PASS`, `0 BLOCKER`, `0 MAJOR`, `1 MINOR`). Incorporar o caso de teste de isolamento de contexto entre gerações indicado na revalidação.
+  - [x] Registrar aprovação humana explícita do delta revisado (10/12/2026).
+  - [x] Implementar as rotas de planos, contratos e revisão, o job `PLAN_RUN_NEXT`, a configuração de Git externo e o OpenAPI `0.10.0-t3` (`58` rotas, `64` operações) no candidato `8cfd4b5`.
+  - [x] Executar revisão independente R2/F-02 de código (`PASS`, `0 BLOCKER`, `0 MAJOR`, `2 MINOR` de cobertura). Os MINOR registram a prova de serialização com dois jobs do mesmo plano e a projeção `200` de handoff HTTP conferida por leitura.
+  - [x] Confirmar `20/20` estrutura, conformance `READY`, `4/4` POCs `PASS` e `50/50` aceites selados em `8cfd4b5` (`714` chamadas, `0` infra, temporários removidos).
+  - [x] Confirmar `495/495` na suíte complementar com OpenSpec 2.1.1 e Node 22.23.3, `0` skips e `227,992 s`. [Resumo de verificação](verification-summary.json)
 
 - [ ] **T4 — Protected Apps (`FE-18`), Exportação/Modalidades (`FE-19`) e OpenAPI `0.10.0-t4` (`C10-04`):**
   - [ ] Redigir e aprovar delta `t4-protected-apps-and-deliveries.md` (R2/F-02 documental `PASS` e aprovação humana).

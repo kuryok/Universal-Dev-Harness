@@ -222,6 +222,8 @@
 
 ## 4. Seção C — Contratos Propostos (Novos Endpoints para a IDE Agêntica)
 
+Na branch do Change 10, as rotas de planos, contratos, DAG, orquestração e revisão da T3 estão no candidato `8cfd4b5`. O contrato aplicável é o [OpenAPI 0.10.0-t3](../../contracts/udh-api.openapi.json), com as decisões operacionais do [delta T3](../../openspec/changes/http-api-full-backend-exposure/t3-plans-orchestration-and-review.md). Para `PLAN_RUN_NEXT`, use um novo `request_id` em cada passo desejado. A deduplicação só vale enquanto o job estiver retido na instância atual.
+
 > **Status normativo:** TODOS os contratos desta seção são **PROPOSTAS PRELIMINARES SUJEITAS À APROVAÇÃO HUMANA E ESPECIFICAÇÃO EM CHANGES OPENSPEC**. Nenhum deles existe hoje em `udh/web/server.py`. Todos mantêm obrigatoriamente `Host` loopback, `Origin`/`Sec-Fetch-Site`, `X-UDH-Token`, JSON estrito, idempotência via `request_id` e autoridade exclusiva do Core.
 
 ### C.1 Propostas de Exposição HTTP de Capacidades JÁ Existentes no Backend
