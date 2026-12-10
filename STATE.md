@@ -1,6 +1,6 @@
 # Estado do projeto
 
-10/12/2026. **Change 10** na branch `feat/change10-http-api-full-backend-exposure`: T1 verificada, T2 candidata em `e3c2a15`. Change 9 (`14e21e5`) está em `main`.
+10/12/2026. **Change 10** na branch `feat/change10-http-api-full-backend-exposure`: T1 e T2 verificadas e fechadas (T2 em `21d3a92`, R2/F-02 `PASS`). Change 9 (`14e21e5`) está em `main`.
 
 Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativo: [baseline](docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) + [openspec/project.md](openspec/project.md); [v2.5.1](docs/architecture/UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é nota derivada; estrutura em [REPO-STRUCTURE.md](docs/architecture/REPO-STRUCTURE.md).
 
@@ -18,11 +18,11 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Próxima tarefa
 
-Executar os 50 aceites selados do [candidato T2](openspec/changes/http-api-full-backend-exposure/tasks.md) e concluir o R2/F-02 de código.
+Redigir e aprovar o delta T3 `t3-plans-orchestration-and-review.md` com revisão documental R2/F-02 `PASS` e aprovação humana antes de codificar. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
 
 ## Verificação
 
-- **Change 10 T2:** OpenAPI `0.10.0-t2` (`42` rotas / `46` operações). Digest original do Pi restaurado. `19/19` estrutura, `481/481` complementares (`0` skips), preflight `READY`, `4/4` POCs. R2/F-02 documental `PASS`.
+- **Change 10 T2 (`21d3a92`):** OpenAPI `0.10.0-t2` (`42` rotas / `46` operações). `19/19` estrutura, `67/67` focados (`0` skips), `483/483` complementares (`0` skips), preflight `READY`, `4/4` POCs, `50/50` ATs selados (`0` infra) e R2/F-02 de código `PASS` (`0` BLOCKER, `0` MAJOR, `2` MINOR não bloqueantes). [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
 - **Change 10 T1 (`f6cb1b7`):** `19/19` estrutura, `56/56` focados e `466/466` complementares (`0` skips), R2/F-02 `PASS`. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
 - **Change 9 integrado em `main` (`14e21e5`, Debian 13 nativo):** `18/18` estrutura (`1,798 s`), `458/458` (`0` skips, `232,518 s`), `doctor --conformance` `READY`, `4/4` POCs (`24,381 s`), `50/50` ATs (`0` infra, `407,48 s`), R2/F-02 `PASS` (`0/0/0`). [Resumo](openspec/changes/core-api-hardening-jobs-and-providers/verification-summary.json)
 - **T1–T3 anteriores na branch (`fb20919`, `52bc9d1`+`aec4936`, `081692d`+`5038e71`):** endurecimento HTTP/CLI `v13`, jobs `202` e cofre `B1.5` (`440/440`, `451/451`, `458/458` `0` skips, R2/F-02 `PASS`).

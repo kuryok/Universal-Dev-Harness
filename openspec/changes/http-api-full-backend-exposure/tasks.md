@@ -19,14 +19,17 @@
   - [x] Atualizar `API_ROUTE_SPECS` em `udh/web/server.py`, evoluir `contracts/udh-api.openapi.json` para `"0.10.0-t1"` (`33` rotas / `36` operações), estender `tests/test_openapi_contract.py` e `tests/test_app_cli.py`, e criar `tests/test_web_core_and_knowledge_api.py` (100% offline).
   - [x] Executar `scripts/dev.py structure` (`19/19 OK`), suíte focada (`56/56 OK`, `0` skips), suíte complementar completa (`466/466 OK`, `0` skips, `232,318s` com `UDH_TEST_OPENSPEC` + `UDH_TEST_DISCOVERY_PI=1`) e revisão independente de código **R2/F-02 `PASS` (`0 BLOCKER, 0 MAJOR`, `1 MINOR` não bloqueante)** sobre `f6cb1b7`.
 
-- [ ] **T2 — Descoberta `DISC-01` (`FE-13`), validação de snapshot OpenSpec (`FE-14`) e OpenAPI `0.10.0-t2` (`C10-02`):**
+- [x] **T2 — Descoberta `DISC-01` (`FE-13`), validação de snapshot OpenSpec (`FE-14`) e OpenAPI `0.10.0-t2` (`C10-02`):**
   - [x] Redigir e ajustar o [delta T2](t2-discovery-and-spec-validation.md) e registrar a revalidação documental R2/F-02 `PASS` em 10/12/2026 (`0 BLOCKER`, `0 MAJOR`).
   - [x] Registrar aprovação humana explícita do delta revisado (10/12/2026).
   - [x] Implementar a listagem de sessões, as guardas portáteis, as rotas de descoberta e diagnóstico, os quatro jobs `202` e o OpenAPI `0.10.0-t2` no candidato `e3c2a15`.
   - [x] Verificar estrutura (`19/19` em cópia limpa), paridade OpenAPI (`42` rotas / `46` operações) e suíte focada (`64` aprovados, `1` skip do Pi real). Diagnóstico e handoff exercitados com OpenSpec real. Revisão de código preliminar sem achados bloqueantes ou maiores após as correções.
   - [x] Revalidar em Debian 13 com os digests rastreados. A imagem Pi `bed9a71…` estava sem tag e voltou a ser encontrada por digest após receber a tag local `localhost/udh-runtime:udh-t2-original-bed9a71`. `conformance` `READY`, `13/13` focados com Pi e OpenSpec reais, `4/4` POCs `PASS` e `481/481` complementares em `209,504 s` (`0` skips).
-  - [x] Executar os aceites selados contra `e3c2a1584b3c3a327d80e1ed6bc233333e0adef9`: `50/50` métodos únicos (`v1` 10/10, `v2` 11/11, `v5` 13/13 e `v6` 16/16), `714` chamadas auditadas, zero falhas, erros, skips ou ocorrências de infraestrutura, limpeza confirmada nos quatro selos (`398,177 s`).
-  - [ ] Concluir o R2/F-02 formal de código.
+  - [x] Reexecutar os gates finais no candidato `21d3a92` (`8c43d4b..HEAD`): `19/19` estrutura, `67/67` focados (`0` skips), `483/483` complementares (`0` skips), `doctor --conformance` `READY` e `4/4` POCs `PASS`.
+  - [x] Executar os aceites selados contra `21d3a92ee0aba50ce4a806708ccb05fa2099f18c`: `50/50` métodos únicos (`v1` 10/10, `v2` 11/11, `v5` 13/13 e `v6` 16/16), `714` chamadas auditadas, zero falhas, erros, skips ou ocorrências de infraestrutura, limpeza confirmada nos quatro selos.
+  - [x] Concluir o R2/F-02 formal de código: `PASS` (`0 BLOCKER`, `0 MAJOR`, `2 MINOR` não bloqueantes) em sessão/subagente limpo sobre `8c43d4b..21d3a92`.
+
+  > **Dívida técnica registrada da T2 (MINOR, não bloqueante):** (1) capturar `RecursionError` de payloads persistidos profundos em `DiscoveryFlow._load`/`list_sessions` e converter em erro determinístico; (2) documentar ou mitigar a leitura HTTP de sessões legadas criadas pela CLI que contenham texto privado (comportamento fail-closed), sem relaxar a validação. Tratar em incremento posterior.
 
 - [ ] **T3 — Planos, DAG, orquestração `F-05`, revisão `F-02` (`FE-14`–`FE-17`) e OpenAPI `0.10.0-t3` (`C10-03`):**
   - [ ] Redigir e aprovar delta `t3-plans-orchestration-and-review.md` (R2/F-02 documental `PASS` e aprovação humana).

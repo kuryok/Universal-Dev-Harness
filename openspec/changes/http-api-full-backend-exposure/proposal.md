@@ -1,9 +1,9 @@
 # Change 10 — Exposição HTTP Completa dos Fluxos dos Changes 5–8 e Fechamento do Contrato OpenAPI 1.0.0
 
-- **Estado:** **Aprovado em 09/12/2026 (decisões arquiteturais e contrato fechado T1 `C10-01`) — aguardando revalidação documental R2/F-02 `PASS` para iniciar T1**
-- **Branch dedicada prevista:** `feat/change10-http-api-full-backend-exposure` *(a criar a partir de `main` verde pós-Change 9)*
+- **Estado:** **Em execução — T1 e T2 verificadas e fechadas; T3–T6 pendentes.** OpenAPI atual `0.10.0-t2`; T2 em `21d3a92` com R2/F-02 de código `PASS` (`0 BLOCKER`, `0 MAJOR`, `2 MINOR` não bloqueantes).
+- **Branch dedicada:** `feat/change10-http-api-full-backend-exposure` (criada a partir de `main` pós-Change 9)
 - **Base normativa:** [baseline rastreado](../../../docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) (Seção 0, `ADR-001`, `ADR-002`, `ADR-004`, `ADR-012`, `ADR-014`, `ADR-018`, `ADR-025`, `ADR-026`, `ADR-028`, `B1.3`, `B1.5`, `B1.7`, `B2.1`–`B2.5`, `B3.4`, `B3.6`, `B3.8`, `B3.9`, `B4.2`, `DISC-01`, `DOC-01/02`, `F-02`, `F-03`, `F-04`, `F-05`, `SKILL-01/02`, `TICKET-01/02`, `DEF-04`), [governança do projeto](../../project.md), [contrato estrutural](../../../docs/architecture/REPO-STRUCTURE.md) e [Change 9](../../../openspec/changes/core-api-hardening-jobs-and-providers/proposal.md).
-- **Referências:** [tarefas](tasks.md) · [contrato HTTP auditado](../../../docs/frontend/FRONTEND-API-CONTRACT.md) · [matriz de integração](../../../docs/frontend/FRONTEND-INTEGRATION-MATRIX.md) · [mapa de capacidades](../../../docs/frontend/BACKEND-CAPABILITY-MAP.md) · [contrato OpenAPI atual (`0.9.0`)](../../../contracts/udh-api.openapi.json).
+- **Referências:** [tarefas](tasks.md) · [contrato HTTP auditado](../../../docs/frontend/FRONTEND-API-CONTRACT.md) · [matriz de integração](../../../docs/frontend/FRONTEND-INTEGRATION-MATRIX.md) · [mapa de capacidades](../../../docs/frontend/BACKEND-CAPABILITY-MAP.md) · [contrato OpenAPI atual (`0.10.0-t2`)](../../../contracts/udh-api.openapi.json).
 
 ---
 

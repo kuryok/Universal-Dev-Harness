@@ -9,8 +9,8 @@ Atualizado em 10/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e con
 - Governança em [openspec/project.md](openspec/project.md) (`bootstrap/slice1/` congelado, resumos `<= 32 KiB`, 1 branch por change).
 
 ## Próximo passo
-- Branch `feat/change10-http-api-full-backend-exposure`. T1 (`f6cb1b7`) verificada: `19/19` estrutura, `466/466` complementares (`0` skips), R2/F-02 `PASS`. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
-- T2 (`e3c2a15`): digest original do Pi restaurado via tag local. Preflight `READY`, `4/4` POCs e `481/481` complementares (`0` skips). Retomar nos 50 aceites selados e no R2/F-02 formal. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
+- Branch `feat/change10-http-api-full-backend-exposure`. T1 (`f6cb1b7`) e T2 (`21d3a92`) verificadas e fechadas. T2: `19/19` estrutura, `67/67` focados (`0` skips), `483/483` complementares (`0` skips), `doctor --conformance` `READY`, `4/4` POCs, `50/50` ATs selados (`0` infra) e R2/F-02 `PASS` (`0/0/2` MINOR não bloqueantes). [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
+- Próximo: T3 — redigir e aprovar o delta `t3-plans-orchestration-and-review.md` (R2/F-02 documental e aprovação humana) antes de implementar planos/orquestração.
 
 ## Cuidados
 - No Windows com WSL2, rodar testes em clone LF dentro do ext4 (`/tmp`) — `core.autocrlf` CRLF no NTFS quebra digests/selos `v1` e sockets UDS.
