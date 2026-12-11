@@ -1,6 +1,6 @@
 # Estado do projeto
 
-11/12/2026. **Change 10** em `feat/change10-http-api-full-backend-exposure`. T1–T4 verificadas e fechadas na branch. T4 em `db7d761` (código `07920f7` + re-pin OCI aprovado), OpenAPI `0.10.0-t4` (78 rotas / 85 operações). Change 9 (`14e21e5`) integrado em `main`.
+11/12/2026. **Change 10** em `feat/change10-http-api-full-backend-exposure`. T1–T4 verificadas e fechadas na branch. T4 em `db7d761` (código `07920f7` + re-pin OCI aprovado), OpenAPI `0.10.0-t4` (78 rotas / 85 operações). Change 9 (`14e21e5`) integrado em `main`. Fechamento documental da T4 em `d0b824c`.
 
 Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativo: [baseline](docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) + [openspec/project.md](openspec/project.md); [v2.5.1](docs/architecture/UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é nota derivada; estrutura em [REPO-STRUCTURE.md](docs/architecture/REPO-STRUCTURE.md).
 
