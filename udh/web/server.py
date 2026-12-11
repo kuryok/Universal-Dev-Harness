@@ -95,6 +95,11 @@ from .routes_planning import (
     route_planning_api,
     validate_plan_seal,
 )
+from .routes_delivery import (
+    DELIVERY_ROUTE_SPECS, DeliveryHttpError, ProtectedAppError, ExportDeliveryError,
+    add_delivery_flags, configure_delivery, delivery_cli_options, route_delivery_api, status_for_delivery_error,
+)
+from .protected_access import handle_protected_request, ProtectedAccessError
 from .ui import APP_CSS, APP_JS, INDEX_HTML
 from .jobs import (
     DISCOVERY_ERRORS,
@@ -159,6 +164,7 @@ API_ROUTE_SPECS: tuple[tuple[str, tuple[str, ...]], ...] = (
     *KNOWLEDGE_ROUTE_SPECS,
     *DISCOVERY_ROUTE_SPECS,
     *PLANNING_ROUTE_SPECS,
+    *DELIVERY_ROUTE_SPECS,
 )
 MAX_INT64 = (1 << 63) - 1
 DOCTOR_ADAPTER_CHOICES = {
@@ -660,6 +666,11 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
             self._handle_ui()
             return
 
+        protected_match = re.fullmatch(r'a-[0-9a-f]{24}\.localhost:([0-9]{1,5})', raw_host)
+        if protected_match and int(protected_match[1]) == self.app.port:
+            handle_protected_request(self, raw_host)
+            return
+
         match = PREVIEW_HOST_RE.fullmatch(raw_host)
         if match and int(match.group(2)) == self.app.port:
             preview_id = match.group(1)
@@ -758,6 +769,9 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
 
         try:
             self._route_api(route, parsed.query)
+        except (DeliveryHttpError, ProtectedAppError, ExportDeliveryError, ProtectedAccessError) as exc:
+            self._send_ui_error(status_for_delivery_error(exc), exc.reason_code,
+                                'A operação de entrega não pôde ser concluída.', category=exc.category)
         except PreviewError as exc:
             self._send_ui_error(exc.status_code, exc.reason_code, str(exc), category='POLICY_VIOLATION')
         except ProviderNotFoundError as exc:
@@ -1182,6 +1196,8 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
         return False
 
     def _route_api(self, route: str, query: str = '') -> None:
+        if route_delivery_api(self, route, query):
+            return
         if self._route_jobs_api(route, query):
             return
         if self._route_providers_api(route, query):
@@ -1627,6 +1643,8 @@ class GuidedWebServer:
         integrated_at_version: str | None = None,
         integrated_at_manifest_sha256: str | None = None,
         plan_context_refs: Mapping | None = None,
+        protected_data_root: str | Path | None = None,
+        exports_root: str | Path | None = None,
     ):
         if host != '127.0.0.1':
             raise CoreError('Interface web local (B1.7) permite bind exclusivamente em 127.0.0.1.')
@@ -1759,6 +1777,8 @@ class GuidedWebServer:
             ) if path is not None and path.parent != path),
         )))
 
+        configure_delivery(self, protected_data_root, exports_root)
+
         self.job_manager = JobManager(
             max_workers=job_max_workers,
             max_queued=job_max_queued,
@@ -1805,6 +1825,8 @@ class GuidedWebServer:
         return f'http://127.0.0.1:{self.port}/#token={self.session_token}'
 
     def start(self) -> str:
+        if self.delivery_stopping.is_set():
+            raise DeliveryHttpError(503, 'SERVER_STOPPING')
         if self._httpd is not None:
             return self.entry_url
         httpd = _HardenedThreadingHTTPServer((self.host, self.port), _GuidedRequestHandler, self)
@@ -1815,20 +1837,31 @@ class GuidedWebServer:
         return self.entry_url
 
     def stop(self) -> None:
-        httpd = self._httpd
-        self._httpd = None
-        if httpd is not None:
-            try:
-                httpd.shutdown()
-            finally:
-                httpd.server_close()
-        if self._thread is not None:
-            self._thread.join(timeout=3.0)
-            self._thread = None
+        with self.delivery_publication_lock:
+            self.delivery_stopping.set()
         try:
-            self.job_manager.shutdown(timeout=5.0)
+            httpd = self._httpd
+            self._httpd = None
+            if httpd is not None:
+                try:
+                    httpd.shutdown()
+                finally:
+                    httpd.server_close()
+            if self._thread is not None:
+                self._thread.join(timeout=3.0)
+                self._thread = None
         finally:
-            self.preview_manager.stop_all()
+            try:
+                self.job_manager.shutdown(timeout=5.0)
+            finally:
+                try:
+                    self.preview_manager.stop_all()
+                finally:
+                    # Aguarda também handlers síncronos que já iniciaram efeitos.
+                    with self.delivery_lock:
+                        self.protected_access.clear()
+                        if self.protected_app_manager is not None:
+                            self.protected_app_manager.stop_all()
 
     def __enter__(self) -> 'GuidedWebServer':
         self.start()
@@ -1856,6 +1889,7 @@ def main(argv=None) -> int:
     parser.add_argument('--docs-root', default=None, help='diretório docs/ do projeto')
     add_discovery_flags(parser)
     add_planning_flags(parser)
+    add_delivery_flags(parser)
     args = parser.parse_args(argv)
 
     try:
@@ -1886,6 +1920,7 @@ def main(argv=None) -> int:
             provider_store=provider_store,
             **discovery_options,
             **planning_cli_options(args, _normalize_cli_dir_path),
+            **delivery_cli_options(args, _normalize_cli_dir_path),
         )
     except (CoreError, OSError, ValueError) as error:
         print('Não foi possível iniciar o servidor web: ' + str(error), file=sys.stderr)

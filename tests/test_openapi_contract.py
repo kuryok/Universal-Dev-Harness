@@ -150,7 +150,7 @@ class OpenApiContractTests(unittest.TestCase):
         self.assertTrue(OPENAPI_PATH.is_file(), 'contracts/udh-api.openapi.json ausente')
         doc = _load_json_strict(OPENAPI_PATH)
         self.assertEqual(doc.get('openapi'), '3.1.0')
-        self.assertEqual(doc.get('info', {}).get('version'), '0.10.0-t3')
+        self.assertEqual(doc.get('info', {}).get('version'), '0.10.0-t4')
 
         schemes = doc.get('components', {}).get('securitySchemes', {})
         self.assertEqual(
@@ -173,8 +173,8 @@ class OpenApiContractTests(unittest.TestCase):
             for route, methods in API_ROUTE_SPECS
             for method in methods
         }
-        self.assertEqual(len(doc.get('paths', {})), 58)
-        self.assertEqual(len(openapi_pairs), 64)
+        self.assertEqual(len(doc.get('paths', {})), 78)
+        self.assertEqual(len(openapi_pairs), 85)
         self.assertEqual(
             doc['components']['schemas']['SmokeResponse'].get('additionalProperties'),
             False,

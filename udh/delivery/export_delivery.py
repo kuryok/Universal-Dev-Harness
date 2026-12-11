@@ -667,17 +667,21 @@ def _write_readonly_file(path: Path, data: bytes) -> None:
         os.close(fd)
 
 
-def verify_export_bundle(bundle_dir: Path | str) -> dict:
-    """Valida fisicamente o pacote exportado via dir_fd + O_NOFOLLOW sem seguir symlinks/TOCTOU."""
-    path = Path(bundle_dir)
-    if path.is_symlink():
-        raise ExportDeliveryError(f'bundle_dir não pode ser symlink: {path}.', reason_code='EXPORT_BUNDLE_SYMLINK_FORBIDDEN')
-    try:
-        root_fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    except OSError as exc:
-        if exc.errno == errno.ELOOP:
-            raise ExportDeliveryError(f'bundle_dir é symlink: {path}.', reason_code='EXPORT_BUNDLE_SYMLINK_FORBIDDEN') from exc
-        raise ExportDeliveryError(f'Falha ao abrir bundle_dir ({path}): {exc}', reason_code='EXPORT_BUNDLE_INVALID') from exc
+def verify_export_bundle(bundle_dir: Path | str | None = None, *, bundle_fd: int | None = None) -> dict:
+    """Valida pacote por descritor; preserva a API de caminhos para chamadores existentes."""
+    if bundle_fd is not None:
+        if bundle_dir is not None:
+            raise ExportDeliveryError('Informe caminho ou descritor, nunca ambos.', reason_code='EXPORT_BUNDLE_INVALID')
+        root_fd = os.dup(bundle_fd)
+    else:
+        path = Path(bundle_dir)
+        if path.is_symlink():
+            raise ExportDeliveryError('bundle_dir não pode ser symlink.', reason_code='EXPORT_BUNDLE_SYMLINK_FORBIDDEN')
+        try:
+            root_fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        except OSError as exc:
+            code = 'EXPORT_BUNDLE_SYMLINK_FORBIDDEN' if exc.errno == errno.ELOOP else 'EXPORT_BUNDLE_INVALID'
+            raise ExportDeliveryError('Falha ao abrir bundle_dir.', reason_code=code) from exc
 
     expected_uid = os.getuid()
     try:

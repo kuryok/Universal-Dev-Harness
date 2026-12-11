@@ -25,6 +25,12 @@ _READY_URL_RE = re.compile(r'http://127\.0\.0\.1:(\d+)/#token=([^\s]+)')
 
 
 class AppCliTests(unittest.TestCase):
+    def test_server_entrypoint_documents_delivery_flags(self):
+        result = subprocess.run([sys.executable, '-m', 'udh.web.server', '--help'], cwd=REPO_ROOT,
+                                capture_output=True, text=True, check=True)
+        self.assertIn('--protected-data-root', result.stdout)
+        self.assertIn('--exports-root', result.stdout)
+
     def test_default_data_dir_respects_xdg_and_fallback(self):
         with patch.dict(os.environ, {'XDG_DATA_HOME': '/tmp/udh-xdg-test'}, clear=False):
             self.assertEqual(app_cli.default_data_dir(), Path('/tmp/udh-xdg-test/udh'))
@@ -373,6 +379,10 @@ class AppCliTests(unittest.TestCase):
             docs_dir.mkdir()
             (docs_dir / 'readme.md').write_text('# Doc\nConteúdo.\n', encoding='utf-8')
 
+            data_root = root / 'protected-data'
+            exports_root = root / 'exports'
+            data_root.mkdir(mode=0o700)
+            exports_root.mkdir()
             proc = subprocess.Popen(
                 [
                     str(BIN_UDH), 'web',
@@ -381,6 +391,8 @@ class AppCliTests(unittest.TestCase):
                     '--port', '0',
                     '--workspace', str(ws_dir),
                     '--docs-root', str(docs_dir),
+                    '--protected-data-root', str(data_root),
+                    '--exports-root', str(exports_root),
                 ],
                 cwd=REPO_ROOT,
                 stdout=subprocess.PIPE,

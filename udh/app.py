@@ -14,6 +14,7 @@ from .core.store import SQLiteStore
 from .core.trust_store import TrustStore
 from .execution.providers import ProviderCredentialStore
 from .web.routes_discovery import add_discovery_flags, build_cli_discovery_config
+from .web.routes_delivery import add_delivery_flags, delivery_cli_options
 from .web.routes_planning import add_planning_flags, planning_cli_options
 from .web.server import GuidedWebServer, _normalize_cli_dir_path, load_smoke_checks_file
 
@@ -146,6 +147,7 @@ def parser() -> argparse.ArgumentParser:
 
     add_discovery_flags(web_cmd)
     add_planning_flags(web_cmd)
+    add_delivery_flags(web_cmd)
     return root
 
 
@@ -238,6 +240,7 @@ def _cmd_web(args: argparse.Namespace) -> int:
         provider_store=provider_store,
         **discovery_options,
         **planning_cli_options(args, _normalize_cli_dir_path),
+        **delivery_cli_options(args, _normalize_cli_dir_path),
     )
     stop_event = threading.Event()
     previous_handlers: dict[int, object] = {}

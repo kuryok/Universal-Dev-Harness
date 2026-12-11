@@ -531,14 +531,14 @@ def uds_http_request(
         return _read_http_response_from_uds(conn, method=method_up)
 
 
-def _sanitize_app_set_cookie(raw_value: str) -> str | None:
+def _sanitize_app_set_cookie(raw_value: str, reserved_cookies=frozenset({PREVIEW_COOKIE_NAME})) -> str | None:
     if not raw_value or '\r' in raw_value or '\n' in raw_value:
         return None
     parts = [p.strip() for p in raw_value.split(';') if p.strip()]
     if not parts or '=' not in parts[0]:
         return None
     cookie_name = parts[0].split('=', 1)[0].strip().lower()
-    if not cookie_name or cookie_name == PREVIEW_COOKIE_NAME:
+    if not cookie_name or cookie_name in reserved_cookies:
         return None
     filtered_attrs = [parts[0]]
     for attr in parts[1:]:
@@ -570,6 +570,7 @@ def harden_preview_response(
     preview_origin: str,
     ui_origin: str,
     allow_iframe: bool,
+    reserved_cookies=frozenset({PREVIEW_COOKIE_NAME}),
 ) -> UdsHttpResponse:
     """Aplica CSP restritiva, sanitiza Set-Cookie/Location e bloqueia fuga de origem (B3.6)."""
     cleaned_headers: list[tuple[str, str]] = []
@@ -578,7 +579,7 @@ def harden_preview_response(
         if low in STRIPPED_RESPONSE_HEADERS:
             continue
         if low == 'set-cookie':
-            sanitized = _sanitize_app_set_cookie(val)
+            sanitized = _sanitize_app_set_cookie(val, reserved_cookies)
             if sanitized is not None:
                 cleaned_headers.append(('Set-Cookie', sanitized))
             continue

@@ -5,6 +5,7 @@ Estado operacional efêmero de processo: nunca substitui a autoridade persistida
 """
 from collections import deque
 from collections.abc import Callable, Sequence
+from contextlib import nullcontext
 import copy
 from datetime import datetime, timezone
 import hashlib
@@ -18,6 +19,8 @@ from ..core.explanations import explain_action_error
 from ..core.transitions import AuthorizationError, ConflictError, NotFoundError
 from ..core.trust_store import TrustStoreError
 from ..delivery.preview import PreviewError
+from ..delivery.protected_app import ProtectedAppError
+from ..delivery.export_delivery import ExportDeliveryError
 from ..discovery.discovery import DiscoveryProposalError
 from ..discovery.discovery_flow import DiscoveryFlowError, DiscoverySchemaRequiredError, DiscoverySessionNotFoundError
 from ..discovery.discovery_session import DiscoverySessionError
@@ -35,6 +38,7 @@ TERMINAL_JOB_STATES = frozenset({'SUCCEEDED', 'FAILED', 'CANCELLED'})
 VALID_JOB_KINDS = (
     'VERIFY_RUN', 'SMOKE_RUN', 'PREVIEW_START', 'DOCTOR_CONFORMANCE',
     'DISCOVERY_ROUND', 'DISCOVERY_DRAFT', 'DISCOVERY_HANDOFF', 'SPEC_VALIDATE', 'PLAN_RUN_NEXT',
+    'PROTECTED_APP_START', 'PROTECTED_APP_RESTART', 'EXPORT_DELIVERY',
 )
 PLANNING_ERRORS = {
     TicketPlanError: (400, 'INVALID_TICKET_PLAN', 'Os dados do plano não atendem ao contrato.'),
@@ -51,7 +55,7 @@ DISCOVERY_ERRORS = {
     DiscoveryProposalError: (400, 'DISCOVERY_PROPOSAL_INVALID', 'A proposta não atende ao contrato de descoberta.'),
     DiscoverySessionError: (400, 'DISCOVERY_SESSION_INVALID', 'Os dados não atendem ao contrato da sessão.'),
 }
-RUN_BOUND_JOB_KINDS = frozenset({'VERIFY_RUN', 'SMOKE_RUN', 'PREVIEW_START'})
+RUN_BOUND_JOB_KINDS = frozenset({'VERIFY_RUN', 'SMOKE_RUN', 'PREVIEW_START', 'EXPORT_DELIVERY'})
 VALID_EVENT_TYPES = (
     'JOB_QUEUED',
     'JOB_STARTED',
@@ -122,7 +126,7 @@ class _JobRecord:
     __slots__ = (
         'job_id', 'kind', 'status', 'request_id', 'run_id', 'cancel_requested',
         'created_at', 'started_at', 'finished_at', 'result', 'error',
-        'created_seq', 'fingerprint', 'task_fn', 'on_cancel_cleanup', 'cancel_event',
+        'created_seq', 'fingerprint', 'fingerprint_payload', 'publication_guard', 'task_fn', 'on_cancel_cleanup', 'cancel_event',
     )
 
     def snapshot(self) -> dict:
@@ -245,6 +249,10 @@ class JobManager:
         }
 
     def _classify_exception(self, exc: BaseException, *, kind: str) -> dict:
+        if isinstance(exc, (ProtectedAppError, ExportDeliveryError)) or kind in (
+                'PROTECTED_APP_START', 'PROTECTED_APP_RESTART', 'EXPORT_DELIVERY'):
+            return self._error_envelope(getattr(exc, 'reason_code', 'DELIVERY_JOB_FAILED'),
+                                        'A operação de entrega falhou.', getattr(exc, 'category', 'FUNCTIONAL_FAILURE'))
         detail = 'O passo do plano falhou.' if kind == 'PLAN_RUN_NEXT' else str(exc)
         for error_type, (_, reason, message) in PLANNING_ERRORS.items():
             if isinstance(exc, error_type):
@@ -266,6 +274,17 @@ class JobManager:
         if isinstance(exc, (CoreError, TrustStoreError, RuntimeIsolationError)):
             return self._error_envelope('CORE_CONTRACT_ERROR', detail, 'FUNCTIONAL_FAILURE')
         return self._error_envelope('JOB_EXECUTION_ERROR', GENERIC_JOB_FAILURE_MESSAGE, 'FUNCTIONAL_FAILURE')
+
+    def replay_submission(self, kind: str, request_id: str, submission: dict) -> dict | None:
+        """Consulta o job retido antes de recapturar a versão mutável do alvo."""
+        with self._lock:
+            job_id = self._index.get((kind, request_id))
+            if job_id is None:
+                return None
+            rec = self._jobs[job_id]
+            if rec.fingerprint_payload.get('submission') != submission:
+                raise ConflictError('request_id já utilizado com parâmetros divergentes.')
+            return rec.snapshot()
 
     # ------------------------------------------------------------------ submissão
 
@@ -292,6 +311,7 @@ class JobManager:
         fingerprint_payload: dict,
         task_fn: Callable[[threading.Event], dict],
         on_cancel_cleanup: Callable[[dict], None] | None = None,
+        publication_guard: Callable | None = None,
     ) -> dict:
         if kind not in VALID_JOB_KINDS:
             raise CoreError('Tipo de job inválido.')
@@ -304,6 +324,8 @@ class JobManager:
             raise CoreError('task_fn deve ser chamável.')
         if on_cancel_cleanup is not None and not callable(on_cancel_cleanup):
             raise CoreError('on_cancel_cleanup deve ser chamável.')
+        if publication_guard is not None and not callable(publication_guard):
+            raise CoreError('A guarda de publicação deve ser chamável.')
         fingerprint = self._fingerprint(kind, fingerprint_payload)
 
         with self._cond:
@@ -336,8 +358,10 @@ class JobManager:
             rec.error = None
             rec.created_seq = self._created_seq
             rec.fingerprint = fingerprint
+            rec.fingerprint_payload = copy.deepcopy(fingerprint_payload)
             rec.task_fn = task_fn
             rec.on_cancel_cleanup = on_cancel_cleanup
+            rec.publication_guard = publication_guard
             rec.cancel_event = threading.Event()
 
             self._jobs[rec.job_id] = rec
@@ -412,6 +436,16 @@ class JobManager:
             except (TypeError, ValueError):
                 stored = None
 
+        try:
+            with rec.publication_guard() if rec.publication_guard is not None else nullcontext():
+                self._publish_result(rec, result, stored, cleanup_fn, cancel_event)
+        except Exception as exc:
+            error = self._classify_exception(exc, kind=rec.kind)
+            with self._lock:
+                self._mark_terminal_locked(rec, 'FAILED', error=error)
+                self._emit_locked('JOB_FAILED', rec, reason_code=error['reason_code'])
+
+    def _publish_result(self, rec, result, stored, cleanup_fn, cancel_event):
         need_cleanup = False
         with self._lock:
             if cancel_event.is_set() and cleanup_fn is not None:
