@@ -1,91 +1,308 @@
 {
   "schema_version": 1,
   "change": "http-api-full-backend-exposure",
-  "increment": "T3",
-  "date": "2026-12-10",
-  "candidate": "8cfd4b51937b346911f9bd96e270a0fde6557857",
+  "increment": "T4",
+  "date": "2026-12-11",
+  "candidate": "db7d7617a6f08712553a60adaf9e497bb9cffc4a",
+  "code_candidate": "07920f7",
   "status": "PASS",
+  "human_approval": {
+    "implementation": "2026-12-10: vamos implementar o delta T4",
+    "runtime_amendment": "2026-12-11: Emendar o escopo da T4 (Recomendado)",
+    "integration_in_main": false
+  },
   "openapi": {
-    "version": "0.10.0-t3",
-    "paths": 58,
-    "operations": 64
+    "version": "0.10.0-t4",
+    "paths": 78,
+    "operations": 85
   },
   "structure": {
     "status": "PASS",
-    "passed": 20,
-    "skipped": 0
+    "run": 21,
+    "passed": 21,
+    "skipped": 0,
+    "seconds": 4.416,
+    "environment": "Cópia limpa dos arquivos rastreados; diretórios injetados do ambiente preservados no workspace."
   },
   "focused": {
-    "initial_passed": 71,
-    "initial_skipped": 1,
-    "final_covered_by_complementary": true
+    "status": "PASS",
+    "run": 66,
+    "passed": 66,
+    "skipped": 0,
+    "seconds": 12.52
+  },
+  "complementary": {
+    "status": "PASS",
+    "run": 525,
+    "passed": 525,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "seconds": 617.797,
+    "runner": "scripts/dev.py test -- -v",
+    "modules": [
+      "tests.test_repo_structure",
+      "tests.test_app_cli",
+      "tests.test_artifact_preview",
+      "tests.test_block_infrastructure",
+      "tests.test_core_state",
+      "tests.test_dependency_policy",
+      "tests.test_discovery",
+      "tests.test_discovery_flow",
+      "tests.test_discovery_session",
+      "tests.test_e2e_integration_fixes",
+      "tests.test_evidence_storage",
+      "tests.test_execution_loop",
+      "tests.test_export_delivery",
+      "tests.test_guided_ui",
+      "tests.test_managed_ticket_acceptance",
+      "tests.test_managed_ticket_contract",
+      "tests.test_managed_ticket_handoff",
+      "tests.test_managed_ticket_runs",
+      "tests.test_migrations",
+      "tests.test_oci_mount_masks",
+      "tests.test_offline_dependencies",
+      "tests.test_openapi_contract",
+      "tests.test_opencode_and_handoff",
+      "tests.test_package_mediator",
+      "tests.test_pdf_extract",
+      "tests.test_plan_orchestrator",
+      "tests.test_poc03",
+      "tests.test_poc_live_handshake",
+      "tests.test_pocs_change2",
+      "tests.test_policy",
+      "tests.test_policy_infrastructure",
+      "tests.test_policy_v2_and_doctor",
+      "tests.test_project_docs",
+      "tests.test_protected_access",
+      "tests.test_protected_app",
+      "tests.test_providers_and_credentials",
+      "tests.test_provision",
+      "tests.test_review_reference_context",
+      "tests.test_runtime_and_gateway",
+      "tests.test_security_skill_assets",
+      "tests.test_skill_catalog",
+      "tests.test_spec_handoff",
+      "tests.test_ticket_persistence",
+      "tests.test_ticket_plan",
+      "tests.test_transitions",
+      "tests.test_trust_store_and_executor",
+      "tests.test_unblock",
+      "tests.test_v4_ledger",
+      "tests.test_web_api_hardening",
+      "tests.test_web_core_and_knowledge_api",
+      "tests.test_web_delivery_api",
+      "tests.test_web_discovery_and_specs_api",
+      "tests.test_web_jobs",
+      "tests.test_web_planning_api"
+    ],
+    "all_discovered_test_ids_preserved": true,
+    "test_ids_sha256": "009ccf143291bfcfa7b96a4f74797ceff961349a41792e7165a4f01010351090",
+    "order_reason": "Guarda estrutural primeiro em cópia limpa; test_poc_01_live gera marcador vazio oom na pasta de execução. Nenhum caso alterado, excluído ou relaxado. PYTHONPATH=tests preserva imports do discover.",
+    "previous_attempt": {
+      "run": 525,
+      "failures": 2,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 657.361,
+      "failed_tests": [
+        "test_root_directory_allowlist (oom)",
+        "test_ingestion_waits_for_last_receipt (inspecting.wait(10))"
+      ],
+      "resolution": "Cópia limpa e estrutura primeiro. Espera de Provision passou com o limite original na reexecução completa; nenhuma alteração em código/testes."
+    }
   },
   "conformance": {
-    "status": "READY"
+    "status": "READY",
+    "pi": "PASS",
+    "opencode": "PASS",
+    "initial_attempt": "Podman info excedeu 5s na inicialização local; após podman info concluir, gate oficial READY."
   },
   "pocs": {
     "status": "PASS",
     "passed": 4,
-    "run": 4
-  },
-  "complementary": {
-    "status": "PASS",
-    "run": 495,
-    "passed": 495,
-    "failed": 0,
-    "skipped": 0,
-    "elapsed_seconds": 227.992,
-    "previous_attempt": {
-      "failed": [
-        "test_full_e2e_v13_docs_discovery_dag_preview_protected_and_export",
-        "test_consumer_limits_and_cleanup"
-      ],
-      "isolated_comparison": {
-        "candidate_passed": 2,
-        "base": "b80b5a5",
-        "base_passed": 2
-      }
-    },
-    "environment": "OpenSpec 2.1.1 e Node 22.23.3. A guarda de estrutura foi executada antes do teste que gera o marcador temporário oom do Podman."
+    "run": 4,
+    "seconds": 66.626
   },
   "sealed_acceptance": {
     "status": "PASS",
-    "expected": 50,
+    "candidate": "db7d7617a6f08712553a60adaf9e497bb9cffc4a",
+    "run": 50,
     "passed": 50,
+    "unique_methods": 50,
     "audit_calls": 714,
     "infrastructure_failures": 0,
+    "skipped": 0,
     "temporary_removed": true,
     "seals": {
       "v1": {
-        "passed": 10,
+        "candidate_ref": "db7d761",
+        "tests_run": 10,
+        "errors": [],
+        "failures": [],
+        "skipped": [],
+        "temporary_removed": true,
+        "seal": "v1",
         "audit_calls": 49,
-        "seconds": 23.85
+        "infrastructure_failures": 0,
+        "elapsed_seconds": 132.903,
+        "raw_report_sha256": "f738fa9642073088714867a07a3c5750f68bd3292493dffa2d45c54bdc887165"
       },
       "v2": {
-        "passed": 11,
+        "candidate_ref": "db7d761",
+        "tests_run": 11,
+        "errors": [],
+        "failures": [],
+        "skipped": [],
+        "temporary_removed": true,
+        "seal": "v2",
         "audit_calls": 55,
-        "seconds": 50
+        "infrastructure_failures": 0,
+        "elapsed_seconds": 148.665,
+        "raw_report_sha256": "47c09d9b8567c7dd86d04a594798e48efc2ad3c0b4628589c9c53858a2118b12"
       },
       "v5": {
-        "passed": 13,
+        "candidate_ref": "db7d761",
+        "tests_run": 13,
+        "errors": [],
+        "failures": [],
+        "skipped": [],
+        "temporary_removed": true,
+        "seal": "v5",
         "audit_calls": 171,
-        "seconds": 92.7
+        "infrastructure_failures": 0,
+        "elapsed_seconds": 500.09,
+        "raw_report_sha256": "5378fb77e9647c15646f13f1058dc0c31b2855f6ff7db4e59581786e421adc04"
       },
       "v6": {
-        "passed": 16,
+        "candidate_ref": "db7d761",
+        "tests_run": 16,
+        "errors": [],
+        "failures": [],
+        "skipped": [],
+        "temporary_removed": true,
+        "seal": "v6",
         "audit_calls": 439,
-        "seconds": 228.576
+        "infrastructure_failures": 0,
+        "elapsed_seconds": 1186.96,
+        "raw_report_sha256": "495d7971222cecc7ca572f3d1fe992e2a9b23ee70eb4f29b56a4efbda54909a3"
       }
     },
-    "first_attempt": "A execução paralela apresentou falhas de infraestrutura. Os quatro selos passaram em série com os limites originais."
+    "initial_attempt": "v1 abortou com auditoria de infraestrutura. Uma rodada v6 foi interrompida após duas falhas de podman rm (timeout2s,removed=false); auditoria parcial preservada (242 registros) e resíduos próprios removidos por nomes exatos. v6 reexecutado integralmente em cópia Git tmpfs de db7d761, sem diferença em Core/runtime/selos e sem alterar limites. A execução final de cada selo passou integralmente.",
+    "audit_validation": "Controlador congelado block_seal._checked_audit aplicado a todos os registros.",
+    "interrupted_v6_audit_sha256": "6e4da26653f50168fc73dc843f58622eb6f88872b85c617da486102993956532"
   },
   "independent_code_review": {
     "status": "PASS",
+    "candidate": "db7d7617a6f08712553a60adaf9e497bb9cffc4a",
+    "reviewer_context": "/root/r2_t4_final (fresh, fork_turns=none)",
     "blocker": 0,
     "major": 0,
-    "minor": 2
+    "minor": 0,
+    "scope": "a3e9334..db7d761; código, testes, contrato e emenda de re-pin; sem alterações pelo revisor."
   },
-  "t4": {
+  "environment": {
+    "node": "22.23.3",
+    "openspec": "2.1.1",
+    "openspec_installation": "Recuperado offline do cache npm oficial; instalado isoladamente em /tmp/udh-t4-openspec, scripts npm desabilitados. Não adiciona dependência ao projeto.",
+    "openspec_tarball_integrity": "sha512-GQv1xU4uLrTVJ6MfOKNIxo/BgEk+e8C/XBmjTfzd/W3LNh4v2UMAsfTdn8mjHdjDA/KjfGstwUhZedQW4hdcZQ==",
+    "network_used": false,
+    "sealed_v6_storage": "Cópia Git completa em tmpfs /tmp/udh-t4-sealed-tmpfs; HEAD db7d761 e diff de Core/runtime/selos vazio. Remove latência ext4 dos diretórios de estado, sem alterar executor ou timeout.",
+    "runtime_repin_approved": true,
+    "opencode_image": "sha256:4e0b42d9125c38c1fa86cf6f80dc7e2d4f27abc53b4cb85c4e829b9f0994fe2c",
+    "provision_image": "sha256:4a15f828556346720d7ea53400c0722b855fdbbc581779a3871db9c9d08aeac5"
+  },
+  "previous_increments": {
+    "T3": {
+      "schema_version": 1,
+      "change": "http-api-full-backend-exposure",
+      "increment": "T3",
+      "date": "2026-12-10",
+      "candidate": "8cfd4b51937b346911f9bd96e270a0fde6557857",
+      "status": "PASS",
+      "openapi": {
+        "version": "0.10.0-t3",
+        "paths": 58,
+        "operations": 64
+      },
+      "structure": {
+        "status": "PASS",
+        "passed": 20,
+        "skipped": 0
+      },
+      "focused": {
+        "initial_passed": 71,
+        "initial_skipped": 1,
+        "final_covered_by_complementary": true
+      },
+      "conformance": {
+        "status": "READY"
+      },
+      "pocs": {
+        "status": "PASS",
+        "passed": 4,
+        "run": 4
+      },
+      "complementary": {
+        "status": "PASS",
+        "run": 495,
+        "passed": 495,
+        "failed": 0,
+        "skipped": 0,
+        "elapsed_seconds": 227.992,
+        "previous_attempt": {
+          "failed": [
+            "test_full_e2e_v13_docs_discovery_dag_preview_protected_and_export",
+            "test_consumer_limits_and_cleanup"
+          ],
+          "isolated_comparison": {
+            "candidate_passed": 2,
+            "base": "b80b5a5",
+            "base_passed": 2
+          }
+        },
+        "environment": "OpenSpec 2.1.1 e Node 22.23.3. A guarda de estrutura foi executada antes do teste que gera o marcador temporário oom do Podman."
+      },
+      "sealed_acceptance": {
+        "status": "PASS",
+        "expected": 50,
+        "passed": 50,
+        "audit_calls": 714,
+        "infrastructure_failures": 0,
+        "temporary_removed": true,
+        "seals": {
+          "v1": {
+            "passed": 10,
+            "audit_calls": 49,
+            "seconds": 23.85
+          },
+          "v2": {
+            "passed": 11,
+            "audit_calls": 55,
+            "seconds": 50
+          },
+          "v5": {
+            "passed": 13,
+            "audit_calls": 171,
+            "seconds": 92.7
+          },
+          "v6": {
+            "passed": 16,
+            "audit_calls": 439,
+            "seconds": 228.576
+          }
+        },
+        "first_attempt": "A execução paralela apresentou falhas de infraestrutura. Os quatro selos passaram em série com os limites originais."
+      },
+      "independent_code_review": {
+        "status": "PASS",
+        "blocker": 0,
+        "major": 0,
+        "minor": 2
+      }
+    }
+  },
+  "previous_t4_attempt": {
     "status": "BLOCKED_GATES",
     "date": "2026-12-10",
     "candidate": "07920f7",
@@ -232,5 +449,12 @@
       }
     },
     "next_step": "Aprovar escopo de correção do ambiente OpenCode/Provision e disponibilizar OpenSpec2.1.1; reexecutar gates completos no candidato final antes de fecharT4."
+  },
+  "next_step": "T4 concluída na branch. Especificar/aprovar delta T5 antes de implementar; T5/T6 e integração em main não executadas.",
+  "documentation_verification": {
+    "status": "PASS",
+    "structure_passed": 21,
+    "seconds": 4.29,
+    "code_unchanged": true
   }
 }

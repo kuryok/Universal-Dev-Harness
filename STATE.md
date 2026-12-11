@@ -1,6 +1,6 @@
 # Estado do projeto
 
-10/12/2026. **Change 10** em `feat/change10-http-api-full-backend-exposure`. T1–T3 fechadas. T4 candidata em `07920f7`, OpenAPI `0.10.0-t4` (78 rotas / 85 operações), sem aceite final. Change 9 (`14e21e5`) integrado em `main`.
+11/12/2026. **Change 10** em `feat/change10-http-api-full-backend-exposure`. T1–T4 verificadas e fechadas na branch. T4 em `db7d761` (código `07920f7` + re-pin OCI aprovado), OpenAPI `0.10.0-t4` (78 rotas / 85 operações). Change 9 (`14e21e5`) integrado em `main`.
 
 Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativo: [baseline](docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) + [openspec/project.md](openspec/project.md); [v2.5.1](docs/architecture/UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é nota derivada; estrutura em [REPO-STRUCTURE.md](docs/architecture/REPO-STRUCTURE.md).
 
@@ -18,12 +18,12 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Próxima tarefa
 
-Concluir gates no código final após aprovar correção do ambiente da [T4](openspec/changes/http-api-full-backend-exposure/t4-protected-apps-and-deliveries.md), autorizada em 10/12. Implementação em `5c31981`, correções R2 em `d80e07b`, proxy final `07920f7`. Sem integração em main. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
+Especificar e aprovar o delta T5 de dependências/Provision HTTP, com R2/F-02 documental antes de implementar. T4 concluída; T5/T6 e integração em main não executadas. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
 
 ## Verificação
 
-- **T4 candidata (10/12):** `21/21` estrutura em cópia limpa e `66/66` focados; loopback permitido em execução ampliada. Conformance `NOT_READY` (Pi PASS; OpenCode `AGENT_MALFORMED_STREAM`). Full em cópia limpa (`744efb6`): 523 testes, 14 falhas, 5 erros, 6 skips. Node 22.23.3 localizado; falta OpenSpec 2.1.1. POCs abortaram no POC-03. Código revalidado sem achados; base anterior reproduz falhas OpenCode/Provision. Gates finais pendentes; sem PASS formal R2.
-- **Selados T4 (`3046ef1`):** 50/50, 714 chamadas, zero infra, limpeza confirmada. Regressão não executada no último ajuste HTTP `07920f7`. Workspace contém diretórios de ambiente fora da allowlist; não alterados.
+- **T4 (`db7d761`, 11/12):** `21/21` estrutura, `66/66` focados, `525/525` complementares (`0` skips, `617,797 s`), conformance `READY`, POCs `4/4`, aceites selados `50/50` (`714` chamadas, `0` infra, limpeza) e R2/F-02 `PASS` (`0/0/0`). [Resumo](openspec/changes/http-api-full-backend-exposure/verification-summary.json)
+- **Ambiente:** re-pin aprovado dos manifestos OpenCode/Provision em `db7d761`; OpenSpec 2.1.1 recuperado offline do cache, Node 22.23.3. Suíte completa em cópia limpa, guarda estrutural antes do teste que gera `oom`; mesmos 525 casos do discover. Primeira rodada: duas falhas (resíduo e espera Provision de 10 s); ambas passaram na rodada completa final, sem alterar testes. Diretórios do ambiente no workspace preservados.
 
 - **Change 10 T3 (`8cfd4b5`):** `20/20` estrutura, `495/495` complementares (`0` skips), conformance `READY`, `4/4` POCs, `50/50` aceites selados (`0` infra), R2/F-02 `PASS` (`0/0/2`). [Resumo](openspec/changes/http-api-full-backend-exposure/verification-summary.json)
 - **Change 9 integrado em `main` (`14e21e5`, Debian 13 nativo):** `18/18` estrutura (`1,798 s`), `458/458` (`0` skips, `232,518 s`), `doctor --conformance` `READY`, `4/4` POCs (`24,381 s`), `50/50` ATs (`0` infra, `407,48 s`), R2/F-02 `PASS` (`0/0/0`). [Resumo](openspec/changes/core-api-hardening-jobs-and-providers/verification-summary.json)

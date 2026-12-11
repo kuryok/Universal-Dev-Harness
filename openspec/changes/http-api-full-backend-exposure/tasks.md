@@ -3,7 +3,7 @@
 - **Branch dedicada:** `feat/change10-http-api-full-backend-exposure`
 - **Base:** `main` (`5ebf960`) · [Proposta completa](proposal.md)
 
-> **Nota para o implementador/revisor:** este change é **100% backend + contrato OpenAPI 3.1** (proibido criar `frontend/` agora). Nunca altere `bootstrap/slice1/**`, selos `v1–v6`, `udh/__main__.py`, `udh/operator.py`, `udh/core/policy.py`, `udh/core/domain.py`, `runtime/*.json`, o schema SQLite (`v1–v13`) nem os 4 arquivos históricos/baseline verificados por SHA-256. Apenas **T1 (`C10-01`)** tem contrato e lista fechada de arquivos permitidos em [proposal.md](proposal.md); **T2–T6** exigem deltas/checklists explícitos com revisão documental R2/F-02 `PASS` e aprovação humana antes de codificar.
+> **Nota para o implementador/revisor:** este change é **100% backend + contrato OpenAPI 3.1** (proibido criar `frontend/` agora). Nunca altere `bootstrap/slice1/**`, selos `v1–v6`, `udh/__main__.py`, `udh/operator.py`, `udh/core/policy.py`, `udh/core/domain.py`, os demais `runtime/*.json` (exceto o re-pin dos dois manifestos aprovado na emenda T4 de 11/12/2026), o schema SQLite (`v1–v13`) nem os 4 arquivos históricos/baseline verificados por SHA-256. Apenas **T1 (`C10-01`)** tem contrato e lista fechada de arquivos permitidos em [proposal.md](proposal.md); **T2–T6** exigem deltas/checklists explícitos com revisão documental R2/F-02 `PASS` e aprovação humana antes de codificar.
 
 - [x] **T0 — Revisão documental, decisão sobre pendências em `main` e abertura da branch dedicada (`5ebf960` + `7cd8004`):**
   - [x] Commitar em `main` os 3 arquivos pendentes (`AGENTS.md`, `MEMORY.md`, `openspec/project.md` — commit `5ebf960`).
@@ -40,7 +40,7 @@
   - [x] Confirmar `20/20` estrutura, conformance `READY`, `4/4` POCs `PASS` e `50/50` aceites selados em `8cfd4b5` (`714` chamadas, `0` infra, temporários removidos).
   - [x] Confirmar `495/495` na suíte complementar com OpenSpec 2.1.1 e Node 22.23.3, `0` skips e `227,992 s`. [Resumo de verificação](verification-summary.json)
 
-- [ ] **T4 — Protected Apps (`FE-18`), Exportação/Modalidades (`FE-19`) e OpenAPI `0.10.0-t4` (`C10-04`):**
+- [x] **T4 — Protected Apps (`FE-18`), Exportação/Modalidades (`FE-19`) e OpenAPI `0.10.0-t4` (`C10-04`):**
   - [x] Redigir o [delta T4](t4-protected-apps-and-deliveries.md) de aplicativos protegidos, proxy isolado e entregas por modalidade.
   - [x] Obter R2/F-02 documental `PASS` em 10/12/2026 (`0 BLOCKER`, `0 MAJOR`, `0 MINOR` remanescentes), após correções de contagem, concorrência do proxy e limites de acesso.
   - [x] Revalidar as correções da revisão adicional: replay vinculado ao run persistido (`MAJOR`) e teste de encerramento de start/restart síncronos (`MINOR`); R2/F-02 documental `PASS` (`0/0/0`) em 10/12/2026.
@@ -49,8 +49,8 @@
   - [x] Corrigir os 3 MAJOR e 1 MINOR da revisão em `d80e07b`; revalidar código sem achados, ajustar URL do teste (`744efb6`), autenticação codificada (`3046ef1`) e headers do proxy (`07920f7`). `66/66` focados e `21/21` estrutura em cópia limpa.
   - [x] Executar a regressão selada em `3046ef1`: 50/50, 714 chamadas, zero infra/skips, temporários removidos.
   - [x] Emendar o escopo em 11/12/2026 com aprovação humana explícita para re-pinar `runtime/opencode-image-manifest.json` (`4e0b42d9…`) e `runtime/provision-image-manifest.json` (`4a15f828…`), após constatar a corrupção/ausência das imagens fixadas e reconstruí-las offline com o OpenCode oficial 1.18.35.
-  - [ ] Concluir gates completos no candidato final com os manifestos re-pinados: estrutura, full `0` skips, conformance `READY`, POCs `4/4` e regressão selada `50/50` no código `07920f7`.
-  - [ ] Concluir R2/F-02 formal de código no candidato final e sincronizar `verification-summary.json`, `STATE.md`, `MEMORY.md` e os documentos ativos; integração em `main` somente após aprovação humana explícita.
+  - [x] Concluir gates em `db7d761` (código `07920f7` + manifestos re-pinados): estrutura 21/21, focados 66/66, full 525/525 (0 skips), conformance READY, POCs 4/4 e selados 50/50 (714 chamadas, 0 infra, limpeza).
+  - [x] Concluir R2/F-02 formal de código em sessão limpa: PASS (0 BLOCKER, 0 MAJOR, 0 MINOR) sobre `db7d761`; sincronizar resumo e documentos ativos. Integração em main não executada; exige aprovação humana explícita.
 
 - [ ] **T5 — Dependências e Provision `v13` (`FE-20`) e OpenAPI `0.10.0-t5` (`C10-05`):**
   - [ ] Redigir e aprovar delta `t5-dependencies-and-provision-api.md` (R2/F-02 documental `PASS` e aprovação humana).
@@ -58,7 +58,7 @@
 
 - [ ] **T6 — Fechamento OpenAPI `1.0.0`, regressão completa e integração em `main` (`C10-06`):**
   - [ ] Redigir e aprovar checklist `t6-release-and-verification.md`.
-  - [ ] Congelar `contracts/udh-api.openapi.json` em `"version": "1.0.0"` e confirmar `git diff main -- bootstrap/slice1 udh/__main__.py udh/operator.py udh/core/policy.py udh/core/domain.py runtime` vazio (e `frontend/` não criado).
+  - [ ] Congelar `contracts/udh-api.openapi.json` em `"version": "1.0.0"` e confirmar `git diff main -- bootstrap/slice1 udh/__main__.py udh/operator.py udh/core/policy.py udh/core/domain.py` vazio; em `runtime/`, somente os dois manifestos da emenda aprovada T4 podem divergir (e `frontend/` não criado).
   - [ ] Executar em Debian 13 nativo: `scripts/dev.py structure`, `scripts/dev.py test` (`0` skips), `scripts/dev.py conformance` (`READY`), `scripts/dev.py pocs` (`4/4` `PASS`) e os `50/50` ATs selados (`v1/v2/v5/v6`, `0` infra).
   - [ ] Concluir revisão independente final **R2/F-02 `PASS`**, gravar `verification-summary.json` (`<= 32 KiB`), sincronizar `STATE.md`, `MEMORY.md`, `openspec/project.md`, `README.md`, `docs/architecture/REPO-STRUCTURE.md` e `docs/frontend/*`, e integrar em `main` após aprovação humana explícita.
 

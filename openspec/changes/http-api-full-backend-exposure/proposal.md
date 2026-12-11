@@ -1,9 +1,9 @@
 # Change 10 — Exposição HTTP Completa dos Fluxos dos Changes 5–8 e Fechamento do Contrato OpenAPI 1.0.0
 
-- **Estado:** **Em execução.** T1–T3 verificadas e fechadas. T4 candidata em `07920f7` com OpenAPI `0.10.0-t4` (78/85), autorizada em 10/12/2026; em 11/12/2026 foi aprovada a emenda de escopo que re-pina os dois manifestos OCI protegidos. Verificação final e R2/F-02 em andamento; T5–T6 pendentes. [Evidências](verification-summary.json)
+- **Estado:** **Em execução.** T1–T4 verificadas e fechadas na branch. T4 em `db7d761` (código `07920f7`) com OpenAPI `0.10.0-t4` (78/85), autorizada em 10/12/2026; em 11/12/2026 foi aprovada a emenda de escopo que re-pina os dois manifestos OCI protegidos. Gates finais e R2/F-02 PASS (525/525 complementares, 0 skips; selados 50/50, 0 infra); T5–T6 pendentes, sem integração em main. [Evidências](verification-summary.json)
 - **Branch dedicada:** `feat/change10-http-api-full-backend-exposure` (criada a partir de `main` pós-Change 9)
 - **Base normativa:** [baseline rastreado](../../../docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) (Seção 0, `ADR-001`, `ADR-002`, `ADR-004`, `ADR-012`, `ADR-014`, `ADR-018`, `ADR-025`, `ADR-026`, `ADR-028`, `B1.3`, `B1.5`, `B1.7`, `B2.1`–`B2.5`, `B3.4`, `B3.6`, `B3.8`, `B3.9`, `B4.2`, `DISC-01`, `DOC-01/02`, `F-02`, `F-03`, `F-04`, `F-05`, `SKILL-01/02`, `TICKET-01/02`, `DEF-04`), [governança do projeto](../../project.md), [contrato estrutural](../../../docs/architecture/REPO-STRUCTURE.md) e [Change 9](../../../openspec/changes/core-api-hardening-jobs-and-providers/proposal.md).
-- **Referências:** [tarefas](tasks.md) · [contrato HTTP auditado](../../../docs/frontend/FRONTEND-API-CONTRACT.md) · [matriz de integração](../../../docs/frontend/FRONTEND-INTEGRATION-MATRIX.md) · [mapa de capacidades](../../../docs/frontend/BACKEND-CAPABILITY-MAP.md) · [contrato OpenAPI atual (`0.10.0-t3`)](../../../contracts/udh-api.openapi.json).
+- **Referências:** [tarefas](tasks.md) · [contrato HTTP auditado](../../../docs/frontend/FRONTEND-API-CONTRACT.md) · [matriz de integração](../../../docs/frontend/FRONTEND-INTEGRATION-MATRIX.md) · [mapa de capacidades](../../../docs/frontend/BACKEND-CAPABILITY-MAP.md) · [contrato OpenAPI atual (`0.10.0-t4`)](../../../contracts/udh-api.openapi.json).
 
 ---
 

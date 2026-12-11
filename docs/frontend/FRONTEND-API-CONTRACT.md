@@ -224,7 +224,7 @@
 
 Na branch do Change 10, as rotas de planos, contratos, DAG, orquestração e revisão da T3 estão no candidato `8cfd4b5`. O contrato aplicável é o [OpenAPI 0.10.0-t4](../../contracts/udh-api.openapi.json), com as decisões operacionais do [delta T3](../../openspec/changes/http-api-full-backend-exposure/t3-plans-orchestration-and-review.md). Para `PLAN_RUN_NEXT`, use um novo `request_id` em cada passo desejado. A deduplicação só vale enquanto o job estiver retido na instância atual.
 
-> **Status:** T1–T3 estão verificadas na branch do Change 10; T4 é candidata implementada (`07920f7`), com gates finais pendentes. As capacidades restantes dependem dos respectivos deltas OpenSpec aprovados. O contrato OpenAPI e os deltas definem o recorte vigente; este catálogo não aprova requisitos. Todas as rotas mantêm obrigatoriamente `Host` loopback, `Origin`/`Sec-Fetch-Site`, `X-UDH-Token`, JSON estrito, idempotência via `request_id` e autoridade exclusiva do Core.
+> **Status:** T1–T4 estão verificadas e fechadas na branch do Change 10; T4 em `db7d761` (código `07920f7` + re-pin OCI aprovado). As capacidades restantes dependem dos respectivos deltas OpenSpec aprovados. O contrato OpenAPI e os deltas definem o recorte vigente; este catálogo não aprova requisitos. Todas as rotas mantêm obrigatoriamente `Host` loopback, `Origin`/`Sec-Fetch-Site`, `X-UDH-Token`, JSON estrito, idempotência via `request_id` e autoridade exclusiva do Core.
 
 ### C.1 Exposição HTTP de capacidades existentes no backend
 
@@ -293,7 +293,7 @@ A regra inviolável do UDH determina que `udh/` contém **exclusivamente arquivo
 
 ## Incremento T4 na branch do Change 10
 
-Candidato `07920f7` (inicial `5c31981`), OpenAPI `0.10.0-t4` (78 rotas / 85 operações), ainda sujeito aos gates e R2/F-02. [Delta aprovado](../../openspec/changes/http-api-full-backend-exposure/t4-protected-apps-and-deliveries.md).
+T4 concluída em `db7d761` (código `07920f7`, inicial `5c31981`), OpenAPI `0.10.0-t4` (78 rotas / 85 operações): 525/525 complementares sem skips, conformance READY, POCs 4/4, selados 50/50 e R2/F-02 PASS. Sem integração em main. [Delta aprovado](../../openspec/changes/http-api-full-backend-exposure/t4-protected-apps-and-deliveries.md).
 
 - `--protected-data-root` e `--exports-root` exigem diretórios absolutos existentes, sem symlinks e disjuntos entre si, workspace, Git, docs, TrustStore, cofre e banco. Ausência retorna `409 *_ROOT_UNCONFIGURED`.
 - Start/restart aceitam `{}` para execução síncrona ou `{async: true, request_id}` para jobs `PROTECTED_APP_START` / `PROTECTED_APP_RESTART`. Esses tipos e `EXPORT_DELIVERY` só podem ser submetidos nas rotas dedicadas. Revisão capturada é revalidada após a fila. Use request_id novo para uma nova operação; replay retido retorna o job original.
