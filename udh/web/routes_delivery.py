@@ -21,7 +21,7 @@ from ..core.policy import policy_v2_sha256
 from ..core.transitions import ConflictError
 from ..core.trust_store import TrustStoreError
 from .jobs import JobCancelledError
-from .protected_access import ProtectedAccess
+from .protected_access import ProtectedAccess, ProtectedAccessError
 from .routes_discovery import validate_body_text
 
 APP_POST_FIELDS = {
@@ -101,10 +101,26 @@ def configure_delivery(app, protected_data_root, exports_root):
     app.delivery_lock = threading.RLock()
     app.delivery_stopping = threading.Event()
     app.delivery_publication_lock = threading.Lock()
+    app.delivery_private_text = (*app.planning_private_text,
+                                 *(str(path) for path in (app.protected_data_root, app.exports_root) if path is not None))
     app.protected_access = ProtectedAccess()
     app.protected_app_manager = None
     app.delivery_manager = DeliveryModalityManager(core_service=app.core_service, trust_store=app.trust_store,
                                                    protected_data_root=app.protected_data_root)
+
+
+class _ProtectedRuntimeGate:
+    """Ordena a entrada no runtime existente com a marcação de encerramento."""
+
+    def __init__(self, app):
+        self.app = app
+
+    def start_artifact_preview(self, **options):
+        with self.app.delivery_publication_lock:
+            if self.app.delivery_stopping.is_set():
+                raise DeliveryHttpError(503, 'SERVER_STOPPING')
+            validate_delivery_paths(self.app)
+            return self.app.runtime_manager.start_artifact_preview(**options)
 
 
 def require_context(app, *, protected=False, exported=False):
@@ -121,7 +137,7 @@ def require_context(app, *, protected=False, exported=False):
     if protected and app.protected_app_manager is None:
         app.protected_app_manager = ProtectedAppManager(
             core_service=app.core_service, trust_store=app.trust_store, data_root=app.protected_data_root,
-            runtime_manager=app.runtime_manager, require_isolated_netns=True)
+            runtime_manager=_ProtectedRuntimeGate(app), require_isolated_netns=True)
     return app.protected_app_manager if protected else app.delivery_manager
 
 
@@ -144,7 +160,7 @@ def project_delivery(app, record):
 
 
 def status_for_delivery_error(exc):
-    if isinstance(exc, DeliveryHttpError):
+    if isinstance(exc, (DeliveryHttpError, ProtectedAccessError)):
         return exc.status
     code = exc.reason_code
     if 'NOT_FOUND' in code:
@@ -170,6 +186,10 @@ def closed_body(handler, fields, required=()):
     body = handler._read_json_body()
     if body is None:
         return None
+    try:
+        public_result(handler.app, body)
+    except DeliveryHttpError as exc:
+        raise DeliveryHttpError(400, 'DELIVERY_PUBLIC_DATA_DENIED') from exc
     _require_closed_keys(body, frozenset(fields), 'Corpo da operação de entrega')
     if any(key not in body for key in required):
         raise CoreError('Campo obrigatório ausente na operação de entrega.')
@@ -314,7 +334,9 @@ def route_delivery_api(handler, route, query):
             elif action == 'access-grant':
                 record = get_app(manager, app_id)
                 # A identidade da sessão é configuração interna do domínio, nunca entrada HTTP.
-                grant = app.protected_access.issue(record, manager._sessions.get(app_id), port=app.port)
+                with app.delivery_publication_lock:
+                    require_context(app, protected=True)
+                    grant = app.protected_access.issue(record, manager._sessions.get(app_id), port=app.port)
                 result = {key: grant[key] for key in ('app_id', 'access_url', 'expires_in_seconds')}
             else:
                 app.protected_access.revoke(app_id)
@@ -521,6 +543,10 @@ def reconcile_delivery(app, delivery_id, request_id):
         raise DeliveryHttpError(404, 'DELIVERY_RECORD_NOT_FOUND')
     if not app.trusted_smoke_checks:
         raise DeliveryHttpError(409, 'DELIVERY_RECONCILIATION_UNCONFIGURED')
+    try:
+        app.trust_store.verify_artifact(record['artifact_digest'])
+    except TrustStoreError:
+        return manager.reconcile_delivery_staleness(delivery_id, request_id=request_id)
     summary = app.core_service.delivery_summary(record['run_id'], trust_store=app.trust_store)
     digest = summary.get('current_artifact_digest')
     if digest is None:

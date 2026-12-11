@@ -196,8 +196,8 @@ def handle_protected_request(handler, host):
     except (ProtectedAccessError, DeliveryHttpError) as exc:
         handler._send_bytes(exc.status, 'Error', b'Acesso protegido indisponivel.', content_type='text/plain; charset=utf-8',
                             extra_headers=security_headers)
-    except ProtectedAppError:
-        handler._send_bytes(502, 'Bad Gateway', b'Falha no aplicativo protegido.', content_type='text/plain; charset=utf-8',
+    except ProtectedAppError as exc:
+        handler._send_bytes(403 if exc.category == 'POLICY_VIOLATION' else 502, 'Bad Gateway', b'Falha no aplicativo protegido.', content_type='text/plain; charset=utf-8',
                             extra_headers=security_headers)
     except CoreError:
         handler._send_bytes(403, 'Forbidden', b'Autorizacao invalida.', content_type='text/plain; charset=utf-8',

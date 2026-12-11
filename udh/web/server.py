@@ -570,12 +570,13 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def _send_json(self, status: int, payload: dict, *, reason: str = '') -> None:
-        if status >= 400 and getattr(self, '_planning_request', False):
+        if status >= 400 and (getattr(self, '_planning_request', False) or getattr(self, '_delivery_request', False)):
             try:
-                validate_body_text(payload, private_text=self.app.planning_private_text)
+                validate_body_text(payload, private_text=(self.app.delivery_private_text if getattr(self, '_delivery_request', False)
+                                                         else self.app.planning_private_text))
             except CoreError:
                 code = payload['reason_code']
-                message = 'A operação de planejamento falhou.'
+                message = 'A operação solicitada falhou.'
                 category = payload['explanation']['category']
                 payload = {'error': message, 'reason_code': code,
                            'explanation': explain_action_error(code, message, category=category)}
@@ -697,6 +698,7 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
 
     def _handle_ui(self) -> None:
         self._planning_request = False
+        self._delivery_request = False
         ui_origin = f'http://127.0.0.1:{self.app.port}'
         origin = self.headers.get('Origin')
         if origin is not None and origin.strip() != ui_origin:
@@ -706,6 +708,8 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
         parsed = urlsplit(self.path)
         route = parsed.path
         self._planning_request = is_planning_path(route)
+        self._delivery_request = (route.startswith(('/api/protected-apps', '/api/deliveries'))
+                                  or '/deliveries/' in route)
 
         if self.command == 'OPTIONS':
             self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Método OPTIONS não habilitado.')

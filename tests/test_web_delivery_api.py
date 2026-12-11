@@ -407,3 +407,52 @@ class WebDeliveryApiTests(unittest.TestCase):
         self.assertIsNone(terminal['result'])
         self.assertTrue(all(not proc.is_running() for proc in self.app.runtime_manager.started_procs))
         self.assertEqual(self.app.protected_access._hosts, {})
+
+    def test_delivery_schema_errors_never_echo_private_keys_or_token(self):
+        self.configured()
+        for value in (str(self.data), self.app.session_token):
+            result = self.request('POST', '/api/protected-apps', {value: 'x'}, status=400)
+            self.assertNotIn(value, json.dumps(result))
+            result = self.request('GET', '/api/deliveries?' + value + '=x', status=400)
+            self.assertNotIn(value, json.dumps(result))
+
+    def test_reconcile_corrupted_original_artifact_marks_stale(self):
+        from tests.test_export_delivery import _trusted_smoke_checks
+        body, _ = self.install()
+        record = self.request('POST', '/api/runs/' + body['run_id'] + '/deliveries/protected',
+                              {'app_id': 'notes', 'request_id': 'record-corruption'})['delivery']
+        self.app.trusted_smoke_checks = _trusted_smoke_checks('v1')
+        artifact, _ = self.trust.verify_artifact(body['artifact_digest'])
+        source = artifact / 'app.py'
+        source.chmod(0o600)
+        source.write_text('alterado', encoding='utf-8')
+        result = self.request('POST', '/api/deliveries/' + record['delivery_id'] + '/reconcile-staleness',
+                              {'request_id': 'reconcile-corruption'})['delivery']
+        self.assertEqual(result['status'], 'STALE')
+        self.assertEqual(result['stale_reason_code'], 'ARTIFACT_INTEGRITY_FAILED')
+
+    def test_shutdown_between_version_check_and_runtime_call_prevents_start(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        from unittest.mock import patch
+        from udh.web import routes_delivery
+        from udh.delivery.preview import UdsHttpResponse
+        self.install()
+        entered, release = Event(), Event()
+        original = routes_delivery.get_app
+        def paused(manager, app_id):
+            result = original(manager, app_id)
+            entered.set()
+            self.assertTrue(release.wait(5))
+            return result
+        with (patch.object(routes_delivery, 'get_app', side_effect=paused), patch(
+                'udh.delivery.protected_app.uds_http_request', return_value=UdsHttpResponse(200, 'OK', (), b'OK')),
+                ThreadPoolExecutor(2) as pool):
+            pending = pool.submit(self.request, 'POST', '/api/protected-apps/notes/start', {}, status=503)
+            self.assertTrue(entered.wait(3))
+            stopping = pool.submit(self.app.stop)
+            self.assertTrue(self.app.delivery_stopping.wait(3))
+            release.set()
+            pending.result(5)
+            stopping.result(5)
+        self.assertEqual(len(self.app.runtime_manager.started_procs), 0)

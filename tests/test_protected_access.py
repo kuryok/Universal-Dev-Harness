@@ -202,3 +202,9 @@ class ProtectedProxyTests(unittest.TestCase):
         self.assertEqual(called_ipcs[0], original_ipc)
         self.assertNotEqual(called_ipcs[-1], original_ipc)
         self.assertEqual(self.proxy(headers=(('Cookie', cookie),))[0], 421)
+
+    def test_access_grant_limit_preserves_http_429(self):
+        for _ in range(15):
+            self.api.request('POST', '/api/protected-apps/notes/access-grant', {})
+        result = self.api.request('POST', '/api/protected-apps/notes/access-grant', {}, status=429)
+        self.assertEqual(result['reason_code'], 'PROTECTED_ACCESS_LIMIT')
