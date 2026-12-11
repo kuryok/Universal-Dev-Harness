@@ -189,11 +189,18 @@ def handle_protected_request(handler, host):
                                                 headers=headers, body=body, timeout=10.0)
                 if protected_token in response.body or any(app.session_token in value for _, value in response.headers):
                     raise ProtectedAccessError(502, 'PROTECTED_UPSTREAM_SECRET_BLOCKED')
+                response_hops = {part.strip().lower() for key, value in response.headers
+                                 if key.lower() == 'connection' for part in value.split(',')}
+                response = UdsHttpResponse(response.status, response.reason,
+                                           tuple((key, value) for key, value in response.headers
+                                                 if key.lower() not in response_hops), response.body)
                 response = harden_preview_response(response, preview_origin=origin, ui_origin=app.ui_url.rstrip('/'),
                                                     allow_iframe=False, reserved_cookies=RESERVED_COOKIES)
-        handler._send_bytes(response.status, response.reason, response.body, content_type='application/octet-stream',
+        content_type = next((value for key, value in response.headers if key.lower() == 'content-type'),
+                            'application/octet-stream')
+        handler._send_bytes(response.status, response.reason, response.body, content_type=content_type,
                             extra_headers=tuple((key, value) for key, value in response.headers
-                                                if key.lower() != 'content-length'))
+                                                if key.lower() not in ('content-length', 'content-type')))
     except (ProtectedAccessError, DeliveryHttpError) as exc:
         handler._send_bytes(exc.status, 'Error', b'Acesso protegido indisponivel.', content_type='text/plain; charset=utf-8',
                             extra_headers=security_headers)

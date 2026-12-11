@@ -216,3 +216,17 @@ class ProtectedProxyTests(unittest.TestCase):
         with patch('udh.delivery.protected_app.uds_http_request', return_value=UdsHttpResponse(200, 'OK', (), b'OK')) as upstream:
             self.assertEqual(self.proxy(path='/_udh/%61uth', headers=(('Cookie', cookie),))[0], 403)
             upstream.assert_not_called()
+
+    def test_proxy_preserves_single_upstream_content_type_for_html(self):
+        from unittest.mock import patch
+        from udh.delivery.preview import UdsHttpResponse
+        cookie = self.cookie()
+        response = UdsHttpResponse(200, 'OK', (('Content-Type', 'text/html; charset=utf-8'),
+                                              ('Connection', 'X-App-Hop'), ('X-App-Hop', 'transitorio')), b'<p>App</p>')
+        with patch('udh.delivery.protected_app.uds_http_request', return_value=response):
+            status, headers, body = self.proxy(headers=(('Cookie', cookie),))
+        self.assertEqual(status, 200)
+        self.assertEqual(body, b'<p>App</p>')
+        content_types = [line for line in headers.split('\r\n') if line.lower().startswith('content-type:')]
+        self.assertEqual(content_types, ['Content-Type: text/html; charset=utf-8'])
+        self.assertNotIn('X-App-Hop:', headers)
