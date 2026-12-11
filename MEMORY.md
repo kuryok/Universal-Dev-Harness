@@ -4,7 +4,7 @@ Atualizado em 11/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e con
 
 ## Estado confirmado
 - Changes 1–9 e modularização integrados em main. Core SQLite v1–v13, stdlib, 4 entrypoints e 9 subpacotes. [Governança](openspec/project.md).
-- Branch `feat/change10-http-api-full-backend-exposure`: T1–T5 verificadas e fechadas. T5 `5480f65`, aprovada explicitamente em 11/12: sete rotas, três jobs, OpenAPI 0.10.0-t5 (85/92). [Delta](openspec/changes/http-api-full-backend-exposure/t5-dependencies-and-provision-api.md).
+- Branch `feat/change10-http-api-full-backend-exposure`: T1–T5 verificadas e fechadas. T5 `5480f65` (fechamento documental `516d54f`), aprovada explicitamente em 11/12: sete rotas, três jobs, OpenAPI 0.10.0-t5 (85/92). [Delta](openspec/changes/http-api-full-backend-exposure/t5-dependencies-and-provision-api.md).
 - T5: estrutura 21/21, foco 52/52, full 549/549 (0 skips), conformance READY, POCs 4/4, selados 50/50 (714 chamadas, zero infra, limpeza), R2/F-02 PASS (0/0/0), full independente final 549/549. [Evidências](openspec/changes/http-api-full-backend-exposure/verification-summary.json).
 
 ## Próximo passo

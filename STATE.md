@@ -1,6 +1,6 @@
 # Estado do projeto
 
-11/12/2026. **Change 10** em `feat/change10-http-api-full-backend-exposure`: T1–T5 verificadas e fechadas. T5 em `5480f65`; Change 9 (`14e21e5`) permanece integrado em `main`. T6 e integração do Change 10 não executadas.
+11/12/2026. **Change 10** em `feat/change10-http-api-full-backend-exposure`: T1–T5 verificadas e fechadas. T5: código `5480f65`, fechamento documental `516d54f`; Change 9 (`14e21e5`) permanece integrado em `main`. T6 e integração do Change 10 não executadas.
 
 Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativo: [baseline](docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) + [openspec/project.md](openspec/project.md); [v2.5.1](docs/architecture/UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é nota derivada; estrutura em [REPO-STRUCTURE.md](docs/architecture/REPO-STRUCTURE.md).
 
