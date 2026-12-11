@@ -44,7 +44,11 @@
   - [x] Redigir o [delta T4](t4-protected-apps-and-deliveries.md) de aplicativos protegidos, proxy isolado e entregas por modalidade.
   - [x] Obter R2/F-02 documental `PASS` em 10/12/2026 (`0 BLOCKER`, `0 MAJOR`, `0 MINOR` remanescentes), após correções de contagem, concorrência do proxy e limites de acesso.
   - [x] Revalidar as correções da revisão adicional: replay vinculado ao run persistido (`MAJOR`) e teste de encerramento de start/restart síncronos (`MINOR`); R2/F-02 documental `PASS` (`0/0/0`) em 10/12/2026.
-  - [ ] Obter aprovação humana explícita do delta T4 antes de implementar.
+  - [x] Registrar aprovação humana explícita do delta T4 em 10/12/2026: “vamos implementar o delta T4”.
+  - [x] Implementar candidato `5c31981`: configuração, consultas, ciclo protegido, proxy isolado, entregas, leitura por descritores, jobs e OpenAPI `0.10.0-t4` (78 rotas / 85 operações).
+  - [x] Corrigir os 3 MAJOR e 1 MINOR da revisão em `d80e07b`; revalidar código sem achados, ajustar URL do teste (`744efb6`), autenticação codificada (`3046ef1`) e headers do proxy (`07920f7`). `66/66` focados e `21/21` estrutura em cópia limpa.
+  - [x] Executar a regressão selada em `3046ef1`: 50/50, 714 chamadas, zero infra/skips, temporários removidos. Não reexecutada no ajuste de headers `07920f7`.
+  - [ ] Concluir gates completos no candidato final: full limpo em `744efb6` falhou (523 testes, 14 falhas, 5 erros, 6 skips); conformance NOT_READY (OpenCode), POCs abortaram no POC-03. Falhas representativas OpenCode/Provision reproduzidas na base `a3e9334`; OpenSpec 2.1.1 indisponível. Sem PASS formal R2/F-02.
   - [ ] Integrar `ProtectedAppManager` (`stop_all()` no `GuidedWebServer.stop()`) e `DeliveryModalityManager` em `udh/web/routes_delivery.py`, proxy isolado `a-<24hex>.localhost:<port>` (`_udh_protected_session`), job `EXPORT_DELIVERY` (`202 Accepted`) sob `exports_root` confiável do servidor, rotas `/api/protected-apps*` e `/api/deliveries*` (incluindo leitura verificada de `GUIDE.md`), atualizar `contracts/udh-api.openapi.json` (`0.10.0-t4`), escrever testes focados e concluir verificação + R2/F-02 `PASS`.
 
 - [ ] **T5 — Dependências e Provision `v13` (`FE-20`) e OpenAPI `0.10.0-t5` (`C10-05`):**

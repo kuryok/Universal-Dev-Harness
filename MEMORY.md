@@ -3,16 +3,16 @@
 Atualizado em 10/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e conferir Git. Memória não aprova requisitos nem substitui evidências.
 
 ## Estado confirmado
-- **Fases A (`bfd6f0f`) e B (`c8ef041`) integradas em `main`:** raiz limpa, `pyproject.toml`/`bin/udh`/`scripts/dev.py` e `udh/` modularizado em 4 entrypoints + 9 subpacotes (`0` shims, `17/17` estrutura, `427/427`, `50/50` ATs, R2/F-02 `PASS` `0/0/0`; [resumo Fase B](openspec/changes/udh-domain-modularization/verification-summary.json)).
-- **Correções Gateway/OpenCode (`5b95425`) integradas em `main`:** clamp real de `max_tokens`/`max_completion_tokens` + `max_output_tokens=4096` (`udh/execution/gateway.py`) e `tool_error_count` recuperável (`udh/adapters/opencode.py`); `427/427` (`0` skips), `doctor --conformance` `READY`, `4/4` POCs, `50/50` AT selados (`0` infra), R2/F-02 `PASS` (`0/0/0`) e validado ao vivo em nuvem via HEL 0.1.3 (`openrouter_free`).
-- **Change 9 integrado em `main` (`14e21e5`):** OpenAPI `0.9.0` (`21/24`, [`contracts/udh-api.openapi.json`](contracts/udh-api.openapi.json)), [`udh/web/jobs.py`](udh/web/jobs.py), [`udh/execution/providers.py`](udh/execution/providers.py); `18/18` estrutura, `458/458` (`0` skips), `doctor --conformance` `READY`, `4/4` POCs, `50/50` ATs (`0` infra), R2/F-02 `PASS` (`0/0/0`, [resumo](openspec/changes/core-api-hardening-jobs-and-providers/verification-summary.json)).
-- Governança em [openspec/project.md](openspec/project.md) (`bootstrap/slice1/` congelado, resumos `<= 32 KiB`, 1 branch por change).
+- Changes 1–9 e modularização integrados em main. Core SQLite v1–v13, stdlib, 4 entrypoints e 9 subpacotes. [Governança](openspec/project.md).
+- Branch `feat/change10-http-api-full-backend-exposure`: T1 `f6cb1b7`, T2 `21d3a92` e T3 `8cfd4b5` fechadas. T3: 495/495 complementares, 50/50 aceites e R2/F-02 PASS. [Resumo](openspec/changes/http-api-full-backend-exposure/verification-summary.json).
+- T4 autorizada em 10/12: candidato `5c31981`, correções R2 em `d80e07b`, proxy final `07920f7`; OpenAPI `0.10.0-t4` (78/85). [Delta](openspec/changes/http-api-full-backend-exposure/t4-protected-apps-and-deliveries.md).
 
 ## Próximo passo
-- Branch `feat/change10-http-api-full-backend-exposure`. T1 (`f6cb1b7`) e T2 (`21d3a92`) verificadas e fechadas. T2: `19/19` estrutura, `67/67` focados (`0` skips), `483/483` complementares (`0` skips), `doctor --conformance` `READY`, `4/4` POCs, `50/50` ATs selados (`0` infra) e R2/F-02 `PASS` (`0/0/2` MINOR não bloqueantes). [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
-- T3 fechada em `8cfd4b5` (`495/495`, `50/50` aceites e R2/F-02 `PASS`). Delta T4 [redigido](openspec/changes/http-api-full-backend-exposure/t4-protected-apps-and-deliveries.md), sem implementação. Replay entre runs e encerramento síncrono corrigidos; revalidação documental `PASS` (`0/0/0`). Aguardar aprovação humana. [Resumo T3](openspec/changes/http-api-full-backend-exposure/verification-summary.json)
+- Aprovar escopo de correção do ambiente OpenCode/Provision/OpenSpec 2.1.1; reexecutar gates no código final. Não fechar T4 nem integrar main sem aceite.
+- Selados em `3046ef1`: 50/50, 714 chamadas, zero infra, limpeza. Não executados em `07920f7` (ajuste posterior de headers). Código final revalidado sem achados; sem PASS formal dos gates.
+- Evidência atual: estrutura 21/21 em cópia limpa, 66/66 focados; conformance NOT_READY (Pi PASS, OpenCode AGENT_MALFORMED_STREAM). Full limpo (`744efb6`): 523 testes, 14 falhas, 5 erros, 6 skips. POC-03 falhou. Node 22.23.3 localizado; falta OpenSpec 2.1.1. Falhas OpenCode/Provision reproduzidas em `a3e9334`.
 
 ## Cuidados
-- T4 documental: `structure` 16/20; raiz com diretórios de ambiente e startups web falharam. Loopback: `PermissionError`. Demais gates não reexecutados.
-- No Windows com WSL2, rodar testes em clone LF dentro do ext4 (`/tmp`) — `core.autocrlf` CRLF no NTFS quebra digests/selos `v1` e sockets UDS.
-- Não alterar selos `v1–v6`, `bootstrap/slice1/`, `udh/operator.py`, `udh/core/policy.py`, `udh/core/domain.py`, `udh/__main__.py` nem `runtime/*.json`; `udh/web/server.py` só muda dentro de change OpenSpec aprovado; zero arquivos não-`.py` e zero shims em `udh/`.
+- Diretórios `.agents`, `.aws`, `.codex` do ambiente quebram allowlist. Cópia limpa: `/tmp/udh-t4-verify-1avr5i_b`. Loopback exige execução ampliada; não alterar gates.
+- Preservar selos v1–v6, schema, política, entrypoints protegidos e runtime. Mudanças HTTP apenas no escopo aprovado; zero dependências/frontend.
+- No WSL2, usar clone LF no ext4; CRLF quebra digests e sockets UDS.

@@ -5,11 +5,29 @@
   "date": "2026-12-10",
   "candidate": "8cfd4b51937b346911f9bd96e270a0fde6557857",
   "status": "PASS",
-  "openapi": {"version": "0.10.0-t3", "paths": 58, "operations": 64},
-  "structure": {"status": "PASS", "passed": 20, "skipped": 0},
-  "focused": {"initial_passed": 71, "initial_skipped": 1, "final_covered_by_complementary": true},
-  "conformance": {"status": "READY"},
-  "pocs": {"status": "PASS", "passed": 4, "run": 4},
+  "openapi": {
+    "version": "0.10.0-t3",
+    "paths": 58,
+    "operations": 64
+  },
+  "structure": {
+    "status": "PASS",
+    "passed": 20,
+    "skipped": 0
+  },
+  "focused": {
+    "initial_passed": 71,
+    "initial_skipped": 1,
+    "final_covered_by_complementary": true
+  },
+  "conformance": {
+    "status": "READY"
+  },
+  "pocs": {
+    "status": "PASS",
+    "passed": 4,
+    "run": 4
+  },
   "complementary": {
     "status": "PASS",
     "run": 495,
@@ -18,8 +36,15 @@
     "skipped": 0,
     "elapsed_seconds": 227.992,
     "previous_attempt": {
-      "failed": ["test_full_e2e_v13_docs_discovery_dag_preview_protected_and_export", "test_consumer_limits_and_cleanup"],
-      "isolated_comparison": {"candidate_passed": 2, "base": "b80b5a5", "base_passed": 2}
+      "failed": [
+        "test_full_e2e_v13_docs_discovery_dag_preview_protected_and_export",
+        "test_consumer_limits_and_cleanup"
+      ],
+      "isolated_comparison": {
+        "candidate_passed": 2,
+        "base": "b80b5a5",
+        "base_passed": 2
+      }
     },
     "environment": "OpenSpec 2.1.1 e Node 22.23.3. A guarda de estrutura foi executada antes do teste que gera o marcador temporário oom do Podman."
   },
@@ -31,12 +56,181 @@
     "infrastructure_failures": 0,
     "temporary_removed": true,
     "seals": {
-      "v1": {"passed": 10, "audit_calls": 49, "seconds": 23.85},
-      "v2": {"passed": 11, "audit_calls": 55, "seconds": 50},
-      "v5": {"passed": 13, "audit_calls": 171, "seconds": 92.7},
-      "v6": {"passed": 16, "audit_calls": 439, "seconds": 228.576}
+      "v1": {
+        "passed": 10,
+        "audit_calls": 49,
+        "seconds": 23.85
+      },
+      "v2": {
+        "passed": 11,
+        "audit_calls": 55,
+        "seconds": 50
+      },
+      "v5": {
+        "passed": 13,
+        "audit_calls": 171,
+        "seconds": 92.7
+      },
+      "v6": {
+        "passed": 16,
+        "audit_calls": 439,
+        "seconds": 228.576
+      }
     },
     "first_attempt": "A execução paralela apresentou falhas de infraestrutura. Os quatro selos passaram em série com os limites originais."
   },
-  "independent_code_review": {"status": "PASS", "blocker": 0, "major": 0, "minor": 2}
+  "independent_code_review": {
+    "status": "PASS",
+    "blocker": 0,
+    "major": 0,
+    "minor": 2
+  },
+  "t4": {
+    "status": "BLOCKED_GATES",
+    "date": "2026-12-10",
+    "candidate": "07920f7",
+    "initial_candidate": "5c31981",
+    "human_approval": "2026-12-10: vamos implementar o delta T4",
+    "openapi": {
+      "version": "0.10.0-t4",
+      "paths": 78,
+      "operations": 85
+    },
+    "structure": {
+      "status": "PASS",
+      "run": 21,
+      "passed": 21,
+      "environment": "Cópia limpa /tmp; loopback em execução ampliada. Workspace original falha allowlist de diretórios do ambiente."
+    },
+    "focused": {
+      "status": "PASS",
+      "run": 66,
+      "passed": 66,
+      "skipped": 0,
+      "command": "PYTHONDONTWRITEBYTECODE=1 TMPDIR=/tmp python3 scripts/dev.py test tests.test_protected_access tests.test_web_delivery_api tests.test_web_jobs tests.test_web_api_hardening tests.test_openapi_contract tests.test_app_cli"
+    },
+    "conformance": {
+      "status": "NOT_READY",
+      "pi": "PASS",
+      "opencode": "AGENT_MALFORMED_STREAM"
+    },
+    "complementary": {
+      "status": "FAILED",
+      "snapshot": "744efb6",
+      "exploratory": {
+        "tests": 519,
+        "failures": 14,
+        "errors": 5,
+        "skipped": 6,
+        "seconds": 431.747,
+        "workspace_allowlist_failed": true,
+        "code_changed_during_execution": true
+      },
+      "tests": 523,
+      "failures": 14,
+      "errors": 5,
+      "skipped": 6,
+      "elapsed_seconds": 324.644,
+      "source_snapshot_stable": true,
+      "root_allowlist_generated_marker": "oom gerado pelos testes; estrutura isolada antes da suíte passou",
+      "final_candidate_full_run": "NOT_RUN: snapshot744efb6 falhou; ajustes seguintes de proxy validados por66focados, sem alegar fullverde"
+    },
+    "independent_code_review": {
+      "initial_candidate": "5c31981",
+      "initial_verdict": "CHANGES",
+      "initial_major": 3,
+      "initial_minor": 1,
+      "correction_candidate": "d80e07b",
+      "final_candidate": "07920f7",
+      "revalidation_findings": {
+        "blocker": 0,
+        "major": 0,
+        "minor": 0
+      },
+      "regressions_passed": 4,
+      "final_protected_access_tests_passed": 12,
+      "formal_verdict": "NOT_GRANTED_GATES_FAILED"
+    },
+    "pocs": {
+      "status": "FAILED",
+      "failure": "POC-03: inspect_effective_config OpenCode rc=1; runner abortou sem resumo4/4"
+    },
+    "sealed_acceptance": {
+      "status": "PASS_FOR_3046EF1",
+      "candidate": "3046ef1",
+      "tests": 50,
+      "unique_methods": 50,
+      "audit_calls": 714,
+      "infrastructure_failures": 0,
+      "temporary_removed": true,
+      "seals": {
+        "v1": {
+          "tests_run": 10,
+          "failures": [],
+          "errors": [],
+          "skipped": [],
+          "temporary_removed": true,
+          "seal": "v1",
+          "candidate": "3046ef1",
+          "audit_calls": 49,
+          "infrastructure_failures": 0,
+          "elapsed_seconds": 127.216,
+          "raw_report_sha256": "15b3c262fda4960c87efc63d689dac3c242762a25cc17608379c4981ad94a9a0"
+        },
+        "v2": {
+          "tests_run": 11,
+          "failures": [],
+          "errors": [],
+          "skipped": [],
+          "temporary_removed": true,
+          "seal": "v2",
+          "candidate": "3046ef1",
+          "audit_calls": 55,
+          "infrastructure_failures": 0,
+          "elapsed_seconds": 140.663,
+          "raw_report_sha256": "b18f7082bd8ffdf4367bf9b11dab1fe85dc5146db35b51a46ff9206e142c462c"
+        },
+        "v5": {
+          "tests_run": 13,
+          "failures": [],
+          "errors": [],
+          "skipped": [],
+          "temporary_removed": true,
+          "seal": "v5",
+          "candidate": "3046ef1",
+          "audit_calls": 171,
+          "infrastructure_failures": 0,
+          "elapsed_seconds": 497.223,
+          "audit_validation": "block_seal._checked_audit:171/171 PASS; FUNCTIONAL_EXIT/OBSERVATION/ADVERSARY_CHECK conforme selo",
+          "raw_report_sha256": "d4ab353381c6c1554b38b6fa42c198dd09874d0bc35d8ccc1011ee6b2ffbe6c4"
+        },
+        "v6": {
+          "tests_run": 16,
+          "failures": [],
+          "errors": [],
+          "skipped": [],
+          "temporary_removed": true,
+          "seal": "v6",
+          "candidate": "3046ef1",
+          "audit_calls": 439,
+          "infrastructure_failures": 0,
+          "elapsed_seconds": 1258.092,
+          "raw_report_sha256": "8901dfe29e1d91d7b955919badd3d146e72581a464fc184d66eac632189e5836"
+        }
+      },
+      "applies_to_final_candidate": false,
+      "final_candidate_run": "não executado em07920f7; último ajuste posterior é restrito aos headers HTTP e tem66focados/21estrutura; não fecharT4 com evidência de outro commit"
+    },
+    "environment": {
+      "node": "22.23.3 encontrado fora do PATH; teste security_skill_assets dirigido PASS1/1",
+      "openspec": "CLI exigida2.1.1 indisponível; versão existente1.13.1 é incompatível por contrato",
+      "baseline_comparison": {
+        "commit": "a3e9334",
+        "opencode": "Mesmo AGENT_MALFORMED_STREAM: 1 teste FAILED",
+        "provision": "Mesmo PROVISION_CREATE_FAILED: 1 teste ERROR (PYTHONPATH=tests)",
+        "test_import_retry": "Primeira tentativa Provision não importou test_package_mediator; repetida com path do discover oficial"
+      }
+    },
+    "next_step": "Aprovar escopo de correção do ambiente OpenCode/Provision e disponibilizar OpenSpec2.1.1; reexecutar gates completos no candidato final antes de fecharT4."
+  }
 }

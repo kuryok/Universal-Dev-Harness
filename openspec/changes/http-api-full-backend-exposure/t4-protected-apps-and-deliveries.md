@@ -1,7 +1,7 @@
 # T4 — Aplicativos protegidos e entregas por modalidade
 
 - **Identificador:** C10-04, FE-18 e FE-19.
-- **Estado:** Correções da revisão adicional revalidadas em contexto independente: R2/F-02 documental `PASS` em 10/12/2026 (`0 BLOCKER`, `0 MAJOR`, `0 MINOR` remanescentes). Aprovação humana pendente; não autoriza implementação.
+- **Estado:** Correções da revisão adicional revalidadas em contexto independente: R2/F-02 documental `PASS` em 10/12/2026 (`0 BLOCKER`, `0 MAJOR`, `0 MINOR` remanescentes). Aprovação humana explícita recebida em 10/12/2026 (“vamos implementar o delta T4”); candidato `07920f7` revalidado sem achados de código, sem fechamento dos gates.
 - **Base:** [proposta](proposal.md), [tarefas](tasks.md), [Change 6](../execution-loop-and-protected-delivery/proposal.md), baseline B3.8/B3.9 e ADR-028.
 - **Entrega proposta:** OpenAPI `0.10.0-t4`: 20 rotas e 21 operações novas, total 78 rotas e 85 operações de API. O proxy por host não compõe essa contagem.
 
@@ -87,8 +87,8 @@ Cada incremento parte da árvore verde, dura aproximadamente 30–60 minutos e d
 
 Sem T5/T6, frontend, novas stacks exportáveis, dependências, migrações ou integração em main. Incertezas de shutdown, TOCTOU e gerações são cobertas por critérios explícitos acima e devem bloquear fechamento se não demonstradas. Não usar serviços/rede externa nem credenciais reais na verificação.
 
-A revisão documental independente deve validar viabilidade dos contratos contra as APIs existentes. Aprovação humana será pedida sobre a versão revisada, com lista fechada de arquivos. Até essas duas etapas, somente documentos podem mudar.
+A revisão documental independente deve validar viabilidade dos contratos contra as APIs existentes. Aprovação humana explícita da versão revisada e da lista fechada de arquivos recebida em 10/12/2026. A implementação permanece na branch dedicada; integração em main exige aprovação posterior.
 
 ### Registro da revisão documental
 
-Revisão em subagente limpo, sem edição pelo revisor. Corrigidas a contagem de rotas e a corrida de geração entre proxy e restart; definidos limites distintos de hosts, grants e cookies. O `PASS` inicial foi reaberto pela revisão adicional, que identificou `1 MAJOR` (replay sem vínculo ao run da rota) e `1 MINOR` (teste de shutdown síncrono ausente). As correções acima especificam lookup persistido antes de validar o app atual e testes de encerramento para start/restart síncronos. Revalidação independente das correções em 10/12/2026: `PASS`, `0 BLOCKER`, `0 MAJOR`, `0 MINOR` remanescentes. Revisão de código T4 e gates completos permanecem não executados, pois T4 ainda não foi implementada.
+Revisão em subagente limpo, sem edição pelo revisor. Corrigidas a contagem de rotas e a corrida de geração entre proxy e restart; definidos limites distintos de hosts, grants e cookies. O `PASS` inicial foi reaberto pela revisão adicional, que identificou `1 MAJOR` (replay sem vínculo ao run da rota) e `1 MINOR` (teste de shutdown síncrono ausente). As correções acima especificam lookup persistido antes de validar o app atual e testes de encerramento para start/restart síncronos. Revalidação independente das correções em 10/12/2026: `PASS`, `0 BLOCKER`, `0 MAJOR`, `0 MINOR` remanescentes. Candidato inicial em `5c31981`, final de código `07920f7`. Correções revalidadas sem achados; 66/66 focados e 21/21 estrutura. Gates completos falharam no ambiente e impedem fechamento/PASS formal. Regressão selada em `3046ef1`: 50/50, zero infra, limpeza; não reexecutada após o ajuste final de headers. Aprovação de implementação não equivale a aceite nem autoriza integração em main.

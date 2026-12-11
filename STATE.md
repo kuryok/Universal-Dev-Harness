@@ -1,6 +1,6 @@
 # Estado do projeto
 
-10/12/2026. **Change 10** em `feat/change10-http-api-full-backend-exposure`. T1–T3 fechadas. T3 em `8cfd4b5`, OpenAPI `0.10.0-t3` (`58` rotas / `64` operações). Change 9 (`14e21e5`) integrado em `main`.
+10/12/2026. **Change 10** em `feat/change10-http-api-full-backend-exposure`. T1–T3 fechadas. T4 candidata em `07920f7`, OpenAPI `0.10.0-t4` (78 rotas / 85 operações), sem aceite final. Change 9 (`14e21e5`) integrado em `main`.
 
 Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativo: [baseline](docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) + [openspec/project.md](openspec/project.md); [v2.5.1](docs/architecture/UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é nota derivada; estrutura em [REPO-STRUCTURE.md](docs/architecture/REPO-STRUCTURE.md).
 
@@ -18,14 +18,12 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Próxima tarefa
 
-Delta T4 [redigido](openspec/changes/http-api-full-backend-exposure/t4-protected-apps-and-deliveries.md), sem implementação; Replay entre runs e encerramento síncrono corrigidos; revalidação documental `PASS` (`0/0/0`). Aguardar aprovação humana antes de codificar. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
+Concluir gates no código final após aprovar correção do ambiente da [T4](openspec/changes/http-api-full-backend-exposure/t4-protected-apps-and-deliveries.md), autorizada em 10/12. Implementação em `5c31981`, correções R2 em `d80e07b`, proxy final `07920f7`. Sem integração em main. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
 
 ## Verificação
 
-- **T4 documental (10/12):** `structure` 16/20: diretórios de ambiente na raiz e 3 startups web falharam; loopback bloqueado (`PermissionError`). Demais gates não reexecutados; evidências anteriores preservadas.
+- **T4 candidata (10/12):** `21/21` estrutura em cópia limpa e `66/66` focados; loopback permitido em execução ampliada. Conformance `NOT_READY` (Pi PASS; OpenCode `AGENT_MALFORMED_STREAM`). Full em cópia limpa (`744efb6`): 523 testes, 14 falhas, 5 erros, 6 skips. Node 22.23.3 localizado; falta OpenSpec 2.1.1. POCs abortaram no POC-03. Código revalidado sem achados; base anterior reproduz falhas OpenCode/Provision. Gates finais pendentes; sem PASS formal R2.
+- **Selados T4 (`3046ef1`):** 50/50, 714 chamadas, zero infra, limpeza confirmada. Regressão não executada no último ajuste HTTP `07920f7`. Workspace contém diretórios de ambiente fora da allowlist; não alterados.
 
 - **Change 10 T3 (`8cfd4b5`):** `20/20` estrutura, `495/495` complementares (`0` skips), conformance `READY`, `4/4` POCs, `50/50` aceites selados (`0` infra), R2/F-02 `PASS` (`0/0/2`). [Resumo](openspec/changes/http-api-full-backend-exposure/verification-summary.json)
-- **Change 10 T2 (`21d3a92`):** OpenAPI `0.10.0-t2` (`42` rotas / `46` operações). `19/19` estrutura, `67/67` focados (`0` skips), `483/483` complementares (`0` skips), preflight `READY`, `4/4` POCs, `50/50` ATs selados (`0` infra) e R2/F-02 de código `PASS` (`0` BLOCKER, `0` MAJOR, `2` MINOR não bloqueantes). [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
-- **Change 10 T1 (`f6cb1b7`):** `19/19` estrutura, `56/56` focados e `466/466` complementares (`0` skips), R2/F-02 `PASS`. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
 - **Change 9 integrado em `main` (`14e21e5`, Debian 13 nativo):** `18/18` estrutura (`1,798 s`), `458/458` (`0` skips, `232,518 s`), `doctor --conformance` `READY`, `4/4` POCs (`24,381 s`), `50/50` ATs (`0` infra, `407,48 s`), R2/F-02 `PASS` (`0/0/0`). [Resumo](openspec/changes/core-api-hardening-jobs-and-providers/verification-summary.json)
-- **Correções Gateway/OpenCode (`5b95425`, Debian 13 nativo):** clamp de tokens e `tool_error_count`; `427/427` (`0` skips), `doctor --conformance` `READY`, `4/4` POCs, `50/50` ATs (`0` infra), R2/F-02 `PASS` (`0/0/0`) e teste live HEL 0.1.3.
