@@ -18,12 +18,12 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Próxima tarefa
 
-Especificar e aprovar o delta T5 de dependências/Provision HTTP, com R2/F-02 documental antes de implementar. T4 concluída; T5/T6 e integração em main não executadas. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
+Aprovar o [delta T5](openspec/changes/http-api-full-backend-exposure/t5-dependencies-and-provision-api.md) de dependências/Provision HTTP (7 rotas, 3 jobs; contrato proposto 85/92). R2/F-02 documental PASS em 11/12 (0/0/0); aprovação humana pendente. Implementação T5/T6 e integração em main não executadas. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
 
 ## Verificação
 
+- **Documentação T5 (11/12):** estrutura 21/21 e OpenAPI 3/3 em cópia limpa; loopback exigiu permissão fora do sandbox. R2/F-02 documental PASS (0/0/0); gates de implementação não executados.
 - **T4 (`db7d761`, 11/12):** `21/21` estrutura, `66/66` focados, `525/525` complementares (`0` skips, `617,797 s`), conformance `READY`, POCs `4/4`, aceites selados `50/50` (`714` chamadas, `0` infra, limpeza) e R2/F-02 `PASS` (`0/0/0`). [Resumo](openspec/changes/http-api-full-backend-exposure/verification-summary.json)
 - **Ambiente:** re-pin aprovado dos manifestos OpenCode/Provision em `db7d761`; OpenSpec 2.1.1 recuperado offline do cache, Node 22.23.3. Suíte completa em cópia limpa, guarda estrutural antes do teste que gera `oom`; mesmos 525 casos do discover. Primeira rodada: duas falhas (resíduo e espera Provision de 10 s); ambas passaram na rodada completa final, sem alterar testes. Diretórios do ambiente no workspace preservados.
 
-- **Change 10 T3 (`8cfd4b5`):** `20/20` estrutura, `495/495` complementares (`0` skips), conformance `READY`, `4/4` POCs, `50/50` aceites selados (`0` infra), R2/F-02 `PASS` (`0/0/2`). [Resumo](openspec/changes/http-api-full-backend-exposure/verification-summary.json)
 - **Change 9 integrado em `main` (`14e21e5`, Debian 13 nativo):** `18/18` estrutura (`1,798 s`), `458/458` (`0` skips, `232,518 s`), `doctor --conformance` `READY`, `4/4` POCs (`24,381 s`), `50/50` ATs (`0` infra, `407,48 s`), R2/F-02 `PASS` (`0/0/0`). [Resumo](openspec/changes/core-api-hardening-jobs-and-providers/verification-summary.json)

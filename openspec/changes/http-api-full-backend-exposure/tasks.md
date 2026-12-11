@@ -53,7 +53,9 @@
   - [x] Concluir R2/F-02 formal de código em sessão limpa: PASS (0 BLOCKER, 0 MAJOR, 0 MINOR) sobre `db7d761`; sincronizar resumo e documentos ativos. Integração em main não executada; exige aprovação humana explícita.
 
 - [ ] **T5 — Dependências e Provision `v13` (`FE-20`) e OpenAPI `0.10.0-t5` (`C10-05`):**
-  - [ ] Redigir e aprovar delta `t5-dependencies-and-provision-api.md` (R2/F-02 documental `PASS` e aprovação humana).
+  - [x] Redigir o [delta T5](t5-dependencies-and-provision-api.md) com contrato, arquivos permitidos e critérios verificáveis (11/12/2026).
+  - [x] Obter R2/F-02 documental `PASS` para a versão revisada do delta T5 (11/12/2026, `0/0/0` remanescentes; corrigidos `1 MAJOR` e `2 MINOR` iniciais).
+  - [ ] Registrar aprovação humana explícita do delta T5 revisado antes de implementar.
   - [ ] Implementar `udh/web/routes_dependencies.py`, jobs `DEPENDENCY_PREPARE` / `DEPENDENCY_BUILD` / `DEPENDENCY_RUN_ARTIFACT` (`202 Accepted`), rotas `/api/runs/{id}/dependencies*` respeitando `expose_package_list` (`beginner` vs `advanced`) e bloqueio `B2.5` de `script-approvals` em modo iniciante, atualizar `contracts/udh-api.openapi.json` (`0.10.0-t5`), escrever testes focados 100% offline e concluir verificação + R2/F-02 `PASS`.
 
 - [ ] **T6 — Fechamento OpenAPI `1.0.0`, regressão completa e integração em `main` (`C10-06`):**
