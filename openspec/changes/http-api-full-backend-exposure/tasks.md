@@ -41,7 +41,9 @@
   - [x] Confirmar `495/495` na suíte complementar com OpenSpec 2.1.1 e Node 22.23.3, `0` skips e `227,992 s`. [Resumo de verificação](verification-summary.json)
 
 - [ ] **T4 — Protected Apps (`FE-18`), Exportação/Modalidades (`FE-19`) e OpenAPI `0.10.0-t4` (`C10-04`):**
-  - [ ] Redigir e aprovar delta `t4-protected-apps-and-deliveries.md` (R2/F-02 documental `PASS` e aprovação humana).
+  - [x] Redigir o [delta T4](t4-protected-apps-and-deliveries.md) de aplicativos protegidos, proxy isolado e entregas por modalidade.
+  - [x] Obter R2/F-02 documental `PASS` em 10/12/2026 (`0 BLOCKER`, `0 MAJOR`, `0 MINOR` remanescentes), após correções de contagem, concorrência do proxy e limites de acesso.
+  - [ ] Obter aprovação humana explícita do delta T4 antes de implementar.
   - [ ] Integrar `ProtectedAppManager` (`stop_all()` no `GuidedWebServer.stop()`) e `DeliveryModalityManager` em `udh/web/routes_delivery.py`, proxy isolado `a-<24hex>.localhost:<port>` (`_udh_protected_session`), job `EXPORT_DELIVERY` (`202 Accepted`) sob `exports_root` confiável do servidor, rotas `/api/protected-apps*` e `/api/deliveries*` (incluindo leitura verificada de `GUIDE.md`), atualizar `contracts/udh-api.openapi.json` (`0.10.0-t4`), escrever testes focados e concluir verificação + R2/F-02 `PASS`.
 
 - [ ] **T5 — Dependências e Provision `v13` (`FE-20`) e OpenAPI `0.10.0-t5` (`C10-05`):**

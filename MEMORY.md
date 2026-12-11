@@ -10,8 +10,9 @@ Atualizado em 10/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e con
 
 ## Próximo passo
 - Branch `feat/change10-http-api-full-backend-exposure`. T1 (`f6cb1b7`) e T2 (`21d3a92`) verificadas e fechadas. T2: `19/19` estrutura, `67/67` focados (`0` skips), `483/483` complementares (`0` skips), `doctor --conformance` `READY`, `4/4` POCs, `50/50` ATs selados (`0` infra) e R2/F-02 `PASS` (`0/0/2` MINOR não bloqueantes). [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
-- T3 fechada em `8cfd4b5` (`495/495`, `50/50` aceites e R2/F-02 `PASS`). Próximo passo na mesma branch: redigir e aprovar o delta T4 de aplicativos protegidos e exportação. [Resumo T3](openspec/changes/http-api-full-backend-exposure/verification-summary.json)
+- T3 fechada em `8cfd4b5` (`495/495`, `50/50` aceites e R2/F-02 `PASS`). Delta T4 [redigido](openspec/changes/http-api-full-backend-exposure/t4-protected-apps-and-deliveries.md), ainda sem implementação. R2/F-02 documental `PASS` (`0/0/0`). Próximo passo: aprovação humana do delta. [Resumo T3](openspec/changes/http-api-full-backend-exposure/verification-summary.json)
 
 ## Cuidados
+- T4 documental: `structure` 16/20; raiz com diretórios de ambiente e startups web falharam. Loopback: `PermissionError`. Demais gates não reexecutados.
 - No Windows com WSL2, rodar testes em clone LF dentro do ext4 (`/tmp`) — `core.autocrlf` CRLF no NTFS quebra digests/selos `v1` e sockets UDS.
 - Não alterar selos `v1–v6`, `bootstrap/slice1/`, `udh/operator.py`, `udh/core/policy.py`, `udh/core/domain.py`, `udh/__main__.py` nem `runtime/*.json`; `udh/web/server.py` só muda dentro de change OpenSpec aprovado; zero arquivos não-`.py` e zero shims em `udh/`.
