@@ -39,6 +39,7 @@ VALID_JOB_KINDS = (
     'VERIFY_RUN', 'SMOKE_RUN', 'PREVIEW_START', 'DOCTOR_CONFORMANCE',
     'DISCOVERY_ROUND', 'DISCOVERY_DRAFT', 'DISCOVERY_HANDOFF', 'SPEC_VALIDATE', 'PLAN_RUN_NEXT',
     'PROTECTED_APP_START', 'PROTECTED_APP_RESTART', 'EXPORT_DELIVERY',
+    'DEPENDENCY_PREPARE', 'DEPENDENCY_BUILD', 'DEPENDENCY_RUN_ARTIFACT',
 )
 PLANNING_ERRORS = {
     TicketPlanError: (400, 'INVALID_TICKET_PLAN', 'Os dados do plano não atendem ao contrato.'),
@@ -55,7 +56,8 @@ DISCOVERY_ERRORS = {
     DiscoveryProposalError: (400, 'DISCOVERY_PROPOSAL_INVALID', 'A proposta não atende ao contrato de descoberta.'),
     DiscoverySessionError: (400, 'DISCOVERY_SESSION_INVALID', 'Os dados não atendem ao contrato da sessão.'),
 }
-RUN_BOUND_JOB_KINDS = frozenset({'VERIFY_RUN', 'SMOKE_RUN', 'PREVIEW_START', 'EXPORT_DELIVERY'})
+RUN_BOUND_JOB_KINDS = frozenset({'VERIFY_RUN', 'SMOKE_RUN', 'PREVIEW_START', 'EXPORT_DELIVERY',
+                                     'DEPENDENCY_PREPARE', 'DEPENDENCY_BUILD', 'DEPENDENCY_RUN_ARTIFACT'})
 VALID_EVENT_TYPES = (
     'JOB_QUEUED',
     'JOB_STARTED',
@@ -249,6 +251,13 @@ class JobManager:
         }
 
     def _classify_exception(self, exc: BaseException, *, kind: str) -> dict:
+        if kind in ('DEPENDENCY_PREPARE', 'DEPENDENCY_BUILD', 'DEPENDENCY_RUN_ARTIFACT'):
+            from .routes_dependencies import dependency_error
+            error = dependency_error(exc, private_text=self._redact_tokens)
+            envelope = self._error_envelope(error.reason_code, str(error), error.category)
+            if error.explanation is not None:
+                envelope['explanation'] = error.explanation
+            return envelope
         if isinstance(exc, (ProtectedAppError, ExportDeliveryError)) or kind in (
                 'PROTECTED_APP_START', 'PROTECTED_APP_RESTART', 'EXPORT_DELIVERY'):
             return self._error_envelope(getattr(exc, 'reason_code', 'DELIVERY_JOB_FAILED'),

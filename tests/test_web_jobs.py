@@ -831,5 +831,43 @@ class WebJobsHTTPAndSecurityTests(unittest.TestCase):
             srv.stop()
 
 
+class DependencyJobErrorTests(unittest.TestCase):
+    def test_dependency_jobs_preserve_safe_codes_and_hide_untrusted_exception_text(self):
+        from udh.dependencies.package_store import DependencyWorkflowError
+        from udh.dependencies.dependency_policy import DependencyPolicyError
+        from udh.dependencies.package_mediator import PackageMediatorError
+        from udh.dependencies.provision import ProvisionError
+        cases = (
+            (DependencyWorkflowError('RUN_DEPENDENCY_BUSY'), 'RUN_DEPENDENCY_BUSY'),
+            (DependencyPolicyError('texto privado /home/operador/segredo',
+                                   reason_code='BEGINNER_MODE_SCRIPT_EXCEPTION_FORBIDDEN'),
+             'BEGINNER_MODE_SCRIPT_EXCEPTION_FORBIDDEN'),
+            (PackageMediatorError(504, 'UPSTREAM_TIMEOUT'), 'UPSTREAM_TIMEOUT'),
+            (ProvisionError('NO_SUPPORTED_PACKAGE_SOLUTION'), 'NO_SUPPORTED_PACKAGE_SOLUTION'),
+            (RuntimeIsolationError('/home/operador/segredo'), 'DEPENDENCY_RUNTIME_UNAVAILABLE'),
+            (DependencyWorkflowError('/home/operador/segredo'), 'DEPENDENCY_OPERATION_FAILED'),
+            (RuntimeError('/home/operador/segredo'), 'DEPENDENCY_OPERATION_FAILED'),
+        )
+        for index, (exception, expected) in enumerate(cases):
+            with self.subTest(expected=expected):
+                manager = JobManager()
+                self.addCleanup(manager.shutdown)
+
+                def fail(cancel, exception=exception):
+                    raise exception
+
+                job = manager.submit(kind='DEPENDENCY_BUILD', run_id=str(uuid4()), request_id=f'error-{index}',
+                                     fingerprint_payload={}, task_fn=fail)
+                with manager._cond:
+                    self.assertTrue(manager._cond.wait_for(
+                        lambda: manager.get_job(job['job_id'])['status'] == 'FAILED', timeout=5))
+                result = manager.get_job(job['job_id'])
+                self.assertEqual(result['error']['reason_code'], expected)
+                if isinstance(exception, ProvisionError):
+                    self.assertEqual(result['error']['explanation'], dict(exception.explanation))
+                self.assertNotIn('/home/operador/segredo', json.dumps(result))
+                self.assertFalse(result['error']['explanation']['allows_bypass'])
+
+
 if __name__ == '__main__':
     unittest.main()

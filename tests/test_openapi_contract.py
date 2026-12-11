@@ -150,7 +150,7 @@ class OpenApiContractTests(unittest.TestCase):
         self.assertTrue(OPENAPI_PATH.is_file(), 'contracts/udh-api.openapi.json ausente')
         doc = _load_json_strict(OPENAPI_PATH)
         self.assertEqual(doc.get('openapi'), '3.1.0')
-        self.assertEqual(doc.get('info', {}).get('version'), '0.10.0-t4')
+        self.assertEqual(doc.get('info', {}).get('version'), '0.10.0-t5')
 
         schemes = doc.get('components', {}).get('securitySchemes', {})
         self.assertEqual(
@@ -173,8 +173,8 @@ class OpenApiContractTests(unittest.TestCase):
             for route, methods in API_ROUTE_SPECS
             for method in methods
         }
-        self.assertEqual(len(doc.get('paths', {})), 78)
-        self.assertEqual(len(openapi_pairs), 85)
+        self.assertEqual(len(doc.get('paths', {})), 85)
+        self.assertEqual(len(openapi_pairs), 92)
         self.assertEqual(
             doc['components']['schemas']['SmokeResponse'].get('additionalProperties'),
             False,
@@ -683,6 +683,27 @@ class OpenApiContractTests(unittest.TestCase):
                 validate_response('/api/skills/{skill_id}', 'GET', 200, b)
             finally:
                 srv.stop()
+
+    def test_dependency_jobs_have_dedicated_submission_and_closed_public_schemas(self):
+        from udh.web.jobs import VALID_JOB_KINDS, RUN_BOUND_JOB_KINDS
+        document = _load_json_strict(OPENAPI_PATH)
+        schemas = document['components']['schemas']
+        for kind in ('DEPENDENCY_PREPARE', 'DEPENDENCY_BUILD', 'DEPENDENCY_RUN_ARTIFACT'):
+            self.assertIn(kind, VALID_JOB_KINDS)
+            self.assertIn(kind, RUN_BOUND_JOB_KINDS)
+            self.assertIn(kind, schemas['JobKind']['enum'])
+            with self.assertRaises(AssertionError):
+                _assert_matches_schema(self, document, {'kind': kind, 'request_id': 'dedicated'},
+                                       schemas['CreateJobRequest'])
+        operation = schemas['DependencyOperation']
+        self.assertFalse(operation['additionalProperties'])
+        self.assertNotIn('container_id', operation['properties'])
+        self.assertNotIn('container_name', operation['properties'])
+        request = {'expected_revision': 1, 'request_id': 'prepare'}
+        _assert_matches_schema(self, document, request, schemas['DependencyPrepareRequest'])
+        with self.assertRaises(AssertionError):
+            _assert_matches_schema(self, document, {**request, 'mediator': '/tmp/private'},
+                                   schemas['DependencyPrepareRequest'])
 
 
 if __name__ == '__main__':

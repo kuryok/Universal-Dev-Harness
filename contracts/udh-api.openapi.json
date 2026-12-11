@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Universal Dev Harness Core HTTP API",
-    "version": "0.10.0-t4",
-    "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (Change 10 T4). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
+    "version": "0.10.0-t5",
+    "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (Change 10 T5). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
   },
   "servers": [
     {
@@ -4497,6 +4497,745 @@
           }
         }
       }
+    },
+    "/api/runs/{run_id}/dependencies": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/RunIdPath"
+        }
+      ],
+      "get": {
+        "operationId": "getRunDependencies",
+        "summary": "Consulta o fluxo de dependências do run.",
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "421": {
+            "$ref": "#/components/responses/Misdirected"
+          },
+          "429": {
+            "description": "Limite de autorizações efêmeras.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servidor encerrando ou fila cheia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha de dependências sem conteúdo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Falha de dependências sem conteúdo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Falha de dependências sem conteúdo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Consulta o fluxo de dependências do run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDependenciesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/dependencies/contract": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/RunIdPath"
+        }
+      ],
+      "post": {
+        "operationId": "registerDependencyContract",
+        "summary": "Registra contrato imutável de dependências.",
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "421": {
+            "$ref": "#/components/responses/Misdirected"
+          },
+          "429": {
+            "description": "Limite de autorizações efêmeras.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servidor encerrando ou fila cheia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha de dependências sem conteúdo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Falha de dependências sem conteúdo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Falha de dependências sem conteúdo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Registra contrato imutável de dependências.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DependencyContractResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DependencyContractRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/dependencies/script-approvals": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/RunIdPath"
+        }
+      ],
+      "post": {
+        "operationId": "recordDependencyScriptApproval",
+        "summary": "Registra decisão explícita de exceção; proibida em modo iniciante.",
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "421": {
+            "$ref": "#/components/responses/Misdirected"
+          },
+          "429": {
+            "description": "Limite de autorizações efêmeras.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servidor encerrando ou fila cheia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha de dependências sem conteúdo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Falha de dependências sem conteúdo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Falha de dependências sem conteúdo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Registra decisão explícita de exceção; proibida em modo iniciante.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DependencyScriptApprovalResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DependencyScriptApprovalRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/dependencies/prepare": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/RunIdPath"
+        }
+      ],
+      "post": {
+        "operationId": "prepareRunDependencies",
+        "summary": "Enfileira preparação mediada de dependências.",
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "421": {
+            "$ref": "#/components/responses/Misdirected"
+          },
+          "429": {
+            "description": "Limite de autorizações efêmeras.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servidor encerrando ou fila cheia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha de dependências sem conteúdo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Falha de dependências sem conteúdo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Falha de dependências sem conteúdo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Enfileira preparação mediada de dependências.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DependencyPrepareRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/dependencies/build": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/RunIdPath"
+        }
+      ],
+      "post": {
+        "operationId": "buildRunDependencies",
+        "summary": "Enfileira build offline com dependências verificadas.",
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "421": {
+            "$ref": "#/components/responses/Misdirected"
+          },
+          "429": {
+            "description": "Limite de autorizações efêmeras.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servidor encerrando ou fila cheia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha de dependências sem conteúdo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Falha de dependências sem conteúdo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Falha de dependências sem conteúdo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Enfileira build offline com dependências verificadas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DependencyBuildRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/dependencies/run-artifact": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/RunIdPath"
+        }
+      ],
+      "post": {
+        "operationId": "runArtifactWithDependencies",
+        "summary": "Enfileira execução offline do artefato verificado.",
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "421": {
+            "$ref": "#/components/responses/Misdirected"
+          },
+          "429": {
+            "description": "Limite de autorizações efêmeras.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servidor encerrando ou fila cheia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha de dependências sem conteúdo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Falha de dependências sem conteúdo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Falha de dependências sem conteúdo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Enfileira execução offline do artefato verificado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DependencyRunArtifactRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/dependencies/reconcile": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/RunIdPath"
+        }
+      ],
+      "post": {
+        "operationId": "reconcileRunDependencies",
+        "summary": "Reconcilia operação órfã mediante prova de identidade.",
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "421": {
+            "$ref": "#/components/responses/Misdirected"
+          },
+          "429": {
+            "description": "Limite de autorizações efêmeras.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servidor encerrando ou fila cheia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha de dependências sem conteúdo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Falha de dependências sem conteúdo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Falha de dependências sem conteúdo privado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Reconcilia operação órfã mediante prova de identidade.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DependencyOperationResult"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DependencyReconcileRequest"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5196,7 +5935,10 @@
           "PLAN_RUN_NEXT",
           "PROTECTED_APP_START",
           "PROTECTED_APP_RESTART",
-          "EXPORT_DELIVERY"
+          "EXPORT_DELIVERY",
+          "DEPENDENCY_PREPARE",
+          "DEPENDENCY_BUILD",
+          "DEPENDENCY_RUN_ARTIFACT"
         ]
       },
       "JobEventType": {
@@ -5498,6 +6240,123 @@
                 "properties": {
                   "result": {
                     "$ref": "#/components/schemas/ModalityDeliveryResponse"
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "result": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "DEPENDENCY_PREPARE"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "run_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+                }
+              },
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "SUCCEEDED"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "result": {
+                    "$ref": "#/components/schemas/DependencyPrepareResult"
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "result": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "DEPENDENCY_BUILD"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "run_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+                }
+              },
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "SUCCEEDED"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "result": {
+                    "$ref": "#/components/schemas/DependencyOperationResult"
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "result": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "DEPENDENCY_RUN_ARTIFACT"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "run_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+                }
+              },
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "SUCCEEDED"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "result": {
+                    "$ref": "#/components/schemas/DependencyOperationResult"
                   }
                 }
               },
@@ -8716,6 +9575,1232 @@
         "type": "object",
         "properties": {},
         "required": [],
+        "additionalProperties": false
+      },
+      "DependencyBuildContract": {
+        "type": "object",
+        "properties": {
+          "target_commit_sha": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "requirements_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4095,
+            "pattern": "^(?!.*(?:^|/)\\.{1,2}(?:/|$))[A-Za-z0-9_.+-]{1,255}(?:/[A-Za-z0-9_.+-]{1,255})*$"
+          },
+          "build_entrypoint": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4095,
+            "pattern": "^(?!.*(?:^|/)\\.{1,2}(?:/|$))[A-Za-z0-9_.+-]{1,255}(?:/[A-Za-z0-9_.+-]{1,255})*$",
+            "allOf": [
+              {
+                "pattern": "\\.py$"
+              }
+            ]
+          },
+          "artifact_entrypoint": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4095,
+            "pattern": "^(?!.*(?:^|/)\\.{1,2}(?:/|$))[A-Za-z0-9_.+-]{1,255}(?:/[A-Za-z0-9_.+-]{1,255})*$",
+            "allOf": [
+              {
+                "pattern": "\\.py$"
+              }
+            ]
+          },
+          "stack_profile": {
+            "enum": [
+              "python3-stdlib-web-v1",
+              "python3-wheels-web-v1"
+            ]
+          },
+          "user_mode": {
+            "enum": [
+              "beginner",
+              "advanced"
+            ]
+          },
+          "developer_adapter": {
+            "enum": [
+              "pi",
+              "opencode"
+            ]
+          }
+        },
+        "required": [
+          "target_commit_sha",
+          "requirements_path",
+          "build_entrypoint",
+          "artifact_entrypoint",
+          "stack_profile",
+          "user_mode",
+          "developer_adapter"
+        ],
+        "additionalProperties": false
+      },
+      "DependencyContractRequest": {
+        "type": "object",
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+          },
+          "target_commit_sha": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "requirements_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4095,
+            "pattern": "^(?!.*(?:^|/)\\.{1,2}(?:/|$))[A-Za-z0-9_.+-]{1,255}(?:/[A-Za-z0-9_.+-]{1,255})*$"
+          },
+          "build_entrypoint": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4095,
+            "pattern": "^(?!.*(?:^|/)\\.{1,2}(?:/|$))[A-Za-z0-9_.+-]{1,255}(?:/[A-Za-z0-9_.+-]{1,255})*$",
+            "allOf": [
+              {
+                "pattern": "\\.py$"
+              }
+            ]
+          },
+          "artifact_entrypoint": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4095,
+            "pattern": "^(?!.*(?:^|/)\\.{1,2}(?:/|$))[A-Za-z0-9_.+-]{1,255}(?:/[A-Za-z0-9_.+-]{1,255})*$",
+            "allOf": [
+              {
+                "pattern": "\\.py$"
+              }
+            ]
+          },
+          "stack_profile": {
+            "enum": [
+              "python3-stdlib-web-v1",
+              "python3-wheels-web-v1"
+            ]
+          },
+          "user_mode": {
+            "enum": [
+              "beginner",
+              "advanced"
+            ]
+          },
+          "developer_adapter": {
+            "enum": [
+              "pi",
+              "opencode"
+            ]
+          }
+        },
+        "required": [
+          "expected_revision",
+          "request_id",
+          "target_commit_sha",
+          "requirements_path",
+          "build_entrypoint",
+          "artifact_entrypoint",
+          "stack_profile",
+          "user_mode",
+          "developer_adapter"
+        ],
+        "additionalProperties": false
+      },
+      "DependencyContractRecord": {
+        "type": "object",
+        "properties": {
+          "spec_generation_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "build_contract_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "build_contract": {
+            "$ref": "#/components/schemas/DependencyBuildContract"
+          },
+          "created_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "spec_generation_sha256",
+          "build_contract_sha256",
+          "build_contract",
+          "created_at"
+        ],
+        "additionalProperties": false
+      },
+      "DependencyContractRegistration": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+          },
+          "run_revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+          },
+          "spec_generation_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "build_contract_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "build_contract": {
+            "$ref": "#/components/schemas/DependencyBuildContract"
+          },
+          "created_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "run_revision",
+          "request_id",
+          "spec_generation_sha256",
+          "build_contract_sha256",
+          "build_contract",
+          "created_at"
+        ],
+        "additionalProperties": false
+      },
+      "DependencyContractResponse": {
+        "type": "object",
+        "properties": {
+          "contract": {
+            "$ref": "#/components/schemas/DependencyContractRegistration"
+          }
+        },
+        "required": [
+          "contract"
+        ],
+        "additionalProperties": false
+      },
+      "DependencyScriptApprovalRequest": {
+        "type": "object",
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "expected_revision",
+          "request_id",
+          "name",
+          "version",
+          "sha256",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "DependencyAppliedScriptException": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "source": {
+            "enum": [
+              "stack_profile",
+              "advanced_user_decision"
+            ]
+          },
+          "actor_route": {
+            "type": "string"
+          },
+          "approved_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "sha256",
+          "reason",
+          "source",
+          "actor_route",
+          "approved_at"
+        ],
+        "additionalProperties": false
+      },
+      "DependencyScriptApprovalRecord": {
+        "type": "object",
+        "properties": {
+          "run_revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "source": {
+            "const": "advanced_user_decision"
+          },
+          "actor_route": {
+            "const": "OPERATOR_LOCAL"
+          },
+          "approved_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_revision",
+          "request_id",
+          "name",
+          "version",
+          "sha256",
+          "reason",
+          "source",
+          "actor_route",
+          "approved_at"
+        ],
+        "additionalProperties": false
+      },
+      "DependencyScriptApprovalResponse": {
+        "type": "object",
+        "properties": {
+          "approval": {
+            "type": "object",
+            "properties": {
+              "run_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+              },
+              "run_revision": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9223372036854775807
+              },
+              "request_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "source": {
+                "const": "advanced_user_decision"
+              },
+              "actor_route": {
+                "const": "OPERATOR_LOCAL"
+              },
+              "approved_at": {
+                "type": "string"
+              },
+              "recorded_only": {
+                "const": true
+              },
+              "applied": {
+                "const": false
+              }
+            },
+            "required": [
+              "run_id",
+              "run_revision",
+              "request_id",
+              "name",
+              "version",
+              "sha256",
+              "reason",
+              "source",
+              "actor_route",
+              "approved_at",
+              "recorded_only",
+              "applied"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "approval"
+        ],
+        "additionalProperties": false
+      },
+      "DependencyOperation": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+          },
+          "run_revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "attempt_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+          },
+          "prepare_ordinal": {
+            "anyOf": [
+              {
+                "enum": [
+                  1,
+                  2
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "phase": {
+            "enum": [
+              "PREPARE",
+              "BUILD",
+              "ARTIFACT"
+            ]
+          },
+          "record_type": {
+            "enum": [
+              "STARTED",
+              "CONTAINER_CREATED",
+              "FINISHED"
+            ]
+          },
+          "commit_sha": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "decision_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9223372036854775807
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "baseline_decision_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9223372036854775807
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "artifact_digest": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "image_digest": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "projection_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PASS",
+                  "FAIL",
+                  "ERROR"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reconcile_request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence_ref": {
+            "type": "string"
+          },
+          "evidence_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "cleanup_verified": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "run_id",
+          "run_revision",
+          "request_id",
+          "attempt_id",
+          "prepare_ordinal",
+          "phase",
+          "record_type",
+          "commit_sha",
+          "decision_id",
+          "baseline_decision_id",
+          "artifact_digest",
+          "image_digest",
+          "projection_sha256",
+          "verdict",
+          "reason_code",
+          "reconcile_request_id",
+          "evidence_ref",
+          "evidence_sha256",
+          "created_at"
+        ],
+        "additionalProperties": false
+      },
+      "DependencyPackage": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "artifact_kind": {
+            "type": "string"
+          },
+          "registry": {
+            "type": "string"
+          },
+          "source_classification": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          },
+          "requires_install_script": {
+            "type": "boolean"
+          },
+          "script_exception_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "filename",
+          "artifact_kind",
+          "registry",
+          "source_classification",
+          "sha256",
+          "size_bytes",
+          "requires_install_script",
+          "script_exception_source"
+        ],
+        "additionalProperties": false
+      },
+      "DependencyDecision": {
+        "type": "object",
+        "properties": {
+          "decision_id": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+          },
+          "run_revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          },
+          "attempt_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+          },
+          "spec_generation_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "build_contract_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "profile_policy_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "manifest_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "developer_image_digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "artifact_image_digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "evidence_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "route_policy_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lockfile_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provision_image_digest": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "projection_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stack_profile": {
+            "type": "string"
+          },
+          "baseline_decision_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9223372036854775807
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "user_mode": {
+            "enum": [
+              "beginner",
+              "advanced"
+            ]
+          },
+          "requested_mode": {
+            "enum": [
+              "FAST",
+              "STANDARD",
+              "DEEP"
+            ]
+          },
+          "effective_mode": {
+            "enum": [
+              "FAST",
+              "STANDARD",
+              "DEEP"
+            ]
+          },
+          "mode_elevated": {
+            "type": "boolean"
+          },
+          "elevation_reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verdict": {
+            "enum": [
+              "ALLOW",
+              "DENY"
+            ]
+          },
+          "reason_code": {
+            "type": "string"
+          },
+          "target_python_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence_ref": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "expose_package_list": {
+            "type": "boolean"
+          },
+          "applied_script_exceptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DependencyAppliedScriptException"
+            }
+          },
+          "explanation": {
+            "$ref": "#/components/schemas/ExplanationCard"
+          },
+          "packages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DependencyPackage"
+            }
+          }
+        },
+        "required": [
+          "decision_id",
+          "run_id",
+          "run_revision",
+          "attempt_id",
+          "spec_generation_sha256",
+          "build_contract_sha256",
+          "profile_policy_sha256",
+          "manifest_sha256",
+          "developer_image_digest",
+          "artifact_image_digest",
+          "evidence_sha256",
+          "route_policy_sha256",
+          "lockfile_sha256",
+          "provision_image_digest",
+          "projection_sha256",
+          "stack_profile",
+          "baseline_decision_id",
+          "user_mode",
+          "requested_mode",
+          "effective_mode",
+          "mode_elevated",
+          "elevation_reason_code",
+          "verdict",
+          "reason_code",
+          "target_python_version",
+          "evidence_ref",
+          "created_at",
+          "expose_package_list"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "user_mode": {
+                  "const": "beginner"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "expose_package_list": {
+                  "const": false
+                }
+              },
+              "not": {
+                "required": [
+                  "packages"
+                ]
+              }
+            },
+            "else": {
+              "properties": {
+                "expose_package_list": {
+                  "const": true
+                }
+              }
+            }
+          }
+        ]
+      },
+      "RunDependencies": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+          },
+          "run_revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          },
+          "opted_in": {
+            "type": "boolean"
+          },
+          "contract": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DependencyContractRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "script_approvals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DependencyScriptApprovalRecord"
+            }
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DependencyDecision"
+            }
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DependencyOperation"
+            }
+          },
+          "pending_operation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DependencyOperation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expose_package_list": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "run_id",
+          "run_revision",
+          "opted_in",
+          "contract",
+          "script_approvals",
+          "decisions",
+          "operations",
+          "pending_operation"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "opted_in": {
+                  "const": false
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "contract": {
+                  "type": "null"
+                },
+                "script_approvals": {
+                  "maxItems": 0
+                },
+                "decisions": {
+                  "maxItems": 0
+                },
+                "operations": {
+                  "maxItems": 0
+                },
+                "pending_operation": {
+                  "type": "null"
+                }
+              },
+              "not": {
+                "required": [
+                  "expose_package_list"
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "expose_package_list"
+              ],
+              "properties": {
+                "contract": {
+                  "$ref": "#/components/schemas/DependencyContractRecord"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "RunDependenciesResponse": {
+        "type": "object",
+        "properties": {
+          "dependencies": {
+            "$ref": "#/components/schemas/RunDependencies"
+          }
+        },
+        "required": [
+          "dependencies"
+        ],
+        "additionalProperties": false
+      },
+      "DependencyPrepareRequest": {
+        "type": "object",
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+          },
+          "retry_of_attempt_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "expected_revision",
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "DependencyBuildRequest": {
+        "type": "object",
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "DependencyRunArtifactRequest": {
+        "type": "object",
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+          },
+          "artifact_digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "request_id",
+          "artifact_digest"
+        ],
+        "additionalProperties": false
+      },
+      "DependencyReconcileRequest": {
+        "type": "object",
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9223372036854775807
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+          },
+          "attempt_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+          },
+          "reconciliation_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "request_id",
+          "attempt_id",
+          "reconciliation_key"
+        ],
+        "additionalProperties": false
+      },
+      "DependencyOperationResult": {
+        "type": "object",
+        "properties": {
+          "replayed": {
+            "type": "boolean"
+          },
+          "operation": {
+            "$ref": "#/components/schemas/DependencyOperation"
+          }
+        },
+        "required": [
+          "replayed",
+          "operation"
+        ],
+        "additionalProperties": false
+      },
+      "DependencyPrepareResult": {
+        "type": "object",
+        "properties": {
+          "replayed": {
+            "type": "boolean"
+          },
+          "operation": {
+            "$ref": "#/components/schemas/DependencyOperation"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DependencyDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "replayed",
+          "operation",
+          "decision"
+        ],
         "additionalProperties": false
       }
     }

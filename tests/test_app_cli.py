@@ -448,7 +448,7 @@ class AppCliTests(unittest.TestCase):
                     command.append('web')
                 help_result = subprocess.run([*command, '--help'], cwd=REPO_ROOT, text=True, capture_output=True)
                 self.assertEqual(help_result.returncode, 0, help_result.stderr)
-                for flag in ('--git-dir', '--plan-gateway-backend', '--integrated-at-version',
+                for flag in ('--enable-dependency-packages', '--git-dir', '--plan-gateway-backend', '--integrated-at-version',
                              '--integrated-at-manifest-sha256'):
                     self.assertIn(flag, help_result.stdout)
                 invalid = subprocess.run([

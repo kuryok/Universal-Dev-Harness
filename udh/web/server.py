@@ -52,6 +52,7 @@ from ..execution.providers import (
     VALID_PROVIDER_IDS,
 )
 from ..execution.runtime import RuntimeIsolationError, RuntimeManager
+from ..dependencies.package_mediator import PackageMediator
 from ..core.service import CoreService
 from ..delivery.smoke import SmokeCheck, SmokeRunner, parse_trusted_smoke_checks
 from ..core.store import SQLiteStore
@@ -61,6 +62,10 @@ from ..core.trust_store import (
     TrustStore,
     TrustStoreError,
     default_store_dir,
+)
+from .routes_dependencies import (
+    DEPENDENCY_ROUTE_SPECS, add_dependency_flags, configure_dependencies,
+    route_dependencies_api, stop_dependencies,
 )
 from .routes_core import (
     CORE_EXTRA_ROUTE_SPECS,
@@ -165,6 +170,7 @@ API_ROUTE_SPECS: tuple[tuple[str, tuple[str, ...]], ...] = (
     *DISCOVERY_ROUTE_SPECS,
     *PLANNING_ROUTE_SPECS,
     *DELIVERY_ROUTE_SPECS,
+    *DEPENDENCY_ROUTE_SPECS,
 )
 MAX_INT64 = (1 << 63) - 1
 DOCTOR_ADAPTER_CHOICES = {
@@ -1200,6 +1206,8 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
         return False
 
     def _route_api(self, route: str, query: str = '') -> None:
+        if route_dependencies_api(self, route, query):
+            return
         if route_delivery_api(self, route, query):
             return
         if self._route_jobs_api(route, query):
@@ -1649,6 +1657,8 @@ class GuidedWebServer:
         plan_context_refs: Mapping | None = None,
         protected_data_root: str | Path | None = None,
         exports_root: str | Path | None = None,
+        enable_dependency_packages: bool = False,
+        package_mediator: PackageMediator | None = None,
     ):
         if host != '127.0.0.1':
             raise CoreError('Interface web local (B1.7) permite bind exclusivamente em 127.0.0.1.')
@@ -1781,6 +1791,7 @@ class GuidedWebServer:
             ) if path is not None and path.parent != path),
         )))
 
+        configure_dependencies(self, enable_dependency_packages, package_mediator)
         configure_delivery(self, protected_data_root, exports_root)
 
         self.job_manager = JobManager(
@@ -1841,6 +1852,7 @@ class GuidedWebServer:
         return self.entry_url
 
     def stop(self) -> None:
+        stop_dependencies(self)
         with self.delivery_publication_lock:
             self.delivery_stopping.set()
         try:
@@ -1858,6 +1870,7 @@ class GuidedWebServer:
             try:
                 self.job_manager.shutdown(timeout=5.0)
             finally:
+                stop_dependencies(self, wait=True)
                 try:
                     self.preview_manager.stop_all()
                 finally:
@@ -1894,6 +1907,7 @@ def main(argv=None) -> int:
     add_discovery_flags(parser)
     add_planning_flags(parser)
     add_delivery_flags(parser)
+    add_dependency_flags(parser)
     args = parser.parse_args(argv)
 
     try:
@@ -1925,6 +1939,7 @@ def main(argv=None) -> int:
             **discovery_options,
             **planning_cli_options(args, _normalize_cli_dir_path),
             **delivery_cli_options(args, _normalize_cli_dir_path),
+            enable_dependency_packages=args.enable_dependency_packages,
         )
     except (CoreError, OSError, ValueError) as error:
         print('Não foi possível iniciar o servidor web: ' + str(error), file=sys.stderr)
