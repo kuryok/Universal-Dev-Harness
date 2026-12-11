@@ -43,6 +43,7 @@
 - [ ] **T4 — Protected Apps (`FE-18`), Exportação/Modalidades (`FE-19`) e OpenAPI `0.10.0-t4` (`C10-04`):**
   - [x] Redigir o [delta T4](t4-protected-apps-and-deliveries.md) de aplicativos protegidos, proxy isolado e entregas por modalidade.
   - [x] Obter R2/F-02 documental `PASS` em 10/12/2026 (`0 BLOCKER`, `0 MAJOR`, `0 MINOR` remanescentes), após correções de contagem, concorrência do proxy e limites de acesso.
+  - [x] Revalidar as correções da revisão adicional: replay vinculado ao run persistido (`MAJOR`) e teste de encerramento de start/restart síncronos (`MINOR`); R2/F-02 documental `PASS` (`0/0/0`) em 10/12/2026.
   - [ ] Obter aprovação humana explícita do delta T4 antes de implementar.
   - [ ] Integrar `ProtectedAppManager` (`stop_all()` no `GuidedWebServer.stop()`) e `DeliveryModalityManager` em `udh/web/routes_delivery.py`, proxy isolado `a-<24hex>.localhost:<port>` (`_udh_protected_session`), job `EXPORT_DELIVERY` (`202 Accepted`) sob `exports_root` confiável do servidor, rotas `/api/protected-apps*` e `/api/deliveries*` (incluindo leitura verificada de `GUIDE.md`), atualizar `contracts/udh-api.openapi.json` (`0.10.0-t4`), escrever testes focados e concluir verificação + R2/F-02 `PASS`.
 

@@ -18,7 +18,7 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Normativ
 
 ## Próxima tarefa
 
-Delta T4 [redigido](openspec/changes/http-api-full-backend-exposure/t4-protected-apps-and-deliveries.md), sem implementação; R2/F-02 documental `PASS` (`0/0/0`). Aguardar aprovação humana antes de codificar. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
+Delta T4 [redigido](openspec/changes/http-api-full-backend-exposure/t4-protected-apps-and-deliveries.md), sem implementação; Replay entre runs e encerramento síncrono corrigidos; revalidação documental `PASS` (`0/0/0`). Aguardar aprovação humana antes de codificar. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
 
 ## Verificação
 
