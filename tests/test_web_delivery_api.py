@@ -413,7 +413,8 @@ class WebDeliveryApiTests(unittest.TestCase):
         for value in (str(self.data), self.app.session_token):
             result = self.request('POST', '/api/protected-apps', {value: 'x'}, status=400)
             self.assertNotIn(value, json.dumps(result))
-            result = self.request('GET', '/api/deliveries?' + value + '=x', status=400)
+            from urllib.parse import urlencode
+            result = self.request('GET', '/api/deliveries?' + urlencode({value: 'x'}), status=400)
             self.assertNotIn(value, json.dumps(result))
 
     def test_reconcile_corrupted_original_artifact_marks_stale(self):
