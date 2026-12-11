@@ -1,6 +1,6 @@
 # Change 10 — Exposição HTTP Completa dos Fluxos dos Changes 5–8 e Fechamento do Contrato OpenAPI 1.0.0
 
-- **Estado:** **Em execução.** T1–T3 verificadas e fechadas. T4 candidata em `07920f7` com OpenAPI `0.10.0-t4` (78/85), autorizada em 10/12/2026. Gates finais impedem fechamento; T5–T6 pendentes. [Evidências](verification-summary.json)
+- **Estado:** **Em execução.** T1–T3 verificadas e fechadas. T4 candidata em `07920f7` com OpenAPI `0.10.0-t4` (78/85), autorizada em 10/12/2026; em 11/12/2026 foi aprovada a emenda de escopo que re-pina os dois manifestos OCI protegidos. Verificação final e R2/F-02 em andamento; T5–T6 pendentes. [Evidências](verification-summary.json)
 - **Branch dedicada:** `feat/change10-http-api-full-backend-exposure` (criada a partir de `main` pós-Change 9)
 - **Base normativa:** [baseline rastreado](../../../docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) (Seção 0, `ADR-001`, `ADR-002`, `ADR-004`, `ADR-012`, `ADR-014`, `ADR-018`, `ADR-025`, `ADR-026`, `ADR-028`, `B1.3`, `B1.5`, `B1.7`, `B2.1`–`B2.5`, `B3.4`, `B3.6`, `B3.8`, `B3.9`, `B4.2`, `DISC-01`, `DOC-01/02`, `F-02`, `F-03`, `F-04`, `F-05`, `SKILL-01/02`, `TICKET-01/02`, `DEF-04`), [governança do projeto](../../project.md), [contrato estrutural](../../../docs/architecture/REPO-STRUCTURE.md) e [Change 9](../../../openspec/changes/core-api-hardening-jobs-and-providers/proposal.md).
 - **Referências:** [tarefas](tasks.md) · [contrato HTTP auditado](../../../docs/frontend/FRONTEND-API-CONTRACT.md) · [matriz de integração](../../../docs/frontend/FRONTEND-INTEGRATION-MATRIX.md) · [mapa de capacidades](../../../docs/frontend/BACKEND-CAPABILITY-MAP.md) · [contrato OpenAPI atual (`0.10.0-t3`)](../../../contracts/udh-api.openapi.json).
@@ -41,7 +41,7 @@ Este change é **100% backend + contrato OpenAPI 3.1**: não cria `frontend/` ne
 3. **Preservação integral de `Policy v2`, `domain.py`, `bootstrap/slice1/**`, `runtime/*.json` e schema SQLite `v1–v13`:**
    - `udh/core/policy.py` permanece intocada para preservar `policy_v2_sha256()`, mantendo validade de conformances gravadas (`B1.5`).
    - Nenhuma nova versão de schema SQLite (`v14+`) é criada: `DiscoveryFlow.list_sessions` (em `T2`) e `TicketStore.list_plans` (em `T3`) leem exclusivamente as tabelas existentes `discovery_sessions` (`v9+`) e `ticket_plan_heads` (`v5+`).
-   - `bootstrap/slice1/**`, selos `v1–v6`, `udh/__main__.py`, `udh/operator.py`, `udh/core/domain.py`, `runtime/*.json` e os 4 documentos protegidos por SHA-256 em [`tests/test_repo_structure.py`](../../../tests/test_repo_structure.py) permanecem intocados.
+   - `bootstrap/slice1/**`, selos `v1–v6`, `udh/__main__.py`, `udh/operator.py`, `udh/core/domain.py`, os demais `runtime/*.json` e os 4 documentos protegidos por SHA-256 em [`tests/test_repo_structure.py`](../../../tests/test_repo_structure.py) permanecem intocados. A única exceção aprovada em 11/12/2026 é o re-pin dos manifestos `runtime/opencode-image-manifest.json` e `runtime/provision-image-manifest.json`, detalhado no delta T4.
 
 4. **Operações longas sobre `JobManager` (`202 Accepted` + `GET /api/events`):**
    - Operações de LLM, Podman ou CLI longa executam no [`JobManager`](../../../udh/web/jobs.py) retornando `202 Accepted` e emitindo eventos monotônicos consultáveis via `GET /api/events?since_seq=N`:
@@ -84,7 +84,7 @@ Este change é **100% backend + contrato OpenAPI 3.1**: não cria `frontend/` ne
 
 ### Arquivos e invariantes protegidos (PROIBIDO ALTERAR)
 1. **`bootstrap/slice1/**` e selos `v1–v6`:** rigorosamente intocados.
-2. **Arquivos protegidos do Core e manifestos OCI:** `udh/__main__.py`, `udh/operator.py`, `udh/core/policy.py`, `udh/core/domain.py` e `runtime/*.json` permanecem intocados.
+2. **Arquivos protegidos do Core e manifestos OCI:** `udh/__main__.py`, `udh/operator.py`, `udh/core/policy.py`, `udh/core/domain.py` e `runtime/*.json` permanecem intocados, exceto os dois manifestos re-pinados pela emenda aprovada em 11/12/2026 (`runtime/opencode-image-manifest.json` e `runtime/provision-image-manifest.json`).
 3. **Documentos históricos/baseline:** os 4 arquivos com SHA-256 verificado em [`tests/test_repo_structure.py`](../../../tests/test_repo_structure.py) permanecem intocados.
 4. **Fronteiras estruturais ([`REPO-STRUCTURE.md`](../../../docs/architecture/REPO-STRUCTURE.md)):**
    - `udh/` mantém exatamente os 4 arquivos de topo (`__init__.py`, `__main__.py`, `app.py`, `operator.py`) e os 9 subpacotes existentes (zero novos subpacotes na raiz de `udh/`, zero shims, zero arquivos não-`.py` sob `udh/`).

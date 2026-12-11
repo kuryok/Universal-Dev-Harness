@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "profile": "provision",
-  "image_digest": "sha256:db48ed4661cae1412cc1721d55322c616a548eb2dda3cc68621cab1adab163f3",
-  "image_ref": "localhost/udh-runtime-provision@sha256:db48ed4661cae1412cc1721d55322c616a548eb2dda3cc68621cab1adab163f3",
+  "image_digest": "sha256:4a15f828556346720d7ea53400c0722b855fdbbc581779a3871db9c9d08aeac5",
+  "image_ref": "localhost/udh-runtime-provision@sha256:4a15f828556346720d7ea53400c0722b855fdbbc581779a3871db9c9d08aeac5",
   "python_version": "3.13.5",
   "worker_path": "/opt/udh/provision_worker.py",
   "worker_sha256": "5c13b9b15d517c65550d916bb1c860875bbb2a79872909fdf9021a9f5cef07ad"

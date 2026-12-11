@@ -1,7 +1,7 @@
 # T4 — Aplicativos protegidos e entregas por modalidade
 
 - **Identificador:** C10-04, FE-18 e FE-19.
-- **Estado:** Correções da revisão adicional revalidadas em contexto independente: R2/F-02 documental `PASS` em 10/12/2026 (`0 BLOCKER`, `0 MAJOR`, `0 MINOR` remanescentes). Aprovação humana explícita recebida em 10/12/2026 (“vamos implementar o delta T4”); candidato `07920f7` revalidado sem achados de código, sem fechamento dos gates.
+- **Estado:** Correções da revisão adicional revalidadas em contexto independente: R2/F-02 documental `PASS` em 10/12/2026 (`0 BLOCKER`, `0 MAJOR`, `0 MINOR` remanescentes). Aprovação humana explícita recebida em 10/12/2026 (“vamos implementar o delta T4”). Em 11/12/2026, o escopo foi emendado com aprovação humana explícita para re-pinar os dois manifestos OCI protegidos (`runtime/opencode-image-manifest.json` e `runtime/provision-image-manifest.json`) às imagens reconstruídas offline com os artefatos oficiais; candidato de código `07920f7`, gates finais e R2/F-02 formal em execução.
 - **Base:** [proposta](proposal.md), [tarefas](tasks.md), [Change 6](../execution-loop-and-protected-delivery/proposal.md), baseline B3.8/B3.9 e ADR-028.
 - **Entrega proposta:** OpenAPI `0.10.0-t4`: 20 rotas e 21 operações novas, total 78 rotas e 85 operações de API. O proxy por host não compõe essa contagem.
 
@@ -69,6 +69,7 @@ Todas as rotas abaixo passam pelas guardas existentes B1.7, DEF-04, limites de J
 
 - Manter envelope ADR-025 e reason_code dos erros tipados de `ProtectedAppError`/`ExportDeliveryError`, com mensagem pública fixa quando contiver caminhos privados. Mapear não encontrado para 404, entrada inválida para 400, falha de política para 403, conflitos/pré-condições/indisponibilidade funcional para 409, limite para 413. Preservar categorias do domínio; conflitos são FUNCTIONAL_FAILURE. Falha de transporte upstream no proxy: 502. Schema anterior a v11/v12 recebe 409 com código específico do domínio, sem migração automática. Preservar 401/403/405/413 e limites de fila existentes.
 - Implementação: `udh/web/routes_delivery.py` (novo), `udh/web/protected_access.py` (novo), `udh/web/server.py`, `udh/web/jobs.py`, `udh/app.py`, `contracts/udh-api.openapi.json`. `udh/delivery/preview.py` apenas para parametrizar proteção de cookies reservados sem regressão de preview. `udh/delivery/export_delivery.py` apenas para verificação de bundle por descritor necessária à leitura segura, preservando a API Python atual. Não alterar gerenciador protegido, política, migrations ou testes oficiais.
+- **Emenda aprovada em 11/12/2026:** `runtime/opencode-image-manifest.json` e `runtime/provision-image-manifest.json` são os únicos arquivos protegidos alterados nesta T4, exclusivamente para re-pin dos digests das imagens reconstruídas offline (`opencode` `sha256:4e0b42d9…`, `provision` `sha256:4a15f828…`). Nenhum outro `runtime/*.json` é alterado; o código, o schema e os selos permanecem intocados.
 - Testes complementares: `tests/test_web_delivery_api.py` e `tests/test_protected_access.py` (novos), `tests/test_web_jobs.py`, `tests/test_web_api_hardening.py`, `tests/test_openapi_contract.py`, `tests/test_app_cli.py`, `tests/test_export_delivery.py`, `tests/test_artifact_preview.py`.
 - Documentos: este delta, `tasks.md`, `proposal.md`, `verification-summary.json`, `STATE.md`, `MEMORY.md`, `README.md`, `openspec/project.md`, `docs/frontend/FRONTEND-API-CONTRACT.md`. Resumo <=32 KiB; nunca substituir evidências anteriores por resultados não executados.
 
@@ -83,9 +84,16 @@ Cada incremento parte da árvore verde, dura aproximadamente 30–60 minutos e d
 5. **Jobs e encerramento:** export/start/restart com 202, replay/fingerprint conflitante, revalidação após fila, cancelamento antes/depois dos efeitos e duas mutações concorrentes serializadas. Worker retardado além do shutdown não deixa processo vivo nem publica grant tardio. Para start e restart síncronos, admitir um handler antes de `stop()`, mantê-lo aguardando o lock e liberá-lo após a marcação/cleanup: exigir `503 SERVER_STOPPING`, nenhuma nova chamada de início ao runtime, nenhum grant e nenhum sucesso tardio. Exercitar também handler que já iniciou efeito antes da marcação, comprovando que `stop()` aguarda ou limpa o runtime antes de encerrar; dados/bundles entregues permanecem. → `test_web_jobs`, `test_web_delivery_api`, `test_protected_access`.
 6. **Contrato e fechamento:** paridade dispatcher/OpenAPI 78/85 e todos os objetos/erros/variantes de jobs; regressão p-host preservada. Após cada lote: `PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py structure` e testes focados via `scripts/dev.py test -- tests.<modulo>`. Candidato final: suíte completa com Pi/OpenSpec locais (0 skips), conformance READY, POCs 4/4, 50 ATs selados (0 infra, limpeza) e R2/F-02 de código PASS antes de fechar T4.
 
+## Emenda de escopo aprovada em 11/12/2026
+
+- **Motivo:** a imagem OpenCode fixada em `sha256:7af7a5d…` estava corrompida no storage local (continha OpenCode 2.4.2, embora o manifesto declarasse 1.18.35) e a imagem provision `sha256:db48ed…` não existia mais. As imagens foram reconstruídas offline a partir do artefato oficial OpenCode `v1.18.35` (tarball `sha256:c8f888b4…`, binário `sha256:77b2cfe4…`) e do worker provision rastreado.
+- **Escopo:** re-pinar somente `runtime/opencode-image-manifest.json` para `sha256:4e0b42d9…` e `runtime/provision-image-manifest.json` para `sha256:4a15f828…`. Nenhuma alteração de código, schema, política, selos ou outros manifestos.
+- **Aprovação humana:** explícita em 11/12/2026 (“Emendar o escopo da T4 (Recomendado)”).
+- **Critérios de fechamento:** executar conformance, POCs e suíte completa na árvore final com os manifestos re-pinados; manter os 50 ATs selados vinculados ao código `07920f7` (os selos não dependem desses manifestos); concluir R2/F-02 formal de código e registrar a emenda no resumo.
+
 ## Fora de escopo, riscos e aprovações
 
-Sem T5/T6, frontend, novas stacks exportáveis, dependências, migrações ou integração em main. Incertezas de shutdown, TOCTOU e gerações são cobertas por critérios explícitos acima e devem bloquear fechamento se não demonstradas. Não usar serviços/rede externa nem credenciais reais na verificação.
+Sem T5/T6, frontend, novas stacks exportáveis, dependências, migrações ou integração em main. A única exceção protegida é a emenda de re-pin dos dois manifestos OCI acima, aprovada em 11/12/2026. Incertezas de shutdown, TOCTOU e gerações são cobertas por critérios explícitos acima e devem bloquear fechamento se não demonstradas. Não usar serviços/rede externa nem credenciais reais na verificação.
 
 A revisão documental independente deve validar viabilidade dos contratos contra as APIs existentes. Aprovação humana explícita da versão revisada e da lista fechada de arquivos recebida em 10/12/2026. A implementação permanece na branch dedicada; integração em main exige aprovação posterior.
 
