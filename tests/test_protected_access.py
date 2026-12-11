@@ -208,3 +208,11 @@ class ProtectedProxyTests(unittest.TestCase):
             self.api.request('POST', '/api/protected-apps/notes/access-grant', {})
         result = self.api.request('POST', '/api/protected-apps/notes/access-grant', {}, status=429)
         self.assertEqual(result['reason_code'], 'PROTECTED_ACCESS_LIMIT')
+
+    def test_encoded_reserved_auth_path_never_reaches_application(self):
+        from unittest.mock import patch
+        from udh.delivery.preview import UdsHttpResponse
+        cookie = self.cookie()
+        with patch('udh.delivery.protected_app.uds_http_request', return_value=UdsHttpResponse(200, 'OK', (), b'OK')) as upstream:
+            self.assertEqual(self.proxy(path='/_udh/%61uth', headers=(('Cookie', cookie),))[0], 403)
+            upstream.assert_not_called()

@@ -126,9 +126,10 @@ def handle_protected_request(handler, host):
         if handler.command not in ALLOWED_PROXY_METHODS:
             raise ProtectedAccessError(405, 'METHOD_NOT_ALLOWED')
         parsed = urlsplit(handler.path)
+        reserved_auth = unquote(parsed.path) == PROTECTED_AUTH_PATH
         if parsed.scheme or parsed.netloc:
             raise ProtectedAccessError()
-        if handler.command in MUTATING_HTTP_METHODS or parsed.path == PROTECTED_AUTH_PATH:
+        if handler.command in MUTATING_HTTP_METHODS or reserved_auth:
             supplied_origin = handler.headers.get('Origin')
             if supplied_origin is not None and supplied_origin != origin:
                 raise ProtectedAccessError()
@@ -156,7 +157,7 @@ def handle_protected_request(handler, host):
             if not app.protected_access.matches(host, record, generation):
                 app.protected_access.revoke(app_id)
                 raise ProtectedAccessError()
-            if parsed.path == PROTECTED_AUTH_PATH:
+            if reserved_auth:
                 if handler.command != 'GET':
                     raise ProtectedAccessError(405, 'METHOD_NOT_ALLOWED')
                 params = _parse_strict_query(parsed.query, frozenset({'grant'}))
