@@ -52,11 +52,14 @@
   - [x] Concluir gates em `db7d761` (código `07920f7` + manifestos re-pinados): estrutura 21/21, focados 66/66, full 525/525 (0 skips), conformance READY, POCs 4/4 e selados 50/50 (714 chamadas, 0 infra, limpeza).
   - [x] Concluir R2/F-02 formal de código em sessão limpa: PASS (0 BLOCKER, 0 MAJOR, 0 MINOR) sobre `db7d761`; sincronizar resumo e documentos ativos. Integração em main não executada; exige aprovação humana explícita.
 
-- [ ] **T5 — Dependências e Provision `v13` (`FE-20`) e OpenAPI `0.10.0-t5` (`C10-05`):**
+- [x] **T5 — Dependências e Provision `v13` (`FE-20`) e OpenAPI `0.10.0-t5` (`C10-05`):**
   - [x] Redigir o [delta T5](t5-dependencies-and-provision-api.md) com contrato, arquivos permitidos e critérios verificáveis (11/12/2026).
   - [x] Obter R2/F-02 documental `PASS` para a versão revisada do delta T5 (11/12/2026, `0/0/0` remanescentes; corrigidos `1 MAJOR` e `2 MINOR` iniciais).
-  - [ ] Registrar aprovação humana explícita do delta T5 revisado antes de implementar.
-  - [ ] Implementar `udh/web/routes_dependencies.py`, jobs `DEPENDENCY_PREPARE` / `DEPENDENCY_BUILD` / `DEPENDENCY_RUN_ARTIFACT` (`202 Accepted`), rotas `/api/runs/{id}/dependencies*` respeitando `expose_package_list` (`beginner` vs `advanced`) e bloqueio `B2.5` de `script-approvals` em modo iniciante, atualizar `contracts/udh-api.openapi.json` (`0.10.0-t5`), escrever testes focados 100% offline e concluir verificação + R2/F-02 `PASS`.
+  - [x] Registrar aprovação humana explícita do delta T5 revisado em 11/12/2026: “Implemente agora aprovado.”
+  - [x] Implementar candidato `5480f65`: `routes_dependencies.py`, sete rotas, jobs `DEPENDENCY_PREPARE` / `DEPENDENCY_BUILD` / `DEPENDENCY_RUN_ARTIFACT`, mediador opt-in, projeções por modo, bloqueio B2.5 e OpenAPI `0.10.0-t5` (85/92), com 22 testes HTTP offline e extensão dos testes de jobs/contrato/CLI.
+  - [x] Verificar estrutura 21/21 e foco final 52/52 no candidato isolado. Rodada ampliada anterior: 113/113, incluindo suítes v13/mediador/Provision existentes.
+  - [x] Concluir suíte completa 549/549 (0 skips), conformance READY, POCs 4/4 e selados 50/50 (714 chamadas, 0 infra, limpeza) em `5480f65`; registrar evidências compactas no resumo.
+  - [x] Concluir R2/F-02 de código PASS (0/0/0) sobre `5480f65`, com full independente final 549/549 (0 skips, 649,380 s), e fechamento documental. Primeira full independente: 548/549, Pi AGENT_STREAM_INTERRUPTED; causa não determinada, isolado e full limpa passaram sem alterar testes/limites. [Resumo](verification-summary.json).
 
 - [ ] **T6 — Fechamento OpenAPI `1.0.0`, regressão completa e integração em `main` (`C10-06`):**
   - [ ] Redigir e aprovar checklist `t6-release-and-verification.md`.

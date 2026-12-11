@@ -222,7 +222,7 @@
 
 ## 4. Seção C — Exposição HTTP das capacidades do backend
 
-Na branch do Change 10, as rotas de planos, contratos, DAG, orquestração e revisão da T3 estão no candidato `8cfd4b5`. O contrato aplicável é o [OpenAPI 0.10.0-t4](../../contracts/udh-api.openapi.json), com as decisões operacionais do [delta T3](../../openspec/changes/http-api-full-backend-exposure/t3-plans-orchestration-and-review.md). Para `PLAN_RUN_NEXT`, use um novo `request_id` em cada passo desejado. A deduplicação só vale enquanto o job estiver retido na instância atual.
+Na branch do Change 10, as rotas de planos, contratos, DAG, orquestração e revisão da T3 estão no candidato `8cfd4b5`. O contrato aplicável é o [OpenAPI 0.10.0-t5](../../contracts/udh-api.openapi.json), com as decisões operacionais do [delta T3](../../openspec/changes/http-api-full-backend-exposure/t3-plans-orchestration-and-review.md). Para `PLAN_RUN_NEXT`, use um novo `request_id` em cada passo desejado. A deduplicação só vale enquanto o job estiver retido na instância atual.
 
 > **Status:** T1–T4 estão verificadas e fechadas na branch do Change 10; T4 em `db7d761` (código `07920f7` + re-pin OCI aprovado). As capacidades restantes dependem dos respectivos deltas OpenSpec aprovados. O contrato OpenAPI e os deltas definem o recorte vigente; este catálogo não aprova requisitos. Todas as rotas mantêm obrigatoriamente `Host` loopback, `Origin`/`Sec-Fetch-Site`, `X-UDH-Token`, JSON estrito, idempotência via `request_id` e autoridade exclusiva do Core.
 
@@ -301,3 +301,6 @@ T4 concluída em `db7d761` (código `07920f7`, inicial `5c31981`), OpenAPI `0.10
 - Stop/restart/update/remove/reinstall/purge invalidam credenciais anteriores. Cookie do Harness, token administrativo, headers hop-by-hop e autorização administrativa não chegam ao app. O host protegido não expõe a API administrativa; CSP proíbe iframe e redirects externos.
 - Exportação é sempre `202`; `bundle_ref` é relativo e derivado de associação persistida, recuperável após reinício. Guia só é retornado após conferir manifesto, registro e bytes lidos. Exibir como texto não confiável, preservando o aviso de que a proteção não acompanha a exportação.
 - Purge exige app REMOVED, revisão e confirmação vinculada ao volume. A confirmação não representa autorização automática de exclusão pelo agente.
+
+
+Na branch do Change 10, a T5 está implementada no candidato `5480f65`, com OpenAPI `0.10.0-t5` (85 rotas / 92 operações). As sete operações de dependências e os três jobs dedicados seguem o [delta T5](../../openspec/changes/http-api-full-backend-exposure/t5-dependencies-and-provision-api.md). Prepare exige habilitação do mediador pelo operador; modos e exceções permanecem sob o contrato persistido. `SUCCEEDED` do job indica conclusão da chamada, e o cliente deve consultar o veredito do domínio. Gates completos e R2/F-02 de código PASS (0/0/0), com full independente final 549/549 e 0 skips.

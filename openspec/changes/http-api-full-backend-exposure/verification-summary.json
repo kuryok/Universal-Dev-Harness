@@ -1,46 +1,58 @@
 {
   "schema_version": 1,
   "change": "http-api-full-backend-exposure",
-  "increment": "T4",
+  "increment": "T5",
   "date": "2026-12-11",
-  "candidate": "db7d7617a6f08712553a60adaf9e497bb9cffc4a",
-  "code_candidate": "07920f7",
+  "candidate": "5480f6594fc0a8f4004f722b2bafcc784769f665",
   "status": "PASS",
   "human_approval": {
-    "implementation": "2026-12-10: vamos implementar o delta T4",
-    "runtime_amendment": "2026-12-11: Emendar o escopo da T4 (Recomendado)",
+    "implementation": "2026-12-11: Implemente agora aprovado.",
     "integration_in_main": false
   },
   "openapi": {
-    "version": "0.10.0-t4",
-    "paths": 78,
-    "operations": 85
+    "version": "0.10.0-t5",
+    "paths": 85,
+    "operations": 92,
+    "sha256": "361e216ca02cd7b9f9ec3e76b5a0f70ee71d38d1b45e8dfabbd090355708c50c"
   },
   "structure": {
     "status": "PASS",
     "run": 21,
     "passed": 21,
     "skipped": 0,
-    "seconds": 4.416,
-    "environment": "Cópia limpa dos arquivos rastreados; diretórios injetados do ambiente preservados no workspace."
+    "seconds": 5.194,
+    "clean_copy": true
   },
   "focused": {
     "status": "PASS",
-    "run": 66,
-    "passed": 66,
+    "run": 52,
+    "passed": 52,
     "skipped": 0,
-    "seconds": 12.52
+    "seconds": 75.041,
+    "modules": [
+      "tests.test_web_dependencies_api",
+      "tests.test_openapi_contract",
+      "tests.test_web_jobs",
+      "tests.test_app_cli"
+    ],
+    "previous_expanded_run": {
+      "run": 113,
+      "passed": 113,
+      "seconds": 262.799,
+      "final_candidate": false
+    }
   },
   "complementary": {
     "status": "PASS",
-    "run": 525,
-    "passed": 525,
-    "failures": 0,
-    "errors": 0,
+    "run": 549,
+    "passed": 549,
     "skipped": 0,
-    "seconds": 617.797,
-    "runner": "scripts/dev.py test -- -v",
-    "modules": [
+    "seconds": 633.006,
+    "log_sha256": "0cb4c0c3ddab05198b5fd834125daaf4a5b2aad7f0f2d27d22da9feadde2f3f0",
+    "source_snapshot": "/tmp/udh-t5-final-full-tjuel71n",
+    "same_cases_as_discover": true,
+    "unique_cases": 549,
+    "ordered_modules": [
       "tests.test_repo_structure",
       "tests.test_app_cli",
       "tests.test_artifact_preview",
@@ -92,41 +104,32 @@
       "tests.test_web_api_hardening",
       "tests.test_web_core_and_knowledge_api",
       "tests.test_web_delivery_api",
+      "tests.test_web_dependencies_api",
       "tests.test_web_discovery_and_specs_api",
       "tests.test_web_jobs",
       "tests.test_web_planning_api"
-    ],
-    "all_discovered_test_ids_preserved": true,
-    "test_ids_sha256": "009ccf143291bfcfa7b96a4f74797ceff961349a41792e7165a4f01010351090",
-    "order_reason": "Guarda estrutural primeiro em cópia limpa; test_poc_01_live gera marcador vazio oom na pasta de execução. Nenhum caso alterado, excluído ou relaxado. PYTHONPATH=tests preserva imports do discover.",
-    "previous_attempt": {
-      "run": 525,
-      "failures": 2,
-      "errors": 0,
-      "skipped": 0,
-      "seconds": 657.361,
-      "failed_tests": [
-        "test_root_directory_allowlist (oom)",
-        "test_ingestion_waits_for_last_receipt (inspecting.wait(10))"
-      ],
-      "resolution": "Cópia limpa e estrutura primeiro. Espera de Provision passou com o limite original na reexecução completa; nenhuma alteração em código/testes."
-    }
+    ]
   },
   "conformance": {
     "status": "READY",
-    "pi": "PASS",
-    "opencode": "PASS",
-    "initial_attempt": "Podman info excedeu 5s na inicialização local; após podman info concluir, gate oficial READY."
+    "adapters": {
+      "pi": "PASS",
+      "opencode": "PASS"
+    },
+    "seconds": 8.977,
+    "log_sha256": "6655480f0720b15b3bc97963668c43d9d59168d1ac84bca20726241d0485dc79",
+    "policy_sha256": "d06d749702fccfa89015fdb807b15667a46e0770188b1259e210c92db7645478"
   },
   "pocs": {
     "status": "PASS",
     "passed": 4,
     "run": 4,
-    "seconds": 66.626
+    "seconds": 63.077,
+    "log_sha256": "42d69cb434c194dd97bfc52fcf33a1d5836ce3feb952d15d230845bc805add88"
   },
   "sealed_acceptance": {
     "status": "PASS",
-    "candidate": "db7d7617a6f08712553a60adaf9e497bb9cffc4a",
+    "candidate": "5480f6594fc0a8f4004f722b2bafcc784769f665",
     "run": 50,
     "passed": 50,
     "unique_methods": 50,
@@ -134,9 +137,10 @@
     "infrastructure_failures": 0,
     "skipped": 0,
     "temporary_removed": true,
+    "seconds": 1841.062,
     "seals": {
       "v1": {
-        "candidate_ref": "db7d761",
+        "candidate_ref": "5480f65",
         "tests_run": 10,
         "errors": [],
         "failures": [],
@@ -145,11 +149,11 @@
         "seal": "v1",
         "audit_calls": 49,
         "infrastructure_failures": 0,
-        "elapsed_seconds": 132.903,
-        "raw_report_sha256": "f738fa9642073088714867a07a3c5750f68bd3292493dffa2d45c54bdc887165"
+        "seconds": 121.127,
+        "raw_report_sha256": "0da6b01b88493803cf5b4ef3a2356ad0fd28a8ca0ee4d8b9bc14efaea662589d"
       },
       "v2": {
-        "candidate_ref": "db7d761",
+        "candidate_ref": "5480f65",
         "tests_run": 11,
         "errors": [],
         "failures": [],
@@ -158,11 +162,11 @@
         "seal": "v2",
         "audit_calls": 55,
         "infrastructure_failures": 0,
-        "elapsed_seconds": 148.665,
-        "raw_report_sha256": "47c09d9b8567c7dd86d04a594798e48efc2ad3c0b4628589c9c53858a2118b12"
+        "seconds": 135.685,
+        "raw_report_sha256": "2b772f1565e4bdb8b705b6ef3b56dba85df348813faa5c448a410428d4c11858"
       },
       "v5": {
-        "candidate_ref": "db7d761",
+        "candidate_ref": "5480f65",
         "tests_run": 13,
         "errors": [],
         "failures": [],
@@ -171,11 +175,11 @@
         "seal": "v5",
         "audit_calls": 171,
         "infrastructure_failures": 0,
-        "elapsed_seconds": 500.09,
-        "raw_report_sha256": "5378fb77e9647c15646f13f1058dc0c31b2855f6ff7db4e59581786e421adc04"
+        "seconds": 436.302,
+        "raw_report_sha256": "5f737303c4eda27c43029b1ab090159464aac22b01a048c3fcdcb677d6d763c4"
       },
       "v6": {
-        "candidate_ref": "db7d761",
+        "candidate_ref": "5480f65",
         "tests_run": 16,
         "errors": [],
         "failures": [],
@@ -184,33 +188,89 @@
         "seal": "v6",
         "audit_calls": 439,
         "infrastructure_failures": 0,
-        "elapsed_seconds": 1186.96,
-        "raw_report_sha256": "495d7971222cecc7ca572f3d1fe992e2a9b23ee70eb4f29b56a4efbda54909a3"
+        "seconds": 1147.948,
+        "raw_report_sha256": "e8e3a1e1d698a3d3d1d1c426c8ce07e4e24169d5fff5a0e41f948a036cd76b6d"
       }
-    },
-    "initial_attempt": "v1 abortou com auditoria de infraestrutura. Uma rodada v6 foi interrompida após duas falhas de podman rm (timeout2s,removed=false); auditoria parcial preservada (242 registros) e resíduos próprios removidos por nomes exatos. v6 reexecutado integralmente em cópia Git tmpfs de db7d761, sem diferença em Core/runtime/selos e sem alterar limites. A execução final de cada selo passou integralmente.",
-    "audit_validation": "Controlador congelado block_seal._checked_audit aplicado a todos os registros.",
-    "interrupted_v6_audit_sha256": "6e4da26653f50168fc73dc843f58622eb6f88872b85c617da486102993956532"
+    }
   },
   "independent_code_review": {
     "status": "PASS",
-    "candidate": "db7d7617a6f08712553a60adaf9e497bb9cffc4a",
-    "reviewer_context": "/root/r2_t4_final (fresh, fork_turns=none)",
-    "blocker": 0,
-    "major": 0,
-    "minor": 0,
-    "scope": "a3e9334..db7d761; código, testes, contrato e emenda de re-pin; sem alterações pelo revisor."
+    "candidate": "5480f6594fc0a8f4004f722b2bafcc784769f665",
+    "base": "3e6478d",
+    "context": "fresh subagent /root/review_t5_code",
+    "findings": {
+      "BLOCKER": 0,
+      "MAJOR": 0,
+      "MINOR": 0
+    },
+    "independent_full": {
+      "run": 549,
+      "passed": 549,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 649.38,
+      "log": "/tmp/udh-t5-r2-review-final-full.log",
+      "log_sha256": "d2553319b0f285776ce578c2b0c3875c7ee4830c7e9fd0bbd72ec48e8ea289d9",
+      "snapshot": "/tmp/udh-t5-r2-review-final-rt5xvjw6",
+      "same_ordered_cases_as_original": true,
+      "unique_cases": 549,
+      "changed_files_match_candidate": 9
+    },
+    "previous_full": {
+      "run": 549,
+      "passed": 548,
+      "failures": 1,
+      "skipped": 0,
+      "seconds": 651.663,
+      "failure": "tests.test_pocs_change2.Change2LivePodmanTests.test_doctor_conformance_and_policy_authorization_live",
+      "line": "tests/test_pocs_change2.py:58",
+      "reason_code": "AGENT_STREAM_INTERRUPTED",
+      "exact_cause": "not_determined",
+      "log": "/tmp/udh-t5-r2-review-full.log",
+      "log_sha256": "1d7ad95aa22baa7bb08f8e22fef179c8ce35173adad8416a0e77498625d652b1"
+    },
+    "isolated_diagnostic": {
+      "run": 1,
+      "passed": 1,
+      "seconds": 10.419,
+      "source_or_test_changes": false
+    },
+    "existing_gate_hashes_verified": true,
+    "sealed_candidate_hashes_verified": {
+      "v1": 66,
+      "v2": 66,
+      "v5": 66,
+      "v6": 66
+    },
+    "formal_report_sha256": "1fef757877bf73ccc2a07983e5f72254c2a934d4c50e2a75434860b49eb89461",
+    "reviewer_modified_project_files": false
   },
   "environment": {
-    "node": "22.23.3",
-    "openspec": "2.1.1",
-    "openspec_installation": "Recuperado offline do cache npm oficial; instalado isoladamente em /tmp/udh-t4-openspec, scripts npm desabilitados. Não adiciona dependência ao projeto.",
-    "openspec_tarball_integrity": "sha512-GQv1xU4uLrTVJ6MfOKNIxo/BgEk+e8C/XBmjTfzd/W3LNh4v2UMAsfTdn8mjHdjDA/KjfGstwUhZedQW4hdcZQ==",
-    "network_used": false,
-    "sealed_v6_storage": "Cópia Git completa em tmpfs /tmp/udh-t4-sealed-tmpfs; HEAD db7d761 e diff de Core/runtime/selos vazio. Remove latência ext4 dos diretórios de estado, sem alterar executor ou timeout.",
-    "runtime_repin_approved": true,
-    "opencode_image": "sha256:4e0b42d9125c38c1fa86cf6f80dc7e2d4f27abc53b4cb85c4e829b9f0994fe2c",
-    "provision_image": "sha256:4a15f828556346720d7ea53400c0722b855fdbbc581779a3871db9c9d08aeac5"
+    "platform": "Debian 13 nativo Linux x86_64",
+    "runtime": "Podman rootless offline; gateway stub; fixture local de pacotes",
+    "node": "22.23.3 no PATH",
+    "openspec": "2.1.1 offline",
+    "full_execution": "Estrutura e CLI primeiro; todos os mesmos 549 casos únicos do discover. POC gera oom no cwd; fonte inalterada.",
+    "sealed_execution": "Clone Git local em tmpfs /tmp/udh-t5-sealed-5480f65; executores e timeouts originais, sem alterações."
+  },
+  "earlier_full_attempt": {
+    "gate_status": "NOT_PASS_ZERO_SKIPS",
+    "run": 549,
+    "failures": 0,
+    "skipped": 1,
+    "reason": "Node existente não estava no PATH do wrapper; teste de asset de segurança foi pulado.",
+    "resolution": "Node22 no PATH; teste isolado3/3 e reexecução integral549/549 sem skips; nenhum teste alterado para resolver o ambiente.",
+    "log_sha256": "566326d0beb02526e791832db4fcbdda0d342c60f452338c64325210800866f8"
+  },
+  "scope": {
+    "implementation_files": 9,
+    "new_project_dependencies": 0,
+    "schema": "v13 preservado",
+    "frontend_created": false,
+    "runtime_changes": false,
+    "sealed_tests_changes": false,
+    "protected_core_changes": "Somente integração/configuração/erros/encerramento de udh/web/server.py, conforme delta aprovado."
   },
   "previous_increments": {
     "T3": {
@@ -300,161 +360,31 @@
         "major": 0,
         "minor": 2
       }
+    },
+    "T4": {
+      "candidate": "db7d7617a6f08712553a60adaf9e497bb9cffc4a",
+      "status": "PASS",
+      "openapi": {
+        "version": "0.10.0-t4",
+        "paths": 78,
+        "operations": 85
+      },
+      "complementary": {
+        "passed": 525,
+        "run": 525,
+        "skipped": 0
+      },
+      "sealed_acceptance": {
+        "passed": 50,
+        "run": 50,
+        "infrastructure_failures": 0
+      },
+      "summary_source": "3e6478d:openspec/changes/http-api-full-backend-exposure/verification-summary.json",
+      "summary_sha256": "4c312e839b16497c38339bf28f9ac03b402ff960181378c1289375abcc79ef86"
     }
   },
-  "previous_t4_attempt": {
-    "status": "BLOCKED_GATES",
-    "date": "2026-12-10",
-    "candidate": "07920f7",
-    "initial_candidate": "5c31981",
-    "human_approval": "2026-12-10: vamos implementar o delta T4",
-    "openapi": {
-      "version": "0.10.0-t4",
-      "paths": 78,
-      "operations": 85
-    },
-    "structure": {
-      "status": "PASS",
-      "run": 21,
-      "passed": 21,
-      "environment": "Cópia limpa /tmp; loopback em execução ampliada. Workspace original falha allowlist de diretórios do ambiente."
-    },
-    "focused": {
-      "status": "PASS",
-      "run": 66,
-      "passed": 66,
-      "skipped": 0,
-      "command": "PYTHONDONTWRITEBYTECODE=1 TMPDIR=/tmp python3 scripts/dev.py test tests.test_protected_access tests.test_web_delivery_api tests.test_web_jobs tests.test_web_api_hardening tests.test_openapi_contract tests.test_app_cli"
-    },
-    "conformance": {
-      "status": "NOT_READY",
-      "pi": "PASS",
-      "opencode": "AGENT_MALFORMED_STREAM"
-    },
-    "complementary": {
-      "status": "FAILED",
-      "snapshot": "744efb6",
-      "exploratory": {
-        "tests": 519,
-        "failures": 14,
-        "errors": 5,
-        "skipped": 6,
-        "seconds": 431.747,
-        "workspace_allowlist_failed": true,
-        "code_changed_during_execution": true
-      },
-      "tests": 523,
-      "failures": 14,
-      "errors": 5,
-      "skipped": 6,
-      "elapsed_seconds": 324.644,
-      "source_snapshot_stable": true,
-      "root_allowlist_generated_marker": "oom gerado pelos testes; estrutura isolada antes da suíte passou",
-      "final_candidate_full_run": "NOT_RUN: snapshot744efb6 falhou; ajustes seguintes de proxy validados por66focados, sem alegar fullverde"
-    },
-    "independent_code_review": {
-      "initial_candidate": "5c31981",
-      "initial_verdict": "CHANGES",
-      "initial_major": 3,
-      "initial_minor": 1,
-      "correction_candidate": "d80e07b",
-      "final_candidate": "07920f7",
-      "revalidation_findings": {
-        "blocker": 0,
-        "major": 0,
-        "minor": 0
-      },
-      "regressions_passed": 4,
-      "final_protected_access_tests_passed": 12,
-      "formal_verdict": "NOT_GRANTED_GATES_FAILED"
-    },
-    "pocs": {
-      "status": "FAILED",
-      "failure": "POC-03: inspect_effective_config OpenCode rc=1; runner abortou sem resumo4/4"
-    },
-    "sealed_acceptance": {
-      "status": "PASS_FOR_3046EF1",
-      "candidate": "3046ef1",
-      "tests": 50,
-      "unique_methods": 50,
-      "audit_calls": 714,
-      "infrastructure_failures": 0,
-      "temporary_removed": true,
-      "seals": {
-        "v1": {
-          "tests_run": 10,
-          "failures": [],
-          "errors": [],
-          "skipped": [],
-          "temporary_removed": true,
-          "seal": "v1",
-          "candidate": "3046ef1",
-          "audit_calls": 49,
-          "infrastructure_failures": 0,
-          "elapsed_seconds": 127.216,
-          "raw_report_sha256": "15b3c262fda4960c87efc63d689dac3c242762a25cc17608379c4981ad94a9a0"
-        },
-        "v2": {
-          "tests_run": 11,
-          "failures": [],
-          "errors": [],
-          "skipped": [],
-          "temporary_removed": true,
-          "seal": "v2",
-          "candidate": "3046ef1",
-          "audit_calls": 55,
-          "infrastructure_failures": 0,
-          "elapsed_seconds": 140.663,
-          "raw_report_sha256": "b18f7082bd8ffdf4367bf9b11dab1fe85dc5146db35b51a46ff9206e142c462c"
-        },
-        "v5": {
-          "tests_run": 13,
-          "failures": [],
-          "errors": [],
-          "skipped": [],
-          "temporary_removed": true,
-          "seal": "v5",
-          "candidate": "3046ef1",
-          "audit_calls": 171,
-          "infrastructure_failures": 0,
-          "elapsed_seconds": 497.223,
-          "audit_validation": "block_seal._checked_audit:171/171 PASS; FUNCTIONAL_EXIT/OBSERVATION/ADVERSARY_CHECK conforme selo",
-          "raw_report_sha256": "d4ab353381c6c1554b38b6fa42c198dd09874d0bc35d8ccc1011ee6b2ffbe6c4"
-        },
-        "v6": {
-          "tests_run": 16,
-          "failures": [],
-          "errors": [],
-          "skipped": [],
-          "temporary_removed": true,
-          "seal": "v6",
-          "candidate": "3046ef1",
-          "audit_calls": 439,
-          "infrastructure_failures": 0,
-          "elapsed_seconds": 1258.092,
-          "raw_report_sha256": "8901dfe29e1d91d7b955919badd3d146e72581a464fc184d66eac632189e5836"
-        }
-      },
-      "applies_to_final_candidate": false,
-      "final_candidate_run": "não executado em07920f7; último ajuste posterior é restrito aos headers HTTP e tem66focados/21estrutura; não fecharT4 com evidência de outro commit"
-    },
-    "environment": {
-      "node": "22.23.3 encontrado fora do PATH; teste security_skill_assets dirigido PASS1/1",
-      "openspec": "CLI exigida2.1.1 indisponível; versão existente1.13.1 é incompatível por contrato",
-      "baseline_comparison": {
-        "commit": "a3e9334",
-        "opencode": "Mesmo AGENT_MALFORMED_STREAM: 1 teste FAILED",
-        "provision": "Mesmo PROVISION_CREATE_FAILED: 1 teste ERROR (PYTHONPATH=tests)",
-        "test_import_retry": "Primeira tentativa Provision não importou test_package_mediator; repetida com path do discover oficial"
-      }
-    },
-    "next_step": "Aprovar escopo de correção do ambiente OpenCode/Provision e disponibilizar OpenSpec2.1.1; reexecutar gates completos no candidato final antes de fecharT4."
-  },
-  "next_step": "T4 concluída na branch. Especificar/aprovar delta T5 antes de implementar; T5/T6 e integração em main não executadas.",
-  "documentation_verification": {
-    "status": "PASS",
-    "structure_passed": 21,
-    "seconds": 4.29,
-    "code_unchanged": true
-  }
+  "next_step": "Especificar, revisar e aprovar checklist T6; T6 e integração em main não executadas.",
+  "known_limitations": [
+    "A primeira full independente teve AGENT_STREAM_INTERRUPTED do Pi no teste de doctor. Causa exata não determinada. Isolado e full independente final passaram sem alterar fontes, testes ou limites; não se afirma estabilização comprovada."
+  ]
 }

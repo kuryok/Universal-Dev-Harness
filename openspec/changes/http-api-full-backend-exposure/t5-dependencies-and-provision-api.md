@@ -1,9 +1,9 @@
 # T5 — Dependências e Provision por HTTP
 
 - **Identificador:** C10-05, FE-20.
-- **Estado:** R2/F-02 documental `PASS` em 11/12/2026 (`0 BLOCKER`, `0 MAJOR`, `0 MINOR` remanescentes); aprovação humana pendente. Não autoriza implementação.
+- **Estado:** R2/F-02 documental `PASS` em 11/12/2026 (`0 BLOCKER`, `0 MAJOR`, `0 MINOR` remanescentes); aprovação humana explícita recebida em 11/12/2026: “Implemente agora aprovado.” Implementação concluída na branch em `5480f65`, com gates e R2/F-02 de código PASS (0/0/0).
 - **Base:** [proposta](proposal.md), [tarefas](tasks.md), [Change 7](../provision-profile-and-external-dependencies/proposal.md), [delta v13](../provision-profile-and-external-dependencies/t4-offline-install-and-persistence.md) e baseline B2.1–B2.5, ADR-018 A, F-03 e DEF-04.
-- **Entrega proposta:** sete rotas/operações novas; OpenAPI `0.10.0-t5`, total **85 rotas / 92 operações** (base T4: 78/85). Nenhuma implementação ou evidência T5 existe ainda.
+- **Entrega proposta:** sete rotas/operações novas; OpenAPI `0.10.0-t5`, total **85 rotas / 92 operações** (base T4: 78/85). Candidato `5480f65` verificado: estrutura 21/21, foco 52/52, complementares 549/549 (0 skips), conformance READY, POCs 4/4, selados 50/50 (714 chamadas, 0 infra, limpeza) e R2/F-02 PASS. Full independente final 549/549, sem skips.
 
 ## Decisões e limites
 
@@ -69,7 +69,7 @@ Código seguro segue `[A-Z][A-Z0-9_]{0,95}` e passa pelas guardas de sigilo exis
 
 **Candidato de implementação:** criar `udh/web/routes_dependencies.py` e `tests/test_web_dependencies_api.py`; alterar somente `udh/web/server.py` (arquivo protegido: a aprovação deste delta autorizará apenas integração/configuração/erros/encerramento T5), `udh/web/jobs.py`, `udh/app.py`, `contracts/udh-api.openapi.json`, `tests/test_web_jobs.py`, `tests/test_openapi_contract.py` e `tests/test_app_cli.py`. Não modificar workflow/policy/store de dependências nem runtime. Necessidade imprevista nesses módulos exige emenda e aprovação antes de editar.
 
-**Documentação do incremento/fechamento:** este delta, `proposal.md`, `tasks.md`, `verification-summary.json` do change, `STATE.md`, `MEMORY.md`, `README.md`, `openspec/project.md`, `docs/architecture/REPO-STRUCTURE.md`, `docs/frontend/FRONTEND-API-CONTRACT.md`, `docs/frontend/FRONTEND-INTEGRATION-MATRIX.md`, `docs/frontend/BACKEND-CAPABILITY-MAP.md`. Na fase documental atual, editar apenas o delta, proposta/tarefas e ponteiros ativos; não atualizar contrato nem alegar T5 entregue. Documentação de fechamento fica fora do candidato de código isolado.
+**Documentação do incremento/fechamento:** este delta, `proposal.md`, `tasks.md`, `verification-summary.json` do change, `STATE.md`, `MEMORY.md`, `README.md`, `openspec/project.md`, `docs/architecture/REPO-STRUCTURE.md`, `docs/frontend/FRONTEND-API-CONTRACT.md`, `docs/frontend/FRONTEND-INTEGRATION-MATRIX.md`, `docs/frontend/BACKEND-CAPABILITY-MAP.md`. A restrição da fase inicial documental valeu até a aprovação humana; a implementação e este fechamento seguem a lista autorizada. Documentação de fechamento fica fora do candidato de código isolado.
 
 ## Critérios verificáveis e tarefas de implementação
 
@@ -94,4 +94,11 @@ Revisão documental independente e aprovação humana explícita da versão revi
 
 ### Registro da revisão documental
 
-Revisão somente leitura em subagente limpo, sobre a base `740f735` e este delta: resultado inicial `CHANGES` (`0 BLOCKER`, `1 MAJOR`, `2 MINOR`). Corrigidos a promessa de espera no lock (o Core usa `LOCK_NB` e rejeita com `RUN_DEPENDENCY_BUSY`), o código conflitante de submissão (preservado `STATE_CONFLICT`) e a precedência de entrada inválida (`400`) sobre proibição de política (`403`). Revalidação independente em 11/12/2026: **PASS, 0/0/0 remanescentes**. Gates de implementação T5 não executados: candidato ainda não existe. A aprovação humana permanece pendente.
+Revisão somente leitura em subagente limpo, sobre a base `740f735` e este delta: resultado inicial `CHANGES` (`0 BLOCKER`, `1 MAJOR`, `2 MINOR`). Corrigidos a promessa de espera no lock (o Core usa `LOCK_NB` e rejeita com `RUN_DEPENDENCY_BUSY`), o código conflitante de submissão (preservado `STATE_CONFLICT`) e a precedência de entrada inválida (`400`) sobre proibição de política (`403`). Revalidação independente em 11/12/2026: **PASS, 0/0/0 remanescentes**. Na revisão documental, os gates de implementação ainda não tinham sido executados. Aprovação humana explícita recebida em 11/12/2026: “Implemente agora aprovado.”
+
+
+### Registro de implementação e revisão de código
+
+Candidato isolado `5480f65`, com os nove arquivos permitidos, revalidado em 11/12/2026. Gates: 21/21 estrutura, 52/52 focados, 549/549 complementares (0 skips), conformance READY, POCs 4/4 e selados 50/50 (714 chamadas, 0 infra, temporários removidos). R2/F-02 independente sobre `3e6478d..5480f65`: **PASS, 0 BLOCKER, 0 MAJOR, 0 MINOR**, com full própria final 549/549 (0 skips; 649,380 s). Nenhum arquivo de projeto foi alterado pelo revisor.
+
+A primeira full teve um skip por Node fora do PATH, corrigido na reexecução integral. A primeira full independente teve uma falha de doctor com Pi `AGENT_STREAM_INTERRUPTED`; causa exata não determinada. O teste isolado e a full independente final passaram sem alterar fontes, testes ou limites; não se afirma estabilização comprovada. Evidências e hashes no [resumo compacto](verification-summary.json). T6 e integração em main não executadas.

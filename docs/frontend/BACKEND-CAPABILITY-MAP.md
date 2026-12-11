@@ -374,9 +374,9 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 - **4. Efeitos colaterais e transições:** Persiste contratos/aprovações/decisões/operações nas 4 tabelas `v13`, grava blobs CAS e árvores de projeção/artefato na `TrustStore`, grava auditoria em `append_package_audit`; operações em curso registram `STARTED` antes de iniciar contêiner (`F-03`).
 - **5. Erros e bloqueios:** `DependencyPolicyError` (`EXTERNAL_PACKAGES_NOT_ALLOWED_IN_PROFILE`, `DEPENDENCY_VCS/URL/LOCAL_PATH_FORBIDDEN`, `UNSUPPORTED_NATIVE_PACKAGE`, `INSTALL_SCRIPT_DENIED`, `BEGINNER_MODE_SCRIPT_EXCEPTION_FORBIDDEN`), `PackageMediatorError` (`401/403/405/429/502/503/504`), `ProvisionError`, `DependencyWorkflowError` (`RUN_DEPENDENCY_UNKNOWN`, `DEPENDENCY_WORKFLOW_REQUIRED`), `ConflictError`, `AuthorizationError`.
 - **6. Testes e evidências:** `tests/test_dependency_policy.py` (24), `tests/test_package_mediator.py` (20), `tests/test_provision.py` (19), `tests/test_offline_dependencies.py` (15), `openspec/changes/provision-profile-and-external-dependencies/verification-summary.json` (`PASS`).
-- **7. Acesso atual:** Serviço interno (`CoreService`). **Zero exposição HTTP.**
-- **8. Integração com frontend:** Exige endpoints HTTP dedicados para consultar `get_run_dependencies` (respeitando `expose_package_list` para modo iniciante vs avançado!), registrar contrato, disparar `prepare`/`build`/`run_artifact`, aprovar exceção de script (modo avançado) e reconciliar `RUN_DEPENDENCY_UNKNOWN`.
-- **9. Lacunas:** Nenhuma exposição HTTP; somente ecossistema Python `py3-none-any` (sem Node/npm ou wheels nativos no recorte atual); testes live contra PyPI público `NOT_RUN` (validado contra origem HTTPS local com TLS verificado).
+- **7. Acesso atual:** Serviço interno (`CoreService`) e sete rotas HTTP na branch T5 (`5480f65`); gates completos e R2/F-02 de código PASS (0/0/0).
+- **8. Integração com frontend:** Consumir rotas dedicadas de `routes_dependencies.py`, respeitando projeções por modo e os três jobs; configuração e limites no delta T5 aprovado.
+- **9. Lacunas:** Frontend pendente; somente ecossistema Python `py3-none-any` (sem Node/npm ou wheels nativos no recorte atual); testes live contra PyPI público `NOT_RUN` (validado contra origem HTTPS local com TLS verificado).
 
 ### CAP-16 — Loop Limitado de Implementação, Verificação e Correção (`ADR-014`)
 - **Classificação:** `IMPLEMENTED_VERIFIED`
@@ -410,7 +410,7 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 - **4. Efeitos colaterais e transições:** Persiste evidência de revisão na `TrustStore` e `evidence_refs`; `accept_managed_ticket` grava `managed_ticket_acceptances` e conclui `Run` para `DONE` atomicamente.
 - **5. Erros e bloqueios:** `ConflictError`, `AuthorizationError`, `CoreError` (mesmo ator, veredicto != `PASS`, digest divergente, contrato não coberto), `ReferenceContextError`.
 - **6. Testes e evidências:** `tests/test_managed_ticket_acceptance.py` (5), `tests/test_review_reference_context.py` (5), `tests/test_plan_orchestrator.py` (13).
-- **7. Acesso atual:** Serviço interno (`CoreService`). **Zero exposição HTTP.**
+- **7. Acesso atual:** Serviço interno (`CoreService`) e sete rotas HTTP na branch T5 (`5480f65`); gates completos e R2/F-02 de código PASS (0/0/0).
 - **8. Integração com frontend:** Exige endpoints para listar revisões/achados de um ticket, montar/inspecionar `review_reference_context`, disparar revisão independente e aprovar/consultar aceite formal.
 - **9. Lacunas:** Não exposto via HTTP; `LLM Judge` consultivo (`ADR-006`/`019`) não existe.
 
@@ -534,3 +534,6 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 | Change 6 — `execution-loop-and-protected-delivery` | Loop `ADR-014` (`v10`), DAG `F-05`, Protected Apps `B3.8` (`v11`), Export `B3.9` (`v12`) | Podman E2E + `50/50` ATs + R2/F-02 `PASS` |
 | Change 7 — `provision-profile-and-external-dependencies` | `dependency_policy`, `PackageMediator`, `provision` OCI, CAS, `UDHBUILD1` (`v13`) | `341/341` complementares (`0` skips), `4/4` POCs, `50/50` ATs, R2/F-02 `PASS` (fixture HTTPS local) |
 | Change 8 — `docs-and-authorized-skills` | `DOC-01/02` (`project_docs`, `pdf_extract`), `SKILL-01/02` (`skill_catalog`), `reference_context` | `406/406` complementares (`0` skips), `4/4` POCs, `50/50` ATs, R2/F-02 `PASS` em Debian/WSL2; docs sem skills validado em Windows nativo (`01e9123`) |
+
+
+Atualização CAP-15 na branch do Change 10: `udh/web/routes_dependencies.py` expõe os sete métodos de dependências v13 pelo candidato `5480f65` (OpenAPI `0.10.0-t5`, 85/92). Frontend segue pendente. [Delta T5](../../openspec/changes/http-api-full-backend-exposure/t5-dependencies-and-provision-api.md). Gates completos e R2/F-02 de código PASS (0/0/0).

@@ -4,16 +4,15 @@ Atualizado em 11/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e con
 
 ## Estado confirmado
 - Changes 1–9 e modularização integrados em main. Core SQLite v1–v13, stdlib, 4 entrypoints e 9 subpacotes. [Governança](openspec/project.md).
-- Branch `feat/change10-http-api-full-backend-exposure`: T1 `f6cb1b7`, T2 `21d3a92`, T3 `8cfd4b5` e T4 `db7d761` verificadas e fechadas. Fechamento documental `d0b824c`. Sem integração do Change 10 em main.
-- T4: código `07920f7`, re-pin OpenCode/Provision aprovado em `db7d761`; OpenAPI `0.10.0-t4` (78/85). [Delta](openspec/changes/http-api-full-backend-exposure/t4-protected-apps-and-deliveries.md).
-- Gates T4 (sessão anterior, 11/12): estrutura 21/21, focados 66/66, full 525/525 (0 skips), conformance READY, POCs 4/4, selados 50/50 (714 chamadas, zero infra, limpeza), revisão independente R2/F-02 PASS (0/0/0). [Evidências](openspec/changes/http-api-full-backend-exposure/verification-summary.json).
+- Branch `feat/change10-http-api-full-backend-exposure`: T1–T5 verificadas e fechadas. T5 `5480f65`, aprovada explicitamente em 11/12: sete rotas, três jobs, OpenAPI 0.10.0-t5 (85/92). [Delta](openspec/changes/http-api-full-backend-exposure/t5-dependencies-and-provision-api.md).
+- T5: estrutura 21/21, foco 52/52, full 549/549 (0 skips), conformance READY, POCs 4/4, selados 50/50 (714 chamadas, zero infra, limpeza), R2/F-02 PASS (0/0/0), full independente final 549/549. [Evidências](openspec/changes/http-api-full-backend-exposure/verification-summary.json).
 
 ## Próximo passo
-- Branch de retomada: `feat/change10-http-api-full-backend-exposure`. [Delta T5](openspec/changes/http-api-full-backend-exposure/t5-dependencies-and-provision-api.md): 7 rotas, 3 jobs e OpenAPI proposto 85/92. R2/F-02 documental PASS em 11/12 (0/0/0). Próximo item: aprovação humana antes de implementar T5. T5/T6 não implementadas; integração em main exige aprovação posterior.
-- Documentação T5 verificada: estrutura 21/21 e OpenAPI 3/3 em cópia limpa, com loopback habilitado após bloqueio inicial do sandbox.
+- Na mesma branch, especificar/revisar/aprovar checklist T6 antes de implementar. T6 e integração em main não executadas; integração exige aprovação humana explícita posterior.
 
 ## Cuidados
-- Usar cópia limpa: diretórios injetados `.agents`, `.aws`, `.codex` violam allowlist no workspace. Full passou em `/tmp/udh-t4-full-4nbk9eho`, com estrutura primeiro e todos os 525 casos preservados. `test_poc_01_live` gera `oom` na pasta de execução. Uma espera de Provision falhou na primeira rodada e passou na rodada completa final, sem relaxamento.
-- Selado v6 passou em clone Git tmpfs `/tmp/udh-t4-sealed-tmpfs`, após timeout de limpeza no ext4. Os limites originais foram preservados e os resíduos próprios removidos.
-- OpenSpec 2.1.1 offline: `/tmp/udh-t4-openspec/node_modules/.bin/openspec`, Node 22.23.3 na mesma pasta via symlink. `/tmp` é temporário; tarball íntegro permanece no cache npm local. Nenhuma dependência nova no projeto.
-- Preservar selos, schema, política e entrypoints protegidos. Apenas os dois manifestos OCI receberam a exceção aprovada. Sem frontend ou novos provedores.
+- Usar cópia limpa: diretórios injetados `.agents`, `.aws`, `.codex` violam allowlist. Estrutura antes do teste que gera `oom`; mesmos 549 casos únicos do discovery. Full T5 `/tmp/udh-t5-final-full-tjuel71n`; R2 final `/tmp/udh-t5-r2-review-final-rt5xvjw6`.
+- Primeiro full: 1 skip por Node fora do PATH; corrigido no ambiente. Primeira full R2: Pi AGENT_STREAM_INTERRUPTED no doctor, causa exata desconhecida; isolado e full final passaram sem mudar fontes/testes/limites. Não afirmar estabilização comprovada.
+- Selados no clone tmpfs `/tmp/udh-t5-sealed-5480f65`, todos passaram com limites originais. Resumos `/tmp/udh-t5-sealed-summary.json`.
+- OpenSpec 2.1.1 offline e Node 22.23.3: `/tmp/udh-t4-openspec/node_modules/.bin` deve estar no PATH. `/tmp` é temporário; tarball permanece no cache npm. Nenhuma dependência nova.
+- Preservar selos, schema, política e entrypoints protegidos; sem frontend ou novos provedores. Nenhum novo re-pin OCI na T5.
