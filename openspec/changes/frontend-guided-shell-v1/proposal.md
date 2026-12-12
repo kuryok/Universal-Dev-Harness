@@ -1,6 +1,6 @@
 # Change 11 — Primeira interface guiada sobre a API do UDH
 
-- **Status:** PROPOSTA · Portão 1 pendente
+- **Status:** APROVADO PARA T1 · Portão 1 aprovado em 12/12/2026
 - **Branch:** `feat/frontend-guided-shell-v1`
 - **Base:** `main` em `d7832f9687e81362c3c9797ab45089b85a441f60`, após os Changes 9 e 10
 - **Contrato:** [OpenAPI 1.0.0](../../../contracts/udh-api.openapi.json), 85 rotas e 92 operações

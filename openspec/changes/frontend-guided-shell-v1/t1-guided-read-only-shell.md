@@ -1,6 +1,6 @@
 # T1 — Interface guiada de consulta
 
-**Status:** pendente de aprovação humana. Este delta limita a primeira entrega de `frontend-guided-shell-v1`.
+**Status:** aprovado pelo usuário em 12/12/2026 sobre c8f61b3, incluindo reaproveitamento e versionamento do template privado. Este delta limita a primeira entrega de `frontend-guided-shell-v1`.
 
 ## Comportamento verificável
 
