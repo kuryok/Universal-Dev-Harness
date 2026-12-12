@@ -1,7 +1,7 @@
 # Tarefas — Change 10: Exposição HTTP Completa dos Fluxos dos Changes 5–8 e OpenAPI 1.0.0
 
 - **Branch dedicada:** `feat/change10-http-api-full-backend-exposure`
-- **Base:** `main` (`5ebf960`) · [Proposta completa](proposal.md)
+- **Base `main` verificada:** `07f08e9` · **Commit inicial T0 na linhagem da branch:** `5ebf960` · [Proposta completa](proposal.md)
 
 > **Nota para o implementador/revisor:** este change é **100% backend + contrato OpenAPI 3.1** (proibido criar `frontend/` agora). Nunca altere `bootstrap/slice1/**`, selos `v1–v6`, `udh/__main__.py`, `udh/operator.py`, `udh/core/policy.py`, `udh/core/domain.py`, os demais `runtime/*.json` (exceto o re-pin dos dois manifestos aprovado na emenda T4 de 11/12/2026), o schema SQLite (`v1–v13`) nem os 4 arquivos históricos/baseline verificados por SHA-256. Apenas **T1 (`C10-01`)** tem contrato e lista fechada de arquivos permitidos em [proposal.md](proposal.md); **T2–T6** exigem deltas/checklists explícitos com revisão documental R2/F-02 `PASS` e aprovação humana antes de codificar.
 
@@ -10,6 +10,8 @@
   - [x] Submeter esta especificação ([proposal.md](proposal.md) e este `tasks.md`) à revisão documental independente **R2/F-02**, corrigir os achados em [proposal.md](proposal.md) e obter **revalidação documental R2/F-02 `PASS` (`0 BLOCKER, 0 MAJOR`)** sobre `7cd8004`.
   - [x] Registrar **aprovação humana explícita** das 6 decisões arquiteturais e do contrato fechado **T1 (`C10-01`)** (`09/12/2026`).
   - [x] Criar a branch dedicada `feat/change10-http-api-full-backend-exposure` a partir de `main` limpa (`5ebf960`).
+
+> **Reconciliação factual na preparação T6 (11/12/2026):** os itens T0 acima preservam o registro histórico. O Git atual aponta `main` em `07f08e9`; `5ebf960` é o primeiro commit acima dessa base na linhagem da branch. O diff `07f08e9..5ebf960` contém `AGENTS.md`, `MEMORY.md` e `openspec/project.md`; não inferir integração atual desse commit em `main` pelo texto histórico de T0.
 
 - [x] **T1 — Ciclo complementar (`FE-11`), saldo diagnóstico (`FE-12`), Docs/Skills (`FE-21`) e OpenAPI `0.10.0-t1` (`C10-01`, candidato `f6cb1b7`):**
   - [x] Adicionar `workspace_dir` e `docs_root` em `GuidedWebServer.__init__` (`udh/web/server.py`) com validação anti-symlink e disjunção obrigatória contra `trust_store.root`, `provider_store.root` e `db_path`, além das flags `--workspace` e `--docs-root` em `udh/app.py` (`web`) e `udh/web/server.py` (`main`).
@@ -62,10 +64,14 @@
   - [x] Concluir R2/F-02 de código PASS (0/0/0) sobre `5480f65`, com full independente final 549/549 (0 skips, 649,380 s), e fechamento documental. Primeira full independente: 548/549, Pi AGENT_STREAM_INTERRUPTED; causa não determinada, isolado e full limpa passaram sem alterar testes/limites. [Resumo](verification-summary.json).
 
 - [ ] **T6 — Fechamento OpenAPI `1.0.0`, regressão completa e integração em `main` (`C10-06`):**
-  - [ ] Redigir e aprovar checklist `t6-release-and-verification.md`.
+  - [x] Redigir o [checklist T6](t6-release-and-verification.md), incorporando os achados documentais relatados e separando aprovação, fast-forward comprovado e documentação pós-merge.
+  - [x] Concluir revalidação documental independente R2/F-02 PASS (11/12/2026, 0/0/0), após corrigir registro prematuro de MERGED_TO_MAIN. Portões Humanos 1 e 2 permanecem pendentes.
+  - [x] Validar Fase 1 documental: estrutura/CLI 21/21, contrato vigente 4/4, links locais íntegros e zero bytecode; contrato preservado em 0.10.0-t5.
+  - [ ] Registrar Portão Humano 1: aprovação da implementação/gates T6 e fechamento na branch, sem integrar em main.
   - [ ] Congelar `contracts/udh-api.openapi.json` em `"version": "1.0.0"` e confirmar `git diff main -- bootstrap/slice1 udh/__main__.py udh/operator.py udh/core/policy.py udh/core/domain.py` vazio; em `runtime/`, somente os dois manifestos da emenda aprovada T4 podem divergir (e `frontend/` não criado).
   - [ ] Executar em Debian 13 nativo: `scripts/dev.py structure`, `scripts/dev.py test` (`0` skips), `scripts/dev.py conformance` (`READY`), `scripts/dev.py pocs` (`4/4` `PASS`) e os `50/50` ATs selados (`v1/v2/v5/v6`, `0` infra).
-  - [ ] Concluir revisão independente final **R2/F-02 `PASS`**, gravar `verification-summary.json` (`<= 32 KiB`), sincronizar `STATE.md`, `MEMORY.md`, `openspec/project.md`, `README.md`, `docs/architecture/REPO-STRUCTURE.md` e `docs/frontend/*`, e integrar em `main` após aprovação humana explícita.
+  - [ ] Concluir revisão independente final **R2/F-02 PASS**, gravar resumo `<= 32 KiB`, sincronizar os documentos permitidos e revalidar o fechamento com `READY_FOR_HUMAN_APPROVAL`; aprovação de integração ainda falsa.
+  - [ ] Registrar Portão Humano 2 separado; seguir Gate 10 do checklist: aprovação documental, fast-forward com prova de SHA e, somente após sucesso, commit documental posterior em main com `MERGED_TO_MAIN`. Tag/push exigem autorização explícita.
 
 ## Comandos rápidos de verificação
 

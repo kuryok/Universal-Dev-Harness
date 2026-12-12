@@ -20,10 +20,11 @@ Concluir Change 10/T6 (contrato 1.0.0 e integração), depois frontend em worktr
 
 ## Próxima tarefa
 
-Especificar, revisar e aprovar o checklist T6 antes de implementar. Integração em main exige aprovação humana explícita posterior. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
+[Checklist T6](openspec/changes/http-api-full-backend-exposure/t6-release-and-verification.md) revalidado com R2/F-02 documental PASS (0/0/0), pronto para aprovação humana. Portão 1 para execução/gates T6 pendente; Portão 2 para integração em main é posterior e separado. O contrato vigente permanece 0.10.0-t5. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md)
 
 ## Verificação
 
+- **Preparação T6:** R2 documental PASS (0/0/0), estrutura 21/21 e OpenAPI vigente 4/4; links íntegros e zero `.pyc`. Execução T6 não autorizada.
 - **T5 (`5480f65`):** estrutura 21/21, focados 52/52, complementares 549/549 (0 skips), conformance READY, POCs 4/4, selados 50/50 (714 chamadas, 0 infra, limpeza) e R2/F-02 PASS (0/0/0). Full independente final 549/549 (0 skips; 649,380 s). [Resumo](openspec/changes/http-api-full-backend-exposure/verification-summary.json)
 - **Incidentes preservados:** primeiro full com 1 skip por Node fora do PATH; primeira full independente 548/549, com Pi AGENT_STREAM_INTERRUPTED no doctor (causa não determinada). Isolado e full independente final passaram sem alterar fontes/testes/limites; sem afirmar estabilização comprovada.
 - **Ambiente:** Debian 13 rootless offline; Node 22.23.3 e OpenSpec 2.1.1 locais. Cópias limpas, estrutura antes de `oom`, 549 casos únicos iguais ao discovery. Diretórios injetados do workspace preservados. Manifestos OCI permanecem no re-pin T4 aprovado; nenhuma alteração T5.

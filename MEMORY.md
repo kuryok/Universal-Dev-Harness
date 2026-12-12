@@ -8,7 +8,7 @@ Atualizado em 11/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e con
 - T5: estrutura 21/21, foco 52/52, full 549/549 (0 skips), conformance READY, POCs 4/4, selados 50/50 (714 chamadas, zero infra, limpeza), R2/F-02 PASS (0/0/0), full independente final 549/549. [Evidências](openspec/changes/http-api-full-backend-exposure/verification-summary.json).
 
 ## Próximo passo
-- Na mesma branch, especificar/revisar/aprovar checklist T6 antes de implementar. T6 e integração em main não executadas; integração exige aprovação humana explícita posterior.
+- Na mesma branch, obter Portão Humano 1 do [checklist T6](openspec/changes/http-api-full-backend-exposure/t6-release-and-verification.md), revalidado com R2/F-02 documental PASS (0/0/0), antes de implementar. Integração exige Portão 2 separado, com prova do fast-forward antes de registrar MERGED_TO_MAIN. T6 não executada.
 
 ## Cuidados
 - Usar cópia limpa: diretórios injetados `.agents`, `.aws`, `.codex` violam allowlist. Estrutura antes do teste que gera `oom`; mesmos 549 casos únicos do discovery. Full T5 `/tmp/udh-t5-final-full-tjuel71n`; R2 final `/tmp/udh-t5-r2-review-final-rt5xvjw6`.
