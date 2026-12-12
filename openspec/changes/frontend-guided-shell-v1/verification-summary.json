@@ -1,0 +1,99 @@
+{
+  "change": "frontend-guided-shell-v1",
+  "increment": "T1",
+  "status": "IMPLEMENTED_VERIFICATION_BLOCKED",
+  "candidate": "cf8ef4ef7c5772f2a49edea10dd2c2c7dfa39751",
+  "approval_commit": "35ec7f0",
+  "scope": "39 arquivos permitidos em frontend/; sem mudanças no Core, contrato, runtime ou selos",
+  "frontend": {
+    "status": "PASS",
+    "node": "24.22.1",
+    "npm": "12.0.2",
+    "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+    "lint": "PASS",
+    "format_check": "PASS",
+    "typecheck": "PASS",
+    "tests": {
+      "files": 5,
+      "passed": 22,
+      "failed": 0
+    },
+    "build": "PASS",
+    "lock_sha256": "53681dd4a472271f4cfb644854872d835c28ac5ff6281338d78aaa9ac7cec2b4"
+  },
+  "browser": {
+    "status": "PASS_WITH_LIMITATIONS",
+    "environment": "Core real em Debian 13/WSL2 com banco descartável; navegador do host Windows; dados sintéticos",
+    "checked": [
+      "saúde do ambiente e 12 execuções reais em duas páginas",
+      "paginação por Enter, foco no título e detalhe na mesma página",
+      "controles de tema claro, escuro e sistema",
+      "fragmento de sessão limpo",
+      "fallback da UI anterior sem frontend-dist",
+      "CSP existente, sem script inline e 10 recursos estáticos locais servidos",
+      "sem avisos ou erros no console durante a consulta"
+    ],
+    "limitations": [
+      "rede externa não foi fisicamente desligada no navegador; verificados recursos locais e connect-src 'self'",
+      "ensaio de UI usa token sintético no formato atual do Core"
+    ]
+  },
+  "gates": {
+    "structure": {
+      "status": "PASS",
+      "passed": 21,
+      "raw_sha256": "1fd9127c1a62cd35e2f65d1e448767338de89e1fe1f67b5103551e85cf658835"
+    },
+    "openapi": {
+      "status": "PASS",
+      "passed": 4,
+      "version": "1.0.0",
+      "routes": 85,
+      "operations": 92,
+      "contract_sha256": "fa5701ac73c4fe57276d45b15e4570075a2e2306c87dc0f1ca18f6c94285fea9",
+      "raw_sha256": "5b5e65b6af0fe3dd04d55de998769019a6d1be8a50b652cc09c799b51a03c9ba"
+    },
+    "complementary": {
+      "status": "FAIL",
+      "run": 549,
+      "failures": 9,
+      "errors": 22,
+      "skipped": 14,
+      "environment": "Debian 13/WSL2, Node 22.23.5 e OpenSpec 2.1.1; armazenamento OCI local sem digests fixados",
+      "raw_sha256": "c752cdc0c14ab354e3802eb71a2ca37d924862fc80899cb09e68e79506130a1e"
+    },
+    "conformance": {
+      "status": "NOT_READY",
+      "reason": "AGENT_IMAGE_NOT_BUILT",
+      "missing_pinned_images": [
+        "pi",
+        "opencode"
+      ],
+      "raw_sha256": "198743f31e00c5a847b247cb39dca2363756ddb68efb5dbed9727193ed4f277c"
+    },
+    "pocs": {
+      "status": "BLOCKED",
+      "reason": "IMAGE_DIGEST_UNAVAILABLE",
+      "raw_sha256": "156c90901ba24888ba116450378ca6f4fed157ffb26d71cc2b72c475de580fd0"
+    }
+  },
+  "sealed_acceptance": {
+    "status": "BLOCKED",
+    "v1": "Executor rejeitou a auditoria por falha de infraestrutura; a causa específica não foi preservada.",
+    "v2": "Iniciado e interrompido após a falha de infraestrutura v1, sem relatório conclusivo.",
+    "v5": "Não executado nesta rodada bloqueada.",
+    "v6": "Não executado nesta rodada bloqueada."
+  },
+  "independent_review": {
+    "initial_candidate": "c4df987",
+    "initial_status": "CHANGES",
+    "findings": "Perda de foco na paginação e fixtures incompletas.",
+    "final_status": "CODE_PASS",
+    "blocker": 0,
+    "major": 0,
+    "minor": 0,
+    "formal_gate": "PENDING_ENVIRONMENT"
+  },
+  "verification_temporary_cleanup": "Clones e banco sintético removidos. Contêiner residual da interrupção removido após conferir os próprios mounts.",
+  "integration": "Portão 2 pendente. Nenhuma integração em main."
+}

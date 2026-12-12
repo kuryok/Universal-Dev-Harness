@@ -8,9 +8,9 @@ Atualizado em 12/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e con
 - Portão 2 aprovado em 12/12 (“Sim, aprovo!”) sobre `e110cda`; fast-forward comprovado para `e654da2`, árvore limpa antes da documentação posterior. MERGED_TO_MAIN. Portão 1 aprovado em 11/12.
 
 ## Próximo passo
-- Branch de retomada: feat/frontend-guided-shell-v1, em worktree dedicada a partir de d7832f9. Próximo item: aprovação humana do Portão 1. T1 proposta e pendente; nenhuma importação de template ou instalação de skills. [Proposta](openspec/changes/frontend-guided-shell-v1/proposal.md) · [Tarefas](openspec/changes/frontend-guided-shell-v1/tasks.md).
+- Branch de retomada: `feat/frontend-guided-shell-v1`. T1 implementada no candidato `cf8ef4e`, revisão de código sem achados. Próximo item: revalidar gates pendentes em Debian 13 com imagens OCI fixadas e obter Portão 2 somente com evidências completas. [Tarefas](openspec/changes/frontend-guided-shell-v1/tasks.md) · [Verificação](openspec/changes/frontend-guided-shell-v1/verification-summary.json).
 
 ## Cuidados
 - Primeira full T6 falhou em inspecting.wait(10), depois isolado e full nova passaram. v1/v5 tiveram rejeições de infraestrutura/auditoria antes das rodadas aprovadas; causa específica não preservada. Não afirmar estabilização. Incidentes T5 e dívidas MINOR T2/T3 no resumo.
-- Usar cópia limpa e estrutura antes de POC gerar oom; mesmos 549 casos do discovery. Sem bytecode. Preservar diretórios injetados e arquivos congelados/protegidos; sem frontend ou novas dependências.
+- Usar cópia limpa e estrutura antes de POC gerar oom; mesmos 549 casos do discovery. Sem bytecode. Preservar diretórios injetados e arquivos congelados/protegidos; sem alterações nos contratos e arquivos protegidos.
 - OpenSpec offline/Node: `/tmp/udh-t4-openspec/node_modules/.bin` no PATH e node co-localizado. Evidências temporárias prefixo `/tmp/udh-t6-`; clone dos selados removido após coleta. `/tmp` é temporário; hashes/referências duráveis no Git.
