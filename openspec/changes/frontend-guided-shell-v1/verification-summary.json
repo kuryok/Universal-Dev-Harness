@@ -1,7 +1,7 @@
 {
   "change": "frontend-guided-shell-v1",
   "increment": "T1",
-  "status": "IMPLEMENTED_VERIFICATION_BLOCKED",
+  "status": "CORE_VERIFIED_NATIVE_UI_OFFLINE_EVIDENCE_PENDING",
   "candidate": "cf8ef4ef7c5772f2a49edea10dd2c2c7dfa39751",
   "approval_commit": "35ec7f0",
   "scope": "39 arquivos permitidos em frontend/; sem mudanças no Core, contrato, runtime ou selos",
@@ -92,10 +92,25 @@
     "blocker": 0,
     "major": 0,
     "minor": 0,
-    "formal_gate": "PENDING_ENVIRONMENT"
+    "formal_gate": "PENDING_BROWSER_EVIDENCE",
+    "evidence_recheck": {
+      "code_verdict": "PASS",
+      "findings": {
+        "blocker": 0,
+        "major": 0,
+        "minor": 0
+      },
+      "native_core_gates": "PASS",
+      "remaining_browser_evidence": [
+        "Carregamento com rede externa indisponível (C11-06).",
+        "Registro da ausência de token no storage, URLs da API e mensagens (C11-04).",
+        "Persistência de tema após recarga e comportamento do modo sistema (C11-05)."
+      ],
+      "workspace_cleanup_evidence": "A limpeza de cada executor selado foi comprovada. O script usa trap para o clone temporário, mas a remoção do clone não foi registrada nos logs coletados."
+    }
   },
   "verification_temporary_cleanup": "Clones e banco sintético removidos. Contêiner residual da interrupção removido após conferir os próprios mounts.",
-  "integration": "Portão 2 pendente. Nenhuma integração em main.",
+  "integration": "Portão 2 sem aprovação. O ensaio anterior usou o Core Debian 13/WSL2 e navegador Windows; ensaio de navegador no Debian nativo com rede externa indisponível ainda não coletado.",
   "local_environment_recheck": {
     "environment": "Debian 13.7 no WSL2, kernel 6.6.87.2-microsoft-standard-WSL2, Podman rootless",
     "candidate": "cf8ef4ef7c5772f2a49edea10dd2c2c7dfa39751",
@@ -149,5 +164,162 @@
       "reason": "Pré-requisitos dos gates formais não recuperados; falhas da rodada anterior continuam registradas."
     },
     "needed": "Arquivos OCI exportados do host que possui os quatro digests exatos, ou acesso a esse host para rodar a verificação localmente."
+  },
+  "native_debian_verification": {
+    "candidate": "cf8ef4ef7c5772f2a49edea10dd2c2c7dfa39751",
+    "environment": {
+      "debian": "13.7",
+      "kernel": "6.12.113+deb13-amd64",
+      "podman": "5.4.2 rootless",
+      "openspec": "2.1.1",
+      "node_for_openspec": "26.13.0"
+    },
+    "image_refs": [
+      "localhost/udh-runtime-artifact@sha256:0eda589885348c6084ba1e3d028c77f3fd0096a2476cb5a242b70d929fe5af8f",
+      "localhost/udh-runtime@sha256:bed9a71a98bb1bf224bd5e64bde7276f914867330229624384ce91cd7e72b8a3",
+      "localhost/udh-runtime-opencode@sha256:4e0b42d9125c38c1fa86cf6f80dc7e2d4f27abc53b4cb85c4e829b9f0994fe2c",
+      "localhost/udh-runtime-provision@sha256:4a15f828556346720d7ea53400c0722b855fdbbc581779a3871db9c9d08aeac5",
+      "docker.io/library/alpine@sha256:c64c687cbea9300178b30c95835354e34c4e4febc4badfe27102879de0483b5e"
+    ],
+    "manifest_of_evidence_sha256": "793961a0f8874b2ec2f5f100c1fbb3289204659ad2da8dc041fd60a478becadc",
+    "copied_evidence_hashes_verified": {
+      "complementary.log": "c8fc69f90e18ae0ffe14f08d7ffa7d13d3902d13d4ec929a4066cb93f9883d18",
+      "conformance_cli.log": "19ff296875824eebc4e09e71fe792c040954cff0f23942ca5a74c82957137b4a",
+      "conformance.log": "15da966b4e43a3daa1cf6a3eb986b4c303d54c70c5c026719f62b04cc215b52a",
+      "frontend.log": "b792a409c94ef8458350dbfb8163919c438faf587197494a1a69bd17f72fbf2c",
+      "openapi.log": "ad8d029726a082a3f5ba445a9b8c1cbda14073359e8d0c57b9f69efa0fdd044b",
+      "pocs.log": "cd2ad538bff5166a5a703794adb4454dfd71844d76ce5fec21470714dd0c4f08",
+      "preflight.log": "dbb426dfab98c816a07e828dba77d686d0947978f44102eb8361d66dd3b83fcb",
+      "sealed.log": "9d8d8b863bcab8d5a35ab2af5b912783fc4d7d34a6eda562919a43d05f2b3bf0",
+      "structure.log": "8abcb3cfb52e4979958acc8aefcba45ae0032b0b21ec109f6d878d6b4d4979b6",
+      "tracked_integrity.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "candidate.txt": "c4705135eeb1a1e775109a05178cd0b752416f0b4e1b7371d64328d59de81675",
+      "status.tsv": "4ec59877e94617f1eac581392f6512b3458eba2cd668b94361850557acf58e5e",
+      "sealed-summary.json": "25988b6c28c0afabbc39c66763f973ce6dd5982a70257610fa4b6940720d1e6f"
+    },
+    "structure": {
+      "status": "PASS",
+      "passed": 21
+    },
+    "openapi": {
+      "status": "PASS",
+      "passed": 4,
+      "version": "1.0.0"
+    },
+    "complementary": {
+      "status": "PASS",
+      "passed": 549,
+      "skipped": 0,
+      "elapsed_seconds": 737.756
+    },
+    "conformance": {
+      "status": "READY",
+      "entry": "./bin/udh doctor --conformance",
+      "adapters": {
+        "pi": "PASS",
+        "opencode": "PASS"
+      },
+      "policy_sha256": "d06d749702fccfa89015fdb807b15667a46e0770188b1259e210c92db7645478"
+    },
+    "pocs": {
+      "status": "PASS",
+      "verdicts": {
+        "POC-01": "PASS",
+        "POC-02": "PASS",
+        "POC-03": "PASS",
+        "POC-04": "PASS"
+      },
+      "elapsed_seconds": 68.629
+    },
+    "sealed": {
+      "candidate": "cf8ef4ef7c5772f2a49edea10dd2c2c7dfa39751",
+      "seals": [
+        {
+          "seal": "v1",
+          "status": "PASS",
+          "tests": 10,
+          "outcomes": {
+            "PASS": 10
+          },
+          "failures": 0,
+          "errors": 0,
+          "skips": 0,
+          "audit_calls": 49,
+          "infrastructure_failures": 0,
+          "temporary_removed": true,
+          "raw_sha256": "25d7f2306fd91001cf0d71ceda436beb761324ca3b113d7ad12d341e605c6978"
+        },
+        {
+          "seal": "v2",
+          "status": "PASS",
+          "tests": 11,
+          "outcomes": {
+            "PASS": 11
+          },
+          "failures": 0,
+          "errors": 0,
+          "skips": 0,
+          "audit_calls": 55,
+          "infrastructure_failures": 0,
+          "temporary_removed": true,
+          "raw_sha256": "2a8acfe5582f634862f1f793cb8a532fd72d41999dcd4b57cdc1fa4b5fd74dc5"
+        },
+        {
+          "seal": "v5",
+          "status": "PASS",
+          "tests": 13,
+          "outcomes": {
+            "PASS": 13
+          },
+          "failures": 0,
+          "errors": 0,
+          "skips": 0,
+          "audit_calls": 171,
+          "infrastructure_failures": 0,
+          "temporary_removed": true,
+          "raw_sha256": "c9d25dcafb9f41ed62b9251c6924ff43ce6230180988d3e88527ee49a6739129"
+        },
+        {
+          "seal": "v6",
+          "status": "PASS",
+          "tests": 16,
+          "outcomes": {
+            "PASS": 16
+          },
+          "failures": 0,
+          "errors": 0,
+          "skips": 0,
+          "audit_calls": 439,
+          "infrastructure_failures": 0,
+          "temporary_removed": true,
+          "raw_sha256": "15da6a0d81398bacb1cfb6d81e6aeade5b8b117562a3776193f90c0f029503eb"
+        }
+      ],
+      "unique_cases": 50,
+      "status": "PASS",
+      "audit_calls": 714,
+      "infrastructure_failures": 0
+    },
+    "tracked_integrity": "PASS",
+    "script_exceptions": {
+      "conformance": {
+        "exit": 2,
+        "cause": "Invocação adicional de python -m udh doctor com --data-dir, opção disponível na CLI unificada. A entrada oficial ./bin/udh doctor retornou READY."
+      },
+      "frontend": {
+        "exit": 2,
+        "cause": "Node 24 nÃ£o disponÃ­vel na VM"
+      }
+    }
+  },
+  "windows_frontend_recheck": {
+    "candidate_frontend_unchanged": true,
+    "node": "24.22.1",
+    "npm": "12.0.2",
+    "lint": "PASS",
+    "format_check": "PASS",
+    "typecheck": "PASS",
+    "tests": 22,
+    "build": "PASS"
   }
 }
