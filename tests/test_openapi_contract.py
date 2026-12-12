@@ -150,7 +150,7 @@ class OpenApiContractTests(unittest.TestCase):
         self.assertTrue(OPENAPI_PATH.is_file(), 'contracts/udh-api.openapi.json ausente')
         doc = _load_json_strict(OPENAPI_PATH)
         self.assertEqual(doc.get('openapi'), '3.1.0')
-        self.assertEqual(doc.get('info', {}).get('version'), '0.10.0-t5')
+        self.assertEqual(doc.get('info', {}).get('version'), '1.0.0')
 
         schemes = doc.get('components', {}).get('securitySchemes', {})
         self.assertEqual(

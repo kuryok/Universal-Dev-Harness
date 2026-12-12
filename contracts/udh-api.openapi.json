@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Universal Dev Harness Core HTTP API",
-    "version": "0.10.0-t5",
-    "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (Change 10 T5). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
+    "version": "1.0.0",
+    "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (Change 10). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
   },
   "servers": [
     {
