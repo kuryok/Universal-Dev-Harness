@@ -1,6 +1,6 @@
 # Estado do projeto
 
-12/12/2026. **Change 10 T1–T6 integrado em main** por fast-forward comprovado em `e654da2`, após aprovação do Portão 2 sobre `e110cda`. Candidato T6 `bbee896`, OpenAPI `1.0.0` (85 rotas / 92 operações). Estado MERGED_TO_MAIN; comprovação documental posterior sem alterações de código.
+12/12/2026. **Change 10 T1–T6 integrado em main** por fast-forward comprovado em `e654da2`, após aprovação do Portão 2 sobre `e110cda`. Candidato T6 `bbee896`, OpenAPI `1.0.0` (85 rotas / 92 operações). Estado MERGED_TO_MAIN; fechamento documental `475a404`, sem alterações de código.
 
 Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Requisitos: [baseline](docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) + [OpenSpec](openspec/project.md); [v2.5.1](docs/architecture/UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é derivada. [Estrutura](docs/architecture/REPO-STRUCTURE.md).
 
@@ -12,7 +12,7 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Requisit
 
 ## Pendente e próxima tarefa
 
-Change 10 concluído: Portão 2 aprovado em 12/12/2026 (“Sim, aprovo!”), fechamento `e110cda` integrado via registro `e654da2`. Definir o próximo change no OpenSpec antes de implementar. Push/tag exigem autorização explícita. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md).
+Change 10 concluído: Portão 2 aprovado em 12/12/2026 (“Sim, aprovo!”), fechamento `e110cda` integrado via registro `e654da2`. Definir o próximo change no OpenSpec antes de implementar. Publicação em `origin/main` autorizada pelo usuário em 12/12/2026; confirmar o SHA remoto após o push. Tag não solicitada. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md).
 
 Frontend em worktree dedicada depende de novo change aprovado. UX-04, Codex, Memorix, Judge, instalador, Windows/interop e FE-23–FE-27 continuam fora de escopo. Ainda não é MVP completo.
 
