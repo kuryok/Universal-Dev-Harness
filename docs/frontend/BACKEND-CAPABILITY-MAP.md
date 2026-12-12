@@ -2,14 +2,16 @@
 
 > **Natureza deste documento:** Auditoria técnica rastreável do estado real do backend do Universal Dev Harness (UDH), preparada como base documental preliminar para o projeto de um frontend de IDE agêntica local-first. Este documento **não substitui** o [baseline normativo](../architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md), nem os changes aprovados sob `openspec/`, nem aprova requisitos ou decisões arquiteturais novas. *(Nota: os caminhos de módulos `udh/*.py` neste snapshot foram realinhados aos subpacotes canônicos de `udh-domain-modularization`.)*
 
+> **Reconciliação T6 (12/12/2026):** contrato vigente [OpenAPI 1.0.0](../../contracts/udh-api.openapi.json), 85 rotas / 92 operações, candidato `bbee896`, na branch `feat/change10-http-api-full-backend-exposure`; integração em main depende do Portão 2. Inventários e números de linha da auditoria original abaixo são históricos; os acessos HTTP das capacidades foram reconciliados com Changes 9–10. Frontend não criado. Evidências atuais no [resumo T6](../../openspec/changes/http-api-full-backend-exposure/verification-summary.json).
+
 ## 1. Metadados e Escopo da Auditoria
 
 | Campo | Valor verificado |
 |---|---|
 | **Commit de referência original** | `01e912393c306e4a5d368040b5792959acbcf1ef` (`01e9123` — `docs(change8): fechar aceite selado e revisao independente`) |
 | **Reconciliação pós-`01e9123`** | Reconciliado em `08/12/2026` contra `main` (`95e4a24`: `e2e-integration-fixes` `b5446b9`, Fases A/B `bfd6f0f`/`c8ef041`, Gateway/OpenCode `5b95425`) e Change 9 ([`core-api-hardening-jobs-and-providers`](../../openspec/changes/core-api-hardening-jobs-and-providers/proposal.md)) |
-| **Branch atual** | `feat/change8-docs-and-authorized-skills` (idêntica a `main` e `origin/main` no commit `01e9123`) |
-| **Branches não integradas em `main`** | Nenhuma (`git branch --no-merged main` vazio) |
+| **Branch atual** | `feat/change10-http-api-full-backend-exposure`, candidato T6 `bbee896`; main permanece `07f08e9` |
+| **Integração pendente** | Change 10; aprovação do Portão 2 ainda necessária |
 | **Tags anotadas presentes** | `v0.5-change5-discover-plan-tickets`, `v0.6-change6-execution-loop-and-protected-delivery`, `v0.7-change7-provision-profile-and-external-dependencies` *(observação: não existe tag `v0.8-*` para o Change 8)* |
 | **Trabalhos locais preservados (não tocados)** | Arquivo não rastreado `security-best-practices-corrigido.zip` na raiz (mantido em custódia do Change 8) e `stash@{0}` (`On feat/change8-docs-and-authorized-skills: change8: backup local antes da sincronizacao`) |
 | **Estado efetivo do Change 8** | Integrado em `main` (`01e9123`, candidato `efe6472`): `406/406` testes complementares sem skips, `doctor --conformance` `READY`, `4/4` POCs `PASS`, `50/50` ATs selados `v1–v6` `PASS` e revisão R2/F-02 `PASS` em Debian/WSL2; consulta documental sem skills validada também em Windows nativo (`openspec/changes/docs-and-authorized-skills/verification-summary.json`) |
@@ -136,9 +138,9 @@ flowchart TD
 | `runtime/build_image.py` | 690 | Construtor local 100% offline das 4 imagens OCI + gravador dos manifestos JSON | CLI (`python3 runtime/build_image.py`) |
 | `runtime/bridge.mjs` | — | Ponte Node/HTTP→UDS entre agentes (`Pi`/`OpenCode`) e `InferenceGateway` | Verificado por `bridge_sha256` nos manifestos |
 | `runtime/image-manifest.json` | — | Manifesto imagem `developer` Pi 1.2.0 (`localhost/udh-runtime@sha256:bed9a71a...`) | `python3-stdlib-web-v1`, Python `3.13.5` |
-| `runtime/opencode-image-manifest.json` | — | Manifesto imagem `developer` OpenCode 1.18.35 (`localhost/udh-runtime-opencode@sha256:7af7a5d4...`) | `python3-stdlib-web-v1`, Python `3.13.5` |
+| `runtime/opencode-image-manifest.json` | — | Manifesto imagem `developer` OpenCode 1.18.35 (`localhost/udh-runtime-opencode@sha256:4e0b42d9...`) | `python3-stdlib-web-v1`, Python `3.13.5` |
 | `runtime/artifact-image-manifest.json` | — | Manifesto imagem `artifact-only` sem agentes (`localhost/udh-runtime-artifact@sha256:0eda5898...`) | `python3-stdlib-web-v1`, Python `3.13.5` |
-| `runtime/provision-image-manifest.json` | — | Manifesto imagem `provision` (`localhost/udh-runtime-provision@sha256:0840202e...`) | `python3-wheels-web-v1` |
+| `runtime/provision-image-manifest.json` | — | Manifesto imagem `provision` (`localhost/udh-runtime-provision@sha256:4a15f828...`) | `python3-wheels-web-v1` |
 
 ---
 
@@ -290,9 +292,9 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 - **4. Efeitos colaterais e transições:** Persiste JSON canônico em `discovery_sessions` com `revision` otimista; invoca `PiAdapter` (ou stub) via `InferenceGateway` sem ferramentas (`allow_tools=False`) e com skill `grill-with-docs-udh` em `discover`/`draft`; `handoff` escreve/valida snapshot OpenSpec.
 - **5. Erros e bloqueios:** `DiscoveryProposalError`, `DiscoverySessionError`, `DiscoveryFlowError` (incluindo schema `< 9`, exceder 3 rodadas, lacuna não confirmada, falha de inferência).
 - **6. Testes e evidências:** `tests/test_discovery.py` (3), `tests/test_discovery_session.py` (4), `tests/test_discovery_flow.py` (10), `tests/test_e2e_integration_fixes.py`, ensaio ao vivo via Ollama local (`openspec/changes/discover-plan-tickets/verification-summary.json`).
-- **7. Acesso atual:** Serviço interno (`CoreService.discovery_flow`) e CLI de ensaio (`udh/discovery/discovery_flow.py:main`). **Zero exposição HTTP.**
-- **8. Integração com frontend:** Compatibilidade `v9–v13` já resolvida em `b5446b9`; exige guard de `resource` para Windows e criação de endpoints HTTP `/api/discovery/sessions/*`.
-- **9. Lacunas:** Não exposto via HTTP; não suporta chat conversacional aberto além do protocolo estruturado de lacunas; não há listagem (`list_sessions`) em `DiscoveryFlow`.
+- **7. Acesso atual:** `CoreService.discovery_flow` e HTTP em `routes_discovery.py`: `/api/discovery/sessions` e ações por sessão (T2).
+- **8. Integração com frontend:** Consumir sessões com revisão otimista e jobs de descoberta/rascunho; aprovação humana explícita após diagnóstico.
+- **9. Lacunas:** Chat conversacional aberto segue fora de escopo; sessões legadas privadas são lidas de forma fail-closed. Dívidas MINOR T2 preservadas no resumo.
 
 ### CAP-09 — Artefatos OpenSpec, Validação de Snapshot e Aprovação Humana
 - **Classificação:** `IMPLEMENTED_VERIFIED` *(validação fail-closed de snapshot e aprovação de entrada de plano)* / `NOT_IMPLEMENTED` *(edição visual, diff interativo ou solicitações estruturadas de alteração `UX-02`)*
@@ -302,9 +304,9 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 - **4. Efeitos colaterais e transições:** `validate_spec_snapshot` é somente leitura; `approve` grava `ticket_plan_inputs` e atualiza/incrementa `ticket_plan_heads.revision`.
 - **5. Erros e bloqueios:** `SnapshotError` (arquivos obrigatórios ausentes, symlink, encoding inválido, traversal), `ConflictError`/`CoreError` em conflito de revisão.
 - **6. Testes e evidências:** `tests/test_spec_handoff.py` (6), `tests/test_ticket_persistence.py` (7), Change 5 `PASS`.
-- **7. Acesso atual:** Serviço interno (`CoreService` / `spec_handoff`). **Zero exposição HTTP.**
-- **8. Integração com frontend:** Exige endpoints HTTP para listar/ler documentos de `openspec/changes/<id>`, disparar `validate_spec_snapshot` e acionar `approve_ticket_input`.
-- **9. Lacunas:** Sem leitura HTTP de arquivos OpenSpec, sem registro estruturado de "Solicitar alterações" (`UX-02`) vinculado a reabertura de descoberta/spec.
+- **7. Acesso atual:** HTTP `POST /api/specs/validate` (diagnóstico assíncrono T2) e `GET/POST /api/plans/approve-input` (T3).
+- **8. Integração com frontend:** Submeter identificadores e hashes do snapshot aprovado; os caminhos são resolvidos pelo Core, sem caminhos livres de cliente.
+- **9. Lacunas:** Leitura/edição visual de arquivos OpenSpec e solicitações estruturadas UX-02 ainda não implementadas (FE-25).
 
 ### CAP-10 — Planejamento, Tickets, Contratos `B4.2` e DAG (`TICKET-01/02`)
 - **Classificação:** `IMPLEMENTED_VERIFIED`
@@ -314,9 +316,9 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 - **4. Efeitos colaterais e transições:** Persiste `ticket_plans`, `ticket_plan_heads`, `managed_ticket_runs`, `managed_ticket_contracts`; bloqueia `START_RUN` de ticket dependente enquanto predecessores não forem formalmente aceitos (`authorize_start`).
 - **5. Erros e bloqueios:** `TicketPlanError` (ciclo no DAG, dependência desconhecida, schema inválido), `ConflictError` (dependência não aceita, revisão obsoleta, contrato ausente), `TamperingError` (AT selado divergente).
 - **6. Testes e evidências:** `tests/test_ticket_plan.py` (6), `tests/test_ticket_persistence.py` (7), `tests/test_managed_ticket_runs.py` (12), `tests/test_managed_ticket_contract.py` (11), `tests/test_managed_ticket_handoff.py` (7), Change 5 `PASS`.
-- **7. Acesso atual:** Serviço interno (`CoreService` / `TicketStore`). **Zero exposição HTTP.**
-- **8. Integração com frontend:** Excelente aderência para visualização em grafo (React Flow) via `get_ticket_plan` + `plan_execution_snapshot`, assim que exposto em endpoints `/api/plans/*` e `/api/tickets/*`.
-- **9. Lacunas:** Sem exposição HTTP; não existe método `list_plans()` (somente consulta por `change_id` conhecido!).
+- **7. Acesso atual:** HTTP em `routes_planning.py`: planos, head, snapshot, materialize, reconcile, runs de tickets, contrato e handoff-context (T3).
+- **8. Integração com frontend:** Listar planos com paginação e consultar o DAG; respeitar revisão, contrato B4.2 e aceite dos predecessores.
+- **9. Lacunas:** Visualização gráfica é frontend futuro; frontend não criado.
 
 ### CAP-11 — Projetos, Git, Workspaces e Worktrees
 - **Classificação:** `PARTIAL` *(Git com `git_dir` externo existe para handoff F-03 em `udh/execution/handoff.py`; **NÃO** existem cadastro multi-projeto, gerenciador de worktrees paralelos, navegador de branches ou explorador de arquivos de projeto)*
@@ -386,9 +388,9 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 - **4. Efeitos colaterais e transições:** Executa callbacks determinísticos de agente e verificador; `PlanOrchestrator` persiste `ticket_execution_attempts` (`v10`) e transiciona `Run` para `BLOCKED` em falha ou prepara aceite em `VERIFIED_PASS`.
 - **5. Erros e bloqueios:** `ExecutionLoopError`; 10 outcomes fechados (`VERIFIED_PASS`, `VERIFIED_PASS_OVER_BUDGET`, `TEST_FAILED`, `ATTEMPT_TIMEOUT`, `AGENT_POLICY_VIOLATION`, `AGENT_INTEGRITY_VIOLATION`, `AGENT_EXECUTION_ERROR`, `PROTECTED_TEST_TAMPERING`, `VERIFIER_CONTRACT_VIOLATION`, `VERIFIER_POLICY_VIOLATION`).
 - **6. Testes e evidências:** `tests/test_execution_loop.py` (9), `tests/test_plan_orchestrator.py` (13), Change 6 `PASS`.
-- **7. Acesso atual:** Serviço interno (`execution_loop.py` / `PlanOrchestrator` / `CoreService.list_ticket_execution_attempts`).
-- **8. Integração com frontend:** Exibição do histórico de tentativas (`list_ticket_execution_attempts`) e progresso do loop exige exposição HTTP + atualização periódica/eventos.
-- **9. Lacunas:** Sem exposição HTTP, sem cancelamento cooperativo iniciado pelo usuário durante uma tentativa em andamento.
+- **7. Acesso atual:** HTTP `GET /api/runs/{run_id}/attempts` e job `POST /api/plans/{change_id}/run-next` em `routes_planning.py` (T3).
+- **8. Integração com frontend:** Consultar tentativas e acompanhar PLAN_RUN_NEXT por jobs/eventos; novo request_id para cada passo desejado.
+- **9. Lacunas:** Não há execução arbitrária de shell por HTTP; o ciclo é limitado e autorizado pelo Core.
 
 ### CAP-17 — Testes Protegidos `F-04` (`TrustedExecutor` + `at_runner.py`)
 - **Classificação:** `IMPLEMENTED_VERIFIED`
@@ -410,9 +412,9 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 - **4. Efeitos colaterais e transições:** Persiste evidência de revisão na `TrustStore` e `evidence_refs`; `accept_managed_ticket` grava `managed_ticket_acceptances` e conclui `Run` para `DONE` atomicamente.
 - **5. Erros e bloqueios:** `ConflictError`, `AuthorizationError`, `CoreError` (mesmo ator, veredicto != `PASS`, digest divergente, contrato não coberto), `ReferenceContextError`.
 - **6. Testes e evidências:** `tests/test_managed_ticket_acceptance.py` (5), `tests/test_review_reference_context.py` (5), `tests/test_plan_orchestrator.py` (13).
-- **7. Acesso atual:** Serviço interno (`CoreService`) e sete rotas HTTP na branch T5 (`5480f65`); gates completos e R2/F-02 de código PASS (0/0/0).
-- **8. Integração com frontend:** Exige endpoints para listar revisões/achados de um ticket, montar/inspecionar `review_reference_context`, disparar revisão independente e aprovar/consultar aceite formal.
-- **9. Lacunas:** Não exposto via HTTP; `LLM Judge` consultivo (`ADR-006`/`019`) não existe.
+- **7. Acesso atual:** HTTP T3 em `routes_planning.py`: `POST /api/runs/{run_id}/review-context`, `/reviews` e `/accept`; contexto e aceite retornados pelo Core.
+- **8. Integração com frontend:** Montar contexto docs/skills não confiável, registrar revisão independente e solicitar aceite formal; revisor distinto do implementador.
+- **9. Lacunas:** Não existe LLM Judge consultivo; não há endpoint separado para disparar um novo agente revisor ou catálogo de achados.
 
 ### CAP-19 — Verificação Integrada `F-05` e Orquestração do DAG (`PlanOrchestrator`)
 - **Classificação:** `IMPLEMENTED_VERIFIED`
@@ -422,9 +424,9 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 - **4. Efeitos colaterais e transições:** Cria `managed_ticket_runs` ou `plan_integration_runs`, executa adaptadores e verificadores em Podman, grava `ticket_execution_attempts`, evidências, checkpoints, revisões e conclusões no SQLite.
 - **5. Erros e bloqueios:** `PlanOrchestrationError`, `ConflictError`, bloqueio do run em falha de orçamento/integridade/revisão/smoke.
 - **6. Testes e evidências:** `tests/test_plan_orchestrator.py` (13, incluindo `PlanOrchestratorPodmanE2ETests`), Change 6 `PASS`.
-- **7. Acesso atual:** Serviço interno apenas (`PlanOrchestrator`).
-- **8. Integração com frontend:** Exige API assíncrona (`POST /api/plans/{change_id}/run-next` retornando job + polling/eventos + `GET /api/plans/{change_id}/snapshot`).
-- **9. Lacunas:** Execução longa síncrona em Python sem job queue HTTP; nenhuma exposição web.
+- **7. Acesso atual:** HTTP T3: `POST /api/plans/{change_id}/run-next` (job PLAN_RUN_NEXT), `GET .../snapshot` e `GET .../integration-run`.
+- **8. Integração com frontend:** Acompanhar jobs e eventos; configuração confiável de workspace/Git externo pelo operador; o Core serializa operações.
+- **9. Lacunas:** Frontend não implementado; dívidas MINOR T3 preservadas, sem alteração de código na T6.
 
 ### CAP-20 — Preview Local Isolado (`B3.6`) e Smoke Test Oficial (`B3.4`)
 - **Classificação:** `IMPLEMENTED_VERIFIED` *(web apps Python no perfil `artifact-only`)* / `NOT_IMPLEMENTED` *(CLI/API/biblioteca `B3.7`)*
@@ -446,9 +448,9 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 - **4. Efeitos colaterais e transições:** Grava `protected_apps` e `protected_app_events` (revisão monotônica + `request_id` único), executa contêiner `udh-artifact-prot-*` com tentativa de hardening `rw,noexec,nosuid,nodev` em `/data` (com fallback auditado se kernel/Podman rejeitar) e persistência real entre reinícios/atualizações.
 - **5. Erros e bloqueios:** `ProtectedAppError` (`APP_ALREADY_EXISTS`, `APP_NOT_FOUND`, `DATA_PURGE_CONFIRMATION_INVALID`, `APP_MUST_BE_REMOVED_BEFORE_PURGE`, `DATA_MOUNT_HARDENING_FAILED`, etc.), `ConflictError`.
 - **6. Testes e evidências:** `tests/test_protected_app.py` (10, incluindo `ProtectedAppPodmanE2ETests`), Change 6 `PASS`.
-- **7. Acesso atual:** Serviço interno apenas (`ProtectedAppManager`). **Zero exposição HTTP.**
-- **8. Integração com frontend:** Exige endpoints `/api/protected-apps/*` e roteamento de acesso local protegido ao app em execução (similar ao host de preview ou proxy dedicado).
-- **9. Lacunas:** Totalmente ausente de `udh/web/server.py`; sem host/proxy web dedicado para usuário interagir no browser com um `protected_app` em execução (apenas `request_app` programático sobre UDS).
+- **7. Acesso atual:** HTTP T4 em `routes_delivery.py`: catálogo, ciclo de vida, eventos, purge-confirmation, purge-data e access-grant.
+- **8. Integração com frontend:** Abrir access_url no host isolado a-<24hex>.localhost em janela própria, sem iframe; raízes de dados e exportação configuradas pelo operador.
+- **9. Lacunas:** Purge exige confirmação em duas etapas; remove preserva /data; apps não web permanecem fora do perfil suportado.
 
 ### CAP-22 — Exportação Verificada (`B3.9`), `GUIDE.md` (`ADR-028`) e Staleness por Modalidade (`v12`)
 - **Classificação:** `IMPLEMENTED_VERIFIED` *(com ressalva de incompatibilidade no contrato `record_protected_delivery` vs `SmokeRunner` — ver Seção 7)*
@@ -458,9 +460,9 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 - **4. Efeitos colaterais e transições:** Escreve bundle exportado + `GUIDE.md` no diretório alvo, persiste `delivery_records` (`DELIVERED`, `harness_protection_applies=0` para `exported`, `=1` para `protected`) e `delivery_record_events`; detecta mudança de ambiente/fingerprint/artefato e transiciona para `STALE`.
 - **5. Erros e bloqueios:** `ExportDeliveryError` (`UNSUPPORTED_PROTECTED_ENVIRONMENT`, `EXPORT_BUNDLE_CONTAINS_FORBIDDEN_NAME`, `STANDALONE_SMOKE_FAILED`, `DELIVERY_ALREADY_STALE`, etc.).
 - **6. Testes e evidências:** `tests/test_export_delivery.py` (6), Change 6 `PASS`.
-- **7. Acesso atual:** Serviço interno apenas (`DeliveryModalityManager`). **Zero exposição HTTP** (o `POST /api/runs/{id}/deliver` atual em `udh/web/server.py:508` usa `CoreService.deliver_run` da Change 4, **não** o `DeliveryModalityManager` v12!).
-- **8. Integração com frontend:** Entrega v4 simples já é acionável via `POST /api/runs/{id}/deliver`; gestão completa das modalidades `protected` vs `exported`, download/geração de bundle + `GUIDE.md` e aviso de `STALE` exigem endpoints v12 e alinhamento com `SmokeRunner`.
-- **9. Lacunas:** Desconectado de `udh/web/server.py`; `SUPPORTED_EXPORT_STACK_PROFILES` ainda restrito a `python3-stdlib-web-v1` (exportação com wheels externos v13 não integrada). *(`environment_verified` no `SmokeRunner` já resolvido em `b5446b9`.)*
+- **7. Acesso atual:** HTTP T4 em `routes_delivery.py`: catálogo/detalhe/eventos, leitura íntegra de guide, protected/export, mark-stale e reconcile-staleness.
+- **8. Integração com frontend:** Exportação por job EXPORT_DELIVERY; consultar veredito de domínio e guia marcado untrusted; destinos resolvidos pelo Core.
+- **9. Lacunas:** Exportação restrita a python3-stdlib-web-v1; o endpoint legado /deliver continua separado das modalidades v12.
 
 ### CAP-23 — Documentos do Projeto (`DOC-01/02`) e Skills Autorizadas (`SKILL-01/02`)
 - **Classificação:** `IMPLEMENTED_VERIFIED` *(em Debian/WSL2; no Windows nativo, `project_docs` + `pdf_extract` funcionam em modo fallback sem atomicidade POSIX, enquanto `skill_catalog.load_skill` falha propositalmente com `SKILL_PLATFORM_UNSUPPORTED`)*
@@ -470,9 +472,9 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 - **4. Efeitos colaterais e transições:** Somente leitura. Todo conteúdo é marcado `trust_level: 'untrusted'`, `is_normative: False`, `grants_permissions: False`, `is_approval_evidence: False`.
 - **5. Erros e bloqueios:** `ProjectDocsError` (`DOC_SYMLINK_FORBIDDEN`, `DOC_PATH_TRAVERSAL_FORBIDDEN`, `DOC_HIDDEN_PATH_FORBIDDEN`, `DOC_SIZE_LIMIT_EXCEEDED`, `DOC_CONCURRENT_MODIFICATION`, `UNSUPPORTED_DOC_FORMAT`, `DOC_SECTION_NOT_FOUND`, `DOC_BUDGET_EXCEEDED`), `PdfExtractionError` (`PDF_ENCRYPTED_FORBIDDEN`, `PDF_NO_EXTRACTABLE_TEXT`, etc.), `SkillCatalogError` (`SKILL_PLATFORM_UNSUPPORTED`, `SKILL_HASH_MISMATCH`, `SKILL_NOT_ELIGIBLE`), `ReferenceContextError`.
 - **6. Testes e evidências:** `tests/test_project_docs.py` (19), `tests/test_pdf_extract.py` (16), `tests/test_skill_catalog.py` (13), `tests/test_security_skill_assets.py` (3), `tests/test_review_reference_context.py` (5), `openspec/changes/docs-and-authorized-skills/verification-summary.json` (`PASS`).
-- **7. Acesso atual:** Serviço interno (`project_docs`, `skill_catalog`, `CoreService.review_reference_context`). **Zero exposição HTTP.**
-- **8. Integração com frontend:** Exige endpoints somente leitura `/api/docs/*` e `/api/skills/*` para catálogo, leitura por seção/página e inspeção do contexto de referência na UI.
-- **9. Lacunas:** Não exposto via HTTP; `load_skill` bloqueado em Windows nativo (`SKILL_PLATFORM_UNSUPPORTED`); catálogo de skills é estático no código (`_CATALOG`).
+- **7. Acesso atual:** HTTP T1 em `routes_knowledge.py`: `GET /api/docs`, `POST /api/docs/read`, `/read-batch`, `GET /api/skills` e `GET /api/skills/{skill_id}`.
+- **8. Integração com frontend:** Consumir catálogo e trechos limitados por linha/seção/página, preservando SHA-256 e fronteira untrusted.
+- **9. Lacunas:** Catálogo de skills estático; skills exigem POSIX; leitura HTTP não autoriza execução nem altera estado normativo.
 
 ### CAP-24 — Capacidades Ausentes no Backend (Necessárias à IDE Agêntica ou Previstas no Baseline)
 
@@ -494,9 +496,9 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 
 ---
 
-## 7. Contradições, Inconsistências e Limitações Reais Encontradas
+## 7. Achados da auditoria original e reconciliação atual
 
-> Todas as inconsistências abaixo foram verificadas diretamente no código-fonte no commit `01e9123` e são **relatadas sem correção silenciosa**, conforme exigido pela auditoria.
+> Registro histórico de `01e9123`: não descreve integralmente o estado T6. O Change 9 corrigiu start com TrustStore, doctor com db_path, leitura de run ausente e operações longas via jobs. O Change 10 expôs evidências, promoção e modalidades v11/v12. Limitações de Windows, Policy v2 preservada, resumo legado e FE-23–FE-27 continuam fora do escopo. Contratos atuais: OpenAPI 1.0.0. Os detalhes abaixo preservam o diagnóstico original.
 
 1. **Bloqueio de `DiscoveryFlow` em bancos `v10–v13` (`udh/discovery/discovery_flow.py:176`) — RESOLVIDO em `b5446b9`:**
    - Na auditoria `01e9123`, `_transaction()` validava `!= 9`; desde `b5446b9`, valida `self._store._validate_schema(db) < 9`, liberando uso no mesmo SQLite de `v9–v13`.
@@ -536,4 +538,4 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 | Change 8 — `docs-and-authorized-skills` | `DOC-01/02` (`project_docs`, `pdf_extract`), `SKILL-01/02` (`skill_catalog`), `reference_context` | `406/406` complementares (`0` skips), `4/4` POCs, `50/50` ATs, R2/F-02 `PASS` em Debian/WSL2; docs sem skills validado em Windows nativo (`01e9123`) |
 
 
-Atualização CAP-15 na branch do Change 10: `udh/web/routes_dependencies.py` expõe os sete métodos de dependências v13 pelo candidato `5480f65` (OpenAPI `0.10.0-t5`, 85/92). Frontend segue pendente. [Delta T5](../../openspec/changes/http-api-full-backend-exposure/t5-dependencies-and-provision-api.md). Gates completos e R2/F-02 de código PASS (0/0/0).
+Atualização CAP-15 na branch do Change 10: `udh/web/routes_dependencies.py` expõe os sete métodos de dependências v13 pelo candidato `5480f65` (OpenAPI `1.0.0`, 85/92). Frontend segue pendente. [Delta T5](../../openspec/changes/http-api-full-backend-exposure/t5-dependencies-and-provision-api.md). Gates completos e R2/F-02 de código PASS (0/0/0).

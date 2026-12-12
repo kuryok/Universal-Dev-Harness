@@ -1,18 +1,16 @@
 # UDH — retomada curta
 
-Atualizado em 11/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e conferir Git. Memória não aprova requisitos nem substitui evidências.
+Atualizado em 12/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e conferir Git. Memória não aprova requisitos nem substitui evidências.
 
 ## Estado confirmado
-- Changes 1–9 e modularização integrados em main. Core SQLite v1–v13, stdlib, 4 entrypoints e 9 subpacotes. [Governança](openspec/project.md).
-- Branch `feat/change10-http-api-full-backend-exposure`: T1–T5 verificadas e fechadas. T5 `5480f65` (fechamento documental `516d54f`), aprovada explicitamente em 11/12: sete rotas, três jobs, OpenAPI 0.10.0-t5 (85/92). [Delta](openspec/changes/http-api-full-backend-exposure/t5-dependencies-and-provision-api.md).
-- T5: estrutura 21/21, foco 52/52, full 549/549 (0 skips), conformance READY, POCs 4/4, selados 50/50 (714 chamadas, zero infra, limpeza), R2/F-02 PASS (0/0/0), full independente final 549/549. [Evidências](openspec/changes/http-api-full-backend-exposure/verification-summary.json).
+- Branch `feat/change10-http-api-full-backend-exposure`: Change 10 T1–T6 verificado; candidato T6 `bbee896`, pai documental `b995e63`. OpenAPI 1.0.0, 85 rotas / 92 operações; somente metadados + asserção alterados na T6.
+- Estrutura 21/21, OpenAPI 4/4, full 549/549 (0 skips), conformance READY pelas duas entradas, POCs 4/4, selados 50 únicos/714 chamadas/0 infra na rodada aprovada/limpeza integral e R2/F-02 PASS. [Evidências](openspec/changes/http-api-full-backend-exposure/verification-summary.json).
+- Main permanece `07f08e9` (Changes 1–9); integração ainda não executada. Portão 1 aprovado em 11/12 (“sim, aprovado”); Portão 2 pendente.
 
 ## Próximo passo
-- Na mesma branch, obter Portão Humano 1 do [checklist T6](openspec/changes/http-api-full-backend-exposure/t6-release-and-verification.md), revalidado com R2/F-02 documental PASS (0/0/0), antes de implementar. Integração exige Portão 2 separado, com prova do fast-forward antes de registrar MERGED_TO_MAIN. T6 não executada.
+- Apresentar fechamento verificado e obter Portão 2 separado. Executar [Gate 10 T6](openspec/changes/http-api-full-backend-exposure/t6-release-and-verification.md): aprovação em resumo, SHA exato, fast-forward comprovado, depois commit documental em main com MERGED_TO_MAIN e Marco atual de AGENTS.md. Push/tag só com autorização explícita.
 
 ## Cuidados
-- Usar cópia limpa: diretórios injetados `.agents`, `.aws`, `.codex` violam allowlist. Estrutura antes do teste que gera `oom`; mesmos 549 casos únicos do discovery. Full T5 `/tmp/udh-t5-final-full-tjuel71n`; R2 final `/tmp/udh-t5-r2-review-final-rt5xvjw6`.
-- Primeiro full: 1 skip por Node fora do PATH; corrigido no ambiente. Primeira full R2: Pi AGENT_STREAM_INTERRUPTED no doctor, causa exata desconhecida; isolado e full final passaram sem mudar fontes/testes/limites. Não afirmar estabilização comprovada.
-- Selados no clone tmpfs `/tmp/udh-t5-sealed-5480f65`, todos passaram com limites originais. Resumos `/tmp/udh-t5-sealed-summary.json`.
-- OpenSpec 2.1.1 offline e Node 22.23.3: `/tmp/udh-t4-openspec/node_modules/.bin` deve estar no PATH. `/tmp` é temporário; tarball permanece no cache npm. Nenhuma dependência nova.
-- Preservar selos, schema, política e entrypoints protegidos; sem frontend ou novos provedores. Nenhum novo re-pin OCI na T5.
+- Primeira full T6 falhou em inspecting.wait(10), depois isolado e full nova passaram. v1/v5 tiveram rejeições de infraestrutura/auditoria antes das rodadas aprovadas; causa específica não preservada. Não afirmar estabilização. Incidentes T5 e dívidas MINOR T2/T3 no resumo.
+- Usar cópia limpa e estrutura antes de POC gerar oom; mesmos 549 casos do discovery. Sem bytecode. Preservar diretórios injetados e arquivos congelados/protegidos; sem frontend ou novas dependências.
+- OpenSpec offline/Node: `/tmp/udh-t4-openspec/node_modules/.bin` no PATH e node co-localizado. Evidências temporárias prefixo `/tmp/udh-t6-`; clone dos selados removido após coleta. `/tmp` é temporário; hashes/referências duráveis no Git.

@@ -1,7 +1,7 @@
 # Checklist T6 (`C10-06`) — Fechamento OpenAPI `1.0.0`, Regressão Completa e Integração do Change 10
 
 - **Identificador:** `C10-06` (fechamento backend do Change 10; consolidação de `FE-11`–`FE-21`).
-- **Estado:** **R2/F-02 documental PASS (0 BLOCKER, 0 MAJOR, 0 MINOR)** em 11/12/2026, após correções e revalidação em novo contexto limpo. Portão Humano 1 aprovado em 11/12/2026 pela resposta explícita “sim, aprovado”. Implementação/gates T6 autorizados; integração em `main` permanece pendente do Portão 2 separado.
+- **Estado:** **READY_FOR_HUMAN_APPROVAL**. Portão 1 aprovado em 11/12/2026; candidato isolado `bbee896`, gates de T6 e R2/F-02 de código PASS. Fechamento na branch; Portão 2 e integração em main pendentes.
 - **Branch dedicada:** `feat/change10-http-api-full-backend-exposure`
 - **Base `main` verificada:** `07f08e9ccdc51f6f898c87907e6370753cb44711` (`07f08e9`, encerramento do Change 9)
 - **Commit inicial de governança T0 na branch:** `5ebf960a071aa6d5ca5161abfdbc09265379adf5` (`5ebf960`, `docs: atualizar governanca e retomada pos-Change 9` — primeiro commit acima de `main` na linhagem da branch, contendo a atualização de `AGENTS.md`, `MEMORY.md` e `openspec/project.md` da etapa T0)
@@ -140,3 +140,12 @@ Todos os gates executam **100% offline** em **Debian 13 nativo** (Podman rootles
 - **Validação da Fase 1 documental (11/12/2026):** estrutura/CLI `21/21` e contrato vigente `4/4` PASS em cópia limpa, zero skips; links locais editados válidos e zero `.pyc`. OpenAPI permanece `0.10.0-t5`; não equivale aos gates de implementação T6.
 - **Portão Humano 1 (implementação e gates T6):** aprovado em 11/12/2026, resposta humana explícita “sim, aprovado”; autoriza Fases 2–3 na branch, sem integração em main.
 - **Portão Humano 2 (integração fast-forward em `main`):** *pendente.*
+
+## 6. Evidências de execução do Portão 1 (12/12/2026)
+
+- Candidato `bbee89689fbabe907321c3092b2358f998347382`, pai direto `<pre_T6_commit>` `b995e639ad9778ab32552a64d5f56183d288edc6`; diff restrito aos dois arquivos permitidos, sem mudanças semânticas além dos metadados especificados.
+- OpenAPI 1.0.0, 85 rotas/92 operações, SHA-256 `fa5701ac73c4fe57276d45b15e4570075a2e2306c87dc0f1ca18f6c94285fea9`.
+- Estrutura 21/21, contrato 4/4, full 549/549 (0 skips; igualdade de casos com discovery), conformance READY nas duas entradas, POCs 4/4, selados 50 ATs únicos/714 chamadas/0 infra na rodada aprovada, temporários e clone removidos. R2/F-02 de código independente PASS; verificação independente e hashes no [resumo T6](verification-summary.json).
+- Incidentes preservados: primeira full 548/549 (espera de recibo), tentativa isolada inicialmente com erro de import da fixture; primeiras execuções v1/v5 rejeitadas por infraestrutura/auditoria. Causas específicas não determinadas; registros específicos dessas tentativas seladas não ficaram disponíveis. Isolado/full nova e selos posteriores passaram sem mudanças de fontes/testes/limites; sem alegar estabilização comprovada.
+- Documentos frontend reconciliados, incluindo CAP-18, digests T4 e FE-11–FE-22/FE-28; FE-23–FE-27 continuam fora do escopo. AGENTS.md preservado desde T0; REPO-STRUCTURE.md já corresponde aos 11 módulos web. Portão 2 não concedido: main permanece `07f08e9`, human_approval.integration_in_main=false, sem merge/push/tag.
+- Fechamento documental pré-commit: estrutura 21/21, OpenAPI 4/4, 201 links locais válidos, zero `.pyc`; STATE 23 linhas/317 palavras, MEMORY 16/234. Resumo abaixo de 32 KiB. O commit de fechamento é reverificado em cópia limpa antes da apresentação do Portão 2.

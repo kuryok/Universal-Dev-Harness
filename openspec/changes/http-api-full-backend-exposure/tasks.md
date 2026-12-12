@@ -65,12 +65,12 @@
 
 - [ ] **T6 — Fechamento OpenAPI `1.0.0`, regressão completa e integração em `main` (`C10-06`):**
   - [x] Redigir o [checklist T6](t6-release-and-verification.md), incorporando os achados documentais relatados e separando aprovação, fast-forward comprovado e documentação pós-merge.
-  - [x] Concluir revalidação documental independente R2/F-02 PASS (11/12/2026, 0/0/0), após corrigir registro prematuro de MERGED_TO_MAIN. Portões Humanos 1 e 2 permanecem pendentes.
+  - [x] Concluir revalidação documental independente R2/F-02 PASS (11/12/2026, 0/0/0), após corrigir registro prematuro de MERGED_TO_MAIN. Na revisão documental os dois portões estavam pendentes; Portão 1 aprovado abaixo.
   - [x] Validar Fase 1 documental: estrutura/CLI 21/21, contrato vigente 4/4, links locais íntegros e zero bytecode; contrato preservado em 0.10.0-t5.
   - [x] Registrar Portão Humano 1 (11/12/2026, “sim, aprovado”): aprovação da implementação/gates T6 e fechamento na branch, sem integrar em main.
-  - [ ] Congelar `contracts/udh-api.openapi.json` em `"version": "1.0.0"` e confirmar `git diff main -- bootstrap/slice1 udh/__main__.py udh/operator.py udh/core/policy.py udh/core/domain.py` vazio; em `runtime/`, somente os dois manifestos da emenda aprovada T4 podem divergir (e `frontend/` não criado).
-  - [ ] Executar em Debian 13 nativo: `scripts/dev.py structure`, `scripts/dev.py test` (`0` skips), `scripts/dev.py conformance` (`READY`), `scripts/dev.py pocs` (`4/4` `PASS`) e os `50/50` ATs selados (`v1/v2/v5/v6`, `0` infra).
-  - [ ] Concluir revisão independente final **R2/F-02 PASS**, gravar resumo `<= 32 KiB`, sincronizar os documentos permitidos e revalidar o fechamento com `READY_FOR_HUMAN_APPROVAL`; aprovação de integração ainda falsa.
+  - [x] Candidato `bbee896`: congelar `contracts/udh-api.openapi.json` em `"version": "1.0.0"` e confirmar `git diff main -- bootstrap/slice1 udh/__main__.py udh/operator.py udh/core/policy.py udh/core/domain.py` vazio; em `runtime/`, somente os dois manifestos da emenda aprovada T4 podem divergir (e `frontend/` não criado).
+  - [x] Executar em Debian 13 nativo: `scripts/dev.py structure`, `scripts/dev.py test` (`0` skips), `scripts/dev.py conformance` (`READY`), `scripts/dev.py pocs` (`4/4` `PASS`) e os `50/50` ATs selados (`v1/v2/v5/v6`, `0` infra).
+  - [x] Concluir revisão independente final **R2/F-02 PASS**, gravar resumo `<= 32 KiB`, sincronizar os documentos permitidos e revalidar o fechamento com `READY_FOR_HUMAN_APPROVAL`; aprovação de integração ainda falsa.
   - [ ] Registrar Portão Humano 2 separado; seguir Gate 10 do checklist: aprovação documental, fast-forward com prova de SHA e, somente após sucesso, commit documental posterior em main com `MERGED_TO_MAIN`. Tag/push exigem autorização explícita.
 
 ## Comandos rápidos de verificação

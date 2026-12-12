@@ -1,146 +1,118 @@
 {
   "schema_version": 1,
   "change": "http-api-full-backend-exposure",
-  "increment": "T5",
-  "date": "2026-12-11",
-  "candidate": "5480f6594fc0a8f4004f722b2bafcc784769f665",
+  "increment": "T6",
+  "date": "2026-12-12",
+  "candidate": "bbee89689fbabe907321c3092b2358f998347382",
+  "pre_T6_commit": "b995e639ad9778ab32552a64d5f56183d288edc6",
+  "base_main": "07f08e9ccdc51f6f898c87907e6370753cb44711",
+  "governance_T0": "5ebf960a071aa6d5ca5161abfdbc09265379adf5",
+  "branch": "feat/change10-http-api-full-backend-exposure",
   "status": "PASS",
+  "merge_readiness": "READY_FOR_HUMAN_APPROVAL",
   "human_approval": {
-    "implementation": "2026-12-11: Implemente agora aprovado.",
+    "implementation": "2026-12-11: sim, aprovado (Portão Humano 1 do checklist T6)",
     "integration_in_main": false
   },
   "openapi": {
-    "version": "0.10.0-t5",
+    "specification": "3.1.0",
+    "version": "1.0.0",
     "paths": 85,
     "operations": 92,
-    "sha256": "361e216ca02cd7b9f9ec3e76b5a0f70ee71d38d1b45e8dfabbd090355708c50c"
+    "sha256": "fa5701ac73c4fe57276d45b15e4570075a2e2306c87dc0f1ca18f6c94285fea9"
   },
   "structure": {
     "status": "PASS",
     "run": 21,
     "passed": 21,
     "skipped": 0,
-    "seconds": 5.194,
-    "clean_copy": true
+    "seconds": 4.631,
+    "log": "/tmp/udh-t6-structure.log",
+    "log_sha256": "886e75d626d924bd725603f79fc6419ecfb7263e1298036e6b2c277108d76ed2"
   },
   "focused": {
     "status": "PASS",
-    "run": 52,
-    "passed": 52,
+    "run": 4,
+    "passed": 4,
     "skipped": 0,
-    "seconds": 75.041,
-    "modules": [
-      "tests.test_web_dependencies_api",
-      "tests.test_openapi_contract",
-      "tests.test_web_jobs",
-      "tests.test_app_cli"
-    ],
-    "previous_expanded_run": {
-      "run": 113,
-      "passed": 113,
-      "seconds": 262.799,
-      "final_candidate": false
-    }
+    "seconds": 0.365,
+    "log": "/tmp/udh-t6-openapi.log",
+    "log_sha256": "ea82880919a4c037d14293e62dbe45bf8a115a087fe435bbea74e1547140d71a"
   },
   "complementary": {
+    "phase": "full",
+    "returncode": 0,
+    "seconds": 663.252,
+    "tests_run": 549,
+    "skip_lines": 0,
+    "log_sha256": "1dbdfe817699a20f0b321d00898b5926f737958949fde7197e70482f58961f9d",
+    "log": "/tmp/udh-t6-full.log",
+    "snapshot": "/tmp/udh-t6-full-final-p3ip6yqv",
     "status": "PASS",
     "run": 549,
     "passed": 549,
+    "failed": 0,
+    "errors": 0,
     "skipped": 0,
-    "seconds": 633.006,
-    "log_sha256": "0cb4c0c3ddab05198b5fd834125daaf4a5b2aad7f0f2d27d22da9feadde2f3f0",
-    "source_snapshot": "/tmp/udh-t5-final-full-tjuel71n",
-    "same_cases_as_discover": true,
-    "unique_cases": 549,
-    "ordered_modules": [
-      "tests.test_repo_structure",
-      "tests.test_app_cli",
-      "tests.test_artifact_preview",
-      "tests.test_block_infrastructure",
-      "tests.test_core_state",
-      "tests.test_dependency_policy",
-      "tests.test_discovery",
-      "tests.test_discovery_flow",
-      "tests.test_discovery_session",
-      "tests.test_e2e_integration_fixes",
-      "tests.test_evidence_storage",
-      "tests.test_execution_loop",
-      "tests.test_export_delivery",
-      "tests.test_guided_ui",
-      "tests.test_managed_ticket_acceptance",
-      "tests.test_managed_ticket_contract",
-      "tests.test_managed_ticket_handoff",
-      "tests.test_managed_ticket_runs",
-      "tests.test_migrations",
-      "tests.test_oci_mount_masks",
-      "tests.test_offline_dependencies",
-      "tests.test_openapi_contract",
-      "tests.test_opencode_and_handoff",
-      "tests.test_package_mediator",
-      "tests.test_pdf_extract",
-      "tests.test_plan_orchestrator",
-      "tests.test_poc03",
-      "tests.test_poc_live_handshake",
-      "tests.test_pocs_change2",
-      "tests.test_policy",
-      "tests.test_policy_infrastructure",
-      "tests.test_policy_v2_and_doctor",
-      "tests.test_project_docs",
-      "tests.test_protected_access",
-      "tests.test_protected_app",
-      "tests.test_providers_and_credentials",
-      "tests.test_provision",
-      "tests.test_review_reference_context",
-      "tests.test_runtime_and_gateway",
-      "tests.test_security_skill_assets",
-      "tests.test_skill_catalog",
-      "tests.test_spec_handoff",
-      "tests.test_ticket_persistence",
-      "tests.test_ticket_plan",
-      "tests.test_transitions",
-      "tests.test_trust_store_and_executor",
-      "tests.test_unblock",
-      "tests.test_v4_ledger",
-      "tests.test_web_api_hardening",
-      "tests.test_web_core_and_knowledge_api",
-      "tests.test_web_delivery_api",
-      "tests.test_web_dependencies_api",
-      "tests.test_web_discovery_and_specs_api",
-      "tests.test_web_jobs",
-      "tests.test_web_planning_api"
-    ]
+    "test_seconds": 661.972,
+    "case_parity": {
+      "tests": 549,
+      "modules": 55,
+      "discovery_equal": true,
+      "case_ids_sha256": "d5a25fb382d05a1e318b91519b7e9c2d38781852956b8bb75d38f22e641571da"
+    }
   },
   "conformance": {
-    "status": "READY",
-    "adapters": {
-      "pi": "PASS",
-      "opencode": "PASS"
+    "scripts_dev": {
+      "phase": "conformance",
+      "returncode": 0,
+      "seconds": 9.022,
+      "log_sha256": "6655480f0720b15b3bc97963668c43d9d59168d1ac84bca20726241d0485dc79",
+      "status": "READY",
+      "adapters": {
+        "pi": "PASS",
+        "opencode": "PASS"
+      },
+      "policy_sha256": "d06d749702fccfa89015fdb807b15667a46e0770188b1259e210c92db7645478",
+      "log": "/tmp/udh-t6-conformance.log"
     },
-    "seconds": 8.977,
-    "log_sha256": "6655480f0720b15b3bc97963668c43d9d59168d1ac84bca20726241d0485dc79",
-    "policy_sha256": "d06d749702fccfa89015fdb807b15667a46e0770188b1259e210c92db7645478"
+    "bin_udh_doctor": {
+      "returncode": 0,
+      "seconds": 9.17,
+      "log_sha256": "6655480f0720b15b3bc97963668c43d9d59168d1ac84bca20726241d0485dc79",
+      "status": "READY",
+      "adapters": {
+        "pi": "PASS",
+        "opencode": "PASS"
+      },
+      "policy_sha256": "d06d749702fccfa89015fdb807b15667a46e0770188b1259e210c92db7645478",
+      "log": "/tmp/udh-t6-doctor.log"
+    }
   },
   "pocs": {
+    "phase": "pocs",
+    "returncode": 0,
+    "seconds": 64.597,
+    "log_sha256": "db857a58eed766702cb3dc4185cec428bd285ef73ed805de87197dae77c05360",
     "status": "PASS",
-    "passed": 4,
     "run": 4,
-    "seconds": 63.077,
-    "log_sha256": "42d69cb434c194dd97bfc52fcf33a1d5836ce3feb952d15d230845bc805add88"
+    "passed": 4,
+    "skipped": 0,
+    "log": "/tmp/udh-t6-pocs.log"
   },
   "sealed_acceptance": {
     "status": "PASS",
-    "candidate": "5480f6594fc0a8f4004f722b2bafcc784769f665",
     "run": 50,
     "passed": 50,
-    "unique_methods": 50,
+    "unique_cases": 50,
     "audit_calls": 714,
     "infrastructure_failures": 0,
     "skipped": 0,
+    "clone_removed": true,
     "temporary_removed": true,
-    "seconds": 1841.062,
-    "seals": {
-      "v1": {
-        "candidate_ref": "5480f65",
+    "seals": [
+      {
+        "candidate_ref": "bbee89689fbabe907321c3092b2358f998347382",
         "tests_run": 10,
         "errors": [],
         "failures": [],
@@ -149,11 +121,11 @@
         "seal": "v1",
         "audit_calls": 49,
         "infrastructure_failures": 0,
-        "seconds": 121.127,
-        "raw_report_sha256": "0da6b01b88493803cf5b4ef3a2356ad0fd28a8ca0ee4d8b9bc14efaea662589d"
+        "seconds": 125.252,
+        "raw_report_sha256": "5effdb5d8ee02e4a7c566462f6f5e98f231982bab4e231aded8c069e9f414cac"
       },
-      "v2": {
-        "candidate_ref": "5480f65",
+      {
+        "candidate_ref": "bbee89689fbabe907321c3092b2358f998347382",
         "tests_run": 11,
         "errors": [],
         "failures": [],
@@ -162,11 +134,11 @@
         "seal": "v2",
         "audit_calls": 55,
         "infrastructure_failures": 0,
-        "seconds": 135.685,
-        "raw_report_sha256": "2b772f1565e4bdb8b705b6ef3b56dba85df348813faa5c448a410428d4c11858"
+        "seconds": 145.388,
+        "raw_report_sha256": "defbac384e2f8484e86274ae056d5eb9e11f6662bc4f52c96f0666426579c9be"
       },
-      "v5": {
-        "candidate_ref": "5480f65",
+      {
+        "candidate_ref": "bbee89689fbabe907321c3092b2358f998347382",
         "tests_run": 13,
         "errors": [],
         "failures": [],
@@ -175,11 +147,11 @@
         "seal": "v5",
         "audit_calls": 171,
         "infrastructure_failures": 0,
-        "seconds": 436.302,
-        "raw_report_sha256": "5f737303c4eda27c43029b1ab090159464aac22b01a048c3fcdcb677d6d763c4"
+        "seconds": 460.781,
+        "raw_report_sha256": "3229220fd977f8990ff110a3c1566ea435cf811c746081bfd15579b9d15b4165"
       },
-      "v6": {
-        "candidate_ref": "5480f65",
+      {
+        "candidate_ref": "bbee89689fbabe907321c3092b2358f998347382",
         "tests_run": 16,
         "errors": [],
         "failures": [],
@@ -188,36 +160,238 @@
         "seal": "v6",
         "audit_calls": 439,
         "infrastructure_failures": 0,
-        "seconds": 1147.948,
-        "raw_report_sha256": "e8e3a1e1d698a3d3d1d1c426c8ce07e4e24169d5fff5a0e41f948a036cd76b6d"
+        "seconds": 1212.882,
+        "raw_report_sha256": "884d3d5858e80ef21c47faac92275da66cc7e34c07d3f90815ecebf07a46cc82"
       }
-    }
+    ]
   },
   "independent_code_review": {
+    "review": "R2/F-02",
     "status": "PASS",
-    "candidate": "5480f6594fc0a8f4004f722b2bafcc784769f665",
-    "base": "3e6478d",
-    "context": "fresh subagent /root/review_t5_code",
-    "findings": {
-      "BLOCKER": 0,
-      "MAJOR": 0,
-      "MINOR": 0
+    "candidate": "bbee89689fbabe907321c3092b2358f998347382",
+    "reviewed_ranges": {
+      "T6": "b995e639ad9778ab32552a64d5f56183d288edc6..bbee89689fbabe907321c3092b2358f998347382",
+      "Change10": "5ebf960a071aa6d5ca5161abfdbc09265379adf5..bbee89689fbabe907321c3092b2358f998347382",
+      "consolidated_main": "07f08e9ccdc51f6f898c87907e6370753cb44711..bbee89689fbabe907321c3092b2358f998347382"
     },
-    "independent_full": {
+    "finding_counts": {
+      "T6": {
+        "BLOCKER": 0,
+        "MAJOR": 0,
+        "MINOR": 0,
+        "NIT": 0
+      },
+      "consolidated_new": {
+        "BLOCKER": 0,
+        "MAJOR": 0,
+        "MINOR": 0,
+        "NIT": 0
+      },
+      "previous_minor_debts_preserved": 4
+    },
+    "findings": [],
+    "independent_verification": {
+      "candidate": "bbee89689fbabe907321c3092b2358f998347382",
+      "snapshot": "/tmp/udh-t6-r2-independent-42lz4mv7",
+      "results": {
+        "structure": {
+          "returncode": 0,
+          "tests_run": 21,
+          "test_seconds": 4.56,
+          "elapsed_seconds": 4.897,
+          "skips": 0,
+          "log": "/tmp/udh-t6-r2-structure.log",
+          "log_sha256": "5cf49ab83d988196f97cf9e32d053ece17e2acce195c15495d9e4a85e37fda64"
+        },
+        "openapi": {
+          "returncode": 0,
+          "tests_run": 4,
+          "test_seconds": 0.439,
+          "elapsed_seconds": 1.027,
+          "skips": 0,
+          "log": "/tmp/udh-t6-r2-openapi.log",
+          "log_sha256": "852222424eb069ae54fe5e755f54bd74b093580abcad45ff99f2e6d346bd60c0"
+        },
+        "full": {
+          "returncode": 0,
+          "tests_run": 549,
+          "test_seconds": 676.672,
+          "elapsed_seconds": 677.947,
+          "skips": 0,
+          "log": "/tmp/udh-t6-r2-full.log",
+          "log_sha256": "0624ae8d50d0462e39d144de81932cd801a85c5b220423ef11377ec2ec627527"
+        }
+      }
+    },
+    "previous_minor_debts": [
+      {
+        "increment": "T2",
+        "severity": "MINOR",
+        "evidence": "openspec/changes/http-api-full-backend-exposure/tasks.md:34",
+        "description": "Captura determinística de RecursionError em payloads persistidos profundos."
+      },
+      {
+        "increment": "T2",
+        "severity": "MINOR",
+        "evidence": "openspec/changes/http-api-full-backend-exposure/tasks.md:34",
+        "description": "Leitura HTTP fail-closed de sessão CLI legada que contém texto privado."
+      },
+      {
+        "increment": "T3",
+        "severity": "MINOR",
+        "evidence": "openspec/changes/http-api-full-backend-exposure/tasks.md:41",
+        "description": "Teste dedicado de serialização de dois jobs do mesmo plano."
+      },
+      {
+        "increment": "T3",
+        "severity": "MINOR",
+        "evidence": "openspec/changes/http-api-full-backend-exposure/tasks.md:41",
+        "description": "Cobertura adicional da projeção HTTP200 de handoff por leitura."
+      }
+    ],
+    "repo_modified_by_reviewer": false,
+    "merge_authorized_by_review": false,
+    "verification_copy_clean": true,
+    "verification_copy_bytecode_count": 0,
+    "evidence_package_sha256": "8bf0379d5c482c139fe2a2f86ba6e71cca2bcc19e4a2f4f23ae1fabe4747e6dc"
+  },
+  "independent_report_sha256": "1eeca28ae1b245fb6ffe4b120e7ab992d39b022651179acce56bf81b44600d5a",
+  "scope": {
+    "candidate": "bbee89689fbabe907321c3092b2358f998347382",
+    "pre_T6_commit": "b995e639ad9778ab32552a64d5f56183d288edc6",
+    "base_main": "07f08e9ccdc51f6f898c87907e6370753cb44711",
+    "candidate_files": [
+      "contracts/udh-api.openapi.json",
+      "tests/test_openapi_contract.py"
+    ],
+    "protected_diff_empty": true,
+    "runtime_approved_digests": {
+      "runtime/opencode-image-manifest.json": "sha256:4e0b42d9125c38c1fa86cf6f80dc7e2d4f27abc53b4cb85c4e829b9f0994fe2c",
+      "runtime/provision-image-manifest.json": "sha256:4a15f828556346720d7ea53400c0722b855fdbbc581779a3871db9c9d08aeac5"
+    },
+    "frontend_absent": true,
+    "stdlib_only": true,
+    "agents_unchanged_since_T0": true,
+    "clean_source": true,
+    "bytecode_count": 0,
+    "tracked_snapshot_files": 511,
+    "tracked_snapshot_parity": true,
+    "contract_metadata_only": true,
+    "openapi": {
+      "version": "1.0.0",
+      "paths": 85,
+      "operations": 92,
+      "sha256": "fa5701ac73c4fe57276d45b15e4570075a2e2306c87dc0f1ca18f6c94285fea9"
+    }
+  },
+  "environment": {
+    "os": "Debian 13 nativo Linux x86_64",
+    "podman": "5.4.2 rootless cgroup v2",
+    "offline": true,
+    "gateway_backend": "stub",
+    "packages": "fixture HTTPS local",
+    "node": "22.23.3",
+    "openspec": "2.1.1",
+    "bytecode_disabled": true,
+    "clean_copy": true,
+    "injected_workspace_directories_preserved": true
+  },
+  "incidents": [
+    {
+      "gate": "complementary_first_attempt",
+      "status": "FAIL",
       "run": 549,
-      "passed": 549,
-      "failures": 0,
-      "errors": 0,
+      "passed": 548,
       "skipped": 0,
-      "seconds": 649.38,
-      "log": "/tmp/udh-t5-r2-review-final-full.log",
-      "log_sha256": "d2553319b0f285776ce578c2b0c3875c7ee4830c7e9fd0bbd72ec48e8ea289d9",
-      "snapshot": "/tmp/udh-t5-r2-review-final-rt5xvjw6",
-      "same_ordered_cases_as_original": true,
-      "unique_cases": 549,
-      "changed_files_match_candidate": 9
+      "seconds": 696.757,
+      "test": "tests.test_provision.ProvisionResolutionTests.test_ingestion_waits_for_last_receipt",
+      "failure": "inspecting.wait(10) retornou False; causa exata não determinada",
+      "log": "/tmp/udh-t6-full-first.log",
+      "log_sha256": "f5d27675d0b2eae3d11f0b58e6243bd30c8b2404693b2722401b63fec8aeb704",
+      "isolated_followup": {
+        "returncode": 0,
+        "seconds": 11.333,
+        "log_sha256": "7e10bcab1113bac9c938350eb3106348509809b98c20b3013b793a882b475d56"
+      },
+      "isolated_import_setup_error": {
+        "reason": "Primeira tentativa isolada não importou test_package_mediator; corrigido PYTHONPATH para tests sem mudar fontes/testes",
+        "log": "/tmp/udh-t6-ingestion-isolated-import-error.log",
+        "log_sha256": "c9322548ef7027c68ddcf80ccde80f7842b8fcf0d8d3d69849bfe7214115e85d"
+      },
+      "resolution": "Isolado e full nova passaram sem alterar fontes/testes/limites; sem afirmar estabilização comprovada."
     },
-    "previous_full": {
+    {
+      "gate": "sealed_v1_first_attempt",
+      "status": "INFRASTRUCTURE_FAILURE",
+      "exception": "ValueError: Auditoria contém falha de infraestrutura",
+      "details": {
+        "returncode": 0,
+        "seconds": 0.447,
+        "rootless": true,
+        "cgroupVersion": "v2",
+        "temporary_policy_dirs_remaining": 0,
+        "failed_run_log_sha256": "7bc73927e3ac2934121e452bbaa423728354948fecae597dbb255864ce1f3d2b"
+      },
+      "limitation": "O executor limpou os temporários antes de devolver auditoria; registros e causa específica não preservados. v2/v5/v6 não executados nessa tentativa.",
+      "followup": "Podman rootless saudável; v1 repetido passou com mesmos executores/limites."
+    },
+    {
+      "gate": "sealed_v5_first_attempt",
+      "status": "AUDIT_REJECTED",
+      "exception": "SealError: Auditoria contém infraestrutura ou execução não comprovada.",
+      "diagnostic": "/tmp/udh-t6-sealed-retry-failure.json",
+      "diagnostic_sha256": "7a79ca9f925df7ff9a12515d287f559f71f2f1abc81f113f9f73f899d77ec146",
+      "log": "/tmp/udh-t6-sealed-v5-first-failure.log",
+      "log_sha256": "6b825854fd8fa826f5dad437eeb0c3cb644b288ffabdef77cdcafd1fd193a281",
+      "limitation": "Hook externo preservou frames/exceção mas omitiu objeto report/linha rejeitada; causa específica desconhecida. v6 não executado nessa tentativa.",
+      "followup": "Mudança de abordagem: v5 isolado com relatório gravado antes de validar auditoria, sem tocar executores/testes/limites. Passou13/13,171audit,0infra."
+    }
+  ],
+  "previous_increments": {
+    "T3": {
+      "candidate": "8cfd4b51937b346911f9bd96e270a0fde6557857",
+      "status": "PASS",
+      "summary_source": "6081c1e:openspec/changes/http-api-full-backend-exposure/verification-summary.json",
+      "summary_sha256": "970efe3a1609a0da47cb7b473c12fb7145694a0b9806d9c5c59176a4b10c212e"
+    },
+    "T4": {
+      "candidate": "db7d7617a6f08712553a60adaf9e497bb9cffc4a",
+      "status": "PASS",
+      "summary_source": "d0b824c:openspec/changes/http-api-full-backend-exposure/verification-summary.json",
+      "summary_sha256": "4c312e839b16497c38339bf28f9ac03b402ff960181378c1289375abcc79ef86"
+    },
+    "T5": {
+      "candidate": "5480f6594fc0a8f4004f722b2bafcc784769f665",
+      "status": "PASS",
+      "summary_source": "516d54f:openspec/changes/http-api-full-backend-exposure/verification-summary.json",
+      "summary_sha256": "71d16bd9628c5702a14d5c036b9ca4cd2187a8e27ead28bd483ad122dbb781ed"
+    },
+    "T1": {
+      "candidate": "f6cb1b77dc2ad25c8175b38cbf4ab4f1fb63c58c",
+      "source": "b995e639ad9778ab32552a64d5f56183d288edc6:openspec/changes/http-api-full-backend-exposure/tasks.md",
+      "source_sha256": "5378ae0afbcfefaacf12a1e61f1e9f5c31fbc85858b772a0affaec5297ec0b66",
+      "status": "PASS",
+      "review_minor": 1
+    },
+    "T2": {
+      "candidate": "21d3a92ee0aba50ce4a806708ccb05fa2099f18c",
+      "source": "b995e639ad9778ab32552a64d5f56183d288edc6:openspec/changes/http-api-full-backend-exposure/tasks.md",
+      "source_sha256": "5378ae0afbcfefaacf12a1e61f1e9f5c31fbc85858b772a0affaec5297ec0b66",
+      "status": "PASS",
+      "review_minor": 2
+    }
+  },
+  "previous_incidents_T5": {
+    "first_full": {
+      "gate_status": "NOT_PASS_ZERO_SKIPS",
+      "run": 549,
+      "failures": 0,
+      "skipped": 1,
+      "reason": "Node existente não estava no PATH do wrapper; teste de asset de segurança foi pulado.",
+      "resolution": "Node22 no PATH; teste isolado3/3 e reexecução integral549/549 sem skips; nenhum teste alterado para resolver o ambiente.",
+      "log_sha256": "566326d0beb02526e791832db4fcbdda0d342c60f452338c64325210800866f8"
+    },
+    "first_independent_full": {
       "run": 549,
       "passed": 548,
       "failures": 1,
@@ -236,155 +410,52 @@
       "seconds": 10.419,
       "source_or_test_changes": false
     },
-    "existing_gate_hashes_verified": true,
-    "sealed_candidate_hashes_verified": {
-      "v1": 66,
-      "v2": 66,
-      "v5": 66,
-      "v6": 66
+    "final_independent_full": {
+      "run": 549,
+      "passed": 549,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 649.38,
+      "log": "/tmp/udh-t5-r2-review-final-full.log",
+      "log_sha256": "d2553319b0f285776ce578c2b0c3875c7ee4830c7e9fd0bbd72ec48e8ea289d9",
+      "snapshot": "/tmp/udh-t5-r2-review-final-rt5xvjw6",
+      "same_ordered_cases_as_original": true,
+      "unique_cases": 549,
+      "changed_files_match_candidate": 9
     },
-    "formal_report_sha256": "1fef757877bf73ccc2a07983e5f72254c2a934d4c50e2a75434860b49eb89461",
-    "reviewer_modified_project_files": false
+    "limitations": [
+      "A primeira full independente teve AGENT_STREAM_INTERRUPTED do Pi no teste de doctor. Causa exata não determinada. Isolado e full independente final passaram sem alterar fontes, testes ou limites; não se afirma estabilização comprovada."
+    ]
   },
-  "environment": {
-    "platform": "Debian 13 nativo Linux x86_64",
-    "runtime": "Podman rootless offline; gateway stub; fixture local de pacotes",
-    "node": "22.23.3 no PATH",
-    "openspec": "2.1.1 offline",
-    "full_execution": "Estrutura e CLI primeiro; todos os mesmos 549 casos únicos do discover. POC gera oom no cwd; fonte inalterada.",
-    "sealed_execution": "Clone Git local em tmpfs /tmp/udh-t5-sealed-5480f65; executores e timeouts originais, sem alterações."
-  },
-  "earlier_full_attempt": {
-    "gate_status": "NOT_PASS_ZERO_SKIPS",
-    "run": 549,
-    "failures": 0,
-    "skipped": 1,
-    "reason": "Node existente não estava no PATH do wrapper; teste de asset de segurança foi pulado.",
-    "resolution": "Node22 no PATH; teste isolado3/3 e reexecução integral549/549 sem skips; nenhum teste alterado para resolver o ambiente.",
-    "log_sha256": "566326d0beb02526e791832db4fcbdda0d342c60f452338c64325210800866f8"
-  },
-  "scope": {
-    "implementation_files": 9,
-    "new_project_dependencies": 0,
-    "schema": "v13 preservado",
-    "frontend_created": false,
-    "runtime_changes": false,
-    "sealed_tests_changes": false,
-    "protected_core_changes": "Somente integração/configuração/erros/encerramento de udh/web/server.py, conforme delta aprovado."
-  },
-  "previous_increments": {
-    "T3": {
-      "schema_version": 1,
-      "change": "http-api-full-backend-exposure",
-      "increment": "T3",
-      "date": "2026-12-10",
-      "candidate": "8cfd4b51937b346911f9bd96e270a0fde6557857",
-      "status": "PASS",
-      "openapi": {
-        "version": "0.10.0-t3",
-        "paths": 58,
-        "operations": 64
-      },
-      "structure": {
-        "status": "PASS",
-        "passed": 20,
-        "skipped": 0
-      },
-      "focused": {
-        "initial_passed": 71,
-        "initial_skipped": 1,
-        "final_covered_by_complementary": true
-      },
-      "conformance": {
-        "status": "READY"
-      },
-      "pocs": {
-        "status": "PASS",
-        "passed": 4,
-        "run": 4
-      },
-      "complementary": {
-        "status": "PASS",
-        "run": 495,
-        "passed": 495,
-        "failed": 0,
-        "skipped": 0,
-        "elapsed_seconds": 227.992,
-        "previous_attempt": {
-          "failed": [
-            "test_full_e2e_v13_docs_discovery_dag_preview_protected_and_export",
-            "test_consumer_limits_and_cleanup"
-          ],
-          "isolated_comparison": {
-            "candidate_passed": 2,
-            "base": "b80b5a5",
-            "base_passed": 2
-          }
-        },
-        "environment": "OpenSpec 2.1.1 e Node 22.23.3. A guarda de estrutura foi executada antes do teste que gera o marcador temporário oom do Podman."
-      },
-      "sealed_acceptance": {
-        "status": "PASS",
-        "expected": 50,
-        "passed": 50,
-        "audit_calls": 714,
-        "infrastructure_failures": 0,
-        "temporary_removed": true,
-        "seals": {
-          "v1": {
-            "passed": 10,
-            "audit_calls": 49,
-            "seconds": 23.85
-          },
-          "v2": {
-            "passed": 11,
-            "audit_calls": 55,
-            "seconds": 50
-          },
-          "v5": {
-            "passed": 13,
-            "audit_calls": 171,
-            "seconds": 92.7
-          },
-          "v6": {
-            "passed": 16,
-            "audit_calls": 439,
-            "seconds": 228.576
-          }
-        },
-        "first_attempt": "A execução paralela apresentou falhas de infraestrutura. Os quatro selos passaram em série com os limites originais."
-      },
-      "independent_code_review": {
-        "status": "PASS",
-        "blocker": 0,
-        "major": 0,
-        "minor": 2
-      }
-    },
-    "T4": {
-      "candidate": "db7d7617a6f08712553a60adaf9e497bb9cffc4a",
-      "status": "PASS",
-      "openapi": {
-        "version": "0.10.0-t4",
-        "paths": 78,
-        "operations": 85
-      },
-      "complementary": {
-        "passed": 525,
-        "run": 525,
-        "skipped": 0
-      },
-      "sealed_acceptance": {
-        "passed": 50,
-        "run": 50,
-        "infrastructure_failures": 0
-      },
-      "summary_source": "3e6478d:openspec/changes/http-api-full-backend-exposure/verification-summary.json",
-      "summary_sha256": "4c312e839b16497c38339bf28f9ac03b402ff960181378c1289375abcc79ef86"
-    }
-  },
-  "next_step": "Especificar, revisar e aprovar checklist T6; T6 e integração em main não executadas.",
   "known_limitations": [
-    "A primeira full independente teve AGENT_STREAM_INTERRUPTED do Pi no teste de doctor. Causa exata não determinada. Isolado e full independente final passaram sem alterar fontes, testes ou limites; não se afirma estabilização comprovada."
-  ]
+    "T2: payloads persistidos profundos de DiscoveryFlow podem produzir RecursionError; leitura HTTP de sessões legadas da CLI com texto privado falha fechado. Dívidas MINOR anteriores preservadas, fora de T6.",
+    "T3: teste dedicado de serialização de dois jobs no mesmo plano e leitura adicional da projeção200 de handoff permanecem dívidas MINOR anteriores, fora de T6.",
+    "Falhas operacionais T5/T6 preservadas: causas específicas indeterminadas; execuções posteriores passaram sem alterar fontes, testes ou limites, sem afirmar estabilização comprovada. Auditorias específicas das primeiras tentativas seladas v1/v5 não foram preservadas; apenas falha, traceback/hash e limpeza disponível.",
+    "Validação T6 em Debian13 nativo offline; Windows/interop, serviços externos públicos e frontend não verificados nesta tarefa.",
+    "FE-23–FE-27, frontend, UX-04, Codex, Memorix, Judge e instalador continuam fora de escopo."
+  ],
+  "next_step": "Portão Humano2 sobre o SHA do fechamento documental verificado: somente então registrar APPROVED_FOR_FAST_FORWARD, conferir SHA, integrar --ff-only e, após comprovar sucesso, registrar MERGED_TO_MAIN em commit documental posterior. Sem push/tag nesta autorização.",
+  "documentation_precommit_verification": {
+    "structure": {
+      "run": 21,
+      "passed": 21,
+      "skipped": 0,
+      "seconds": 4.579,
+      "log": "/tmp/udh-t6-docs-evidence-structure.log",
+      "log_sha256": "6f0bd66520b8a001ba934dc135ecbd7a0eacb3a0fa8a05efd6eba995473ed84c"
+    },
+    "openapi": {
+      "run": 4,
+      "passed": 4,
+      "skipped": 0,
+      "seconds": 0.363,
+      "log": "/tmp/udh-t6-docs-evidence-openapi.log",
+      "log_sha256": "661091ec92473620585821c6c2e0d076e88231f574ff9e2c84ed7375efb7ed55"
+    },
+    "local_links_checked": 201,
+    "broken_links": 0,
+    "bytecode_count": 0,
+    "scope": "Fase 3 documental, antes de registrar estes metadados; commit de fechamento reverificado antes do Portão 2."
+  }
 }
