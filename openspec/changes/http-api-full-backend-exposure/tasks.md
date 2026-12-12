@@ -67,7 +67,7 @@
   - [x] Redigir o [checklist T6](t6-release-and-verification.md), incorporando os achados documentais relatados e separando aprovação, fast-forward comprovado e documentação pós-merge.
   - [x] Concluir revalidação documental independente R2/F-02 PASS (11/12/2026, 0/0/0), após corrigir registro prematuro de MERGED_TO_MAIN. Portões Humanos 1 e 2 permanecem pendentes.
   - [x] Validar Fase 1 documental: estrutura/CLI 21/21, contrato vigente 4/4, links locais íntegros e zero bytecode; contrato preservado em 0.10.0-t5.
-  - [ ] Registrar Portão Humano 1: aprovação da implementação/gates T6 e fechamento na branch, sem integrar em main.
+  - [x] Registrar Portão Humano 1 (11/12/2026, “sim, aprovado”): aprovação da implementação/gates T6 e fechamento na branch, sem integrar em main.
   - [ ] Congelar `contracts/udh-api.openapi.json` em `"version": "1.0.0"` e confirmar `git diff main -- bootstrap/slice1 udh/__main__.py udh/operator.py udh/core/policy.py udh/core/domain.py` vazio; em `runtime/`, somente os dois manifestos da emenda aprovada T4 podem divergir (e `frontend/` não criado).
   - [ ] Executar em Debian 13 nativo: `scripts/dev.py structure`, `scripts/dev.py test` (`0` skips), `scripts/dev.py conformance` (`READY`), `scripts/dev.py pocs` (`4/4` `PASS`) e os `50/50` ATs selados (`v1/v2/v5/v6`, `0` infra).
   - [ ] Concluir revisão independente final **R2/F-02 PASS**, gravar resumo `<= 32 KiB`, sincronizar os documentos permitidos e revalidar o fechamento com `READY_FOR_HUMAN_APPROVAL`; aprovação de integração ainda falsa.

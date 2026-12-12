@@ -1,7 +1,7 @@
 # Checklist T6 (`C10-06`) — Fechamento OpenAPI `1.0.0`, Regressão Completa e Integração do Change 10
 
 - **Identificador:** `C10-06` (fechamento backend do Change 10; consolidação de `FE-11`–`FE-21`).
-- **Estado:** **R2/F-02 documental PASS (0 BLOCKER, 0 MAJOR, 0 MINOR)** em 11/12/2026, após correções e revalidação em novo contexto limpo. Pronto para o Portão Humano 1. Implementação de T6 e integração em `main` **não executadas**; ambas exigem aprovações humanas explícitas em etapas separadas.
+- **Estado:** **R2/F-02 documental PASS (0 BLOCKER, 0 MAJOR, 0 MINOR)** em 11/12/2026, após correções e revalidação em novo contexto limpo. Portão Humano 1 aprovado em 11/12/2026 pela resposta explícita “sim, aprovado”. Implementação/gates T6 autorizados; integração em `main` permanece pendente do Portão 2 separado.
 - **Branch dedicada:** `feat/change10-http-api-full-backend-exposure`
 - **Base `main` verificada:** `07f08e9ccdc51f6f898c87907e6370753cb44711` (`07f08e9`, encerramento do Change 9)
 - **Commit inicial de governança T0 na branch:** `5ebf960a071aa6d5ca5161abfdbc09265379adf5` (`5ebf960`, `docs: atualizar governanca e retomada pos-Change 9` — primeiro commit acima de `main` na linhagem da branch, contendo a atualização de `AGENTS.md`, `MEMORY.md` e `openspec/project.md` da etapa T0)
@@ -138,5 +138,5 @@ Todos os gates executam **100% offline** em **Debian 13 nativo** (Podman rootles
 - **Tentativa de revalidação documental (rodada 2 do agente anterior):** não concluída; nenhum `PASS` inferido da falha técnica relatada na retomada.
 - **Revalidação retomada em subagente limpo (11/12/2026):** `CHANGES` (`0 BLOCKER`, `1 MAJOR`, `0 MINOR`): o estado integrado era gravado antes do merge. Correção incorporada: aprovação documental prévia, fast-forward com prova de SHA e commit documental posterior em `main`, com semântica explícita para falhas pré- e pós-merge. Revalidação final em novo subagente limpo: **PASS, 0 BLOCKER, 0 MAJOR, 0 MINOR**, sem alterações pelo revisor. SHA-256 da versão substantiva revalidada, antes de registrar este parecer: `c5c98bd9d749ae04170fc2206f5c501b54307d99b74b153aee8011979ec4ab2b`. Gates de implementação T6 não executados; o parecer documental não concede o Portão 1 nem o Portão 2.
 - **Validação da Fase 1 documental (11/12/2026):** estrutura/CLI `21/21` e contrato vigente `4/4` PASS em cópia limpa, zero skips; links locais editados válidos e zero `.pyc`. OpenAPI permanece `0.10.0-t5`; não equivale aos gates de implementação T6.
-- **Portão Humano 1 (implementação e gates T6):** *pendente.*
+- **Portão Humano 1 (implementação e gates T6):** aprovado em 11/12/2026, resposta humana explícita “sim, aprovado”; autoriza Fases 2–3 na branch, sem integração em main.
 - **Portão Humano 2 (integração fast-forward em `main`):** *pendente.*
