@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { afterEach, expect, it, vi } from "vitest"
 
 import App from "./App"
@@ -15,6 +16,8 @@ const run = (run_id: string, spec_id: string) => ({
   spec_version: "1",
   state: "PENDING",
   ticket_id: null,
+  mode: "FAST",
+  revision: 0,
   created_at: "2026-12-12",
 })
 const response = (body: unknown, status = 200) =>
@@ -22,11 +25,16 @@ const response = (body: unknown, status = 200) =>
 const overview = () =>
   response({
     health: {
+      overall_status: "READY",
       status_label: "Pronto",
       checks_total: 4,
       checks_ready: 4,
       alerts: [],
     },
+    counts: { PENDING: 0, IN_PROGRESS: 0, BLOCKED: 0, DONE: 0 },
+    runs: [],
+    has_default_at: false,
+    has_trusted_smoke_checks: false,
   })
 const page = (runs: ReturnType<typeof run>[], offset = 0, has_more = false) =>
   response({
@@ -38,8 +46,29 @@ const page = (runs: ReturnType<typeof run>[], offset = 0, has_more = false) =>
   })
 const detail = (id: string, title: string) =>
   response({
-    run: run(id, title),
-    delivery: { delivery_stage: "PENDING" },
+    run: { ...run(id, title), request_id: "fixture-request", events: [] },
+    delivery: {
+      run_id: id,
+      run_state: "PENDING",
+      run_revision: 0,
+      delivery_stage: "PENDING",
+      current_artifact_digest: null,
+      artifact_intact: false,
+      latest_promotion_evidence_id: null,
+      latest_at: null,
+      latest_smoke: null,
+      at_passed: false,
+      smoke_passed: false,
+      has_stale_evidences: false,
+      has_unknown_pendencies: false,
+      can_deliver: false,
+      environment_verified: null,
+      delivery_mode: "preview-protected-demo",
+      unverified_targets: [],
+    },
+    block_explanation: null,
+    delivery_explanation: null,
+    previews: [],
   })
 
 function start(session: string | null = token) {
@@ -76,7 +105,9 @@ it("loads overview and list, paginates and opens detail in place", async () => {
   expect(
     await screen.findByRole("button", { name: /alpha/i })
   ).toBeInTheDocument()
-  fireEvent.click(screen.getByRole("button", { name: /próxima/i }))
+  screen.getByRole("button", { name: /próxima/i }).focus()
+  await userEvent.setup().keyboard("{Enter}")
+  expect(screen.getByRole("heading", { name: "Execuções" })).toHaveFocus()
   fireEvent.click(await screen.findByRole("button", { name: /beta/i }))
   expect(await screen.findByText("Detalhe Beta")).toBeInTheDocument()
   expect(request.mock.calls[2]?.[0]).toBe("/api/runs?limit=10&offset=10")

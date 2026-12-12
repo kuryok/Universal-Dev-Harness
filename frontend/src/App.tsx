@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
 import {
   ApiError,
@@ -261,6 +261,7 @@ function RunDetail({ client, id }: { client: Client; id: string }) {
 }
 
 function GuidedView({ client }: { client: Client }) {
+  const runsTitle = useRef<HTMLHeadingElement>(null)
   const [offset, setOffset] = useState(0)
   const [selected, setSelected] = useState<string | null>(null)
   return (
@@ -271,7 +272,12 @@ function GuidedView({ client }: { client: Client }) {
           aria-labelledby="runs-title"
           className="min-w-0 rounded-lg border bg-card p-5"
         >
-          <h2 id="runs-title" className="mb-3 text-lg font-semibold">
+          <h2
+            ref={runsTitle}
+            tabIndex={-1}
+            id="runs-title"
+            className="mb-3 text-lg font-semibold focus-visible:outline-2 focus-visible:outline-ring"
+          >
             Execuções
           </h2>
           <RunPage
@@ -282,6 +288,7 @@ function GuidedView({ client }: { client: Client }) {
             onPage={(next) => {
               setSelected(null)
               setOffset(next)
+              runsTitle.current?.focus()
             }}
             onSelect={setSelected}
           />
