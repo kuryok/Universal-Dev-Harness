@@ -14,3 +14,5 @@ Atualizado em 12/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e con
 - Primeira full T6 falhou em inspecting.wait(10), depois isolado e full nova passaram. v1/v5 tiveram rejeições de infraestrutura/auditoria antes das rodadas aprovadas; causa específica não preservada. Não afirmar estabilização. Incidentes T5 e dívidas MINOR T2/T3 no resumo.
 - Usar cópia limpa e estrutura antes de POC gerar oom; mesmos 549 casos do discovery. Sem bytecode. Preservar diretórios injetados e arquivos congelados/protegidos; sem alterações nos contratos e arquivos protegidos.
 - OpenSpec offline/Node: `/tmp/udh-t4-openspec/node_modules/.bin` no PATH e node co-localizado. Evidências temporárias prefixo `/tmp/udh-t6-`; clone dos selados removido após coleta. `/tmp` é temporário; hashes/referências duráveis no Git.
+
+- Referência para a próxima sessão de frontend: [UDH Engineering Kit v0.3.1](docs/frontend/UDH-Engineering-Kit-v0.3.1.zip).
