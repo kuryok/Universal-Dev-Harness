@@ -9,10 +9,16 @@
   "governance_T0": "5ebf960a071aa6d5ca5161abfdbc09265379adf5",
   "branch": "feat/change10-http-api-full-backend-exposure",
   "status": "PASS",
-  "merge_readiness": "READY_FOR_HUMAN_APPROVAL",
+  "merge_readiness": "APPROVED_FOR_FAST_FORWARD",
   "human_approval": {
     "implementation": "2026-12-11: sim, aprovado (Portão Humano 1 do checklist T6)",
-    "integration_in_main": false
+    "integration_in_main": true,
+    "integration_record": {
+      "date": "2026-12-12",
+      "text": "Sim, aprovo!",
+      "approved_ready_head": "e110cdad6697da7cd954edd3b4876ab638130b68",
+      "scope": "Portão Humano 2: registro, fast-forward e comprovação documental posterior; sem novo código, push ou tag."
+    }
   },
   "openapi": {
     "specification": "3.1.0",
