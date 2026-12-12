@@ -1,18 +1,18 @@
 # Estado do projeto
 
-12/12/2026. **Change 10 T1–T6 verificado na branch** `feat/change10-http-api-full-backend-exposure`. Candidato T6 `bbee896`, OpenAPI `1.0.0` (85 rotas / 92 operações). Integração em main ainda não executada: Portão Humano 2 pendente; main permanece `07f08e9`.
+12/12/2026. **Change 10 T1–T6 integrado em main** por fast-forward comprovado em `e654da2`, após aprovação do Portão 2 sobre `e110cda`. Candidato T6 `bbee896`, OpenAPI `1.0.0` (85 rotas / 92 operações). Estado MERGED_TO_MAIN; comprovação documental posterior sem alterações de código.
 
 Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Requisitos: [baseline](docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) + [OpenSpec](openspec/project.md); [v2.5.1](docs/architecture/UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é derivada. [Estrutura](docs/architecture/REPO-STRUCTURE.md).
 
 ## Funciona
 
 - Core SQLite v1–v13, stdlib, 4 entrypoints e 9 subpacotes, CLI unificada e 4 imagens OCI rootless fixadas.
-- Changes 1–9 integrados em main: descoberta ao vivo, handoff Pi → OpenCode, DAG, execução/verificação/revisão/aceite, preview, aplicativos protegidos, exportação, dependências offline, docs/skills, HTTP endurecido, jobs 202 e cofre local de provedores.
-- Change 10 na branch: exposição HTTP de descoberta, snapshots, planos/contratos/DAG, revisão/aceite, aplicativos/entregas e dependências. T6 altera somente metadados do contrato e uma asserção; sem mudança no Core/runtime ou novas rotas.
+- Changes 1–10 integrados em main: descoberta ao vivo, handoff Pi → OpenCode, DAG, execução/verificação/revisão/aceite, preview, aplicativos protegidos, exportação, dependências offline, docs/skills, HTTP endurecido, jobs 202 e cofre local de provedores.
+- Change 10 integrado: exposição HTTP de descoberta, snapshots, planos/contratos/DAG, revisão/aceite, aplicativos/entregas e dependências. T6 altera somente metadados do contrato e uma asserção; sem mudança no Core/runtime ou novas rotas.
 
 ## Pendente e próxima tarefa
 
-Obter Portão Humano 2 para integrar o fechamento verificado, seguindo [Gate 10 do checklist T6](openspec/changes/http-api-full-backend-exposure/t6-release-and-verification.md): registrar aprovação, conferir SHA, fast-forward e somente depois registrar MERGED_TO_MAIN e atualizar Marco atual de AGENTS.md. Push/tag exigem autorização explícita. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md).
+Change 10 concluído: Portão 2 aprovado em 12/12/2026 (“Sim, aprovo!”), fechamento `e110cda` integrado via registro `e654da2`. Definir o próximo change no OpenSpec antes de implementar. Push/tag exigem autorização explícita. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md).
 
 Frontend em worktree dedicada depende de novo change aprovado. UX-04, Codex, Memorix, Judge, instalador, Windows/interop e FE-23–FE-27 continuam fora de escopo. Ainda não é MVP completo.
 

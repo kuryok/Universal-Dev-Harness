@@ -4,7 +4,7 @@
 
 ---
 
-> **Contrato vigente T6:** [OpenAPI 1.0.0](../../contracts/udh-api.openapi.json), 85 rotas / 92 operações, candidato `bbee896` na branch do Change 10, integração em main pendente do Portão 2. Seções 1–3 preservam detalhes e achados da auditoria original; números de linha e limitações ali descritas não substituem o contrato vigente. Change 9 corrigiu start com TrustStore, doctor com db_path e leitura de run ausente, além de acrescentar jobs 202, eventos e cofre de provedores. Change 10 acrescentou promoção, evidências, descoberta, planos, apps e entregas. Frontend não criado.
+> **Contrato vigente T6:** [OpenAPI 1.0.0](../../contracts/udh-api.openapi.json), 85 rotas / 92 operações, candidato `bbee896` no Change 10 integrado em main (`e654da2`), Portão 2 aprovado e integração comprovada em 12/12/2026. Seções 1–3 preservam detalhes e achados da auditoria original; números de linha e limitações ali descritas não substituem o contrato vigente. Change 9 corrigiu start com TrustStore, doctor com db_path e leitura de run ausente, além de acrescentar jobs 202, eventos e cofre de provedores. Change 10 acrescentou promoção, evidências, descoberta, planos, apps e entregas. Frontend não criado.
 
 ## 1. Arquitetura HTTP, Transporte, Segurança e Concorrência (Verificados em `udh/web/server.py`)
 
@@ -224,9 +224,9 @@
 
 ## 4. Seção C — Exposição HTTP das capacidades do backend
 
-Na branch do Change 10, as rotas de planos, contratos, DAG, orquestração e revisão da T3 estão no candidato `8cfd4b5`. O contrato aplicável é o [OpenAPI 1.0.0](../../contracts/udh-api.openapi.json), com as decisões operacionais do [delta T3](../../openspec/changes/http-api-full-backend-exposure/t3-plans-orchestration-and-review.md). Para `PLAN_RUN_NEXT`, use um novo `request_id` em cada passo desejado. A deduplicação só vale enquanto o job estiver retido na instância atual.
+No Change 10 integrado em main (`e654da2`), as rotas de planos, contratos, DAG, orquestração e revisão da T3 estão no candidato `8cfd4b5`. O contrato aplicável é o [OpenAPI 1.0.0](../../contracts/udh-api.openapi.json), com as decisões operacionais do [delta T3](../../openspec/changes/http-api-full-backend-exposure/t3-plans-orchestration-and-review.md). Para `PLAN_RUN_NEXT`, use um novo `request_id` em cada passo desejado. A deduplicação só vale enquanto o job estiver retido na instância atual.
 
-> **Status:** T1–T6 estão verificadas e fechadas na branch do Change 10; T4 em `db7d761` (código `07920f7` + re-pin OCI aprovado). FE-11–FE-21 estão expostas conforme os deltas aprovados; FE-23–FE-27 continuam fora de escopo. O contrato OpenAPI e os deltas definem o recorte vigente; este catálogo não aprova requisitos. Todas as rotas mantêm obrigatoriamente `Host` loopback, `Origin`/`Sec-Fetch-Site`, `X-UDH-Token`, JSON estrito, idempotência via `request_id` e autoridade exclusiva do Core.
+> **Status:** T1–T6 estão verificadas e fechadas no Change 10 integrado em main (`e654da2`); T4 em `db7d761` (código `07920f7` + re-pin OCI aprovado). FE-11–FE-21 estão expostas conforme os deltas aprovados; FE-23–FE-27 continuam fora de escopo. O contrato OpenAPI e os deltas definem o recorte vigente; este catálogo não aprova requisitos. Todas as rotas mantêm obrigatoriamente `Host` loopback, `Origin`/`Sec-Fetch-Site`, `X-UDH-Token`, JSON estrito, idempotência via `request_id` e autoridade exclusiva do Core.
 
 ### C.1 Exposição HTTP de capacidades existentes no backend
 
@@ -293,9 +293,9 @@ A regra inviolável do UDH determina que `udh/` contém **exclusivamente arquivo
 1. **Fase 1 (Imediata / Sem alteração de protocolo):** TanStack Query com invalidação determinística pós-mutação + polling adaptativo (`2s` quando há run `IN_PROGRESS` ou job ativo; pausado em abas inativas via `refetchIntervalInBackground: false`).
 2. **Jobs e eventos implementados (Changes 9–10):** padrão `202 Accepted` disponível para operações Podman/LLM longas (`verify`, `smoke`, `plan run-next`, `discovery`, `provision`, `export`) + `GET /api/events?since_seq=<n>` e, se aprovado, `GET /api/events/stream` (`text/event-stream` consumido exclusivamente via `fetch()` com `X-UDH-Token`, nunca `EventSource`, com cota isolada de streams simultâneos e reconexão via `Last-Event-ID`).
 
-## Incremento T4 na branch do Change 10
+## Incremento T4 no Change 10 integrado em main (`e654da2`)
 
-T4 concluída em `db7d761` (código `07920f7`, inicial `5c31981`), contrato histórico T4 `0.10.0-t4` (78/85), consolidado no OpenAPI `1.0.0` (85 rotas / 92 operações): 525/525 complementares sem skips, conformance READY, POCs 4/4, selados 50/50 e R2/F-02 PASS. Sem integração em main. [Delta aprovado](../../openspec/changes/http-api-full-backend-exposure/t4-protected-apps-and-deliveries.md).
+T4 concluída em `db7d761` (código `07920f7`, inicial `5c31981`), contrato histórico T4 `0.10.0-t4` (78/85), consolidado no OpenAPI `1.0.0` (85 rotas / 92 operações): 525/525 complementares sem skips, conformance READY, POCs 4/4, selados 50/50 e R2/F-02 PASS. Integrado em main pela T6 (`e654da2`). [Delta aprovado](../../openspec/changes/http-api-full-backend-exposure/t4-protected-apps-and-deliveries.md).
 
 - `--protected-data-root` e `--exports-root` exigem diretórios absolutos existentes, sem symlinks e disjuntos entre si, workspace, Git, docs, TrustStore, cofre e banco. Ausência retorna `409 *_ROOT_UNCONFIGURED`.
 - Start/restart aceitam `{}` para execução síncrona ou `{async: true, request_id}` para jobs `PROTECTED_APP_START` / `PROTECTED_APP_RESTART`. Esses tipos e `EXPORT_DELIVERY` só podem ser submetidos nas rotas dedicadas. Revisão capturada é revalidada após a fila. Use request_id novo para uma nova operação; replay retido retorna o job original.
@@ -305,4 +305,4 @@ T4 concluída em `db7d761` (código `07920f7`, inicial `5c31981`), contrato hist
 - Purge exige app REMOVED, revisão e confirmação vinculada ao volume. A confirmação não representa autorização automática de exclusão pelo agente.
 
 
-Na branch do Change 10, a T5 está implementada no candidato `5480f65`, consolidada no OpenAPI `1.0.0` (85 rotas / 92 operações). As sete operações de dependências e os três jobs dedicados seguem o [delta T5](../../openspec/changes/http-api-full-backend-exposure/t5-dependencies-and-provision-api.md). Prepare exige habilitação do mediador pelo operador; modos e exceções permanecem sob o contrato persistido. `SUCCEEDED` do job indica conclusão da chamada, e o cliente deve consultar o veredito do domínio. Gates completos e R2/F-02 de código PASS (0/0/0), com full independente final 549/549 e 0 skips.
+No Change 10 integrado em main (`e654da2`), a T5 está implementada no candidato `5480f65`, consolidada no OpenAPI `1.0.0` (85 rotas / 92 operações). As sete operações de dependências e os três jobs dedicados seguem o [delta T5](../../openspec/changes/http-api-full-backend-exposure/t5-dependencies-and-provision-api.md). Prepare exige habilitação do mediador pelo operador; modos e exceções permanecem sob o contrato persistido. `SUCCEEDED` do job indica conclusão da chamada, e o cliente deve consultar o veredito do domínio. Gates completos e R2/F-02 de código PASS (0/0/0), com full independente final 549/549 e 0 skips.

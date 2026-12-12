@@ -13,7 +13,7 @@
 - **`EXPANSAO_HTTP_BACKEND_EXISTENTE`**: Capacidade já existe e foi verificada em serviço Python interno (`udh/`), mas **não** possui endpoint HTTP em `udh/web/server.py`.
 - **`NOVO_BACKEND_NECESSARIO`**: Capacidade **não** implementada (ou apenas parcial/planejada) no backend; exige especificação OpenSpec e implementação no Core antes de integração real.
 
-> **Reconciliação T6:** OpenAPI [1.0.0](../../contracts/udh-api.openapi.json), 85 rotas / 92 operações. Backend FE-01–FE-22 e FE-28 implementado em Debian 13; Change 9 integrado em main, Change 10 na branch (candidato `bbee896`), aguardando Portão 2. IMEDIATA significa disponibilidade do backend no ambiente suportado, não frontend pronto nem validação de Windows nativo.
+> **Reconciliação T6:** OpenAPI [1.0.0](../../contracts/udh-api.openapi.json), 85 rotas / 92 operações. Backend FE-01–FE-22 e FE-28 implementado em Debian 13; Change 9 integrado em main, Change 10 integrado em main (`e654da2`, candidato `bbee896`), Portão 2 aprovado. IMEDIATA significa disponibilidade do backend no ambiente suportado, não frontend pronto nem validação de Windows nativo.
 
 ### Resumo Quantitativo (`28` Funcionalidades Mapeadas)
 
@@ -76,4 +76,4 @@
 | **FE-28** | `B1.5`, `§21.2`, `B1.4` | Configuração segura de provedores LLM/credenciais (sem expor chaves) e reparo guiado de ambiente | `ProviderSettingsView`, `CredentialStatusCard` | `useProviderSettings()`, `useUpdateProviderConfig()`, `useTestProvider()` | **Implementados (Change 9):** `GET /api/settings/providers`, `PUT /api/settings/providers/{id}`, `DELETE /api/settings/providers/{id}`, `POST /api/settings/providers/{id}/test` | `ProviderCredentialStore` (`udh/execution/providers.py`) | Armazenamento local seguro (`0700`/`0600`, `O_NOFOLLOW`) fora do workspace | `X-UDH-Token` + `same-origin`; API **nunca** devolve segredo em texto claro | `400`, `401`, `403`, `502` | `tests/test_providers_and_credentials.py` | `IMPLEMENTED_VERIFIED` (backend Debian 13; frontend não criado) | `IMEDIATA` | Cofre local fora de SQLite/workspace/Git; API não devolve segredo. Instalador/reparo B1.4 segue pendente. | `FE-12` | **P2** |
 
 
-Atualização FE-20 na branch do Change 10: sete rotas de dependências/Provision e três jobs dedicados implementados em `5480f65`, OpenAPI `0.10.0-t5` (85/92). Consulte o [delta T5](../../openspec/changes/http-api-full-backend-exposure/t5-dependencies-and-provision-api.md) para configuração opt-in, projeção por modo e limites; gates completos e R2/F-02 de código PASS (0/0/0).
+Atualização FE-20 no Change 10 integrado em main (`e654da2`): sete rotas de dependências/Provision e três jobs dedicados implementados em `5480f65`, consolidado no OpenAPI `1.0.0` (85/92). Consulte o [delta T5](../../openspec/changes/http-api-full-backend-exposure/t5-dependencies-and-provision-api.md) para configuração opt-in, projeção por modo e limites; gates completos e R2/F-02 de código PASS (0/0/0).

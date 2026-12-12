@@ -52,7 +52,7 @@
   - [x] Executar a regressão selada em `3046ef1`: 50/50, 714 chamadas, zero infra/skips, temporários removidos.
   - [x] Emendar o escopo em 11/12/2026 com aprovação humana explícita para re-pinar `runtime/opencode-image-manifest.json` (`4e0b42d9…`) e `runtime/provision-image-manifest.json` (`4a15f828…`), após constatar a corrupção/ausência das imagens fixadas e reconstruí-las offline com o OpenCode oficial 1.18.35.
   - [x] Concluir gates em `db7d761` (código `07920f7` + manifestos re-pinados): estrutura 21/21, focados 66/66, full 525/525 (0 skips), conformance READY, POCs 4/4 e selados 50/50 (714 chamadas, 0 infra, limpeza).
-  - [x] Concluir R2/F-02 formal de código em sessão limpa: PASS (0 BLOCKER, 0 MAJOR, 0 MINOR) sobre `db7d761`; sincronizar resumo e documentos ativos. Integração em main não executada; exige aprovação humana explícita.
+  - [x] Concluir R2/F-02 formal de código em sessão limpa: PASS (0 BLOCKER, 0 MAJOR, 0 MINOR) sobre `db7d761`; sincronizar resumo e documentos ativos. Integração posterior comprovada pela T6 em `e654da2`, após aprovação humana explícita.
 
 - [x] **T5 — Dependências e Provision `v13` (`FE-20`) e OpenAPI `0.10.0-t5` (`C10-05`):**
   - [x] Redigir o [delta T5](t5-dependencies-and-provision-api.md) com contrato, arquivos permitidos e critérios verificáveis (11/12/2026).
@@ -63,15 +63,15 @@
   - [x] Concluir suíte completa 549/549 (0 skips), conformance READY, POCs 4/4 e selados 50/50 (714 chamadas, 0 infra, limpeza) em `5480f65`; registrar evidências compactas no resumo.
   - [x] Concluir R2/F-02 de código PASS (0/0/0) sobre `5480f65`, com full independente final 549/549 (0 skips, 649,380 s), e fechamento documental. Primeira full independente: 548/549, Pi AGENT_STREAM_INTERRUPTED; causa não determinada, isolado e full limpa passaram sem alterar testes/limites. [Resumo](verification-summary.json).
 
-- [ ] **T6 — Fechamento OpenAPI `1.0.0`, regressão completa e integração em `main` (`C10-06`):**
+- [x] **T6 — Fechamento OpenAPI `1.0.0`, regressão completa e integração em `main` (`C10-06`):**
   - [x] Redigir o [checklist T6](t6-release-and-verification.md), incorporando os achados documentais relatados e separando aprovação, fast-forward comprovado e documentação pós-merge.
   - [x] Concluir revalidação documental independente R2/F-02 PASS (11/12/2026, 0/0/0), após corrigir registro prematuro de MERGED_TO_MAIN. Na revisão documental os dois portões estavam pendentes; Portão 1 aprovado abaixo.
   - [x] Validar Fase 1 documental: estrutura/CLI 21/21, contrato vigente 4/4, links locais íntegros e zero bytecode; contrato preservado em 0.10.0-t5.
   - [x] Registrar Portão Humano 1 (11/12/2026, “sim, aprovado”): aprovação da implementação/gates T6 e fechamento na branch, sem integrar em main.
   - [x] Candidato `bbee896`: congelar `contracts/udh-api.openapi.json` em `"version": "1.0.0"` e confirmar `git diff main -- bootstrap/slice1 udh/__main__.py udh/operator.py udh/core/policy.py udh/core/domain.py` vazio; em `runtime/`, somente os dois manifestos da emenda aprovada T4 podem divergir (e `frontend/` não criado).
   - [x] Executar em Debian 13 nativo: `scripts/dev.py structure`, `scripts/dev.py test` (`0` skips), `scripts/dev.py conformance` (`READY`), `scripts/dev.py pocs` (`4/4` `PASS`) e os `50/50` ATs selados (`v1/v2/v5/v6`, `0` infra).
-  - [x] Concluir revisão independente final **R2/F-02 PASS**, gravar resumo `<= 32 KiB`, sincronizar os documentos permitidos e revalidar o fechamento com `READY_FOR_HUMAN_APPROVAL`; aprovação de integração ainda falsa.
-  - [ ] Registrar Portão Humano 2 separado; seguir Gate 10 do checklist: aprovação documental, fast-forward com prova de SHA e, somente após sucesso, commit documental posterior em main com `MERGED_TO_MAIN`. Tag/push exigem autorização explícita.
+  - [x] Concluir revisão independente final **R2/F-02 PASS**, gravar resumo `<= 32 KiB`, sincronizar os documentos permitidos e revalidar o fechamento com `READY_FOR_HUMAN_APPROVAL`; aprovação de integração então falsa; concedida no Portão 2 abaixo.
+  - [x] Portão Humano 2 aprovado em 12/12/2026 (“Sim, aprovo!”) sobre `e110cda`; registro `e654da2`, fast-forward comprovado e documentação posterior em main; seguir Gate 10 do checklist: aprovação documental, fast-forward com prova de SHA e, somente após sucesso, commit documental posterior em main com `MERGED_TO_MAIN`. Tag/push exigem autorização explícita.
 
 ## Comandos rápidos de verificação
 

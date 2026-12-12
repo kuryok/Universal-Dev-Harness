@@ -56,7 +56,7 @@ O fluxo padrão de verificação é **100% offline** (Podman rootless, backend `
 
 ## Marco atual
 
-Changes 1–9, `e2e-integration-fixes`, Fases estruturais A/B e correções Gateway/OpenCode estão integrados em `main` (Core SQLite `v1–v13`, 4 imagens OCI rootless, ciclo backend completo, API HTTP endurecida + OpenAPI `0.9.0`, jobs `202` e cofre local `B1.5`). O panorama operacional vigente, evidências verificadas e próxima tarefa (Change 10+: `frontend/` em worktree dedicada ou exposição HTTP dos Changes 5–8) ficam em [STATE.md](STATE.md) e [MEMORY.md](MEMORY.md).
+Changes 1–10, `e2e-integration-fixes`, Fases estruturais A/B e correções Gateway/OpenCode estão integrados em `main` (Core SQLite `v1–v13`, 4 imagens OCI rootless, ciclo backend completo e exposição HTTP dos Changes 5–8, OpenAPI `1.0.0` com 85 rotas/92 operações, jobs `202` e cofre local `B1.5`). O panorama operacional, evidências e próximo incremento (frontend futuro em worktree dedicada, sujeito a novo change OpenSpec aprovado) ficam em [STATE.md](STATE.md) e [MEMORY.md](MEMORY.md).
 
 ## Formato do relatório de cada tarefa
 

@@ -2,7 +2,7 @@
 
 > **Natureza deste documento:** Auditoria técnica rastreável do estado real do backend do Universal Dev Harness (UDH), preparada como base documental preliminar para o projeto de um frontend de IDE agêntica local-first. Este documento **não substitui** o [baseline normativo](../architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md), nem os changes aprovados sob `openspec/`, nem aprova requisitos ou decisões arquiteturais novas. *(Nota: os caminhos de módulos `udh/*.py` neste snapshot foram realinhados aos subpacotes canônicos de `udh-domain-modularization`.)*
 
-> **Reconciliação T6 (12/12/2026):** contrato vigente [OpenAPI 1.0.0](../../contracts/udh-api.openapi.json), 85 rotas / 92 operações, candidato `bbee896`, na branch `feat/change10-http-api-full-backend-exposure`; integração em main depende do Portão 2. Inventários e números de linha da auditoria original abaixo são históricos; os acessos HTTP das capacidades foram reconciliados com Changes 9–10. Frontend não criado. Evidências atuais no [resumo T6](../../openspec/changes/http-api-full-backend-exposure/verification-summary.json).
+> **Reconciliação T6 (12/12/2026):** contrato vigente [OpenAPI 1.0.0](../../contracts/udh-api.openapi.json), 85 rotas / 92 operações, candidato `bbee896`, integrado em main pelo fast-forward `e654da2`, após Portão 2 aprovado em 12/12/2026. Inventários e números de linha da auditoria original abaixo são históricos; os acessos HTTP das capacidades foram reconciliados com Changes 9–10. Frontend não criado. Evidências atuais no [resumo T6](../../openspec/changes/http-api-full-backend-exposure/verification-summary.json).
 
 ## 1. Metadados e Escopo da Auditoria
 
@@ -10,8 +10,8 @@
 |---|---|
 | **Commit de referência original** | `01e912393c306e4a5d368040b5792959acbcf1ef` (`01e9123` — `docs(change8): fechar aceite selado e revisao independente`) |
 | **Reconciliação pós-`01e9123`** | Reconciliado em `08/12/2026` contra `main` (`95e4a24`: `e2e-integration-fixes` `b5446b9`, Fases A/B `bfd6f0f`/`c8ef041`, Gateway/OpenCode `5b95425`) e Change 9 ([`core-api-hardening-jobs-and-providers`](../../openspec/changes/core-api-hardening-jobs-and-providers/proposal.md)) |
-| **Branch atual** | `feat/change10-http-api-full-backend-exposure`, candidato T6 `bbee896`; main permanece `07f08e9` |
-| **Integração pendente** | Change 10; aprovação do Portão 2 ainda necessária |
+| **Branch atual** | `main`, Change 10 integrado em `e654da2`; candidato T6 `bbee896` |
+| **Integração comprovada** | Change 10 em main (`e654da2`), Portão 2 aprovado em 12/12/2026 |
 | **Tags anotadas presentes** | `v0.5-change5-discover-plan-tickets`, `v0.6-change6-execution-loop-and-protected-delivery`, `v0.7-change7-provision-profile-and-external-dependencies` *(observação: não existe tag `v0.8-*` para o Change 8)* |
 | **Trabalhos locais preservados (não tocados)** | Arquivo não rastreado `security-best-practices-corrigido.zip` na raiz (mantido em custódia do Change 8) e `stash@{0}` (`On feat/change8-docs-and-authorized-skills: change8: backup local antes da sincronizacao`) |
 | **Estado efetivo do Change 8** | Integrado em `main` (`01e9123`, candidato `efe6472`): `406/406` testes complementares sem skips, `doctor --conformance` `READY`, `4/4` POCs `PASS`, `50/50` ATs selados `v1–v6` `PASS` e revisão R2/F-02 `PASS` em Debian/WSL2; consulta documental sem skills validada também em Windows nativo (`openspec/changes/docs-and-authorized-skills/verification-summary.json`) |
@@ -376,7 +376,7 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 - **4. Efeitos colaterais e transições:** Persiste contratos/aprovações/decisões/operações nas 4 tabelas `v13`, grava blobs CAS e árvores de projeção/artefato na `TrustStore`, grava auditoria em `append_package_audit`; operações em curso registram `STARTED` antes de iniciar contêiner (`F-03`).
 - **5. Erros e bloqueios:** `DependencyPolicyError` (`EXTERNAL_PACKAGES_NOT_ALLOWED_IN_PROFILE`, `DEPENDENCY_VCS/URL/LOCAL_PATH_FORBIDDEN`, `UNSUPPORTED_NATIVE_PACKAGE`, `INSTALL_SCRIPT_DENIED`, `BEGINNER_MODE_SCRIPT_EXCEPTION_FORBIDDEN`), `PackageMediatorError` (`401/403/405/429/502/503/504`), `ProvisionError`, `DependencyWorkflowError` (`RUN_DEPENDENCY_UNKNOWN`, `DEPENDENCY_WORKFLOW_REQUIRED`), `ConflictError`, `AuthorizationError`.
 - **6. Testes e evidências:** `tests/test_dependency_policy.py` (24), `tests/test_package_mediator.py` (20), `tests/test_provision.py` (19), `tests/test_offline_dependencies.py` (15), `openspec/changes/provision-profile-and-external-dependencies/verification-summary.json` (`PASS`).
-- **7. Acesso atual:** Serviço interno (`CoreService`) e sete rotas HTTP na branch T5 (`5480f65`); gates completos e R2/F-02 de código PASS (0/0/0).
+- **7. Acesso atual:** Serviço interno (`CoreService`) e sete rotas HTTP implementadas na T5 (`5480f65`), integradas em main pela T6 (`e654da2`); gates completos e R2/F-02 de código PASS (0/0/0).
 - **8. Integração com frontend:** Consumir rotas dedicadas de `routes_dependencies.py`, respeitando projeções por modo e os três jobs; configuração e limites no delta T5 aprovado.
 - **9. Lacunas:** Frontend pendente; somente ecossistema Python `py3-none-any` (sem Node/npm ou wheels nativos no recorte atual); testes live contra PyPI público `NOT_RUN` (validado contra origem HTTPS local com TLS verificado).
 
@@ -538,4 +538,4 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 | Change 8 — `docs-and-authorized-skills` | `DOC-01/02` (`project_docs`, `pdf_extract`), `SKILL-01/02` (`skill_catalog`), `reference_context` | `406/406` complementares (`0` skips), `4/4` POCs, `50/50` ATs, R2/F-02 `PASS` em Debian/WSL2; docs sem skills validado em Windows nativo (`01e9123`) |
 
 
-Atualização CAP-15 na branch do Change 10: `udh/web/routes_dependencies.py` expõe os sete métodos de dependências v13 pelo candidato `5480f65` (OpenAPI `1.0.0`, 85/92). Frontend segue pendente. [Delta T5](../../openspec/changes/http-api-full-backend-exposure/t5-dependencies-and-provision-api.md). Gates completos e R2/F-02 de código PASS (0/0/0).
+Atualização CAP-15 no Change 10 integrado em main (`e654da2`): `udh/web/routes_dependencies.py` expõe os sete métodos de dependências v13 pelo candidato `5480f65` (OpenAPI `1.0.0`, 85/92). Frontend segue pendente. [Delta T5](../../openspec/changes/http-api-full-backend-exposure/t5-dependencies-and-provision-api.md). Gates completos e R2/F-02 de código PASS (0/0/0).

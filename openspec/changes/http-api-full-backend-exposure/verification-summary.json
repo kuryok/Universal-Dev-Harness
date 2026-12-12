@@ -9,7 +9,7 @@
   "governance_T0": "5ebf960a071aa6d5ca5161abfdbc09265379adf5",
   "branch": "feat/change10-http-api-full-backend-exposure",
   "status": "PASS",
-  "merge_readiness": "APPROVED_FOR_FAST_FORWARD",
+  "merge_readiness": "MERGED_TO_MAIN",
   "human_approval": {
     "implementation": "2026-12-11: sim, aprovado (Portão Humano 1 do checklist T6)",
     "integration_in_main": true,
@@ -441,7 +441,7 @@
     "Validação T6 em Debian13 nativo offline; Windows/interop, serviços externos públicos e frontend não verificados nesta tarefa.",
     "FE-23–FE-27, frontend, UX-04, Codex, Memorix, Judge e instalador continuam fora de escopo."
   ],
-  "next_step": "Portão Humano2 sobre o SHA do fechamento documental verificado: somente então registrar APPROVED_FOR_FAST_FORWARD, conferir SHA, integrar --ff-only e, após comprovar sucesso, registrar MERGED_TO_MAIN em commit documental posterior. Sem push/tag nesta autorização.",
+  "next_step": "Change 10 concluído e integrado em main. Próximo incremento exige especificação OpenSpec e aprovação humana próprias (frontend em worktree dedicada no Change 11+). Push/tag dependem de autorização explícita.",
   "documentation_precommit_verification": {
     "structure": {
       "run": 21,
@@ -463,5 +463,35 @@
     "broken_links": 0,
     "bytecode_count": 0,
     "scope": "Fase 3 documental, antes de registrar estes metadados; commit de fechamento reverificado antes do Portão 2."
+  },
+  "integration": {
+    "merged_head": "e654da2d3f0d6d22bb9e11cbc9b31548f6add6c6",
+    "ready_head": "e110cdad6697da7cd954edd3b4876ab638130b68",
+    "method": "git merge --ff-only",
+    "clean_tree": true,
+    "branch": "main",
+    "date": "2026-12-12",
+    "premerge_verification": {
+      "structure": {
+        "run": 21,
+        "passed": 21,
+        "skipped": 0,
+        "seconds": 4.538,
+        "log": "/tmp/udh-t6-integration-approval-structure.log",
+        "log_sha256": "13a73966f4fd77cf7aeeb55e6add0467700c14650215a271f651fe1687c64667"
+      },
+      "openapi": {
+        "run": 4,
+        "passed": 4,
+        "skipped": 0,
+        "seconds": 0.363,
+        "log": "/tmp/udh-t6-integration-approval-openapi.log",
+        "log_sha256": "661091ec92473620585821c6c2e0d076e88231f574ff9e2c84ed7375efb7ed55"
+      },
+      "local_links_checked": 219,
+      "broken_links": 0,
+      "bytecode_count": 0,
+      "summary_bytes": 18353
+    }
   }
 }
