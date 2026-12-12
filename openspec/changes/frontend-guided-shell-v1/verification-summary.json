@@ -95,5 +95,59 @@
     "formal_gate": "PENDING_ENVIRONMENT"
   },
   "verification_temporary_cleanup": "Clones e banco sintético removidos. Contêiner residual da interrupção removido após conferir os próprios mounts.",
-  "integration": "Portão 2 pendente. Nenhuma integração em main."
+  "integration": "Portão 2 pendente. Nenhuma integração em main.",
+  "local_environment_recheck": {
+    "environment": "Debian 13.7 no WSL2, kernel 6.6.87.2-microsoft-standard-WSL2, Podman rootless",
+    "candidate": "cf8ef4ef7c5772f2a49edea10dd2c2c7dfa39751",
+    "status": "BLOCKED_PINNED_OCI_MISSING",
+    "pinned_images": [
+      {
+        "profile": "pi",
+        "required": "sha256:bed9a71a98bb1bf224bd5e64bde7276f914867330229624384ce91cd7e72b8a3",
+        "local": "sha256:2c4fdf2207986490841ed9f5fd32d9e4cf8207dd289125f32bf93d7f25369885"
+      },
+      {
+        "profile": "opencode",
+        "required": "sha256:4e0b42d9125c38c1fa86cf6f80dc7e2d4f27abc53b4cb85c4e829b9f0994fe2c",
+        "local": "sha256:83990c7b05be5c008ec66e85e541e55584fb3209e3f6274cf5dd894c322c0baf"
+      },
+      {
+        "profile": "artifact-only",
+        "required": "sha256:0eda589885348c6084ba1e3d028c77f3fd0096a2476cb5a242b70d929fe5af8f",
+        "local": "sha256:1beab677e928835f585ef38952cb32808c4a24073cc8a5b3feb3507aa7d1640c"
+      },
+      {
+        "profile": "provision",
+        "required": "sha256:4a15f828556346720d7ea53400c0722b855fdbbc581779a3871db9c9d08aeac5",
+        "local": "sha256:8caabaadbe6ea3188d8ae8ada4fd43ccf1ca510f1a9b54c5ede31465803d63e6"
+      }
+    ],
+    "validation": "podman image exists retornou 1 para as quatro referências; inspeção de RepoDigests não encontrou cópia alternativa no mesmo armazenamento.",
+    "frontend": {
+      "environment": "Windows, Node 24.22.1 e npm 12.0.2",
+      "lint": "PASS",
+      "format_check": "PASS",
+      "typecheck": "PASS",
+      "tests": 22,
+      "build": "PASS"
+    },
+    "structure": {
+      "status": "PASS",
+      "tests": 21
+    },
+    "openapi": {
+      "status": "PASS",
+      "tests": 4
+    },
+    "conformance": {
+      "status": "NOT_READY",
+      "reason": "AGENT_IMAGE_NOT_BUILT",
+      "exit": 3
+    },
+    "full_pocs_seals": {
+      "status": "NOT_RERUN_IN_THIS_CHECK",
+      "reason": "Pré-requisitos dos gates formais não recuperados; falhas da rodada anterior continuam registradas."
+    },
+    "needed": "Arquivos OCI exportados do host que possui os quatro digests exatos, ou acesso a esse host para rodar a verificação localmente."
+  }
 }

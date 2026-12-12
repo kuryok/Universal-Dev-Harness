@@ -14,7 +14,7 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Requisit
 
 Change 10 publicado: a base local e a referência origin/main coincidiam em d7832f9 ao abrir a worktree. [Tarefas do Change 10](openspec/changes/http-api-full-backend-exposure/tasks.md).
 
-Candidato T1 cf8ef4e implementado e mantido na branch dedicada. Frontend 22/22, build e ensaio no Core real; estrutura 21/21 e OpenAPI 4/4. A conclusão formal aguarda gates do ambiente (selados sem gate verde) e o Portão 2. [Verificação](openspec/changes/frontend-guided-shell-v1/verification-summary.json). UX-04, terceiro agente, Memorix, Judge, instalador, Windows/interop e FE-23–FE-27 seguem pendentes.
+Candidato T1 cf8ef4e implementado e mantido na branch dedicada. Frontend 22/22, build e ensaio no Core real; estrutura 21/21 e OpenAPI 4/4. O Portão 2 segue pendente. A nova checagem no WSL confirmou a ausência das quatro imagens OCI pelos digests fixados. [Verificação](openspec/changes/frontend-guided-shell-v1/verification-summary.json). UX-04, terceiro agente, Memorix, Judge, instalador, Windows/interop e FE-23–FE-27 seguem pendentes.
 
 ## Verificação
 
