@@ -12,9 +12,9 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Requisit
 
 ## Pendente e próxima tarefa
 
-Change 10 concluído: Portão 2 aprovado em 12/12/2026 (“Sim, aprovo!”), fechamento `e110cda` integrado via registro `e654da2`. Definir o próximo change no OpenSpec antes de implementar. Publicação em `origin/main` autorizada pelo usuário em 12/12/2026; confirmar o SHA remoto após o push. Tag não solicitada. [Tarefas](openspec/changes/http-api-full-backend-exposure/tasks.md).
+Change 10 publicado: a base local e a referência origin/main coincidiam em d7832f9 ao abrir a worktree. [Tarefas do Change 10](openspec/changes/http-api-full-backend-exposure/tasks.md).
 
-Frontend em worktree dedicada depende de novo change aprovado. UX-04, Codex, Memorix, Judge, instalador, Windows/interop e FE-23–FE-27 continuam fora de escopo. Ainda não é MVP completo.
+Change 11 proposto na worktree da branch feat/frontend-guided-shell-v1, base d7832f9. Próxima tarefa: obter aprovação humana do Portão 1 antes da importação do template ou da implementação T1. [Proposta](openspec/changes/frontend-guided-shell-v1/proposal.md). Validação UX-04, terceiro agente, Memorix, Judge, instalador, Windows/interop e FE-23–FE-27 seguem pendentes.
 
 ## Verificação
 
