@@ -11,7 +11,7 @@
     "preserved_change11_ready_head": "83b1c9dca4fe106ca649853b34e99b1dac624911",
     "product_code_unchanged": true,
     "merge_performed": false,
-    "push_performed": false
+    "push_performed": true
   },
   "authorization": "Usuário reafirmou preparação já definida no Kit v0.3.1 e worktree separada; instalação exclusivamente nos perfis pessoais, sem dependências novas no produto.",
   "profiles": {
@@ -177,5 +177,20 @@
     "formal_r2": "NOT_PERFORMED_FOR_EXTERNAL_TOOL_PREPARATION",
     "scope": "Documentos, referências públicas das skills, licenças, contagens, escopo Git e distinção entre configuração/autenticação/carregamento; nenhuma configuração pessoal ou backup foi lido pelo revisor.",
     "limitation": "Não equivale a novo R2/F-02 formal do produto nem a nova execução dos gates anteriores."
+  },
+  "publication": {
+    "remote": "origin",
+    "branch": "feat/frontend-engineering-environment",
+    "verified_published_commit": "f117c0f833de3f539b4095a1dd72d119bf7f3a99",
+    "url": "https://github.com/kuryok/Universal-Dev-Harness/tree/feat%2Ffrontend-engineering-environment",
+    "documentation_followup": "Publicação comprovada antes deste registro; commits documentais posteriores podem estender esse SHA.",
+    "other_remote_branch": {
+      "name": "feat/frontend-guided-shell-v1",
+      "head": "9c7b67b96d204fda6146c076c42acc71fdccfe34",
+      "local_head": "83b1c9dca4fe106ca649853b34e99b1dac624911",
+      "diverged": true,
+      "overwritten_or_merged": false
+    },
+    "profiles_or_credentials_published": false
   }
 }

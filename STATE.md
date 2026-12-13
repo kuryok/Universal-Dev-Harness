@@ -6,6 +6,7 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). [Baselin
 
 ## Funciona
 
+- Preparação publicada em `origin/feat/frontend-engineering-environment` no GitHub. A branch remota `feat/frontend-guided-shell-v1` tem um commit independente `9c7b67b`, divergente do candidato local; nenhuma foi sobrescrita ou integrada.
 - Workspace original em `main` (`d7832f9`), limpo. Worktree física separada para frontend, baseada em `83b1c9d`. A branch `feat/frontend-guided-shell-v1` permanece preservada nesse SHA, sem merge ou push.
 - AGENTS raiz e frontend/AGENTS.md completos e versionados na worktree. Nenhum template antigo substituiu as instruções vigentes.
 - Perfis Codex e AGY: Impeccable 4.13.8 (engine 0.1.42), Security Best Practices e Playwright CLI 0.1.26 completos, com referências/licenças. As três skills foram reconhecidas no catálogo desta conversa. Revisões e hashes no resumo; sem hooks.
