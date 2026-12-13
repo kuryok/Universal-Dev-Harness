@@ -1,17 +1,16 @@
 # UDH — retomada curta
 
-Atualizado em 13/12/2026. Ler [AGENTS.md](AGENTS.md), [STATE.md](STATE.md) e conferir Git. Memória não aprova requisitos nem substitui evidências.
+Atualizado em 13/12/2026. Ler AGENTS.md/STATE.md e conferir Git. Memória não aprova requisitos nem substitui evidências.
 
 ## Estado confirmado
-- Branch `feat/frontend-guided-shell-v1`; código candidato `f2010c2`, frontend idêntico a `cf8ef4e`. Base main `d7832f9` intacta. Portão 2 aguarda aprovação humana explícita; sem merge/push. [Evidências](openspec/changes/frontend-guided-shell-v1/verification-summary.json).
-- [Emenda T1](openspec/changes/frontend-guided-shell-v1/t1-provision-startup-fix.md) autorizada em 13/12, especificação `9897de6`: duas sondas consumidoras em paralelo limitado a dois, ambas aguardadas inclusive em erro, sem cache ou relaxamento. Código só provision.py/test_provision.py; 27 métodos prévios intactos e 3 testes acrescentados.
-- Frontend lint/formato/tipos/22 testes/build PASS; ensaio real e fallback concluídos. Estrutura 21/21, OpenAPI 4/4, full 552/552 (0 skips), ambas conformances READY, POCs 4/4; cinco recibos isolados e módulo provision 22/22 PASS.
-- Selados 50/50 únicos, 714 chamadas, 0 infra, temporários removidos, na rodada rootless VFS/tmpfs. R2/F-02 formal PASS 0/0/0, estrutura/contrato/regressões independentes 21/4/3.
+- Workspace original `Universal Dev Harness` em main `d7832f9`, limpo. Trabalhar no frontend em `/home/debian/Área de trabalho/Universal Dev Harness-frontend`, branch `feat/frontend-engineering-environment`, baseada em `83b1c9d`.
+- `feat/frontend-guided-shell-v1` preservada em `83b1c9d`; código f2010c2. Gate 2 pronto para aprovação humana, sem merge/push. [Evidências produto](openspec/changes/frontend-guided-shell-v1/verification-summary.json).
+- [Preparação de engenharia](openspec/changes/frontend-engineering-environment/verification-summary.json): skills Impeccable/Security Best Practices/Playwright CLI completas nos perfis Codex/AGY; já reconhecidas no catálogo Codex desta conversa. Impeccable engine0.1.42 PASS; Playwright0.1.26 abriu/fechou Firefox162.0 headless em cache pessoal. Sem hooks ou pacotes do sistema.
+- Shadcn4.23.1 MCP configurado nos dois clientes e validado (7 ferramentas), cwd fixado no frontend. Context7 OAuth configurado, mas HTTP401 sem login; consulta funcional não executada. MCPs precisam de recarregamento nos clientes.
+- Node24.22.1/npm11.19.1/OpenSpec2.1.1 persistentes em `~/.local/share/udh-engineering/`, comandos no perfil. Não executar openspec init/update nem ferramentas geradoras na raiz.
+- Estrutura21/21 após timeout inicial; frontend lint/formato/tipos/22testes/build PASS. Código do produto inalterado; full/conformance/POCs/selados não repetidos nesta preparação externa. Verificações anteriores e limitações VFS/tmpfs preservadas.
 
-## Próximo passo
-- Obter aprovação humana do Portão 2 sobre a entrega revisada, registrar aprovação e integrar por fast-forward. [Tarefas](openspec/changes/frontend-guided-shell-v1/tasks.md). Autorização da correção não aprova merge.
-
-## Cuidados
-- Primeiras fulls 548/549: E2E PLAN_BLOCKED de causa desconhecida (isolado e posteriores passaram), depois espera de recibo. Primeira v5 overlay: 2 infra de cleanup. Não alegar estabilização do overlay padrão; rodada aprovada usa VFS/tmpfs, mesmo digest e controles congelados.
-- Rede externa do navegador não foi fisicamente desligada; dados/token sintéticos. UX-04, mutações UI e Windows/interop fora de T1. Nenhum contrato, política, schema, manifest ou selo alterado.
-- `/tmp/udh-c11-tools/`: Node 24.22.1, npm 11.19.1, OpenSpec 2.1.1. Logs em `/tmp/udh-c11-fixed-verification/` são transitórios. Resumos/hashes no Git; Kit v0.3.1 permanece referência.
+## Próximo passo e cuidados
+- Usuário conclui OAuth Context7 no cliente e recarrega Codex/AGY; nunca solicitar credenciais na conversa. Depois selecionar novo incremento frontend por OpenSpec.
+- Configurações pessoais também expõem ferramentas a outros projetos; o cwd de shadcn está preso a esta worktree. Backups privados fora do Git. Nenhuma credencial, dependência de produto, contrato, policy, schema, manifest ou selo alterado.
+- Aprovação da preparação não aprova Portão 2 ou integração de 83b1c9d em main.
