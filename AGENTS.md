@@ -54,9 +54,15 @@ Execute as checagens via [scripts/dev.py](scripts/dev.py) sempre sem bytecode (`
 
 O fluxo padrão de verificação é **100% offline** (Podman rootless, backend `stub` no Gateway e fixture HTTPS local de pacotes). No Windows com WSL2, rode testes em clone LF dentro do ext4 (`/tmp`), pois CRLF no NTFS quebra digests/selos `v1` e sockets UDS.
 
+## Ferramentas de engenharia do frontend
+
+- Na branch do frontend, leia também [frontend/AGENTS.md](frontend/AGENTS.md), o [change ativo](openspec/changes/frontend-guided-shell-v1/proposal.md) e a [matriz de integração](docs/frontend/FRONTEND-INTEGRATION-MATRIX.md). Use os documentos de `docs/frontend/` para rastreabilidade e confira as operações no OpenAPI vigente.
+- Use Impeccable para revisão de UX, Security Best Practices para revisar fronteiras de segurança e Playwright CLI para ensaios no navegador, quando disponíveis. Context7 e o MCP do shadcn são opcionais. O [Engineering Kit v0.3.1](docs/frontend/UDH-Engineering-Kit-v0.3.1.zip) documenta a preparação dessas ferramentas nos perfis dos agentes de engenharia. Preserve a allowlist da raiz, o catálogo de skills do produto e o fluxo OpenSpec adaptado. A revisão independente e os gates continuam obrigatórios.
+- Use [shadcn/ui AI Elements](https://ui.shadcn.com/docs/ai-elements) como referência de composição quando o change autorizar o fluxo. Adapte à variante Radix e aos contratos reais do UDH. Estados, permissões e decisões vêm do Core. Cada novo componente ou dependência segue o recorte e as versões aprovadas no OpenSpec.
+
 ## Marco atual
 
-Changes 1–10, `e2e-integration-fixes`, Fases estruturais A/B e correções Gateway/OpenCode estão integrados em `main` (Core SQLite `v1–v13`, 4 imagens OCI rootless, Change 10 concluído com exposição HTTP dos Changes 5–8 e contrato congelado OpenAPI `1.0.0` com 85 rotas/92 operações, jobs `202` e cofre local `B1.5`). O panorama operacional, evidências e próximo incremento (frontend futuro em worktree dedicada, sujeito a novo change OpenSpec aprovado) ficam em [STATE.md](STATE.md) e [MEMORY.md](MEMORY.md).
+Changes 1–10, `e2e-integration-fixes`, Fases estruturais A/B e correções Gateway/OpenCode estão integrados em `main` (Core SQLite `v1–v13`, 4 imagens OCI rootless, OpenAPI `1.0.0` com 85 rotas/92 operações, jobs `202` e cofre local `B1.5`). O Change 11 verificou a consulta guiada T1 e a emenda autorizada de inicialização do provisionamento em `feat/frontend-guided-shell-v1`; aguarda aprovação humana do Portão 2 antes de integrar. O panorama operacional e as evidências ficam em [STATE.md](STATE.md) e [MEMORY.md](MEMORY.md).
 
 ## Formato do relatório de cada tarefa
 

@@ -1,10 +1,10 @@
 {
   "change": "frontend-guided-shell-v1",
   "increment": "T1",
-  "status": "VERIFICATION_BLOCKED_BACKEND_TIMING",
-  "candidate": "cf8ef4ef7c5772f2a49edea10dd2c2c7dfa39751",
+  "status": "READY_FOR_GATE_2_APPROVAL",
+  "candidate": "f2010c226f9b1cf897c714b5d785c705227fa8da",
   "approval_commit": "35ec7f0",
-  "scope": "39 arquivos permitidos em frontend/; sem mudanças no Core, contrato, runtime ou selos",
+  "scope": "39 arquivos de frontend e emenda autorizada limitada a udh/dependencies/provision.py/tests/test_provision.py; sem alteração de contrato, política, schema, manifests, harness ou aceites selados.",
   "frontend": {
     "node": "24.22.1",
     "npm": "11.19.1",
@@ -44,241 +44,192 @@
     "structure": {
       "status": "PASS",
       "passed": 21,
-      "initial_attempt": "1 erro por timeout em test_init_schema_version_13_and_web_new_flags, GET /api/overview; repetição 21/21 sem alterações."
+      "raw_sha256": "9fde9fa429912e213c9e7112f1bf9210aeae16076a29f00b60c08a5da95e0d8f"
     },
     "openapi": {
       "status": "PASS",
       "passed": 4,
       "version": "1.0.0",
       "routes": 85,
-      "operations": 92
+      "operations": 92,
+      "raw_sha256": "0bff6039ed3a7c027a27e6168c07cdaa2248eb031edfaecb013188c43fad925b",
+      "contract_sha256": "fa5701ac73c4fe57276d45b15e4570075a2e2306c87dc0f1ca18f6c94285fea9"
     },
     "complementary": {
-      "status": "FAIL",
-      "run": 549,
-      "passed": 548,
-      "failures": 1,
+      "status": "PASS",
+      "run": 552,
+      "passed": 552,
+      "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "attempts": 2,
-      "details": "native_debian_recheck.complementary"
+      "seconds": 698.132,
+      "raw_sha256": "0f3a85fed049a53100598dab8e4d5dad49487ddb3e9341ffcef9d5b7857c8491",
+      "case_set_sha256": "ed07c12f4a717de14f6b961d07df182dd2da11ffdc138125e6478b4ce6a47a13",
+      "original_549_case_set_sha256": "d5a25fb382d05a1e318b91519b7e9c2d38781852956b8bb75d38f22e641571da",
+      "added_cases": [
+        "tests.test_provision.ProvisionProbeSchedulingTests.test_consumer_probes_overlap_and_preserve_image_identity",
+        "tests.test_provision.ProvisionProbeSchedulingTests.test_consumer_python_mismatch_is_rejected_before_session",
+        "tests.test_provision.ProvisionProbeSchedulingTests.test_probe_failure_waits_for_peer_and_never_opens_session"
+      ]
     },
     "conformance": {
-      "scripts_dev": "READY; pi e opencode PASS na segunda tentativa; primeira teve timeout de podman info em 5s.",
-      "bin_udh": "NOT_READY; pi PASS, opencode BRIDGE_START_FAILED em rodada concorrente à primeira full. Repetição isolada não iniciada porque a nova full falhou.",
-      "status": "PARTIAL"
+      "status": "READY",
+      "adapters": [
+        "pi",
+        "opencode"
+      ],
+      "policy_sha256": "d06d749702fccfa89015fdb807b15667a46e0770188b1259e210c92db7645478",
+      "entries": {
+        "conformance-script": {
+          "status": "READY",
+          "exit": 0,
+          "raw_sha256": "6655480f0720b15b3bc97963668c43d9d59168d1ac84bca20726241d0485dc79"
+        },
+        "conformance-bin": {
+          "status": "READY",
+          "exit": 0,
+          "raw_sha256": "6655480f0720b15b3bc97963668c43d9d59168d1ac84bca20726241d0485dc79"
+        }
+      }
     },
     "pocs": {
       "status": "PASS",
       "passed": 4,
-      "elapsed_seconds": 79.693
+      "raw_sha256": "2fc0f53b41d9a618bfd92212c910ee93dc3cc9a46718c758353ffb92b31c62ac"
     }
   },
   "sealed_acceptance": {
-    "status": "NOT_RUN",
-    "reason": "Coordenador não iniciou v1/v2/v5/v6 porque a suíte complementar não passou."
+    "status": "PASS",
+    "run": 50,
+    "passed": 50,
+    "unique_cases": 50,
+    "audit_calls": 714,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "infrastructure_failures": 0,
+    "temporary_removed": true,
+    "clone_removed": true,
+    "private_storage_removed": true,
+    "round": {
+      "candidate": "f2010c226f9b1cf897c714b5d785c705227fa8da",
+      "exit": 0,
+      "seconds": 279.82,
+      "log_sha256": "055961fecd24385d36f1c32d0fa0f569e5ad4cb261d6f55e222b87904715f055",
+      "unique_cases": 50
+    },
+    "seals": [
+      {
+        "seal": "v1",
+        "candidate_ref": "f2010c226f9b1cf897c714b5d785c705227fa8da",
+        "tests_run": 10,
+        "failures": [],
+        "errors": [],
+        "skipped": [],
+        "temporary_removed": true,
+        "audit_calls": 49,
+        "infrastructure_failures": 0,
+        "seconds": 16.393,
+        "raw_report_sha256": "a5fa905a46cae87797412ff04258462d1a289f6bad7b31297d1cdb9daf30d4cf"
+      },
+      {
+        "seal": "v2",
+        "candidate_ref": "f2010c226f9b1cf897c714b5d785c705227fa8da",
+        "tests_run": 11,
+        "failures": [],
+        "errors": [],
+        "skipped": [],
+        "temporary_removed": true,
+        "audit_calls": 55,
+        "infrastructure_failures": 0,
+        "seconds": 19.516,
+        "raw_report_sha256": "41a61bb33837288a3b6803f997796b93abede1ea900285a21d7ae83f7288331f"
+      },
+      {
+        "seal": "v5",
+        "candidate_ref": "f2010c226f9b1cf897c714b5d785c705227fa8da",
+        "tests_run": 13,
+        "failures": [],
+        "errors": [],
+        "skipped": [],
+        "temporary_removed": true,
+        "audit_calls": 171,
+        "infrastructure_failures": 0,
+        "seconds": 66.381,
+        "raw_report_sha256": "d9d0f55d6cfc3b20bb0ece44fa3827eb1c3be33aa591605a99d07aad43fcfadb"
+      },
+      {
+        "seal": "v6",
+        "candidate_ref": "f2010c226f9b1cf897c714b5d785c705227fa8da",
+        "tests_run": 16,
+        "failures": [],
+        "errors": [],
+        "skipped": [],
+        "temporary_removed": true,
+        "audit_calls": 439,
+        "infrastructure_failures": 0,
+        "seconds": 177.456,
+        "raw_report_sha256": "9b746a2a20750a2f1196a4f39834021490b655b7d1ad27c9a067a28bad7dfe6a"
+      }
+    ],
+    "environment": {
+      "rootless": true,
+      "driver": "vfs",
+      "graphRoot": "/tmp/udh-c11-sealed-storage-2titzcsh/graphroot",
+      "runRoot": "/run/user/1000/containers",
+      "image_digest": "sha256:c64c687cbea9300178b30c95835354e34c4e4febc4badfe27102879de0483b5e",
+      "image_id": "bf8527eb54c3680e728d5b4b383a8ba730d72dae7236fbc8dff97ed6b224a731",
+      "config_sha256": "eaaa9a0113c69584fc9aa80aa9cd1c05f06247c55475629bbdb1ebb4130efa51",
+      "preparation": "Archive local não preservou digest; imagem original obtida por digest fixado via pull anônimo autorizado. Verificação permanece offline."
+    },
+    "limitation": "Rodada aprovada rootless VFS/tmpfs. Não demonstra estabilidade do overlay padrão; tentativa anterior rejeitada permanece registrada."
   },
   "independent_review": {
-    "initial_candidate": "c4df987",
-    "initial_status": "CHANGES",
-    "findings": "Perda de foco na paginação e fixtures incompletas.",
-    "final_status": "CODE_PASS",
+    "status": "PASS",
+    "review": "R2/F-02",
+    "candidate": "f2010c226f9b1cf897c714b5d785c705227fa8da",
+    "base": "d7832f9687e81362c3c9797ab45089b85a441f60",
     "blocker": 0,
     "major": 0,
     "minor": 0,
-    "formal_gate": "PENDING_COMPLEMENTARY_CONFORMANCE_SEALED",
-    "current_recheck": {
-      "status": "CODE_PASS_FORMAL_PENDING",
-      "blocker": 0,
-      "major": 0,
-      "minor": 0,
-      "independent_structure": 21,
-      "independent_openapi": 4,
-      "registry_direct_versions_verified": 31,
+    "independent_runs": {
+      "structure": 21,
+      "openapi": 4,
+      "probe_regressions": 3
+    },
+    "audited_not_reexecuted": [
+      "complementary552",
+      "both_conformance_entries",
+      "pocs4",
+      "sealed50"
+    ],
+    "evidence_hashes": {
+      "openapi.log": "638063167116a07a0cef89578996103c167f5697a9068dd11e969083308a6be5",
+      "probe-regressions.log": "5279d1fc9a1ced44f9c96da1414ef59e4676f963fbad52e7a1a2903538819b0d",
+      "review.json": "40e3ca7ebd0c03ce5b2edfa7b06b7d9d5c1e9716e07201c9d205091c5ee94c2a",
+      "sealed-validation.json": "fe42b8e1c4590121e68e5fe1693ff998f4f58f33a5c6f8a5fe2b4468fd1c6fd1",
+      "structure.log": "995fcd8f260aae4492eba6c5896188f4a848176d6e49b470224b1fda784446c7"
+    },
+    "frontend_dependencies_prior_review": {
+      "candidate": "cf8ef4e; frontend idêntico em f2010c2",
+      "registry_direct_versions": 31,
       "npm_audit_vulnerabilities": 0,
       "evidence_kind": "Transcrições dos retornos observados, não logs brutos.",
-      "formal_gate": "Pendente de full, ambas as entradas de conformance e 50 ATs selados."
-    }
-  },
-  "verification_temporary_cleanup": "Banco do navegador, abas e temporários dos testes removidos; cópias limpas de verificação/revisão em processo de limpeza. Logs e ferramentas em /tmp são temporários.",
-  "integration": "Portão 2 não aprovado; nenhuma integração em main. Duas rodadas completas falharam no Debian nativo em 13/12/2026.",
-  "native_debian_recheck": {
-    "date": "2026-12-13",
-    "candidate": "cf8ef4ef7c5772f2a49edea10dd2c2c7dfa39751",
-    "environment": "Debian 13.7 nativo, Linux 6.12.113+deb13-amd64, Podman 5.4.2 rootless",
-    "status": "BLOCKED_COMPLEMENTARY_FAILURES",
-    "pinned_images": "As quatro referências exatas de pi, opencode, artifact e provision estão presentes; o impedimento do recheck WSL anterior não se aplica a este host.",
-    "tool_preparation": "Usuário autorizou busca local e rede. Node 24.22.1 oficial com SHA-256 conferido; npm 11.19.1; OpenSpec 2.1.1 em /tmp. npm ci com lock aprovado e --ignore-scripts, sem mudar dependências.",
-    "frontend": {
-      "node": "24.22.1",
-      "npm": "11.19.1",
-      "install": "npm ci --ignore-scripts --no-audit --no-fund",
-      "lint": "PASS",
-      "format_check": "PASS",
-      "typecheck": "PASS",
-      "tests": {
-        "files": 5,
-        "passed": 22,
-        "failed": 0
-      },
-      "build": "PASS",
-      "lock_sha256": "53681dd4a472271f4cfb644854872d835c28ac5ff6281338d78aaa9ac7cec2b4"
-    },
-    "browser": {
-      "environment": "Debian 13.7 nativo; navegador IAB; Core real com banco descartável e 12 execuções sintéticas",
-      "checks": [
-        "lista 10+2 execuções",
-        "Enter em Próxima leva foco a Execuções",
-        "Tab/Enter seleciona detalhe",
-        "temas clara/escura/sistema",
-        "tema escuro persiste após reload",
-        "reload sem fragmento mostra sessão ausente",
-        "fragmento limpo",
-        "console sem warnings/errors",
-        "fallback real lista12execuções",
-        "11arquivos estáticos conferidos por conteúdo e CSP preservada"
-      ],
-      "limitations": [
-        "rede externa não foi fisicamente desligada no navegador; recursos locais e CSP connect-src self conferidos",
-        "token sintético; dados descartáveis"
-      ],
-      "temporary_removed": true
-    },
-    "assets": {
-      "served_and_compared": 11,
-      "evidence_sha256": "2cd089ae95c4db48b0492c48196538858b3b54c598b75074015b8434dcff8184",
-      "screenshot_sha256": "875a2f41785c2f701d897561fcac92add2d86397dd7a5fbe44e4d72c0f6847a2"
-    },
-    "structure": {
-      "status": "PASS",
-      "passed": 21,
-      "initial_attempt": "1 erro por timeout em test_init_schema_version_13_and_web_new_flags, GET /api/overview; repetição 21/21 sem alterações."
-    },
-    "openapi": {
-      "status": "PASS",
-      "passed": 4
-    },
-    "conformance": {
-      "scripts_dev": "READY; pi e opencode PASS na segunda tentativa; primeira teve timeout de podman info em 5s.",
-      "bin_udh": "NOT_READY; pi PASS, opencode BRIDGE_START_FAILED em rodada concorrente à primeira full. Repetição isolada não iniciada porque a nova full falhou.",
-      "status": "PARTIAL"
-    },
-    "pocs": {
-      "status": "PASS",
-      "passed": 4,
-      "elapsed_seconds": 79.693
-    },
-    "complementary": {
-      "status": "FAIL",
-      "unique_cases": 549,
-      "modules": 55,
-      "case_set_sha256": "d5a25fb382d05a1e318b91519b7e9c2d38781852956b8bb75d38f22e641571da",
-      "attempts": [
-        {
-          "run": 549,
-          "passed": 548,
-          "failures": 1,
-          "errors": 0,
-          "skipped": 0,
-          "elapsed_seconds": 707.341,
-          "failure": "tests.test_e2e_integration_fixes.FullEndToEndPipelineTests.test_full_e2e_v13_docs_discovery_dag_preview_protected_and_export:696; PLAN_BLOCKED em vez de AWAITING_INDEPENDENT_REVIEW. Causa específica não preservada/não determinada.",
-          "raw_log_sha256": "723f892e5d4ecb97f180851941f6e1dc8a1d1374997adcb48aee6b8598a73894"
-        },
-        {
-          "run": 549,
-          "passed": 548,
-          "failures": 1,
-          "errors": 0,
-          "skipped": 0,
-          "elapsed_seconds": 702.972,
-          "failure": "tests.test_provision.ProvisionResolutionTests.test_ingestion_waits_for_last_receipt:337; inspecting.wait(10) retornou False. E2E anterior passou nesta rodada.",
-          "raw_log_sha256": "961e3efadd676cd16e9029c361d507662da794d7ba1a89283282996933f6e600"
-        }
-      ]
-    },
-    "isolated_e2e": {
-      "status": "PASS",
-      "run": 1,
-      "elapsed_seconds": 58.752,
-      "limitation": "Não prova a causa nem a estabilização da primeira falha."
-    },
-    "receipt_diagnostic": {
-      "classification": "DIAGNOSTIC_ONLY_NOT_A_GATE",
-      "method": "Tracer externo de leitura, sem editar teste, produto, limites ou executores. Primeiro diagnóstico teve erro de import da fixture; corrigido o sys.path equivalente ao discovery antes dos resultados abaixo.",
-      "results": [
-        {
-          "run": 1,
-          "diagnostic_only": true,
-          "passed": true,
-          "seconds": 11.352,
-          "events": [
-            {
-              "event": "wait_for_fixture",
-              "seconds": 9.505
-            },
-            {
-              "event": "start_finish",
-              "seconds": 9.929
-            }
-          ]
-        },
-        {
-          "run": 2,
-          "diagnostic_only": true,
-          "passed": false,
-          "seconds": 11.951,
-          "events": [
-            {
-              "event": "test_exception",
-              "line": 337,
-              "type": "AssertionError",
-              "seconds": 10.002,
-              "future_done": false
-            },
-            {
-              "event": "wait_for_fixture",
-              "seconds": 10.199
-            },
-            {
-              "event": "start_finish",
-              "seconds": 10.553
-            }
-          ]
-        }
-      ],
-      "raw_sha256": "f7ba4d2d10bd9f9aeac47b91318620832ed64e1f8649031b764c2980f2b8d2af",
-      "conclusion": "Na reprodução falha, aos 10.002s o future não havia concluído; _complete_delivery começou aos 10.199s e finish aos 10.553s. O diagnóstico confirma espera excedida por operação ainda em andamento nessa reprodução; causa do atraso e da primeira full desconhecidas.",
-      "io_pressure": "PSI de I/O elevado observado no host; correlação não prova causalidade.",
-      "phases": {
-        "raw_sha256": "cb743580317a091507efe4a6738e069b8483d947568bd9e9bba86d46c46f6efa",
-        "consumer_probe_seconds": [
-          2.958,
-          2.964
-        ],
-        "worker_verification_seconds": 2.882,
-        "delivery_started_seconds": 9.869,
-        "status": "DIAGNOSTIC_ONLY_NOT_A_GATE"
+      "evidence_hashes": {
+        "npm-audit-transcript.json": "2ac6cc21e2a082fe25b2eeeed3de60ad14623f8c3fc6be7d3dcfbd35037c7038",
+        "openapi-transcript.json": "670aca0f75192c2134e17f643653da6ad659dbb47b776f872f841cbc1acb4146",
+        "registry-summary-transcript.json": "a4700f3e3f6afd35e2d6211fc3f603095989c3b4e6731f5a89a895a63d268302",
+        "structure-transcript.json": "3c41ddd086adfe83c4d892c03e63d6d2bd4c04c2c9c084d562184b53833be667"
       }
     },
-    "sealed_acceptance": {
-      "status": "NOT_RUN",
-      "reason": "Coordenador não iniciou v1/v2/v5/v6 porque a suíte complementar não passou."
-    },
-    "independent_review": {
-      "status": "CODE_PASS_FORMAL_PENDING",
-      "blocker": 0,
-      "major": 0,
-      "minor": 0,
-      "independent_structure": 21,
-      "independent_openapi": 4,
-      "registry_direct_versions_verified": 31,
-      "npm_audit_vulnerabilities": 0,
-      "evidence_kind": "Transcrições dos retornos observados, não logs brutos.",
-      "formal_gate": "Pendente de full, ambas as entradas de conformance e 50 ATs selados."
-    },
-    "source_changes": "Nenhuma alteração em frontend, Core, contrato, runtime, testes ou selos nesta sessão.",
-    "next_step": "Correção mínima autorizada pelo usuário em 13/12/2026; emenda t1-provision-startup-fix.md. Regressões primeiro, sobrepor duas sondas consumidoras independentes, preservar validações/limites, depois novo candidato e todos os gates."
+    "limitations": [
+      "PASS selado no armazenamento VFS/tmpfs; sem alegar estabilização do overlay padrão.",
+      "Causa do primeiro PLAN_BLOCKED E2E não determinada; isolado e full posteriores passaram."
+    ],
+    "integration_approval": false
   },
+  "verification_temporary_cleanup": "Quatro clones descartáveis, armazenamento VFS/tmpfs, bancos sintéticos e temporários dos testes/selos removidos. Contêineres residuais da rodada rejeitada foram inspecionados e removidos; nenhum contêiner da sessão permanece. Ferramentas e evidências compactas/brutas em /tmp são transitórias; somente resumos/hashes vão ao Git.",
+  "integration": "Portão 2 aguarda aprovação humana explícita antes de integrar. Main permanece d7832f9687e81362c3c9797ab45089b85a441f60; nenhum merge ou push nesta sessão.",
   "historical_wsl_gates": {
     "structure": {
       "status": "PASS",
@@ -401,11 +352,225 @@
     "date": "2026-12-13",
     "user_instruction": "analise vc mesmo, já tem os dados, tem onde para, sei que o agents exige isso mas corriga vc mesmo! Eu autorizo",
     "delta": "t1-provision-startup-fix.md",
-    "status": "AUTHORIZED_NOT_IMPLEMENTED",
+    "status": "IMPLEMENTED_VERIFIED",
     "allowed_implementation_files": [
       "udh/dependencies/provision.py",
       "tests/test_provision.py"
     ],
-    "integration_approval": false
+    "integration_approval": false,
+    "spec_commit": "9897de6",
+    "candidate": "f2010c226f9b1cf897c714b5d785c705227fa8da"
+  },
+  "initial_candidate": "cf8ef4ef7c5772f2a49edea10dd2c2c7dfa39751",
+  "verification_date": "2026-12-13",
+  "merge_readiness": "PENDING_HUMAN_APPROVAL",
+  "startup_fix": {
+    "status": "PASS",
+    "candidate": "f2010c226f9b1cf897c714b5d785c705227fa8da",
+    "files": [
+      "udh/dependencies/provision.py",
+      "tests/test_provision.py"
+    ],
+    "decision": "Duas sondas consumidoras independentes em ThreadPoolExecutor(max_workers=2); resultados lidos na ordem desenvolvedor/artefato; contexto aguarda ambas inclusive em erro; sem cache ou supressão de validações.",
+    "regression_red": {
+      "run": 3,
+      "failures": 2,
+      "errors": 1,
+      "reason": "Barreira de concorrência e espera da outra sonda falharam no código serial. Incompatibilidade continuou recusada."
+    },
+    "regression_green": {
+      "run": 3,
+      "passed": 3,
+      "independent_run": 3
+    },
+    "existing_test_methods_unchanged": 27,
+    "added_test_methods": 3,
+    "receipt_original_wait_seconds": 10,
+    "receipt_five_official_runs": [
+      {
+        "run": 1,
+        "exit": 0,
+        "seconds": 11.172,
+        "raw_sha256": "dc55444f3a58e409ae3c922dd5703d80e9e9a44e5bfe4ab2533885eacbae99ff"
+      },
+      {
+        "run": 2,
+        "exit": 0,
+        "seconds": 10.321,
+        "raw_sha256": "8adce29d90c48bb3f39d76da42ab7b20daa38c092e590390fb5a479f1f65ee5e"
+      },
+      {
+        "run": 3,
+        "exit": 0,
+        "seconds": 10.45,
+        "raw_sha256": "6678f5d028daea22df3fdc8bebde19a5495064a2c1c0b73ea48f5803f25d38ba"
+      },
+      {
+        "run": 4,
+        "exit": 0,
+        "seconds": 10.757,
+        "raw_sha256": "53a61a025ac06e12b2dc0c20b8ba5fff37a9902e82f37bddd6bd1c7bb1ec7bfe"
+      },
+      {
+        "run": 5,
+        "exit": 0,
+        "seconds": 10.933,
+        "raw_sha256": "e17e0a1e365feca030f1332a8be3e15eeb591f0121c46b9b36d1034e20d96938"
+      }
+    ],
+    "module": {
+      "run": 22,
+      "passed": 22,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "seconds": 116.88,
+      "raw_sha256": "10e19604b72bda3def082b903a749ece9eede437c3acaf70051ea31b54e8bd72"
+    },
+    "frontend_unchanged_since": "cf8ef4ef7c5772f2a49edea10dd2c2c7dfa39751"
+  },
+  "pre_fix_native_attempts": {
+    "candidate": "cf8ef4ef7c5772f2a49edea10dd2c2c7dfa39751",
+    "complementary": {
+      "status": "FAIL",
+      "unique_cases": 549,
+      "modules": 55,
+      "case_set_sha256": "d5a25fb382d05a1e318b91519b7e9c2d38781852956b8bb75d38f22e641571da",
+      "attempts": [
+        {
+          "run": 549,
+          "passed": 548,
+          "failures": 1,
+          "errors": 0,
+          "skipped": 0,
+          "elapsed_seconds": 707.341,
+          "failure": "tests.test_e2e_integration_fixes.FullEndToEndPipelineTests.test_full_e2e_v13_docs_discovery_dag_preview_protected_and_export:696; PLAN_BLOCKED em vez de AWAITING_INDEPENDENT_REVIEW. Causa específica não preservada/não determinada.",
+          "raw_log_sha256": "723f892e5d4ecb97f180851941f6e1dc8a1d1374997adcb48aee6b8598a73894"
+        },
+        {
+          "run": 549,
+          "passed": 548,
+          "failures": 1,
+          "errors": 0,
+          "skipped": 0,
+          "elapsed_seconds": 702.972,
+          "failure": "tests.test_provision.ProvisionResolutionTests.test_ingestion_waits_for_last_receipt:337; inspecting.wait(10) retornou False. E2E anterior passou nesta rodada.",
+          "raw_log_sha256": "961e3efadd676cd16e9029c361d507662da794d7ba1a89283282996933f6e600"
+        }
+      ]
+    },
+    "isolated_e2e": {
+      "status": "PASS",
+      "run": 1,
+      "elapsed_seconds": 58.752,
+      "limitation": "Não prova a causa nem a estabilização da primeira falha."
+    },
+    "receipt_diagnostic": {
+      "classification": "DIAGNOSTIC_ONLY_NOT_A_GATE",
+      "method": "Tracer externo de leitura, sem editar teste, produto, limites ou executores. Primeiro diagnóstico teve erro de import da fixture; corrigido o sys.path equivalente ao discovery antes dos resultados abaixo.",
+      "results": [
+        {
+          "run": 1,
+          "diagnostic_only": true,
+          "passed": true,
+          "seconds": 11.352,
+          "events": [
+            {
+              "event": "wait_for_fixture",
+              "seconds": 9.505
+            },
+            {
+              "event": "start_finish",
+              "seconds": 9.929
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "diagnostic_only": true,
+          "passed": false,
+          "seconds": 11.951,
+          "events": [
+            {
+              "event": "test_exception",
+              "line": 337,
+              "type": "AssertionError",
+              "seconds": 10.002,
+              "future_done": false
+            },
+            {
+              "event": "wait_for_fixture",
+              "seconds": 10.199
+            },
+            {
+              "event": "start_finish",
+              "seconds": 10.553
+            }
+          ]
+        }
+      ],
+      "raw_sha256": "f7ba4d2d10bd9f9aeac47b91318620832ed64e1f8649031b764c2980f2b8d2af",
+      "conclusion": "Na reprodução falha, aos 10.002s o future não havia concluído; _complete_delivery começou aos 10.199s e finish aos 10.553s. O diagnóstico confirma espera excedida por operação ainda em andamento nessa reprodução; causa do atraso e da primeira full desconhecidas.",
+      "io_pressure": "PSI de I/O elevado observado no host; correlação não prova causalidade.",
+      "phases": {
+        "raw_sha256": "cb743580317a091507efe4a6738e069b8483d947568bd9e9bba86d46c46f6efa",
+        "consumer_probe_seconds": [
+          2.958,
+          2.964
+        ],
+        "worker_verification_seconds": 2.882,
+        "delivery_started_seconds": 9.869,
+        "status": "DIAGNOSTIC_ONLY_NOT_A_GATE"
+      }
+    },
+    "initial_environment_incidents": {
+      "structure": "1 erro por timeout em test_init_schema_version_13_and_web_new_flags, GET /api/overview; repetição 21/21 sem alterações.",
+      "conformance": {
+        "scripts_dev": "READY; pi e opencode PASS na segunda tentativa; primeira teve timeout de podman info em 5s.",
+        "bin_udh": "NOT_READY; pi PASS, opencode BRIDGE_START_FAILED em rodada concorrente à primeira full. Repetição isolada não iniciada porque a nova full falhou.",
+        "status": "PARTIAL"
+      }
+    }
+  },
+  "sealed_incident_native_overlay": {
+    "candidate": "f2010c226f9b1cf897c714b5d785c705227fa8da",
+    "status": "REJECTED_INFRASTRUCTURE",
+    "seal": "v5",
+    "tests_run": 13,
+    "passed": 11,
+    "failures": 0,
+    "errors": [
+      "test_b3_equal_concurrent_requests (test_block.BlockAcceptance.test_b3_equal_concurrent_requests)",
+      "test_m3_concurrent_migration (test_migration.MigrationAcceptance.test_m3_concurrent_migration)"
+    ],
+    "skipped": 0,
+    "audit_calls": 171,
+    "infrastructure_failures": 2,
+    "raw_sha256": "3ed54b99124f1795e5c9191ffc3913fd215695c5f9417a5ee6c56fa05cf3e03a",
+    "reason": "Duas execuções concorrentes terminaram EXIT 0, mas podman rm excedeu o prazo congelado de cleanup de 3s e removed ficou false.",
+    "v6": "NOT_RUN_IN_REJECTED_ROUND",
+    "after_run_cleanup": "Resíduos conferidos pelos mounts desta rodada e removidos; isso não altera a rejeição da rodada.",
+    "final_approach": "Nova rodada completa v1/v2/v5/v6 em graphroot VFS/tmpfs, mesma imagem por digest, mesmos executores/controles/limites."
+  },
+  "limitations": [
+    "Primeiro E2E PLAN_BLOCKED antes da correção: causa específica desconhecida; não atribuído à correção de provisionamento.",
+    "Tentativa selada overlay rejeitada por 2 erros de cleanup; rodada VFS/tmpfs aprovada não estabiliza o armazenamento padrão.",
+    "Ensaio de UI com dados/token sintéticos; rede externa não foi fisicamente desligada no navegador; estáticos locais e CSP conferidos.",
+    "UX-04, mutações pela UI, Windows/interop e demais capacidades fora de T1 continuam fora do recorte."
+  ],
+  "host_environment": {
+    "os": "Debian 13.7 nativo, Linux 6.12.113+deb13-amd64",
+    "podman": "5.4.2 rootless",
+    "complementary_conformance_pocs_storage": "overlay padrão em ext4",
+    "sealed_approved_storage": "VFS temporário em tmpfs",
+    "openspec": "2.1.1",
+    "tool_preparation": "Usuário autorizou busca local/rede; Node oficial conferido por SHA-256, dependências já aprovadas instaladas com lock e scripts desativados. Preparação da imagem selada preservou o digest original; gates offline."
+  },
+  "cleanup": {
+    "candidate_clone_removed": true,
+    "review_clones_removed": true,
+    "private_storage_removed": true,
+    "test_temporaries_removed": true,
+    "author_and_reviewer_evidence_kept_outside_clones": true
   }
 }

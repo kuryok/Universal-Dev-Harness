@@ -2,6 +2,8 @@
 
 **Status:** AUTORIZADA em 13/12/2026. Após o diagnóstico e a solicitação de escolha, o usuário determinou: “analise vc mesmo [...] corriga vc mesmo! Eu autorizo”. A autorização permite escolher e implementar a correção mínima do bloqueio fora do frontend. Não representa aprovação do Portão 2 ou integração em main.
 
+Implementação `f2010c2` verificada: três regressões, cinco execuções oficiais do recibo, módulo 22/22, full consolidada 552/552 (0 skips), demais gates e R2/F-02 PASS. Limitações ambientais e incidentes preservados no [resumo](verification-summary.json).
+
 ## Problema e evidências
 
 Duas fulls do candidato `cf8ef4e` executaram os mesmos 549 casos, com 548 PASS e uma falha distinta em cada. O E2E inicialmente bloqueado passou isoladamente e na segunda full; sua causa específica continua desconhecida. Na segunda full, `test_ingestion_waits_for_last_receipt` falhou na espera original de 10 segundos pelo início da entrega.
