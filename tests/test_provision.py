@@ -14,7 +14,7 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import uuid
 import zipfile
 
@@ -201,6 +201,90 @@ class ProvisionRuntimeTests(unittest.TestCase):
         ) as process:
             with self.assertRaisesRegex(RuntimeIsolationError, 'PROVISION_OUTPUT_LIMIT'):
                 runtime_module._provision_streams(process, io.BytesIO(), time.monotonic() + 5)
+
+
+class ProvisionProbeSchedulingTests(unittest.TestCase):
+    def runtime(self, measure):
+        runtime = Mock(spec=RuntimeManager)
+        runtime.load_manifest.return_value.image_ref = 'developer-image'
+        runtime.load_artifact_manifest.return_value.image_ref = 'artifact-image'
+        runtime.measure_consumer_python.side_effect = measure
+        return runtime
+
+    def resolve(self, runtime, mediator):
+        return provision(
+            runtime=runtime, mediator=mediator, run_id=str(uuid.uuid4()),
+            manifest=parse_requirements_text('', profile=PROFILE), profile=PROFILE,
+        )
+
+    def test_consumer_probes_overlap_and_preserve_image_identity(self):
+        entered = threading.Barrier(2)
+
+        def measure(image):
+            entered.wait(timeout=2)
+            return '3.13.5', frozenset({'json', 'os'})
+
+        runtime = self.runtime(measure)
+        mediator = Mock()
+        result = self.resolve(runtime, mediator)
+        self.assertEqual(result.consumer_images, ('developer-image', 'artifact-image'))
+        self.assertEqual(result.target_python_version, '3.13.5')
+        self.assertEqual(result.lockfile.packages, ())
+        self.assertCountEqual(
+            [call.args[0] for call in runtime.measure_consumer_python.call_args_list],
+            ['developer-image', 'artifact-image'],
+        )
+        mediator.open_session.assert_not_called()
+        runtime.run_provision.assert_not_called()
+
+    def test_probe_failure_waits_for_peer_and_never_opens_session(self):
+        for failing_image in ('developer-image', 'artifact-image'):
+            with self.subTest(image=failing_image):
+                entered = threading.Barrier(2)
+                failed = threading.Event()
+                release = threading.Event()
+                completed = set()
+                lock = threading.Lock()
+
+                def measure(image):
+                    try:
+                        entered.wait(timeout=2)
+                        if image == failing_image:
+                            failed.set()
+                            raise RuntimeIsolationError('FIXTURE_PROBE_FAILED')
+                        if not release.wait(2):
+                            raise AssertionError('O teste não liberou a outra sonda.')
+                        return '3.13.5', frozenset({'json', 'os'})
+                    finally:
+                        with lock:
+                            completed.add(image)
+
+                runtime = self.runtime(measure)
+                mediator = Mock()
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    result = executor.submit(self.resolve, runtime, mediator)
+                    try:
+                        self.assertTrue(failed.wait(2))
+                        self.assertFalse(result.done())
+                    finally:
+                        release.set()
+                    with self.assertRaisesRegex(RuntimeIsolationError, 'FIXTURE_PROBE_FAILED'):
+                        result.result(timeout=2)
+                self.assertEqual(completed, {'developer-image', 'artifact-image'})
+                mediator.open_session.assert_not_called()
+                runtime.run_provision.assert_not_called()
+
+    def test_consumer_python_mismatch_is_rejected_before_session(self):
+        def measure(image):
+            return ('3.13.5' if image == 'developer-image' else '3.12.0'), frozenset({'os'})
+
+        runtime = self.runtime(measure)
+        mediator = Mock()
+        with self.assertRaisesRegex(ProvisionError, 'PROVISION_TARGET_PYTHON_MISMATCH'):
+            self.resolve(runtime, mediator)
+        self.assertEqual(runtime.measure_consumer_python.call_count, 2)
+        mediator.open_session.assert_not_called()
+        runtime.run_provision.assert_not_called()
 
 
 class ProvisionResolutionTests(unittest.TestCase):

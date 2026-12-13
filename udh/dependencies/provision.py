@@ -1,4 +1,5 @@
 """Coordena a resolução efêmera e revalida o resultado antes de publicar na CAS."""
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import dataclass
 import hashlib
@@ -242,8 +243,12 @@ def provision(*, runtime, mediator, run_id, manifest, profile, developer_adapter
         raise ProvisionError('PROVISION_TARGET_NOT_ALLOWED')
     artifact = runtime.load_artifact_manifest().image_ref
     consumer_images = developer, artifact
-    target_version, developer_stdlib = runtime.measure_consumer_python(developer)
-    artifact_version, artifact_stdlib = runtime.measure_consumer_python(artifact)
+    # Sondas independentes; o contexto aguarda ambas e suas limpezas inclusive em erro.
+    with ThreadPoolExecutor(max_workers=2) as probes:
+        developer_probe = probes.submit(runtime.measure_consumer_python, developer)
+        artifact_probe = probes.submit(runtime.measure_consumer_python, artifact)
+        target_version, developer_stdlib = developer_probe.result()
+        artifact_version, artifact_stdlib = artifact_probe.result()
     if target_version != artifact_version:
         raise ProvisionError('PROVISION_TARGET_PYTHON_MISMATCH')
     protected = {name.casefold().removesuffix('.py') for name in FORBIDDEN_SHADOW_NAMES
