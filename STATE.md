@@ -1,25 +1,26 @@
 # Estado do projeto
 
-12/12/2026. **Change 10 T1–T6 integrado em main** por fast-forward comprovado em `e654da2`, após aprovação do Portão 2 sobre `e110cda`. Candidato T6 `bbee896`, OpenAPI `1.0.0` (85 rotas / 92 operações). Estado MERGED_TO_MAIN; fechamento documental `475a404`, sem alterações de código.
+13/12/2026. **Change 11 T1 implementada; Portão 2 bloqueado por falhas na suíte complementar.** Candidato `cf8ef4e`, branch `feat/frontend-guided-shell-v1`. Nenhuma integração em main. [Evidências](openspec/changes/frontend-guided-shell-v1/verification-summary.json).
 
 Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). Requisitos: [baseline](docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) + [OpenSpec](openspec/project.md); [v2.5.1](docs/architecture/UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é derivada. [Estrutura](docs/architecture/REPO-STRUCTURE.md).
 
 ## Funciona
 
-- Core SQLite v1–v13, stdlib, 4 entrypoints e 9 subpacotes, CLI unificada e 4 imagens OCI rootless fixadas.
-- Changes 1–10 integrados em main: descoberta ao vivo, handoff Pi → OpenCode, DAG, execução/verificação/revisão/aceite, preview, aplicativos protegidos, exportação, dependências offline, docs/skills, HTTP endurecido, jobs 202 e cofre local de provedores.
-- Change 10 integrado: exposição HTTP de descoberta, snapshots, planos/contratos/DAG, revisão/aceite, aplicativos/entregas e dependências. T6 altera somente metadados do contrato e uma asserção; sem mudança no Core/runtime ou novas rotas.
+- Changes 1–10 integrados em main; base `d7832f9`. Core SQLite v1–v13, stdlib, 4 entrypoints, 9 subpacotes, 4 imagens OCI rootless e OpenAPI 1.0.0 (85 rotas / 92 operações).
+- T1 consulta saúde, execuções paginadas e detalhe pelas três leituras aprovadas, com sessão em memória e temas locais. Frontend lint, formato, tipos, 22/22 testes e build PASS em 13/12, Node 24.22.1 / npm 11.19.1.
+- Ensaio no Core real deste Debian 13.7 nativo: 12 execuções sintéticas, paginação e seleção por teclado, foco, temas, sessão ausente após reload, fragmento limpo, fallback e 11 estáticos locais/CSP conferidos; console sem avisos/erros. Rede externa não foi fisicamente desligada; token sintético. Banco e abas removidos.
 
 ## Pendente e próxima tarefa
 
-Change 10 publicado: a base local e a referência origin/main coincidiam em d7832f9 ao abrir a worktree. [Tarefas do Change 10](openspec/changes/http-api-full-backend-exposure/tasks.md).
-
-Candidato T1 cf8ef4e implementado e mantido na branch dedicada. Frontend 22/22, build e ensaio no Core real; estrutura 21/21 e OpenAPI 4/4. O Portão 2 segue pendente. A nova checagem no WSL confirmou a ausência das quatro imagens OCI pelos digests fixados. [Verificação](openspec/changes/frontend-guided-shell-v1/verification-summary.json). UX-04, terceiro agente, Memorix, Judge, instalador, Windows/interop e FE-23–FE-27 seguem pendentes.
+- As quatro imagens nos digests fixados estão presentes neste host; a falta registrada no WSL anterior não é o bloqueio atual.
+- Duas fulls executaram os mesmos 549 casos, ambas 548/549, 1 falha, 0 erros, 0 skips. Primeira: E2E retornou PLAN_BLOCKED; isolado posterior e E2E na segunda full passaram, causa inicial desconhecida. Segunda: espera de recibo em `test_ingestion_waits_for_last_receipt:337` excedida.
+- Diagnóstico externo reproduziu a espera excedida: future ainda em andamento aos 10,002s; entrega iniciou aos 10,199s e finish aos 10,553s. Não prova a causa do atraso. Sem mudanças em fontes, testes ou limites. Não repetir full sem nova abordagem.
+- Usuário autorizou corrigir o bloqueio em 13/12. [Emenda T1](openspec/changes/frontend-guided-shell-v1/t1-provision-startup-fix.md): sobrepor as duas sondas consumidoras independentes (cerca de 3s cada), aguardando ambas e preservando validações/limites. Próximo: regressões primeiro e implementação restrita a provision.py/test_provision.py; depois todos os gates e R2 formal antes do Portão 2.
 
 ## Verificação
 
-- T6: estrutura 21/21, OpenAPI 4/4, complementares 549/549 (0 skips; mesmos casos do discovery), ambas as entradas de conformance READY, POCs 4/4, selados 50/50 únicos (714 chamadas, zero infra na rodada aprovada, temporários e clone removidos), R2/F-02 PASS (0/0/0 T6; sem BLOCKER/MAJOR consolidado). [Resumo e hashes](openspec/changes/http-api-full-backend-exposure/verification-summary.json).
-- Incidentes T6 preservados: primeira full 548/549 (espera de recibo); primeiras tentativas v1/v5 rejeitadas por infraestrutura/auditoria, sem registros específicos disponíveis. Isolado/full nova e selos posteriores passaram sem alterar fontes/testes/limites; causas desconhecidas, sem alegar estabilização.
-- Incidentes T5 e dívidas MINOR T2/T3 preservados no resumo. Debian 13 nativo offline, Podman rootless; Node 22.23.3/OpenSpec 2.1.1 locais. Usar cópia limpa, estrutura antes do marcador oom, zero bytecode. Diretórios injetados preservados; emenda OCI T4 intacta.
+- Sessão 13/12: estrutura 21/21 após timeout inicial de overview; OpenAPI 4/4; scripts/dev conformance READY após timeout inicial de Podman; POCs 4/4. Entrada bin/udh falhou OpenCode BRIDGE_START_FAILED durante a primeira full; repetição isolada pendente. Selados não iniciados porque full não passou.
+- R2 independente: código sem achados (0/0/0), estrutura 21/21 e OpenAPI 4/4 em cópia limpa; 31 versões diretas confirmadas no registry e npm audit com 0 vulnerabilidades. Parecer formal pendente.
+- Histórico Change 10 e incidentes anteriores preservados no [resumo T6](openspec/changes/http-api-full-backend-exposure/verification-summary.json). Não alegar estabilização.
 
-O [Engineering Kit v0.3.1](docs/frontend/UDH-Engineering-Kit-v0.3.1.zip) está versionado na branch do Change 11 como referência.
+O [Kit v0.3.1](docs/frontend/UDH-Engineering-Kit-v0.3.1.zip) permanece como referência. Ferramentas opcionais de engenharia não foram instaladas nesta T1. Usuário autorizou busca local e rede para preparar Node/OpenSpec e dependências já aprovadas; ferramentas e evidências em `/tmp` são temporárias.

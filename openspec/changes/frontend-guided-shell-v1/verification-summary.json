@@ -1,15 +1,14 @@
 {
   "change": "frontend-guided-shell-v1",
   "increment": "T1",
-  "status": "IMPLEMENTED_VERIFICATION_BLOCKED",
+  "status": "VERIFICATION_BLOCKED_BACKEND_TIMING",
   "candidate": "cf8ef4ef7c5772f2a49edea10dd2c2c7dfa39751",
   "approval_commit": "35ec7f0",
   "scope": "39 arquivos permitidos em frontend/; sem mudanças no Core, contrato, runtime ou selos",
   "frontend": {
-    "status": "PASS",
     "node": "24.22.1",
-    "npm": "12.0.2",
-    "install": "npm ci --offline --ignore-scripts --no-audit --no-fund",
+    "npm": "11.19.1",
+    "install": "npm ci --ignore-scripts --no-audit --no-fund",
     "lint": "PASS",
     "format_check": "PASS",
     "typecheck": "PASS",
@@ -22,23 +21,265 @@
     "lock_sha256": "53681dd4a472271f4cfb644854872d835c28ac5ff6281338d78aaa9ac7cec2b4"
   },
   "browser": {
-    "status": "PASS_WITH_LIMITATIONS",
-    "environment": "Core real em Debian 13/WSL2 com banco descartável; navegador do host Windows; dados sintéticos",
-    "checked": [
-      "saúde do ambiente e 12 execuções reais em duas páginas",
-      "paginação por Enter, foco no título e detalhe na mesma página",
-      "controles de tema claro, escuro e sistema",
-      "fragmento de sessão limpo",
-      "fallback da UI anterior sem frontend-dist",
-      "CSP existente, sem script inline e 10 recursos estáticos locais servidos",
-      "sem avisos ou erros no console durante a consulta"
+    "environment": "Debian 13.7 nativo; navegador IAB; Core real com banco descartável e 12 execuções sintéticas",
+    "checks": [
+      "lista 10+2 execuções",
+      "Enter em Próxima leva foco a Execuções",
+      "Tab/Enter seleciona detalhe",
+      "temas clara/escura/sistema",
+      "tema escuro persiste após reload",
+      "reload sem fragmento mostra sessão ausente",
+      "fragmento limpo",
+      "console sem warnings/errors",
+      "fallback real lista12execuções",
+      "11arquivos estáticos conferidos por conteúdo e CSP preservada"
     ],
     "limitations": [
-      "rede externa não foi fisicamente desligada no navegador; verificados recursos locais e connect-src 'self'",
-      "ensaio de UI usa token sintético no formato atual do Core"
-    ]
+      "rede externa não foi fisicamente desligada no navegador; recursos locais e CSP connect-src self conferidos",
+      "token sintético; dados descartáveis"
+    ],
+    "temporary_removed": true
   },
   "gates": {
+    "structure": {
+      "status": "PASS",
+      "passed": 21,
+      "initial_attempt": "1 erro por timeout em test_init_schema_version_13_and_web_new_flags, GET /api/overview; repetição 21/21 sem alterações."
+    },
+    "openapi": {
+      "status": "PASS",
+      "passed": 4,
+      "version": "1.0.0",
+      "routes": 85,
+      "operations": 92
+    },
+    "complementary": {
+      "status": "FAIL",
+      "run": 549,
+      "passed": 548,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0,
+      "attempts": 2,
+      "details": "native_debian_recheck.complementary"
+    },
+    "conformance": {
+      "scripts_dev": "READY; pi e opencode PASS na segunda tentativa; primeira teve timeout de podman info em 5s.",
+      "bin_udh": "NOT_READY; pi PASS, opencode BRIDGE_START_FAILED em rodada concorrente à primeira full. Repetição isolada não iniciada porque a nova full falhou.",
+      "status": "PARTIAL"
+    },
+    "pocs": {
+      "status": "PASS",
+      "passed": 4,
+      "elapsed_seconds": 79.693
+    }
+  },
+  "sealed_acceptance": {
+    "status": "NOT_RUN",
+    "reason": "Coordenador não iniciou v1/v2/v5/v6 porque a suíte complementar não passou."
+  },
+  "independent_review": {
+    "initial_candidate": "c4df987",
+    "initial_status": "CHANGES",
+    "findings": "Perda de foco na paginação e fixtures incompletas.",
+    "final_status": "CODE_PASS",
+    "blocker": 0,
+    "major": 0,
+    "minor": 0,
+    "formal_gate": "PENDING_COMPLEMENTARY_CONFORMANCE_SEALED",
+    "current_recheck": {
+      "status": "CODE_PASS_FORMAL_PENDING",
+      "blocker": 0,
+      "major": 0,
+      "minor": 0,
+      "independent_structure": 21,
+      "independent_openapi": 4,
+      "registry_direct_versions_verified": 31,
+      "npm_audit_vulnerabilities": 0,
+      "evidence_kind": "Transcrições dos retornos observados, não logs brutos.",
+      "formal_gate": "Pendente de full, ambas as entradas de conformance e 50 ATs selados."
+    }
+  },
+  "verification_temporary_cleanup": "Banco do navegador, abas e temporários dos testes removidos; cópias limpas de verificação/revisão em processo de limpeza. Logs e ferramentas em /tmp são temporários.",
+  "integration": "Portão 2 não aprovado; nenhuma integração em main. Duas rodadas completas falharam no Debian nativo em 13/12/2026.",
+  "native_debian_recheck": {
+    "date": "2026-12-13",
+    "candidate": "cf8ef4ef7c5772f2a49edea10dd2c2c7dfa39751",
+    "environment": "Debian 13.7 nativo, Linux 6.12.113+deb13-amd64, Podman 5.4.2 rootless",
+    "status": "BLOCKED_COMPLEMENTARY_FAILURES",
+    "pinned_images": "As quatro referências exatas de pi, opencode, artifact e provision estão presentes; o impedimento do recheck WSL anterior não se aplica a este host.",
+    "tool_preparation": "Usuário autorizou busca local e rede. Node 24.22.1 oficial com SHA-256 conferido; npm 11.19.1; OpenSpec 2.1.1 em /tmp. npm ci com lock aprovado e --ignore-scripts, sem mudar dependências.",
+    "frontend": {
+      "node": "24.22.1",
+      "npm": "11.19.1",
+      "install": "npm ci --ignore-scripts --no-audit --no-fund",
+      "lint": "PASS",
+      "format_check": "PASS",
+      "typecheck": "PASS",
+      "tests": {
+        "files": 5,
+        "passed": 22,
+        "failed": 0
+      },
+      "build": "PASS",
+      "lock_sha256": "53681dd4a472271f4cfb644854872d835c28ac5ff6281338d78aaa9ac7cec2b4"
+    },
+    "browser": {
+      "environment": "Debian 13.7 nativo; navegador IAB; Core real com banco descartável e 12 execuções sintéticas",
+      "checks": [
+        "lista 10+2 execuções",
+        "Enter em Próxima leva foco a Execuções",
+        "Tab/Enter seleciona detalhe",
+        "temas clara/escura/sistema",
+        "tema escuro persiste após reload",
+        "reload sem fragmento mostra sessão ausente",
+        "fragmento limpo",
+        "console sem warnings/errors",
+        "fallback real lista12execuções",
+        "11arquivos estáticos conferidos por conteúdo e CSP preservada"
+      ],
+      "limitations": [
+        "rede externa não foi fisicamente desligada no navegador; recursos locais e CSP connect-src self conferidos",
+        "token sintético; dados descartáveis"
+      ],
+      "temporary_removed": true
+    },
+    "assets": {
+      "served_and_compared": 11,
+      "evidence_sha256": "2cd089ae95c4db48b0492c48196538858b3b54c598b75074015b8434dcff8184",
+      "screenshot_sha256": "875a2f41785c2f701d897561fcac92add2d86397dd7a5fbe44e4d72c0f6847a2"
+    },
+    "structure": {
+      "status": "PASS",
+      "passed": 21,
+      "initial_attempt": "1 erro por timeout em test_init_schema_version_13_and_web_new_flags, GET /api/overview; repetição 21/21 sem alterações."
+    },
+    "openapi": {
+      "status": "PASS",
+      "passed": 4
+    },
+    "conformance": {
+      "scripts_dev": "READY; pi e opencode PASS na segunda tentativa; primeira teve timeout de podman info em 5s.",
+      "bin_udh": "NOT_READY; pi PASS, opencode BRIDGE_START_FAILED em rodada concorrente à primeira full. Repetição isolada não iniciada porque a nova full falhou.",
+      "status": "PARTIAL"
+    },
+    "pocs": {
+      "status": "PASS",
+      "passed": 4,
+      "elapsed_seconds": 79.693
+    },
+    "complementary": {
+      "status": "FAIL",
+      "unique_cases": 549,
+      "modules": 55,
+      "case_set_sha256": "d5a25fb382d05a1e318b91519b7e9c2d38781852956b8bb75d38f22e641571da",
+      "attempts": [
+        {
+          "run": 549,
+          "passed": 548,
+          "failures": 1,
+          "errors": 0,
+          "skipped": 0,
+          "elapsed_seconds": 707.341,
+          "failure": "tests.test_e2e_integration_fixes.FullEndToEndPipelineTests.test_full_e2e_v13_docs_discovery_dag_preview_protected_and_export:696; PLAN_BLOCKED em vez de AWAITING_INDEPENDENT_REVIEW. Causa específica não preservada/não determinada.",
+          "raw_log_sha256": "723f892e5d4ecb97f180851941f6e1dc8a1d1374997adcb48aee6b8598a73894"
+        },
+        {
+          "run": 549,
+          "passed": 548,
+          "failures": 1,
+          "errors": 0,
+          "skipped": 0,
+          "elapsed_seconds": 702.972,
+          "failure": "tests.test_provision.ProvisionResolutionTests.test_ingestion_waits_for_last_receipt:337; inspecting.wait(10) retornou False. E2E anterior passou nesta rodada.",
+          "raw_log_sha256": "961e3efadd676cd16e9029c361d507662da794d7ba1a89283282996933f6e600"
+        }
+      ]
+    },
+    "isolated_e2e": {
+      "status": "PASS",
+      "run": 1,
+      "elapsed_seconds": 58.752,
+      "limitation": "Não prova a causa nem a estabilização da primeira falha."
+    },
+    "receipt_diagnostic": {
+      "classification": "DIAGNOSTIC_ONLY_NOT_A_GATE",
+      "method": "Tracer externo de leitura, sem editar teste, produto, limites ou executores. Primeiro diagnóstico teve erro de import da fixture; corrigido o sys.path equivalente ao discovery antes dos resultados abaixo.",
+      "results": [
+        {
+          "run": 1,
+          "diagnostic_only": true,
+          "passed": true,
+          "seconds": 11.352,
+          "events": [
+            {
+              "event": "wait_for_fixture",
+              "seconds": 9.505
+            },
+            {
+              "event": "start_finish",
+              "seconds": 9.929
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "diagnostic_only": true,
+          "passed": false,
+          "seconds": 11.951,
+          "events": [
+            {
+              "event": "test_exception",
+              "line": 337,
+              "type": "AssertionError",
+              "seconds": 10.002,
+              "future_done": false
+            },
+            {
+              "event": "wait_for_fixture",
+              "seconds": 10.199
+            },
+            {
+              "event": "start_finish",
+              "seconds": 10.553
+            }
+          ]
+        }
+      ],
+      "raw_sha256": "f7ba4d2d10bd9f9aeac47b91318620832ed64e1f8649031b764c2980f2b8d2af",
+      "conclusion": "Na reprodução falha, aos 10.002s o future não havia concluído; _complete_delivery começou aos 10.199s e finish aos 10.553s. O diagnóstico confirma espera excedida por operação ainda em andamento nessa reprodução; causa do atraso e da primeira full desconhecidas.",
+      "io_pressure": "PSI de I/O elevado observado no host; correlação não prova causalidade.",
+      "phases": {
+        "raw_sha256": "cb743580317a091507efe4a6738e069b8483d947568bd9e9bba86d46c46f6efa",
+        "consumer_probe_seconds": [
+          2.958,
+          2.964
+        ],
+        "worker_verification_seconds": 2.882,
+        "delivery_started_seconds": 9.869,
+        "status": "DIAGNOSTIC_ONLY_NOT_A_GATE"
+      }
+    },
+    "sealed_acceptance": {
+      "status": "NOT_RUN",
+      "reason": "Coordenador não iniciou v1/v2/v5/v6 porque a suíte complementar não passou."
+    },
+    "independent_review": {
+      "status": "CODE_PASS_FORMAL_PENDING",
+      "blocker": 0,
+      "major": 0,
+      "minor": 0,
+      "independent_structure": 21,
+      "independent_openapi": 4,
+      "registry_direct_versions_verified": 31,
+      "npm_audit_vulnerabilities": 0,
+      "evidence_kind": "Transcrições dos retornos observados, não logs brutos.",
+      "formal_gate": "Pendente de full, ambas as entradas de conformance e 50 ATs selados."
+    },
+    "source_changes": "Nenhuma alteração em frontend, Core, contrato, runtime, testes ou selos nesta sessão.",
+    "next_step": "Correção mínima autorizada pelo usuário em 13/12/2026; emenda t1-provision-startup-fix.md. Regressões primeiro, sobrepor duas sondas consumidoras independentes, preservar validações/limites, depois novo candidato e todos os gates."
+  },
+  "historical_wsl_gates": {
     "structure": {
       "status": "PASS",
       "passed": 21,
@@ -77,26 +318,7 @@
       "raw_sha256": "156c90901ba24888ba116450378ca6f4fed157ffb26d71cc2b72c475de580fd0"
     }
   },
-  "sealed_acceptance": {
-    "status": "BLOCKED",
-    "v1": "Executor rejeitou a auditoria por falha de infraestrutura; a causa específica não foi preservada.",
-    "v2": "Iniciado e interrompido após a falha de infraestrutura v1, sem relatório conclusivo.",
-    "v5": "Não executado nesta rodada bloqueada.",
-    "v6": "Não executado nesta rodada bloqueada."
-  },
-  "independent_review": {
-    "initial_candidate": "c4df987",
-    "initial_status": "CHANGES",
-    "findings": "Perda de foco na paginação e fixtures incompletas.",
-    "final_status": "CODE_PASS",
-    "blocker": 0,
-    "major": 0,
-    "minor": 0,
-    "formal_gate": "PENDING_ENVIRONMENT"
-  },
-  "verification_temporary_cleanup": "Clones e banco sintético removidos. Contêiner residual da interrupção removido após conferir os próprios mounts.",
-  "integration": "Portão 2 pendente. Nenhuma integração em main.",
-  "local_environment_recheck": {
+  "historical_wsl_recheck": {
     "environment": "Debian 13.7 no WSL2, kernel 6.6.87.2-microsoft-standard-WSL2, Podman rootless",
     "candidate": "cf8ef4ef7c5772f2a49edea10dd2c2c7dfa39751",
     "status": "BLOCKED_PINNED_OCI_MISSING",
@@ -149,5 +371,41 @@
       "reason": "Pré-requisitos dos gates formais não recuperados; falhas da rodada anterior continuam registradas."
     },
     "needed": "Arquivos OCI exportados do host que possui os quatro digests exatos, ou acesso a esse host para rodar a verificação localmente."
+  },
+  "historical_browser": {
+    "status": "PASS_WITH_LIMITATIONS",
+    "environment": "Core real em Debian 13/WSL2 com banco descartável; navegador do host Windows; dados sintéticos",
+    "checked": [
+      "saúde do ambiente e 12 execuções reais em duas páginas",
+      "paginação por Enter, foco no título e detalhe na mesma página",
+      "controles de tema claro, escuro e sistema",
+      "fragmento de sessão limpo",
+      "fallback da UI anterior sem frontend-dist",
+      "CSP existente, sem script inline e 10 recursos estáticos locais servidos",
+      "sem avisos ou erros no console durante a consulta"
+    ],
+    "limitations": [
+      "rede externa não foi fisicamente desligada no navegador; verificados recursos locais e connect-src 'self'",
+      "ensaio de UI usa token sintético no formato atual do Core"
+    ]
+  },
+  "historical_sealed_attempt": {
+    "status": "BLOCKED",
+    "v1": "Executor rejeitou a auditoria por falha de infraestrutura; a causa específica não foi preservada.",
+    "v2": "Iniciado e interrompido após a falha de infraestrutura v1, sem relatório conclusivo.",
+    "v5": "Não executado nesta rodada bloqueada.",
+    "v6": "Não executado nesta rodada bloqueada."
+  },
+  "historical_temporary_cleanup": "Clones e banco sintético removidos. Contêiner residual da interrupção removido após conferir os próprios mounts.",
+  "startup_fix_authorization": {
+    "date": "2026-12-13",
+    "user_instruction": "analise vc mesmo, já tem os dados, tem onde para, sei que o agents exige isso mas corriga vc mesmo! Eu autorizo",
+    "delta": "t1-provision-startup-fix.md",
+    "status": "AUTHORIZED_NOT_IMPLEMENTED",
+    "allowed_implementation_files": [
+      "udh/dependencies/provision.py",
+      "tests/test_provision.py"
+    ],
+    "integration_approval": false
   }
 }

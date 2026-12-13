@@ -5,6 +5,7 @@
 - **Base:** `main` em `d7832f9687e81362c3c9797ab45089b85a441f60`, após os Changes 9 e 10
 - **Contrato:** [OpenAPI 1.0.0](../../../contracts/udh-api.openapi.json), 85 rotas e 92 operações
 - **Incremento único:** [T1 — Interface guiada de consulta](t1-guided-read-only-shell.md)
+- **Emenda autorizada em 13/12/2026:** [inicialização do provisionamento](t1-provision-startup-fix.md), limitada à coordenação das duas sondas consumidoras e a novas regressões complementares. Exceção explícita ao recorte original sem mudanças no backend; não aprova o Portão 2.
 
 ## Por quê
 
