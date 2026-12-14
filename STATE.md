@@ -14,6 +14,6 @@ Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). Requisitos: ba
 
 ## Verificação e próximo passo
 
-Executar gates atuais e revisão independente do candidato documental, registrar resultados no [resumo de engenharia](openspec/changes/frontend-engineering-environment/verification-summary.json) e integrar/publicar por fast-forward quando aprovados. Alteração local preexistente do resumo preservada e identificada. Primeira estrutura desta sessão: timeout em overview; repetição 21/21 PASS sem mudar teste/limite.
+Executar gates atuais e revisão independente do candidato documental, registrar resultados no [resumo de engenharia](openspec/changes/frontend-engineering-environment/verification-summary.json) e integrar/publicar por fast-forward quando aprovados. Alteração local preexistente do resumo preservada e identificada. Estrutura atual 21/21 PASS. Primeira full: 552 testes, 9 falhas/5 erros/0 skips; frontend teve timeout de workers antes de executar testes. Repetição sequencial em clone tmpfs, com caminho regular do OpenSpec e ordem completa equivalente; demais causas não determinadas.
 
 Após fechamento: novo incremento frontend por OpenSpec. UX-04, FE-23–FE-27, terceiro agente no produto, Memorix, Judge, instalador e Windows/interop continuam fora do recorte. Não declarar MVP completo.

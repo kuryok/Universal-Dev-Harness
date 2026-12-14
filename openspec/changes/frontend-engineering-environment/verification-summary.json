@@ -1,18 +1,7 @@
 {
   "change": "frontend-engineering-environment",
   "date": "2026-12-14",
-  "status": "GOVERNANCE_ALIGNMENT_IN_PROGRESS",
-  "git": {
-    "original_workspace": "/home/debian/Área de trabalho/Universal Dev Harness",
-    "original_branch": "main",
-    "main": "d7832f9687e81362c3c9797ab45089b85a441f60",
-    "frontend_worktree": "/home/debian/Área de trabalho/Universal Dev Harness-frontend",
-    "frontend_branch": "feat/frontend-engineering-environment",
-    "preserved_change11_ready_head": "83b1c9dca4fe106ca649853b34e99b1dac624911",
-    "product_code_unchanged": true,
-    "merge_performed": false,
-    "push_performed": false
-  },
+  "status": "CURRENT_VERIFICATION_FAILED_RECHECK_IN_PROGRESS",
   "authorization": "Usuário reafirmou preparação já definida no Kit v0.3.1 e worktree separada; instalação exclusivamente nos perfis pessoais, sem dependências novas no produto.",
   "profiles": {
     "codex": {
@@ -153,7 +142,30 @@
     "credentials_in_repository": false,
     "hooks_or_engine_permissions_changed": false
   },
-  "verification": {
+  "skills_visible_in_current_codex_catalog": [
+    "impeccable",
+    "security-best-practices",
+    "playwright-cli"
+  ],
+  "profile_hash_algorithm": "SHA-256 de UTF-8 de registros caminho-relativo-POSIX:SHA256(bytes), ordenados lexicograficamente pelo caminho e separados por LF, sem LF final.",
+  "preexisting_worktree_edit": {
+    "preserved": true,
+    "description": "Ao iniciar o alinhamento, git.push_performed estava false e a seção publication havia sido removida localmente. Conteúdo preservado; publicação atual será registrada separadamente após comprovação.",
+    "diff_sha256": "07ed74f775be0f133ba1aee4018362f58e7b94adacf2f3cc2b5eb1e4c59c4f06"
+  },
+  "authorization_current": "Usuário aprovou o delta, o Portão 2 do Change 11 e integração/publicação em main condicionadas aos gates e à revisão independente em 14/12/2026.",
+  "historical_preparation_git": {
+    "original_workspace": "/home/debian/Área de trabalho/Universal Dev Harness",
+    "original_branch": "main",
+    "main": "d7832f9687e81362c3c9797ab45089b85a441f60",
+    "frontend_worktree": "/home/debian/Área de trabalho/Universal Dev Harness-frontend",
+    "frontend_branch": "feat/frontend-engineering-environment",
+    "preserved_change11_ready_head": "83b1c9dca4fe106ca649853b34e99b1dac624911",
+    "product_code_unchanged": true,
+    "merge_performed": false,
+    "push_performed": false
+  },
+  "historical_preparation_verification": {
     "structure": {
       "status": "PASS",
       "passed": 21,
@@ -170,32 +182,71 @@
     },
     "product_full_conformance_pocs_seals": "NOT_RERUN_FOR_EXTERNAL_TOOL_SETUP; código do produto idêntico à entrega 83b1c9d, cujas evidências permanecem no Change 11."
   },
-  "pending_user_actions": [
-    "Recarregar os clientes para conectar os novos MCPs. As três skills já estão disponíveis no catálogo do Codex desta conversa.",
-    "Concluir o login OAuth do Context7 no cliente, sem enviar credenciais à conversa."
-  ],
-  "limits": [
-    "Configuração pessoal disponibiliza ferramentas em outros projetos também; cwd do shadcn está fixado no frontend desta worktree.",
-    "Instalação e handshake não provam que os MCPs foram carregados na conversa atual.",
-    "Esta preparação não aprova Portão 2, não integra em main e não altera a superfície do produto."
-  ],
-  "skills_visible_in_current_codex_catalog": [
-    "impeccable",
-    "security-best-practices",
-    "playwright-cli"
-  ],
-  "profile_hash_algorithm": "SHA-256 de UTF-8 de registros caminho-relativo-POSIX:SHA256(bytes), ordenados lexicograficamente pelo caminho e separados por LF, sem LF final.",
-  "review": {
+  "historical_preparation_review": {
     "kind": "DOCUMENTARY_LIMITED",
     "blocking_or_major_findings": 0,
     "formal_r2": "NOT_PERFORMED_FOR_EXTERNAL_TOOL_PREPARATION",
     "scope": "Documentos, referências públicas das skills, licenças, contagens, escopo Git e distinção entre configuração/autenticação/carregamento; nenhuma configuração pessoal ou backup foi lido pelo revisor.",
     "limitation": "Não equivale a novo R2/F-02 formal do produto nem a nova execução dos gates anteriores."
   },
-  "preexisting_worktree_edit": {
-    "preserved": true,
-    "description": "Ao iniciar o alinhamento, git.push_performed estava false e a seção publication havia sido removida localmente. Conteúdo preservado; publicação atual será registrada separadamente após comprovação.",
-    "diff_sha256": "07ed74f775be0f133ba1aee4018362f58e7b94adacf2f3cc2b5eb1e4c59c4f06"
+  "historical_pending_actions": [
+    "Recarregar os clientes para conectar os novos MCPs. As três skills já estão disponíveis no catálogo do Codex desta conversa.",
+    "Concluir o login OAuth do Context7 no cliente, sem enviar credenciais à conversa."
+  ],
+  "historical_preparation_limits": [
+    "Configuração pessoal disponibiliza ferramentas em outros projetos também; cwd do shadcn está fixado no frontend desta worktree.",
+    "Instalação e handshake não provam que os MCPs foram carregados na conversa atual.",
+    "Esta preparação não aprova Portão 2, não integra em main e não altera a superfície do produto."
+  ],
+  "current_verification": {
+    "date": "2026-12-14",
+    "source_candidate": "fc6b832",
+    "product_identical_to": "83b1c9d",
+    "initial_complementary": {
+      "status": "FAIL",
+      "run": 552,
+      "failures": 9,
+      "errors": 5,
+      "skipped": 0,
+      "seconds": 1336.955,
+      "raw_sha256": "e4b7617c34e3e94f468de356c24f6b6002cd973974a10f04061ac0ebe616cf5e",
+      "environment": "Worktree original em ext4; Podman rootless overlay padrão; testes frontend inicialmente concorrentes.",
+      "confirmed_invocation_issues": [
+        "UDH_TEST_OPENSPEC apontava symlink; fronteira confiável rejeitou o caminho. Repetição usa executável regular resolvido.",
+        "Descoberta padrão executou repo_structure após geração de oom pelas POCs. Repetição preserva todos os casos com estrutura/CLI primeiros."
+      ],
+      "other_failures": [
+        "interrupção observada com INFRA_ERROR",
+        "descoberta Pi BRIDGE_START_FAILED",
+        "conformances NOT_READY e E2Es dependentes",
+        "timeout na UI guiada",
+        "POC-01 FAIL e POC-03 sem adaptador elegível",
+        "PROVISION_TIMEOUT e espera por inspecting.wait(10)"
+      ],
+      "diagnostic_limitation": "Pressão de I/O medida próxima de 50–75%; compatível com latência, sem atribuir causa única a todas as falhas.",
+      "cleanup": "Contêineres ativos ausentes após rodada; marcador oom regular vazio criado pela rodada removido."
+    },
+    "initial_frontend": {
+      "lint": "PASS",
+      "format_check": "PASS",
+      "typecheck": "PASS",
+      "tests": "FAIL_INFRASTRUCTURE",
+      "test_count": 0,
+      "worker_errors": 5,
+      "reason": "Fork workers não responderam dentro do timeout original; sem alteração de testes ou limites.",
+      "build": "NOT_EXECUTED_AFTER_TEST_FAILURE"
+    },
+    "current_structure": {
+      "status": "PASS",
+      "passed": 21
+    },
+    "recheck": {
+      "status": "IN_PROGRESS",
+      "environment": "Clone descartável do mesmo produto em tmpfs /tmp; dependências locais copiadas sem instalação; gates em sequência."
+    }
   },
-  "authorization_current": "Usuário aprovou o delta, o Portão 2 do Change 11 e integração/publicação em main condicionadas aos gates e à revisão independente em 14/12/2026."
+  "current_pending_actions": [
+    "Concluir repetição válida dos gates e revisão independente antes de integrar/publicar."
+  ],
+  "historical_fields_notice": "Campos historical_* registram preparação de13/12/2026, não estado atual. Autorização e MCPs atuais estão nos campos correspondentes; current_verification registra todas as rodadas desta sessão."
 }

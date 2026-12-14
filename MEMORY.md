@@ -10,6 +10,6 @@
 - Kit externo/ZIP e starter são referências históricas, não instruções automaticamente herdadas. AGENTS e OpenSpec versionados são a orientação ativa. Alteração local preexistente do resumo foi preservada/identificada.
 
 ## Próximo item
-- Concluir gates atuais e revisão independente, consolidar [evidências](openspec/changes/frontend-engineering-environment/verification-summary.json), integrar main por fast-forward e publicar branches autorizadas, sem reescrever históricos.
+- Primeira full rejeitada: 552/9falhas/5erros/0skips; frontend workers timeout/0testes. Repetir sequencial em clone tmpfs, OpenSpec regular e estrutura/CLI primeiro, sem mudar casos/limites. Depois concluir revisão independente, consolidar [evidências](openspec/changes/frontend-engineering-environment/verification-summary.json), integrar main por fast-forward e publicar branches autorizadas, sem reescrever históricos.
 - Depois especificar próximo incremento frontend. T1 cobre três GETs; não aprova telas/mutações/dependências novas. UX-04/FE-23–FE-27 seguem pendentes.
 - Evidências anteriores em [Change 11](openspec/changes/frontend-guided-shell-v1/verification-summary.json): 552 complementares, POCs4, selados50/714 chamadas, R2 PASS; não atribuir à sessão atual. Limitação VFS/tmpfs preservada, sem alegar estabilidade do overlay.
