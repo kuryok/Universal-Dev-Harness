@@ -42,7 +42,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py conformance
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py pocs
 ```
 
-O fluxo é offline com Podman rootless, quatro imagens OCI fixadas, Gateway stub e fixture HTTPS local. Para zero skips no Linux, configure `TMPDIR=/tmp`, `UDH_TEST_OPENSPEC` apontando para a CLI existente e `UDH_TEST_DISCOVERY_PI=1`. A regressão dos 50 ATs únicos usa os selos congelados v1/v2/v5/v6 e exige zero falhas de infraestrutura. Nunca alterar testes ou limites para passar.
+O fluxo é offline com Podman rootless, quatro imagens OCI fixadas, Gateway stub e fixture HTTPS local. Para zero skips no Linux, configure `TMPDIR=/tmp`, `UDH_TEST_OPENSPEC` apontando para a CLI existente e `UDH_TEST_DISCOVERY_PI=1`. Na coleta consolidada, executar os módulos de estrutura/CLI antes das POCs que geram o marcador temporário `oom`, mantendo exatamente o conjunto completo de casos; registrar ordem e identidade no resumo. `UDH_TEST_OPENSPEC` deve apontar ao executável regular resolvido, sem symlinks no caminho confiável. Quando o armazenamento local apresentar latência, verificar em clone descartável do mesmo commit em `/tmp` e declarar o ambiente; isso não prova estabilidade do armazenamento original. A regressão dos 50 ATs únicos usa os selos congelados v1/v2/v5/v6 e exige zero falhas de infraestrutura. Nunca alterar testes ou limites para passar.
 
 No frontend, executar em `frontend/`: `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm run test` e `npm run build`. Testes complementares não substituem aceites protegidos nem R2/F-02. Resumos históricos permanecem nos changes correspondentes; logs pesados e credenciais não entram no Git.
 
