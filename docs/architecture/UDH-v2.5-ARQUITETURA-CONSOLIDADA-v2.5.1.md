@@ -1,5 +1,7 @@
 # Universal Dev Harness 2026 — Nota editorial derivada v2.5.1 (não normativa)
 
+> **Ponteiro editorial de engenharia (14/12/2026):** esta nota preserva o desenho derivado, não o estado de implementação. Consulte [STATE](../../STATE.md), [AGENTS](../../AGENTS.md) e o [Change 11](../../openspec/changes/frontend-guided-shell-v1/proposal.md) para frontend, gates e integração. Ferramentas pessoais sob demanda do kit não integram o catálogo ou o runtime do produto; esta atualização não altera ADRs nem o baseline.
+
 **Tipo:** material editorial de consulta, derivado da arquitetura v2.5; não é revisão normativa nem substitui o baseline.  
 **Fonte normativa:** [baseline rastreado](Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md), incluindo seção0, matrizes e proveniência.  
 **Estado:** preservado como derivado; em 23/11/2026, por delegação explícita do usuário registrada em [openspec/project.md](../../openspec/project.md), B1–B4, a Emenda ADR-018 A e o congelamento arquitetural foram formalmente ratificados no plano de desenho. Este texto não comprova implementação nem POCs (`NOT_RUN`).

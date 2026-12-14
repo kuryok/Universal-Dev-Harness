@@ -1,8 +1,11 @@
 # UDH — Mapa de Capacidades do Backend (`BACKEND-CAPABILITY-MAP.md`)
 
+> **Atualização de governança — 14/12/2026:** o [Change 11](../../openspec/changes/frontend-guided-shell-v1/proposal.md) implementou a T1: saúde do ambiente, lista paginada e detalhe de execuções, por três GETs aprovados. Stack e versões da T1 estão aprovadas no seu delta; bibliotecas e superfícies adicionais desta análise continuam propostas. Portão 2 e integração/publicação autorizados pelo usuário, condicionados aos gates atuais e à revisão independente. Estado operacional em [STATE](../../STATE.md); evidências atuais e ferramentas no [change de engenharia](../../openspec/changes/frontend-engineering-environment/proposal.md). As análises e contagens históricas abaixo não são inventário atual nem requisitos adicionais.
+
+
 > **Natureza deste documento:** Auditoria técnica rastreável do estado real do backend do Universal Dev Harness (UDH), preparada como base documental preliminar para o projeto de um frontend de IDE agêntica local-first. Este documento **não substitui** o [baseline normativo](../architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md), nem os changes aprovados sob `openspec/`, nem aprova requisitos ou decisões arquiteturais novas. *(Nota: os caminhos de módulos `udh/*.py` neste snapshot foram realinhados aos subpacotes canônicos de `udh-domain-modularization`.)*
 
-> **Reconciliação T6 (12/12/2026):** contrato vigente [OpenAPI 1.0.0](../../contracts/udh-api.openapi.json), 85 rotas / 92 operações, candidato `bbee896`, integrado em main pelo fast-forward `e654da2`, após Portão 2 aprovado em 12/12/2026. Inventários e números de linha da auditoria original abaixo são históricos; os acessos HTTP das capacidades foram reconciliados com Changes 9–10. Frontend não criado. Evidências atuais no [resumo T6](../../openspec/changes/http-api-full-backend-exposure/verification-summary.json).
+> **Reconciliação T6 (12/12/2026):** contrato vigente [OpenAPI 1.0.0](../../contracts/udh-api.openapi.json), 85 rotas / 92 operações, candidato `bbee896`, integrado em main pelo fast-forward `e654da2`, após Portão 2 aprovado em 12/12/2026. Inventários e números de linha da auditoria original abaixo são históricos; os acessos HTTP das capacidades foram reconciliados com Changes 9–10. T1 implementada no Change 11; consultar a atualização de governança acima. Evidências atuais no [resumo T6](../../openspec/changes/http-api-full-backend-exposure/verification-summary.json).
 
 ## 1. Metadados e Escopo da Auditoria
 
@@ -10,10 +13,10 @@
 |---|---|
 | **Commit de referência original** | `01e912393c306e4a5d368040b5792959acbcf1ef` (`01e9123` — `docs(change8): fechar aceite selado e revisao independente`) |
 | **Reconciliação pós-`01e9123`** | Reconciliado em `08/12/2026` contra `main` (`95e4a24`: `e2e-integration-fixes` `b5446b9`, Fases A/B `bfd6f0f`/`c8ef041`, Gateway/OpenCode `5b95425`) e Change 9 ([`core-api-hardening-jobs-and-providers`](../../openspec/changes/core-api-hardening-jobs-and-providers/proposal.md)) |
-| **Branch atual** | `main`, Change 10 integrado em `e654da2`; candidato T6 `bbee896` |
+| **Branch na reconciliação T6** | `main`, Change 10 integrado em `e654da2`; candidato T6 `bbee896` |
 | **Integração comprovada** | Change 10 em main (`e654da2`), Portão 2 aprovado em 12/12/2026 |
 | **Tags anotadas presentes** | `v0.5-change5-discover-plan-tickets`, `v0.6-change6-execution-loop-and-protected-delivery`, `v0.7-change7-provision-profile-and-external-dependencies` *(observação: não existe tag `v0.8-*` para o Change 8)* |
-| **Trabalhos locais preservados (não tocados)** | Arquivo não rastreado `security-best-practices-corrigido.zip` na raiz (mantido em custódia do Change 8) e `stash@{0}` (`On feat/change8-docs-and-authorized-skills: change8: backup local antes da sincronizacao`) |
+| **Trabalhos locais na auditoria original (registro histórico)** | Arquivo não rastreado `security-best-practices-corrigido.zip` na raiz (mantido em custódia do Change 8) e `stash@{0}` (`On feat/change8-docs-and-authorized-skills: change8: backup local antes da sincronizacao`) |
 | **Estado efetivo do Change 8** | Integrado em `main` (`01e9123`, candidato `efe6472`): `406/406` testes complementares sem skips, `doctor --conformance` `READY`, `4/4` POCs `PASS`, `50/50` ATs selados `v1–v6` `PASS` e revisão R2/F-02 `PASS` em Debian/WSL2; consulta documental sem skills validada também em Windows nativo (`openspec/changes/docs-and-authorized-skills/verification-summary.json`) |
 | **Inventário de código auditado** | `47` módulos `.py` sob `udh/` (`34.251` linhas), `4` scripts `.py` (`2.102` linhas) + `bridge.mjs` + `4` manifestos OCI sob `runtime/`, `43` arquivos sob `tests/` (`406` métodos `test_*`) |
 | **Restrição estrutural do Core** | 100% biblioteca padrão Python 3 (`stdlib`); somente arquivos `.py` sob `udh/`; autoridade exclusiva e determinística do Core sobre estados, políticas, gates e evidências |
@@ -318,7 +321,7 @@ Para manter rigor total, cada capacidade abaixo apresenta os **9 atributos obrig
 - **6. Testes e evidências:** `tests/test_ticket_plan.py` (6), `tests/test_ticket_persistence.py` (7), `tests/test_managed_ticket_runs.py` (12), `tests/test_managed_ticket_contract.py` (11), `tests/test_managed_ticket_handoff.py` (7), Change 5 `PASS`.
 - **7. Acesso atual:** HTTP em `routes_planning.py`: planos, head, snapshot, materialize, reconcile, runs de tickets, contrato e handoff-context (T3).
 - **8. Integração com frontend:** Listar planos com paginação e consultar o DAG; respeitar revisão, contrato B4.2 e aceite dos predecessores.
-- **9. Lacunas:** Visualização gráfica é frontend futuro; frontend não criado.
+- **9. Lacunas:** Visualização gráfica é frontend futuro; frontend desta linha não implica implementação da superfície completa; T1 limitada no Change 11.
 
 ### CAP-11 — Projetos, Git, Workspaces e Worktrees
 - **Classificação:** `PARTIAL` *(Git com `git_dir` externo existe para handoff F-03 em `udh/execution/handoff.py`; **NÃO** existem cadastro multi-projeto, gerenciador de worktrees paralelos, navegador de branches ou explorador de arquivos de projeto)*

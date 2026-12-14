@@ -1,6 +1,9 @@
 # UDH — Arquitetura Proposta de Frontend (`FRONTEND-ARCHITECTURE.md`)
 
-> **Status normativo:** Este documento apresenta uma **PROPOSTA ARQUITETURAL PRELIMINAR SUJEITA À APROVAÇÃO HUMANA E ESPECIFICAÇÃO EM CHANGES OPENSPEC**. Nenhuma biblioteca listada abaixo está pré-aprovada; nenhum código React/Vite foi implementado; nenhuma alteração foi feita no Core (`udh/`).
+> **Atualização de governança — 14/12/2026:** o [Change 11](../../openspec/changes/frontend-guided-shell-v1/proposal.md) implementou a T1: saúde do ambiente, lista paginada e detalhe de execuções, por três GETs aprovados. Stack e versões da T1 estão aprovadas no seu delta; bibliotecas e superfícies adicionais desta análise continuam propostas. Portão 2 e integração/publicação autorizados pelo usuário, condicionados aos gates atuais e à revisão independente. Estado operacional em [STATE](../../STATE.md); evidências atuais e ferramentas no [change de engenharia](../../openspec/changes/frontend-engineering-environment/proposal.md). As análises e contagens históricas abaixo não são inventário atual nem requisitos adicionais.
+
+
+> **Status normativo:** Este documento apresenta uma **PROPOSTA ARQUITETURAL PRELIMINAR SUJEITA À APROVAÇÃO HUMANA E ESPECIFICAÇÃO EM CHANGES OPENSPEC**. A lista abaixo é uma proposta ampla; somente o subconjunto e as versões da T1 foram aprovados no Change 11. A emenda de provisionamento desse change é explícita e limitada.
 
 ---
 

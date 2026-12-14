@@ -23,7 +23,7 @@ Somente os itens listados abaixo (além de metadados locais `.git/` e caches ign
 | [openspec/](../../openspec/) | Pasta | Governança ([project.md](../../openspec/project.md)), especificações e changes aprovados |
 | [docs/](../) | Pasta | Documentação organizada (`architecture/`, `frontend/`, `legacy/`) |
 | `bootstrap/` | Pasta | Recorte congelado de aceite ([bootstrap/slice1/](../../bootstrap/slice1/), selos `v1–v6`) |
-| `frontend/` *(reservado)* | Pasta futura | Reservada para a futura aplicação frontend `UX-04` (não criar vazia antes do change) |
+| [frontend/](../../frontend/) | Pasta | Aplicação React/TypeScript da T1 aprovada no Change 11; assets fora de `udh/`, sem implicar aceite UX-04 |
 | [contracts/](../../contracts/) | Pasta | Contratos versionados explícitos fora de `udh/` ([udh-api.openapi.json](../../contracts/udh-api.openapi.json), OpenAPI 3.1) |
 
 Qualquer arquivo solto fora dessa lista (como relatórios temporários, notas avulsas ou logs na raiz) viola o contrato estrutural.
@@ -37,6 +37,7 @@ Qualquer arquivo solto fora dessa lista (como relatórios temporários, notas av
 - **`tests/`**: suíte complementar `unittest` executada com `PYTHONDONTWRITEBYTECODE=1`.
 - **`openspec/`**: fonte normativa dos incrementos aprovados sob `openspec/changes/` e contexto em [openspec/project.md](../../openspec/project.md). Propostas encerradas preservam seus caminhos históricos sem reescrita retroativa.
 - **`docs/architecture/`**: abriga o [baseline normativo imutável](Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md), a [nota editorial v2.5.1](UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) e este contrato estrutural. Novos documentos arquiteturais devem ser criados aqui.
+- **`frontend/`**: aplicação e ferramentas de build da T1, com versões aprovadas no OpenSpec, instruções em `frontend/AGENTS.md` e distribuição estática via `--frontend-dist`; sem autoridade sobre estados do Core.
 - **`docs/frontend/`**: abriga análises, contratos e matrizes de frontend (incluindo [FRONTEND-ARCHITECTURE.md](../frontend/FRONTEND-ARCHITECTURE.md)).
 - **`docs/legacy/`**: abriga artefatos históricos e descartáveis da Slice 0 ([índice e redirecionamentos](../legacy/README.md)). Novos artefatos obsoletos devem ser arquivados aqui.
 - **`bootstrap/slice1/`**: harness e selos congelados `v1–v6` para regressão dos 50 testes de aceite selados.

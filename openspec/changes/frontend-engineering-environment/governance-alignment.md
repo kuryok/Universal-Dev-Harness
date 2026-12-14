@@ -51,14 +51,14 @@ A lista é um limite, não obrigação de reescrever todos os arquivos. Na nota 
 - GOV-03: o kit externo e o ZIP são identificados como referências; instruções vigentes vêm do repositório e do escopo aprovado. → leitura dos ponteiros e hashes dos artefatos, sem alterá-los.
 - GOV-04: autenticação por API key é aceita documentalmente; o resultado de cada consulta MCP é registrado como PASS, FAIL ou não executado com motivo, sem dados sensíveis. → retorno das ferramentas e resumo compacto.
 - GOV-05: preservar a alteração local preexistente em verification-summary.json; examinar o diff sem sobrescrever conteúdo desconhecido. Resumo final <= 32 KiB. → diff antes/depois e tamanho do arquivo.
-- GOV-06: nenhum arquivo fora da allowlist, código, lockfile, contrato, runtime, teste protegido, selo ou harness é modificado. Main e referências Git permanecem intactas. → git diff --name-only, git status e conferência dos SHAs.
+- GOV-06: nenhum arquivo fora da allowlist, código, lockfile, contrato, runtime, teste protegido, selo ou harness é modificado. Somente avanço Git autorizado, sem force; código e demais fronteiras protegidas permanecem intactos. → git diff --name-only, git status e conferência dos SHAs.
 - GOV-07: STATE <= 60 linhas/450 palavras e MEMORY <= 35 linhas/300 palavras; documentação sem links locais quebrados introduzidos. → contagem determinística e verificação dos links alterados.
 - GOV-08: executar PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py structure após cada lote documental. Antes do fechamento, executar suíte complementar, conformance, POCs e 50 ATs selados pelos comandos oficiais já estabelecidos; não modificar gates nem testes. Falhas e verificações não executadas permanecem explícitas e impedem alegação de entrega aceita. → resultados desta sessão e resumo compacto.
 - GOV-09: candidato isolado revisado em sessão/subagente limpo R2/F-02; sincronização final e commit pequeno. Aprovação humana específica de integração concedida em 14/12/2026; integrar somente se os gates e a revisão permitirem. → parecer independente sobre o candidato e Git.
 
 ## Tarefas
 
-1. Aprovar este delta e sua lista fechada, incluindo consultas externas mínimas de documentação.
+1. Aprovação concedida em 14/12/2026 para o delta ampliado, consultas mínimas, Portão 2 e integração/publicação condicionadas.
 2. Conferir alteração local preexistente; validar MCPs e consolidar fatos sem ler credenciais.
 3. Reconciliar AGENTS, orientação local, change de preparação e documentação ativa em lotes pequenos; verificar estrutura após cada lote.
 4. Verificar consistência, limites, links, escopo e gates oficiais; registrar resultados atuais separados das evidências históricas.

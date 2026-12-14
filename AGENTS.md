@@ -54,15 +54,32 @@ Execute as checagens via [scripts/dev.py](scripts/dev.py) sempre sem bytecode (`
 
 O fluxo padrão de verificação é **100% offline** (Podman rootless, backend `stub` no Gateway e fixture HTTPS local de pacotes). No Windows com WSL2, rode testes em clone LF dentro do ext4 (`/tmp`), pois CRLF no NTFS quebra digests/selos `v1` e sockets UDS.
 
-## Ferramentas de engenharia do frontend
+## Ferramentas de engenharia — uso sob demanda
 
-- Na branch do frontend, leia também [frontend/AGENTS.md](frontend/AGENTS.md), o [change ativo](openspec/changes/frontend-guided-shell-v1/proposal.md) e a [matriz de integração](docs/frontend/FRONTEND-INTEGRATION-MATRIX.md). Use os documentos de `docs/frontend/` para rastreabilidade e confira as operações no OpenAPI vigente.
-- Use Impeccable para revisão de UX, Security Best Practices para revisar fronteiras de segurança e Playwright CLI para ensaios no navegador, quando disponíveis. Context7 e o MCP do shadcn são opcionais. O [Engineering Kit v0.3.1](docs/frontend/UDH-Engineering-Kit-v0.3.1.zip) documenta a preparação dessas ferramentas nos perfis dos agentes de engenharia. Preserve a allowlist da raiz, o catálogo de skills do produto e o fluxo OpenSpec adaptado. A revisão independente e os gates continuam obrigatórios.
-- Use [shadcn/ui AI Elements](https://ui.shadcn.com/docs/ai-elements) como referência de composição quando o change autorizar o fluxo. Adapte à variante Radix e aos contratos reais do UDH. Estados, permissões e decisões vêm do Core. Cada novo componente ou dependência segue o recorte e as versões aprovadas no OpenSpec.
+Leia somente a skill e as referências necessárias à tarefa. O catálogo da sessão informa disponibilidade; AGENTS e OpenSpec definem o escopo. As ferramentas pessoais de Codex/AGY que constroem o UDH não integram o catálogo de skills do produto, não ampliam permissões e não decidem estados ou gates do Core.
+
+| Necessidade | Skill ou ferramenta | Condição de uso |
+|---|---|---|
+| Especificar escopo, arquivos e critérios | `plan-spec` + OpenSpec documental adaptado | Antes de mudança não trivial; especificar em `openspec/changes/`, sem planos paralelos nem `openspec init/update` automático |
+| Implementar incremento aprovado | `implement-verify` | Pequenos lotes com os comandos oficiais deste repositório |
+| Comportamento novo ou regressão | `write-tests` | Somente testes complementares; aceites permanecem protegidos |
+| Interface, UX, acessibilidade e composição | `impeccable` | Ao desenhar, implementar ou revisar frontend |
+| Dependências e fronteiras de confiança | `security-baseline` | Antes de dependência nova e ao cruzar fronteiras; aprovação OpenSpec continua obrigatória |
+| Revisão específica de segurança | `security-best-practices` | Fronteiras do frontend e revisão de segurança, conforme escopo autorizado |
+| Ensaio visual e funcional | `playwright-cli` | Navegador contra Core real; fixtures isoladas não comprovam integração |
+| Documentação de biblioteca por versão | Context7 MCP | Consulta mínima sob demanda, sem enviar dados privados; autenticação pessoal configurada pelo usuário |
+| Descoberta de componentes e exemplos | shadcn MCP | Stack e componente previstos no change; consulta não autoriza instalação |
+| Revisão independente R2/F-02 | `review-change` | Sessão/subagente limpo após verificação; nunca aprovar a própria implementação |
+
+Na worktree do frontend, leia também [frontend/AGENTS.md](frontend/AGENTS.md), o [change aprovado](openspec/changes/frontend-guided-shell-v1/proposal.md) e a [matriz de integração](docs/frontend/FRONTEND-INTEGRATION-MATRIX.md). Cada fluxo deve corresponder ao OpenAPI vigente; propostas de interface não criam capacidades.
+
+Use [shadcn/ui AI Elements](https://ui.shadcn.com/docs/ai-elements) como referência de composição quando pertinente e autorizado. Adapte à variante Radix e ao contrato UDH; não introduza Next.js, AI SDK ou dependências sem change aprovado. Impeccable orienta UX; shadcn fornece componentes; AI Elements fornece padrões.
+
+O [Engineering Kit v0.3.1](docs/frontend/UDH-Engineering-Kit-v0.3.1.zip), extraído externamente em `UDH/engineering-kit/`, e o starter `UDH/vite-shadcn-minimal/` são referências históricas. Seus AGENTS não governam automaticamente este clone; não substituir as instruções vigentes pelo template nem extrair o kit na raiz. Orientação operacional atual: [change de engenharia](openspec/changes/frontend-engineering-environment/proposal.md). Context7 aceita API key pessoal autorizada; nunca ler, solicitar, registrar ou commitar a chave. Consulta funcional nesta sessão não comprova configuração de outros clientes.
 
 ## Marco atual
 
-Changes 1–10, `e2e-integration-fixes`, Fases estruturais A/B e correções Gateway/OpenCode estão integrados em `main` (Core SQLite `v1–v13`, 4 imagens OCI rootless, OpenAPI `1.0.0` com 85 rotas/92 operações, jobs `202` e cofre local `B1.5`). O Change 11 verificou a consulta guiada T1 e a emenda autorizada de inicialização do provisionamento em `feat/frontend-guided-shell-v1`; aguarda aprovação humana do Portão 2 antes de integrar. O panorama operacional e as evidências ficam em [STATE.md](STATE.md) e [MEMORY.md](MEMORY.md).
+Changes 1–10, `e2e-integration-fixes`, Fases estruturais A/B e correções Gateway/OpenCode estão integrados em `main` (Core SQLite `v1–v13`, 4 imagens OCI rootless, OpenAPI `1.0.0` com 85 rotas/92 operações, jobs `202` e cofre local `B1.5`). O Change 11 verificou a consulta guiada T1 e a emenda autorizada de inicialização do provisionamento em `feat/frontend-guided-shell-v1`; recebeu aprovação humana do Portão 2 em 14/12/2026; integração/publicação autorizadas quando os gates e a revisão independente permitirem. O panorama operacional e as evidências ficam em [STATE.md](STATE.md) e [MEMORY.md](MEMORY.md).
 
 ## Formato do relatório de cada tarefa
 

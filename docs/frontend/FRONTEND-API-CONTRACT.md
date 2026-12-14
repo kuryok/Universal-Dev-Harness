@@ -1,10 +1,13 @@
 # UDH — Contrato de API do Frontend (`FRONTEND-API-CONTRACT.md`)
 
+> **Atualização de governança — 14/12/2026:** o [Change 11](../../openspec/changes/frontend-guided-shell-v1/proposal.md) implementou a T1: saúde do ambiente, lista paginada e detalhe de execuções, por três GETs aprovados. Stack e versões da T1 estão aprovadas no seu delta; bibliotecas e superfícies adicionais desta análise continuam propostas. Portão 2 e integração/publicação autorizados pelo usuário, condicionados aos gates atuais e à revisão independente. Estado operacional em [STATE](../../STATE.md); evidências atuais e ferramentas no [change de engenharia](../../openspec/changes/frontend-engineering-environment/proposal.md). As análises e contagens históricas abaixo não são inventário atual nem requisitos adicionais.
+
+
 > **Natureza deste documento:** Especificação auditada dos contratos HTTP existentes no servidor loopback do Universal Dev Harness (`udh/web/server.py`, auditoria original no commit `01e912393c306e4a5d368040b5792959acbcf1ef` e reconciliada em `08/12/2026` contra `main` `95e4a24`: `e2e-integration-fixes` `b5446b9`, Fases A/B `bfd6f0f`/`c8ef041`, Gateway/OpenCode `5b95425` e Change 9 [`core-api-hardening-jobs-and-providers`](../../openspec/changes/core-api-hardening-jobs-and-providers/proposal.md)), separada rigorosamente em **Contratos Existentes**, **Contratos Parcialmente Implementados** e **Contratos Propostos (sujeitos à aprovação humana e especificação OpenSpec)**. Nenhum endpoint novo foi implementado nesta tarefa.
 
 ---
 
-> **Contrato vigente T6:** [OpenAPI 1.0.0](../../contracts/udh-api.openapi.json), 85 rotas / 92 operações, candidato `bbee896` no Change 10 integrado em main (`e654da2`), Portão 2 aprovado e integração comprovada em 12/12/2026. Seções 1–3 preservam detalhes e achados da auditoria original; números de linha e limitações ali descritas não substituem o contrato vigente. Change 9 corrigiu start com TrustStore, doctor com db_path e leitura de run ausente, além de acrescentar jobs 202, eventos e cofre de provedores. Change 10 acrescentou promoção, evidências, descoberta, planos, apps e entregas. Frontend não criado.
+> **Contrato vigente T6:** [OpenAPI 1.0.0](../../contracts/udh-api.openapi.json), 85 rotas / 92 operações, candidato `bbee896` no Change 10 integrado em main (`e654da2`), Portão 2 aprovado e integração comprovada em 12/12/2026. Seções 1–3 preservam detalhes e achados da auditoria original; números de linha e limitações ali descritas não substituem o contrato vigente. Change 9 corrigiu start com TrustStore, doctor com db_path e leitura de run ausente, além de acrescentar jobs 202, eventos e cofre de provedores. Change 10 acrescentou promoção, evidências, descoberta, planos, apps e entregas. T1 implementada no Change 11; consultar a atualização de governança acima.
 
 ## 1. Arquitetura HTTP, Transporte, Segurança e Concorrência (Verificados em `udh/web/server.py`)
 

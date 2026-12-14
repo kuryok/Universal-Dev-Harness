@@ -1,25 +1,19 @@
 # Estado do projeto
 
-14/12/2026. **Ambiente preparado; alinhamento da governança aprovado e em execução. Context7 por API key autorizado pelo usuário; consulta funcional não confirmada.** Branch `feat/frontend-engineering-environment`, worktree irmã `Universal Dev Harness-frontend`. [Preparação e evidências](openspec/changes/frontend-engineering-environment/verification-summary.json).
+14/12/2026. **Alinhamento de governança em verificação. Portão 2 do Change 11 e integração/publicação autorizados pelo usuário, condicionados aos gates e à revisão independente.**
 
-Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). [Baseline](docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md), [OpenSpec](openspec/project.md), [estrutura](docs/architecture/REPO-STRUCTURE.md).
+Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). Requisitos: baseline e [OpenSpec](openspec/project.md); [delta aprovado](openspec/changes/frontend-engineering-environment/governance-alignment.md).
 
-## Funciona
+## Confirmado
 
-- Preparação publicada em `origin/feat/frontend-engineering-environment` no GitHub. A branch remota `feat/frontend-guided-shell-v1` tem um commit independente `9c7b67b`, divergente do candidato local; nenhuma foi sobrescrita ou integrada.
-- Workspace original em `main` (`d7832f9`), limpo. Worktree física separada para frontend, baseada em `83b1c9d`. A branch `feat/frontend-guided-shell-v1` permanece preservada nesse SHA, sem merge ou push.
-- AGENTS raiz e frontend/AGENTS.md completos e versionados na worktree. Nenhum template antigo substituiu as instruções vigentes.
-- Perfis Codex e AGY: Impeccable 4.13.8 (engine 0.1.42), Security Best Practices e Playwright CLI 0.1.26 completos, com referências/licenças. As três skills foram reconhecidas no catálogo desta conversa. Revisões e hashes no resumo; sem hooks.
-- Impeccable engine-probe PASS. Playwright abriu e fechou Firefox 162.0/revisão 1586 em headless; browser/FFmpeg somente na cache pessoal, sem pacotes do sistema.
-- MCP shadcn 4.23.1 configurado nos dois clientes, com cwd fixado no frontend desta worktree. Handshake e tools/list PASS (7 ferramentas). Configuração pessoal compartilhada entre projetos; nenhum componente foi instalado.
-- Node 24.22.1, npm 11.19.1 e OpenSpec 2.1.1 persistidos no perfil pessoal; sem openspec init/update. Configurações existentes preservadas, backups privados fora do Git, nenhuma credencial recebida ou registrada no projeto.
+- Workspace original em main `d7832f9`; trabalho na worktree irmã `Universal Dev Harness-frontend`, branch `feat/frontend-engineering-environment`. Changes 1–10 integrados; OpenAPI 1.0.0, 85 rotas/92 operações; Core SQLite v1–v13.
+- Change 11: candidato de produto `f2010c2`, entrega original `83b1c9d`; T1 implementada (overview, lista e detalhe). Evidências históricas: frontend 22/22, full 552/552, conformance READY, POCs 4/4, 50 selados/714 chamadas/0 infra em VFS/tmpfs e R2 PASS. Não são resultados atuais nem prova de estabilidade do overlay.
+- Commit remoto documental `9c7b67b` reconciliado por merge normal, preservando ambos os históricos e a evidência posterior; sem código exclusivo remoto.
+- Impeccable, Security Best Practices e Playwright CLI preparados nos perfis pessoais. Context7 por API key autorizado; busca/consulta e shadcn MCP responderam nesta sessão Codex sem leitura de credenciais. AGY não revalidado nesta sessão.
+- Kit externo e ZIP v0.3.1 permanecem referências históricas; AGENTS versionado orienta ferramentas sob demanda. Nenhuma dependência, componente, contrato, policy, runtime, harness ou teste alterado neste alinhamento.
 
-## Verificação
+## Verificação e próximo passo
 
-- Estrutura 21/21 após um timeout inicial de overview durante preparação; repetição após preflight passou, sem alterar testes ou limites. Frontend lint/formato/tipos, 22/22 testes e build PASS na worktree separada.
-- Produto, lockfile, contratos, runtime, policy, testes e selos idênticos a `83b1c9d`. Suíte completa/conformance/POCs/selados não repetidos para esta preparação externa; [evidências do Change 11](openspec/changes/frontend-guided-shell-v1/verification-summary.json) permanecem preservadas.
-- Change 11: candidato de código `f2010c2`, entrega `83b1c9d`, full 552/552, ambas conformances READY, POCs 4/4, 50 selados únicos/714 chamadas/0 infra em VFS/tmpfs e R2 PASS. Incidentes e limitações continuam registrados; não alegar estabilização do overlay padrão.
+Executar gates atuais e revisão independente do candidato documental, registrar resultados no [resumo de engenharia](openspec/changes/frontend-engineering-environment/verification-summary.json) e integrar/publicar por fast-forward quando aprovados. Alteração local preexistente do resumo preservada e identificada. Primeira estrutura desta sessão: timeout em overview; repetição 21/21 PASS sem mudar teste/limite.
 
-## Próximo passo
-
-Executar o [delta de alinhamento documental](openspec/changes/frontend-engineering-environment/governance-alignment.md) na branch `feat/frontend-engineering-environment`, depois aplicar sua lista fechada e verificar. MCPs Context7 e shadcn estão expostos nesta sessão; exposição não prova autenticação funcional. A alteração local preexistente em `verification-summary.json` foi preservada. Portão 2 autorizado; reconciliação da divergência local/remota e integração aguardam verificação; integração/publicação autorizadas em 14/12/2026, condicionadas aos gates e à revisão.
+Após fechamento: novo incremento frontend por OpenSpec. UX-04, FE-23–FE-27, terceiro agente no produto, Memorix, Judge, instalador e Windows/interop continuam fora do recorte. Não declarar MVP completo.

@@ -1,6 +1,9 @@
 # Relatório Final — Auditoria de Capacidades e Preparação da Arquitetura do Frontend (UDH)
 
-> **Escopo executado:** Exclusivamente investigação, análise, especificação preliminar e documentação sob `docs/frontend/`. Nenhum arquivo do Core (`udh/`), runtime, testes, ADRs, documentos de governança ou trabalhos locais (`security-best-practices-corrigido.zip`, `stash@{0}`) foi alterado, e nenhum commit/push/merge foi realizado.
+> **Atualização de governança — 14/12/2026:** o [Change 11](../../openspec/changes/frontend-guided-shell-v1/proposal.md) implementou a T1: saúde do ambiente, lista paginada e detalhe de execuções, por três GETs aprovados. Stack e versões da T1 estão aprovadas no seu delta; bibliotecas e superfícies adicionais desta análise continuam propostas. Portão 2 e integração/publicação autorizados pelo usuário, condicionados aos gates atuais e à revisão independente. Estado operacional em [STATE](../../STATE.md); evidências atuais e ferramentas no [change de engenharia](../../openspec/changes/frontend-engineering-environment/proposal.md). As análises e contagens históricas abaixo não são inventário atual nem requisitos adicionais.
+
+
+> **Escopo executado na auditoria original:** Exclusivamente investigação, análise, especificação preliminar e documentação sob `docs/frontend/`. Nenhum arquivo do Core (`udh/`), runtime, testes, ADRs, documentos de governança ou trabalhos locais (`security-best-practices-corrigido.zip`, `stash@{0}`) foi alterado, e nenhum commit/push/merge foi realizado.
 >
 > **Reconciliação pós-`01e9123` (`08/12/2026`, `main` `95e4a24`):** Após a auditoria original (`01e9123`), foram integrados em `main` os changes `e2e-integration-fixes` (`b5446b9`), Fases estruturais A/B (`bfd6f0f`/`c8ef041`) e correções Gateway/OpenCode (`5b95425`), resolvendo `DiscoveryFlow (< 9)`, `SmokeRunner (environment_verified)` e a contradição `B2.4` em `openspec/project.md`. O Change 9 (`core-api-hardening-jobs-and-providers`, 100% backend + `contracts/udh-api.openapi.json`) foi aberto com `Policy v2` preservada e `frontend/` reservado para Change 10+ em worktree dedicada. A Seção 10 é preservada intacta como registro histórico da verificação empírica original em `01e9123`.
 
@@ -18,7 +21,7 @@
 ## 2. Commit de Referência e Estado Efetivo do Repositório
 
 - **Commit de referência:** `01e912393c306e4a5d368040b5792959acbcf1ef` (`01e9123` — `docs(change8): fechar aceite selado e revisao independente`).
-- **Branch atual:** `feat/change8-docs-and-authorized-skills`, apontando para o mesmo commit de `main` e `origin/main` (`git branch --no-merged main` vazio).
+- **Branch na auditoria original:** `feat/change8-docs-and-authorized-skills`, apontando para o mesmo commit de `main` e `origin/main` (`git branch --no-merged main` vazio).
 - **Tags existentes:** `v0.5-change5-discover-plan-tickets`, `v0.6-change6-execution-loop-and-protected-delivery`, `v0.7-change7-provision-profile-and-external-dependencies` *(não há tag `v0.8-*` para o Change 8)*.
 - **Change 8:** Efetivamente integrado em `main` (`01e9123`, candidato `efe6472`), com evidência registrada em [verification-summary.json](../../openspec/changes/docs-and-authorized-skills/verification-summary.json) (`406/406` complementares sem skips, `doctor --conformance` `READY`, `4/4` POCs, `50/50` ATs selados `v1–v6` e R2/F-02 `PASS` em Debian/WSL2; consulta documental sem skills validada no Windows nativo).
 - **Trabalhos locais preservados (intocados):** `security-best-practices-corrigido.zip` (não rastreado na raiz) e `stash@{0}`.
