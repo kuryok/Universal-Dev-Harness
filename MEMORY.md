@@ -10,4 +10,4 @@
 - Context7 API key autorizado: busca/consulta PASS; shadcn PASS no Codex, sem ler chaves; AGY não revalidado. Kit/ZIP/starter históricos não substituem AGENTS/OpenSpec. Alteração local preexistente do resumo preservada e identificada.
 
 ## Próximo item
-- Obter R2/F-02 final; integrar/publicar conforme autorização e registrar comprovação/limpeza. Depois novo incremento frontend por OpenSpec; T1 cobre três GETs, sem autorizar novas telas/mutações/dependências. UX-04/FE-23–FE-27 seguem pendentes.
+- R2/F-02 PASS em e72716e; integrar/publicar conforme autorização e registrar comprovação/limpeza. Depois novo incremento frontend por OpenSpec; T1 cobre três GETs, sem autorizar novas telas/mutações/dependências. UX-04/FE-23–FE-27 seguem pendentes.

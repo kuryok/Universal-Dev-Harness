@@ -1,7 +1,7 @@
 {
   "change": "frontend-engineering-environment",
   "date": "2026-12-14",
-  "status": "VERIFIED_PENDING_INDEPENDENT_REVIEW",
+  "status": "VERIFIED_REVIEW_PASS_READY_FOR_AUTHORIZED_INTEGRATION",
   "authorization": "Usuário reafirmou preparação já definida no Kit v0.3.1 e worktree separada; instalação exclusivamente nos perfis pessoais, sem dependências novas no produto.",
   "profiles": {
     "codex": {
@@ -504,16 +504,43 @@
       "Causa única das falhas de I/O/conformance/PLAN_BLOCKED não comprovada; a rodada aceita não prova estabilidade estatística do overlay.",
       "AGY não revalidado nesta sessão; consultas MCP funcionais comprovadas somente no Codex.",
       "Ensaio de navegador da T1 permanece histórico; código de interface inalterado."
-    ]
+    ],
+    "cleanup_rejected_round_residue": {
+      "removed_container": "2dc8ee8155ce65447c2268f2ce660dcda9a66c836ed18d1302f0dfcc1014db25",
+      "origin": "Primeira rodada complementar rejeitada, observação instrumentada; identidade/mounts/imagem/horário conferidos antes da remoção.",
+      "stopped": true,
+      "default_storage_empty": true
+    }
   },
   "current_pending_actions": [
-    "Obter R2/F-02 do candidato documental, integrar/publicar conforme autorização e registrar fechamento."
+    "Integrar/publicar por fast-forward conforme autorização e comprovar fechamento."
   ],
   "historical_fields_notice": "Campos historical_* registram preparação de13/12/2026, não estado atual. Autorização e MCPs atuais estão nos campos correspondentes; current_verification registra todas as rodadas desta sessão.",
   "independent_review_current": {
-    "status": "PENDING",
+    "status": "PASS",
     "review": "R2/F-02",
-    "source_candidate": "0bb7763820ba099823b2cbf4f3b24f40dd15e688"
+    "candidate": "e72716ee3b5cc76eb3403ca403cc2f4d51cf4dc1",
+    "blocker": 0,
+    "major": 0,
+    "minor": 0,
+    "executed_independently": [
+      "structure21/21",
+      "diff-check",
+      "allowlist21/21",
+      "82links",
+      "STATE/MEMORY limits",
+      "JSON budget",
+      "9 source tree/blob identities",
+      "raw hashes/counts/IDs"
+    ],
+    "audited_not_rerun": [
+      "full552",
+      "frontend22/5commands",
+      "both_conformances",
+      "pocs4",
+      "sealed50/714audits"
+    ],
+    "private_configurations_or_credentials_read": false
   },
   "publication_current": {
     "remote": "origin",

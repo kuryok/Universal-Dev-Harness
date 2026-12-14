@@ -1,6 +1,6 @@
 # Estado do projeto
 
-14/12/2026. **Alinhamento verificado; R2/F-02 final e integração/publicação em fechamento. Portão 2 do Change 11 e integração já autorizados pelo usuário.**
+14/12/2026. **Alinhamento verificado e R2/F-02 PASS; integração/publicação em fechamento. Portão 2 do Change 11 e integração já autorizados pelo usuário.**
 
 Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). Requisitos no [OpenSpec](openspec/project.md); [delta aprovado](openspec/changes/frontend-engineering-environment/governance-alignment.md).
 
@@ -14,4 +14,4 @@ Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). Requisitos no 
 
 ## Próximo passo
 
-Concluir revisão independente do candidato, integrar/publicar main e branches autorizadas por fast-forward e registrar comprovação. Depois especificar o próximo incremento frontend no OpenSpec. UX-04, FE-23–FE-27, terceiro agente no produto, Memorix, Judge, instalador e Windows/interop continuam fora do recorte; não declarar MVP completo.
+Integrar/publicar main e branches autorizadas por fast-forward e registrar comprovação. Depois especificar o próximo incremento frontend no OpenSpec. UX-04, FE-23–FE-27, terceiro agente no produto, Memorix, Judge, instalador e Windows/interop continuam fora do recorte; não declarar MVP completo.

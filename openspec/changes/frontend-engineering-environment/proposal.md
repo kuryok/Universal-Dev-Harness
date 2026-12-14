@@ -1,6 +1,6 @@
 # Preparação do ambiente de engenharia do frontend
 
-Status: preparação executada em 13/12/2026; alinhamento de governança verificado em 14/12/2026, aguardando R2/F-02 e integração autorizada. O usuário aprovou também o Portão 2 do Change 11 e integração/publicação condicionadas aos gates e à revisão independente.
+Status: preparação executada em 13/12/2026; alinhamento de governança verificado em 14/12/2026, com R2/F-02 PASS, aguardando integração autorizada. O usuário aprovou também o Portão 2 do Change 11 e integração/publicação condicionadas aos gates e à revisão independente.
 
 ## Objetivo
 
