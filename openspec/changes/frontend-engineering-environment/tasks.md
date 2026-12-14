@@ -17,4 +17,4 @@
 - [x] Validar MCPs sem ler credenciais e preservar/registrar a alteração local preexistente.
 - [x] Aplicar orientação sob demanda e reconciliar documentos ativos permitidos; estrutura 21/21 PASS após os lotes.
 - [ ] Executar verificações, registrar evidências atuais e obter revisão independente do candidato.
-- [ ] Atualizar retomada e fechar em commit documental; integração permanece sujeita a aprovação específica.
+- [ ] Atualizar retomada e fechar em commit documental; integração/publicação autorizadas em 14/12/2026, condicionadas aos gates e à revisão.

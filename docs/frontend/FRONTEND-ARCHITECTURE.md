@@ -9,7 +9,7 @@
 
 ## 1. Princípios Arquiteturais Invioláveis
 
-O frontend da IDE agêntica do Universal Dev Harness (UDH) deve ser projetado como **camada de apresentação e interação sobre o Core determinístico**, obedecendo estritamente às invariantes do baseline (`ADR-001..028`, `B1.7`, `B1.8`, `B3.6`, `B3.10`, `F-01..F-06`, `UX-01..04`):
+O frontend guiado do Universal Dev Harness (UDH) deve ser projetado como **camada de apresentação e interação sobre o Core determinístico**, obedecendo estritamente às invariantes do baseline (`ADR-001..028`, `B1.7`, `B1.8`, `B3.6`, `B3.10`, `F-01..F-06`, `UX-01..04`):
 
 1. **Autoridade exclusiva do Core (`ADR-001`, Regra 1):** O frontend **nunca** decide se um run pode iniciar, concluir, entregar, aprovar dependência ou pular revisão. Botões de ação são derivados dos campos autoritativos devolvidos pelo Core (ex.: `delivery.can_deliver`, `run.state`, `policy.decision`, `expose_package_list`) e qualquer recusa do backend prevalece.
 2. **Zero duplicação de regras de negócio:** Validações no cliente limitam-se a higiene de formulário e aderência ao contrato de transporte (`Zod`). A validação real de transições, DAG, hashes, políticas e gates pertence exclusivamente ao Core.
@@ -27,7 +27,7 @@ O frontend da IDE agêntica do Universal Dev Harness (UDH) deve ser projetado co
 
 ## 2. Avaliação Crítica da Stack Proposta (Propostas Sujeitas à Aprovação Humana)
 
-Nenhuma tecnologia da lista é tratada como decisão fechada. Cada opção foi avaliada quanto a necessidade real, compatibilidade com as restrições do UDH (offline, CSP `script-src 'self'`, `style-src 'self'`, `B1.7`) e custo de manutenção/bundle.
+Somente o subconjunto e as versões da T1 foram aprovados no Change 11. As demais escolhas da lista permanecem propostas. Cada opção foi avaliada quanto a necessidade real, compatibilidade com as restrições do UDH (offline, CSP `script-src 'self'`, `style-src 'self'`, `B1.7`) e custo de manutenção/bundle.
 
 | Tecnologia | Necessidade | Compatibilidade com Restrições UDH (Offline / CSP / `B1.7`) | Custo (Bundle / Manutenção) | Recomendação (Proposta) |
 |---|---|---|---|---|
