@@ -16,5 +16,6 @@
 - [x] Delta aprovado em 14/12/2026, com extensão explícita para Portão 2, reconciliação Git e integração/publicação condicionadas aos gates e à revisão.
 - [x] Validar MCPs sem ler credenciais e preservar/registrar a alteração local preexistente.
 - [x] Aplicar orientação sob demanda e reconciliar documentos ativos permitidos; estrutura 21/21 PASS após os lotes.
-- [ ] Executar verificações, registrar evidências atuais e obter revisão independente do candidato.
+- [x] Executar gates e registrar evidências atuais, incluindo rodadas rejeitadas e perfis aceitos.
+- [ ] Obter revisão independente R2/F-02 do candidato documental.
 - [ ] Atualizar retomada e fechar em commit documental; integração/publicação autorizadas em 14/12/2026, condicionadas aos gates e à revisão.

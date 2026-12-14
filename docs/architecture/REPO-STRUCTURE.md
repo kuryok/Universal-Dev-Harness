@@ -69,4 +69,4 @@ O primeiro nível de `udh/` (ignorado `__pycache__/`) é fechado por `test_udh_t
 3. **Destinação disciplinada de documentos:** documentos de arquitetura vão para `docs/architecture/`; análises e contratos de frontend para `docs/frontend/`; registros ou protótipos obsoletos para `docs/legacy/`.
 4. **Limite de evidências no Git (`<= 32 KiB`):** resumos `verification-summary.json` e demais evidências commitadas em JSON devem permanecer `<= 32 KiB` (`32768` bytes); nunca commitar relatórios crus pesados.
 5. **Zero dependência de `make`, `pip` ou pacotes externos:** o Core, `./bin/udh`, `python3 -m udh.app` e `scripts/dev.py` operam exclusivamente com Python 3 stdlib (`>= 3.11`).
-6. **Preservação de arquivos protegidos:** `udh/__main__.py`, `udh/operator.py`, `udh/core/policy.py`, `udh/web/server.py` e `runtime/*.json` permanecem preservados fora de changes próprios aprovados.
+6. **Preservação de arquivos protegidos:** `udh/__main__.py`, `udh/operator.py`, `udh/core/policy.py`, `udh/core/domain.py`, `udh/web/server.py` e `runtime/*.json` permanecem preservados fora de changes próprios aprovados.

@@ -3,13 +3,11 @@
 14/12/2026. Ler AGENTS/STATE e conferir Git; memória não aprova requisitos.
 
 ## Confirmado
-- Worktree atual: `Universal Dev Harness-frontend`, branch `feat/frontend-engineering-environment`; original em main `d7832f9`, ainda sem integração nesta etapa.
-- Usuário aprovou [delta de governança](openspec/changes/frontend-engineering-environment/governance-alignment.md), Portão 2 do Change 11 e integração/publicação condicionadas aos gates e R2/F-02.
-- Produto preservado: `f2010c2`/entrega `83b1c9d`. Commit remoto documental `9c7b67b` reconciliado por merge normal, sem force; ambos os históricos preservados.
-- Context7 API key autorizado: busca/consulta PASS; shadcn consulta PASS nesta sessão Codex. Não ler chaves; AGY não revalidado. Skills/MCPs pessoais são usados sob demanda, fora do produto.
-- Kit externo/ZIP e starter são referências históricas, não instruções automaticamente herdadas. AGENTS e OpenSpec versionados são a orientação ativa. Alteração local preexistente do resumo foi preservada/identificada.
+- Alinhamento na branch feat/frontend-engineering-environment, worktree Universal Dev Harness-frontend; main ainda d7832f9 nesta etapa. Usuário aprovou delta, Portão 2 e integração/publicação após gates/R2.
+- Produto preservado em 83b1c9d/f2010c2; commit remoto documental 9c7b67b reconciliado sem rebase/force. Governança e referências externas distinguidas; ferramentas pessoais usadas sob demanda.
+- Gates atuais: estrutura 21/21, frontend 22/22/build, full 552/552/0 skips, ambas conformances READY, POCs 4/4, selados 50/50/714 chamadas/0 infra. [Evidências e limitações](openspec/changes/frontend-engineering-environment/verification-summary.json).
+- Full aceita: clone tmpfs, Podman padrão, CLI real com Node ao lado por links finais diretos. Selados: overlay tmpfs com imagens originais somente leitura. Rodadas rejeitadas e observador v5 corrigido preservados; sem prova de estabilidade estatística do overlay.
+- Context7 API key autorizado: busca/consulta PASS; shadcn PASS no Codex, sem ler chaves; AGY não revalidado. Kit/ZIP/starter históricos não substituem AGENTS/OpenSpec. Alteração local preexistente do resumo preservada e identificada.
 
 ## Próximo item
-- Primeira full rejeitada: 552/9falhas/5erros/0skips; frontend workers timeout/0testes. Repetir sequencial em clone tmpfs, OpenSpec regular e estrutura/CLI primeiro, sem mudar casos/limites. Depois concluir revisão independente, consolidar [evidências](openspec/changes/frontend-engineering-environment/verification-summary.json), integrar main por fast-forward e publicar branches autorizadas, sem reescrever históricos.
-- Depois especificar próximo incremento frontend. T1 cobre três GETs; não aprova telas/mutações/dependências novas. UX-04/FE-23–FE-27 seguem pendentes.
-- Evidências anteriores em [Change 11](openspec/changes/frontend-guided-shell-v1/verification-summary.json): 552 complementares, POCs4, selados50/714 chamadas, R2 PASS; não atribuir à sessão atual. Limitação VFS/tmpfs preservada, sem alegar estabilidade do overlay.
+- Obter R2/F-02 final; integrar/publicar conforme autorização e registrar comprovação/limpeza. Depois novo incremento frontend por OpenSpec; T1 cobre três GETs, sem autorizar novas telas/mutações/dependências. UX-04/FE-23–FE-27 seguem pendentes.

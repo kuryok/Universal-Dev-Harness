@@ -1,7 +1,7 @@
 {
   "change": "frontend-engineering-environment",
   "date": "2026-12-14",
-  "status": "CURRENT_VERIFICATION_FAILED_RECHECK_IN_PROGRESS",
+  "status": "VERIFIED_PENDING_INDEPENDENT_REVIEW",
   "authorization": "Usuário reafirmou preparação já definida no Kit v0.3.1 e worktree separada; instalação exclusivamente nos perfis pessoais, sem dependências novas no produto.",
   "profiles": {
     "codex": {
@@ -200,53 +200,334 @@
   ],
   "current_verification": {
     "date": "2026-12-14",
-    "source_candidate": "fc6b832",
-    "product_identical_to": "83b1c9d",
-    "initial_complementary": {
-      "status": "FAIL",
-      "run": 552,
-      "failures": 9,
-      "errors": 5,
-      "skipped": 0,
-      "seconds": 1336.955,
-      "raw_sha256": "e4b7617c34e3e94f468de356c24f6b6002cd973974a10f04061ac0ebe616cf5e",
-      "environment": "Worktree original em ext4; Podman rootless overlay padrão; testes frontend inicialmente concorrentes.",
-      "confirmed_invocation_issues": [
-        "UDH_TEST_OPENSPEC apontava symlink; fronteira confiável rejeitou o caminho. Repetição usa executável regular resolvido.",
-        "Descoberta padrão executou repo_structure após geração de oom pelas POCs. Repetição preserva todos os casos com estrutura/CLI primeiros."
-      ],
-      "other_failures": [
-        "interrupção observada com INFRA_ERROR",
-        "descoberta Pi BRIDGE_START_FAILED",
-        "conformances NOT_READY e E2Es dependentes",
-        "timeout na UI guiada",
-        "POC-01 FAIL e POC-03 sem adaptador elegível",
-        "PROVISION_TIMEOUT e espera por inspecting.wait(10)"
-      ],
-      "diagnostic_limitation": "Pressão de I/O medida próxima de 50–75%; compatível com latência, sem atribuir causa única a todas as falhas.",
-      "cleanup": "Contêineres ativos ausentes após rodada; marcador oom regular vazio criado pela rodada removido."
+    "source_candidate": "0bb7763820ba099823b2cbf4f3b24f40dd15e688",
+    "product_and_tests_unchanged": true,
+    "source_tree_binding": {
+      "udh": "75278a53aaf446091ec68f3c2c33ad9b78c44e6a",
+      "tests": "f03f6944925264f101c9edd78be926cf55217308",
+      "bootstrap": "542b088e27e561a645c8459be7a18579f0fa0957",
+      "runtime": "96d84fca4d3358c5c3a513afeab8a05dc46a243f",
+      "contracts": "850a11a084c5ee5b65f324d9b8cd90e448fede21",
+      "frontend": "48378be350e228013ed458a53868305f573e7b31",
+      "bin": "263a037ee7c7d1b0a92fe1d70723403a22e4dd10",
+      "scripts": "6890a0ab589900c6a14eb9cd903d07c54dde1251",
+      "pyproject.toml": "eb08ddd3a7d8b8329540168072e2b356825ede51"
     },
-    "initial_frontend": {
-      "lint": "PASS",
-      "format_check": "PASS",
-      "typecheck": "PASS",
-      "tests": "FAIL_INFRASTRUCTURE",
-      "test_count": 0,
-      "worker_errors": 5,
-      "reason": "Fork workers não responderam dentro do timeout original; sem alteração de testes ou limites.",
-      "build": "NOT_EXECUTED_AFTER_TEST_FAILURE"
-    },
-    "current_structure": {
+    "accepted_environment": "Debian 13 nativo; código em clone tmpfs /tmp; Podman rootless overlay PADRÃO sem wrapper na full/conformance/POCs; OpenSpec 2.1.1 real com Node 24.22.1 ao lado via links finais diretos. Selados em overlay tmpfs com image store original somente leitura e prefixo de storage auditado.",
+    "structure": {
       "status": "PASS",
-      "passed": 21
+      "passed": 21,
+      "initial_timeout_preserved": true
     },
-    "recheck": {
-      "status": "IN_PROGRESS",
-      "environment": "Clone descartável do mesmo produto em tmpfs /tmp; dependências locais copiadas sem instalação; gates em sequência."
-    }
+    "complementary": {
+      "status": "PASS",
+      "run": 552,
+      "passed": 552,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 680.122,
+      "raw_sha256": "84381498e84297c3c91841f21904efe24c0641f3966eb2d065aafd277fff28f8",
+      "case_set_sha256": "b18fd46c2f0ea6beb39e105ac6e6678ad7ecc1c4067fa37fb909768a6f44cb17",
+      "same_case_set_as_rejected_rounds": true,
+      "podman_profile": "default_storage_no_wrapper",
+      "runner_sha256": "05a0ebb91c30acb3a1d91b6b44389f0726e9531f17036379cc605f6f9d5e493d"
+    },
+    "frontend": {
+      "status": "PASS",
+      "tests": 22,
+      "files": 5,
+      "clone_commands": {
+        "lint": {
+          "exit": 0,
+          "seconds": 2.195,
+          "log_sha256": "832de577238ecec58efc78f83dd8f66647e8202684f327f1a73107d1734c556c"
+        },
+        "format:check": {
+          "exit": 0,
+          "seconds": 1.004,
+          "log_sha256": "2f9d93936517c39833c54e3f94746477b8035a938006da1ae6ee4fe158317c27"
+        },
+        "typecheck": {
+          "exit": 0,
+          "seconds": 1.718,
+          "log_sha256": "5bf585ef29eef193b0ca922b4994aa98ed65a73d4a8b1e28cd150d4563b64b99"
+        },
+        "test": {
+          "exit": 0,
+          "seconds": 1.84,
+          "log_sha256": "32f0e19fc59ac3dc278b0a9e4498683a519e1da919944f68f12057ad1cbeb1d2"
+        },
+        "build": {
+          "exit": 0,
+          "seconds": 2.205,
+          "log_sha256": "05df50bf99dcc536cdb179d703928ec6fb80ffc6a06ae6f0e1013446e92ef0b8"
+        }
+      },
+      "original_worktree_tests": 22,
+      "original_worktree_build": "PASS",
+      "original_recheck_sha256": "1a641242e42b332efabe3619213083788b812a99c8ca86b7d0c438ba530037df"
+    },
+    "conformance": {
+      "status": "READY",
+      "adapters": [
+        "pi",
+        "opencode"
+      ],
+      "entries": {
+        "conformance-script": {
+          "exit": 0,
+          "seconds": 8.809,
+          "raw_sha256": "6655480f0720b15b3bc97963668c43d9d59168d1ac84bca20726241d0485dc79"
+        },
+        "conformance-bin": {
+          "exit": 0,
+          "seconds": 9.358,
+          "raw_sha256": "6655480f0720b15b3bc97963668c43d9d59168d1ac84bca20726241d0485dc79"
+        }
+      }
+    },
+    "pocs": {
+      "status": "PASS",
+      "passed": 4,
+      "raw_sha256": "5d9ffc682b5a999e78800d0cbbd0b5f2d354aba4c7b2bc7382cbf434824091bc"
+    },
+    "sealed_acceptance": {
+      "status": "PASS",
+      "unique_cases": 50,
+      "run": 50,
+      "audit_calls": 714,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "infrastructure_failures": 0,
+      "seals": [
+        {
+          "seal": "v1",
+          "status": "PASS",
+          "run": 10,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "infrastructure_failures": 0,
+          "audit_calls": 49,
+          "temporary_removed": true,
+          "raw_sha256": "6e1fc32989197595b5520cde304ab3fd7ecd8de2d7b804efc96de9a85158492a"
+        },
+        {
+          "seal": "v2",
+          "status": "PASS",
+          "run": 11,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "infrastructure_failures": 0,
+          "audit_calls": 55,
+          "temporary_removed": true,
+          "raw_sha256": "137cd53721b9319cac8a32b871a40c256d58471955d7697ced09e6c584733950"
+        },
+        {
+          "seal": "v5",
+          "status": "PASS",
+          "run": 13,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "infrastructure_failures": 0,
+          "audit_calls": 171,
+          "temporary_removed": true,
+          "raw_sha256": "f154eccff9f932fcf24cb31c22242b48742bb59aa5a46efc907f86d81827781d"
+        },
+        {
+          "seal": "v6",
+          "status": "PASS",
+          "run": 16,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "infrastructure_failures": 0,
+          "audit_calls": 439,
+          "temporary_removed": true,
+          "raw_sha256": "44852f4c3957fe353b631076732f3100664b6635f95788683dfff1ad0a9dbd06"
+        }
+      ],
+      "temporary_removed": true,
+      "environment": {
+        "graphroot": "/tmp/udh-governance-20261214-WVd1gi/oci-overlay-ro",
+        "runroot": "/run/user/1000/udh-governance-ro-WVd1gi",
+        "readonly_image_store": "/home/debian/.local/share/containers/storage",
+        "driver": "overlay",
+        "rootless": true,
+        "offline": true,
+        "images": [
+          {
+            "ref": "localhost/udh-runtime-artifact@sha256:0eda589885348c6084ba1e3d028c77f3fd0096a2476cb5a242b70d929fe5af8f",
+            "id": "7863016b1a2ed9a97a313063c7bb2d680321f72381e15996126740d9137cee45",
+            "digests": [
+              "localhost/udh-runtime-artifact@sha256:0eda589885348c6084ba1e3d028c77f3fd0096a2476cb5a242b70d929fe5af8f",
+              "localhost/udh-runtime-artifact@sha256:9de0e3634053df134decaf6e8ccc77cb526aabce2be6c93bc497acbe4cd9fa0d"
+            ]
+          },
+          {
+            "ref": "localhost/udh-runtime@sha256:bed9a71a98bb1bf224bd5e64bde7276f914867330229624384ce91cd7e72b8a3",
+            "id": "42b08b4c50aed3837019caa0eb3e847626737a3c0d9ffa353f85c7827ca7d3b5",
+            "digests": [
+              "localhost/udh-runtime@sha256:8a034d41b8ac43fcd6733e05835a6ef23b208164b72e59090570020c6aefa8d0",
+              "localhost/udh-runtime@sha256:bed9a71a98bb1bf224bd5e64bde7276f914867330229624384ce91cd7e72b8a3"
+            ]
+          },
+          {
+            "ref": "localhost/udh-runtime-opencode@sha256:4e0b42d9125c38c1fa86cf6f80dc7e2d4f27abc53b4cb85c4e829b9f0994fe2c",
+            "id": "a197b3f40f5d2fe0720ea93bd687202abce926db935c51a41de06fd4b375a9e4",
+            "digests": [
+              "localhost/udh-runtime-opencode@sha256:4e0b42d9125c38c1fa86cf6f80dc7e2d4f27abc53b4cb85c4e829b9f0994fe2c"
+            ]
+          },
+          {
+            "ref": "localhost/udh-runtime-provision@sha256:4a15f828556346720d7ea53400c0722b855fdbbc581779a3871db9c9d08aeac5",
+            "id": "30b3909a7c7299c0cc1e436e04f75d7c3a3decfa1e991699c4d716b2971c56fa",
+            "digests": [
+              "localhost/udh-runtime-provision@sha256:4a15f828556346720d7ea53400c0722b855fdbbc581779a3871db9c9d08aeac5"
+            ]
+          },
+          {
+            "ref": "docker.io/library/alpine@sha256:c64c687cbea9300178b30c95835354e34c4e4febc4badfe27102879de0483b5e",
+            "id": "bf8527eb54c3680e728d5b4b383a8ba730d72dae7236fbc8dff97ed6b224a731",
+            "digests": [
+              "docker.io/library/alpine@sha256:afb57fa1513695776b3701b8e64304a6f5b0c438be38a3d4992b4c79e569131c",
+              "docker.io/library/alpine@sha256:c64c687cbea9300178b30c95835354e34c4e4febc4badfe27102879de0483b5e",
+              "docker.io/library/alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc"
+            ]
+          }
+        ],
+        "prefix": [
+          "/usr/bin/podman",
+          "--root",
+          "/tmp/udh-governance-20261214-WVd1gi/oci-overlay-ro",
+          "--runroot",
+          "/run/user/1000/udh-governance-ro-WVd1gi",
+          "--storage-driver",
+          "overlay",
+          "--storage-opt",
+          "additionalimagestore=/home/debian/.local/share/containers/storage"
+        ]
+      },
+      "collector_sha256": "45622865b049d10193b40c8ccf19a21e57a4b84900971e8415daa586092fe867"
+    },
+    "rejected_attempts": [
+      {
+        "status": "FAIL",
+        "run": 552,
+        "failures": 9,
+        "errors": 5,
+        "skipped": 0,
+        "seconds": 1336.955,
+        "raw_sha256": "e4b7617c34e3e94f468de356c24f6b6002cd973974a10f04061ac0ebe616cf5e",
+        "environment": "Worktree original em ext4; Podman rootless overlay padrão; testes frontend inicialmente concorrentes.",
+        "confirmed_invocation_issues": [
+          "UDH_TEST_OPENSPEC apontava symlink; fronteira confiável rejeitou o caminho. Repetição usa executável regular resolvido.",
+          "Descoberta padrão executou repo_structure após geração de oom pelas POCs. Repetição preserva todos os casos com estrutura/CLI primeiros."
+        ],
+        "other_failures": [
+          "interrupção observada com INFRA_ERROR",
+          "descoberta Pi BRIDGE_START_FAILED",
+          "conformances NOT_READY e E2Es dependentes",
+          "timeout na UI guiada",
+          "POC-01 FAIL e POC-03 sem adaptador elegível",
+          "PROVISION_TIMEOUT e espera por inspecting.wait(10)"
+        ],
+        "diagnostic_limitation": "Pressão de I/O medida próxima de 50–75%; compatível com latência, sem atribuir causa única a todas as falhas.",
+        "cleanup": "Contêineres ativos ausentes após rodada; marcador oom regular vazio criado pela rodada removido."
+      },
+      {
+        "status": "FAIL",
+        "profile": "clone tmpfs; Podman padrão; CLI regular sem Node no PATH derivado",
+        "run": 552,
+        "failures": 3,
+        "errors": 4,
+        "skipped": 0,
+        "seconds": 661.312,
+        "raw_sha256": "9e06db306beeebd4c6cd5781b58a484b5d4005ef00143affbbe6ad024bb943bc",
+        "diagnosis": "Seis ocorrências CLI_INCOMPATIBLE por PATH sem Node; POC01 conformance_ok:false. Sem alteração de testes."
+      },
+      {
+        "status": "FAIL",
+        "profile": "layout CLI correto; storage misto experimental",
+        "run": 552,
+        "failures": 1,
+        "errors": 0,
+        "skipped": 0,
+        "seconds": 459.858,
+        "raw_sha256": "a1ac2769c993513f53d21853fd8a9072d8e1e12c95937a0d532c678a86f642a9",
+        "diagnosis": "E2E retornou PLAN_BLOCKED em res1; causa não determinada. Perfil misto rejeitado para aceite da full."
+      }
+    ],
+    "diagnostics": {
+      "initial_frontend": {
+        "lint": "PASS",
+        "format_check": "PASS",
+        "typecheck": "PASS",
+        "tests": "FAIL_INFRASTRUCTURE",
+        "test_count": 0,
+        "worker_errors": 5,
+        "reason": "Fork workers não responderam dentro do timeout original; sem alteração de testes ou limites.",
+        "build": "NOT_EXECUTED_AFTER_TEST_FAILURE"
+      },
+      "cli_layout": "Atalho pessoal tinha dois links encadeados; resolver só a CLI deixou PATH sem Node. Layout de verificação com dois links finais diretos, cada qual para alvo regular, validado pela CLI real e seis testes focados.",
+      "cli_focused": {
+        "passed": 6,
+        "raw_sha256": "9ff069fce7244706617cc22afa4783bde23ff40a326623e0e8cd9496f49dd778"
+      },
+      "native_focused": {
+        "passed": 2,
+        "raw_sha256": "0f6f0394aab74249ba18055b3798348d01477bcb00a8901f893e8acdcfae125c"
+      },
+      "oci_transfer": {
+        "status": "REJECTED_NOT_USED",
+        "reason": "Podman load rejeitou incompatibilidade de digest; pins não foram alterados.",
+        "raw_sha256": "d96263c80256f154bcdb21fa4081c98b015cf02bd475f78bfe4c3eb69873059f"
+      },
+      "v5_collector": {
+        "status": "OBSERVER_ERROR_CORRECTED",
+        "at_tests_passed": 13,
+        "raw_preserved": true,
+        "raw_sha256": "f154eccff9f932fcf24cb31c22242b48742bb59aa5a46efc907f86d81827781d",
+        "initial_collector_log_sha256": "699d4778cbf34fd2d0a84edb50077a2e923155943b3b8dc2b5674c82aac7f96d",
+        "expected_events": 18,
+        "predicate": "Controlador congelado integrate_block.py: FUNCTIONAL_EXIT/OBSERVATION/ADVERSARY_CHECK; EXIT/OBSERVED_INTERRUPT; removed verdadeiro e audit não vazio.",
+        "independently_revalidated": true,
+        "infrastructure_failures_under_frozen_predicate": 0
+      }
+    },
+    "limitations": [
+      "Rodadas rejeitadas preservadas; nenhum limiar, teste, selo, policy ou configuração pessoal alterado.",
+      "Causa única das falhas de I/O/conformance/PLAN_BLOCKED não comprovada; a rodada aceita não prova estabilidade estatística do overlay.",
+      "AGY não revalidado nesta sessão; consultas MCP funcionais comprovadas somente no Codex.",
+      "Ensaio de navegador da T1 permanece histórico; código de interface inalterado."
+    ]
   },
   "current_pending_actions": [
-    "Concluir repetição válida dos gates e revisão independente antes de integrar/publicar."
+    "Obter R2/F-02 do candidato documental, integrar/publicar conforme autorização e registrar fechamento."
   ],
-  "historical_fields_notice": "Campos historical_* registram preparação de13/12/2026, não estado atual. Autorização e MCPs atuais estão nos campos correspondentes; current_verification registra todas as rodadas desta sessão."
+  "historical_fields_notice": "Campos historical_* registram preparação de13/12/2026, não estado atual. Autorização e MCPs atuais estão nos campos correspondentes; current_verification registra todas as rodadas desta sessão.",
+  "independent_review_current": {
+    "status": "PENDING",
+    "review": "R2/F-02",
+    "source_candidate": "0bb7763820ba099823b2cbf4f3b24f40dd15e688"
+  },
+  "publication_current": {
+    "remote": "origin",
+    "branch": "feat/frontend-engineering-environment",
+    "verified_published_commit": "0bb7763820ba099823b2cbf4f3b24f40dd15e688",
+    "documentation_followup": "Novos commits documentais podem estender este checkpoint comprovado, sem reescrever histórico.",
+    "credentials_or_profiles_published": false
+  },
+  "integration_current": {
+    "authorized": true,
+    "performed": false,
+    "gate_2_approved": "2026-12-14",
+    "main_before": "d7832f9687e81362c3c9797ab45089b85a441f60",
+    "remote_evidence_reconciled": "a256b5e",
+    "force_or_rebase": false
+  }
 }
