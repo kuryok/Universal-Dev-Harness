@@ -572,5 +572,18 @@
     "private_storage_removed": true,
     "test_temporaries_removed": true,
     "author_and_reviewer_evidence_kept_outside_clones": true
+  },
+  "remote_evidence_reconciliation": {
+    "date": "2026-12-14",
+    "remote_commit": "9c7b67b96d204fda6146c076c42acc71fdccfe34",
+    "remote_summary_sha256": "19399d47d876116b083defd80a0a57cba29fc89bd2cbb5abfc3d8677e0be353a",
+    "resolution": "Merge normal preserva ambos os históricos. Commit remoto contém somente evidências anteriores de cf8ef4e; não traz código exclusivo. Panorama atual preserva a verificação posterior de f2010c2/83b1c9d; evidências remotas originais permanecem consultáveis no commit remoto.",
+    "conflicts_resolved": [
+      "STATE.md",
+      "MEMORY.md",
+      "tasks.md",
+      "verification-summary.json"
+    ],
+    "code_changes_from_merge": false
   }
 }
