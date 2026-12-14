@@ -1,6 +1,6 @@
 # UDH — retomada curta
 
-Atualizado em 13/12/2026. Ler AGENTS.md/STATE.md e conferir Git. Memória não aprova requisitos nem substitui evidências.
+Atualizado em 14/12/2026. Ler AGENTS.md/STATE.md e conferir Git. Memória não aprova requisitos nem substitui evidências.
 
 ## Estado confirmado
 - Preparação publicada em `origin/feat/frontend-engineering-environment`. Remota `feat/frontend-guided-shell-v1` tem `9c7b67b` independente e diverge da local `83b1c9d`; preservar ambas, sem force/rebase automático.
@@ -12,6 +12,6 @@ Atualizado em 13/12/2026. Ler AGENTS.md/STATE.md e conferir Git. Memória não a
 - Estrutura21/21 após timeout inicial; frontend lint/formato/tipos/22testes/build PASS. Código do produto inalterado; full/conformance/POCs/selados não repetidos nesta preparação externa. Verificações anteriores e limitações VFS/tmpfs preservadas.
 
 ## Próximo passo e cuidados
-- Usuário conclui OAuth Context7 no cliente e recarrega Codex/AGY; nunca solicitar credenciais na conversa. Depois selecionar novo incremento frontend por OpenSpec.
+- Próximo item: execução do [delta de alinhamento](openspec/changes/frontend-engineering-environment/governance-alignment.md) na branch `feat/frontend-engineering-environment`; somente depois aplicar a lista fechada. Usuário autorizou API key do Context7; MCPs expostos nesta sessão, consulta funcional pendente. Nunca ler/solicitar chaves. Alteração local preexistente no resumo preservada.
 - Configurações pessoais também expõem ferramentas a outros projetos; o cwd de shadcn está preso a esta worktree. Backups privados fora do Git. Nenhuma credencial, dependência de produto, contrato, policy, schema, manifest ou selo alterado.
 - Aprovação da preparação não aprova Portão 2 ou integração de 83b1c9d em main.

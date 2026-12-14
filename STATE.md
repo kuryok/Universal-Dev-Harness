@@ -1,6 +1,6 @@
 # Estado do projeto
 
-13/12/2026. **Ambiente de engenharia do frontend preparado; Context7 aguarda OAuth do usuário e MCPs precisam de recarregamento nos clientes.** Branch `feat/frontend-engineering-environment`, worktree irmã `Universal Dev Harness-frontend`. [Preparação e evidências](openspec/changes/frontend-engineering-environment/verification-summary.json).
+14/12/2026. **Ambiente preparado; alinhamento da governança aprovado e em execução. Context7 por API key autorizado pelo usuário; consulta funcional não confirmada.** Branch `feat/frontend-engineering-environment`, worktree irmã `Universal Dev Harness-frontend`. [Preparação e evidências](openspec/changes/frontend-engineering-environment/verification-summary.json).
 
 Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). [Baseline](docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md), [OpenSpec](openspec/project.md), [estrutura](docs/architecture/REPO-STRUCTURE.md).
 
@@ -22,4 +22,4 @@ Retomada: [AGENTS.md](AGENTS.md), este estado e [MEMORY.md](MEMORY.md). [Baselin
 
 ## Próximo passo
 
-Recarregar Codex/AGY e concluir OAuth do Context7 no cliente. O endpoint oficial retornou HTTP 401 sem autenticação; consulta funcional de documentação não executada. Não enviar chaves à conversa. Depois, selecionar o próximo incremento frontend por OpenSpec. O Portão 2 do Change 11 e sua integração em main ainda exigem aprovação humana explícita; esta preparação não a substitui.
+Executar o [delta de alinhamento documental](openspec/changes/frontend-engineering-environment/governance-alignment.md) na branch `feat/frontend-engineering-environment`, depois aplicar sua lista fechada e verificar. MCPs Context7 e shadcn estão expostos nesta sessão; exposição não prova autenticação funcional. A alteração local preexistente em `verification-summary.json` foi preservada. Portão 2 autorizado; reconciliação da divergência local/remota e integração aguardam verificação; integração/publicação autorizadas em 14/12/2026, condicionadas aos gates e à revisão.

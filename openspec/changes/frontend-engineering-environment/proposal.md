@@ -21,3 +21,7 @@ Somente esta pasta OpenSpec, STATE.md/MEMORY.md, README.md e openspec/project.md
 ## Critério de pronto
 
 [Delta](tooling-setup.md) e [tarefas](tasks.md). Resultado por ferramenta deve distinguir instalado/configurado, teste funcional e ativação/autenticação pendente. A preparação não prova que novos MCPs já foram carregados nesta conversa.
+
+## Delta de alinhamento documental proposto em 14/12/2026
+
+O usuário solicitou alinhamento completo da governança. O [delta de alinhamento](governance-alignment.md) define arquivos, gatilhos sob demanda, atualização da autenticação do Context7 e verificação; aprovado pelo usuário em 14/12/2026, com extensão de escopo para reconciliação documental, Portão 2 e integração/publicação condicionadas aos gates e à revisão independente. A autorização de API key já foi dada pelo usuário; este registro não afirma consulta funcional nem integração do Change 11.
