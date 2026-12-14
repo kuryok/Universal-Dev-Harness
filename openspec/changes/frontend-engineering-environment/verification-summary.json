@@ -1,7 +1,7 @@
 {
   "change": "frontend-engineering-environment",
-  "date": "2026-12-13",
-  "status": "PREPARED_PENDING_CONTEXT7_AUTH_AND_CLIENT_RELOAD",
+  "date": "2026-12-14",
+  "status": "GOVERNANCE_ALIGNMENT_IN_PROGRESS",
   "git": {
     "original_workspace": "/home/debian/Área de trabalho/Universal Dev Harness",
     "original_branch": "main",
@@ -11,7 +11,7 @@
     "preserved_change11_ready_head": "83b1c9dca4fe106ca649853b34e99b1dac624911",
     "product_code_unchanged": true,
     "merge_performed": false,
-    "push_performed": true
+    "push_performed": false
   },
   "authorization": "Usuário reafirmou preparação já definida no Kit v0.3.1 e worktree separada; instalação exclusivamente nos perfis pessoais, sem dependências novas no produto.",
   "profiles": {
@@ -108,20 +108,34 @@
       "get_audit_checklist"
     ],
     "cwd": "/home/debian/Área de trabalho/Universal Dev Harness-frontend/frontend",
-    "available_in_this_chat": false,
-    "requires_client_reload": true,
-    "new_components_installed": false
+    "available_in_this_chat": true,
+    "requires_client_reload": false,
+    "new_components_installed": false,
+    "functional_project_registries": "PASS em 14/12/2026; registries customizados vazios, compatível com frontend/components.json; nenhum componente instalado"
   },
   "context7_mcp": {
     "clients_configured": [
       "Codex",
       "AGY"
     ],
-    "endpoint": "https://mcp.context7.com/mcp/oauth",
-    "unauthenticated_http_status": 401,
-    "status": "USER_OAUTH_LOGIN_REQUIRED",
-    "functional_document_query": "NOT_EXECUTED_NO_AUTHENTICATION",
-    "credentials_received": false
+    "credentials_received": false,
+    "historical_oauth_setup": {
+      "endpoint": "https://mcp.context7.com/mcp/oauth",
+      "unauthenticated_http_status": 401,
+      "status": "USER_OAUTH_LOGIN_REQUIRED",
+      "functional_document_query": "NOT_EXECUTED_NO_AUTHENTICATION"
+    },
+    "status": "FUNCTIONAL_QUERY_PASS",
+    "authentication_method": "API key configurada pelo usuário e autorizada em 14/12/2026; configuração privada não lida",
+    "functional_document_query": {
+      "date": "2026-12-14",
+      "resolve_library_id": "PASS",
+      "query_docs": "PASS",
+      "library_id": "/reactjs/react.dev",
+      "topic": "renderização de texto JSX",
+      "credentials_read": false
+    },
+    "client_validation_scope": "Somente esta sessão Codex; AGY não revalidado nesta sessão"
   },
   "toolchain": {
     "node": "24.22.1",
@@ -178,19 +192,10 @@
     "scope": "Documentos, referências públicas das skills, licenças, contagens, escopo Git e distinção entre configuração/autenticação/carregamento; nenhuma configuração pessoal ou backup foi lido pelo revisor.",
     "limitation": "Não equivale a novo R2/F-02 formal do produto nem a nova execução dos gates anteriores."
   },
-  "publication": {
-    "remote": "origin",
-    "branch": "feat/frontend-engineering-environment",
-    "verified_published_commit": "f117c0f833de3f539b4095a1dd72d119bf7f3a99",
-    "url": "https://github.com/kuryok/Universal-Dev-Harness/tree/feat%2Ffrontend-engineering-environment",
-    "documentation_followup": "Publicação comprovada antes deste registro; commits documentais posteriores podem estender esse SHA.",
-    "other_remote_branch": {
-      "name": "feat/frontend-guided-shell-v1",
-      "head": "9c7b67b96d204fda6146c076c42acc71fdccfe34",
-      "local_head": "83b1c9dca4fe106ca649853b34e99b1dac624911",
-      "diverged": true,
-      "overwritten_or_merged": false
-    },
-    "profiles_or_credentials_published": false
-  }
+  "preexisting_worktree_edit": {
+    "preserved": true,
+    "description": "Ao iniciar o alinhamento, git.push_performed estava false e a seção publication havia sido removida localmente. Conteúdo preservado; publicação atual será registrada separadamente após comprovação.",
+    "diff_sha256": "07ed74f775be0f133ba1aee4018362f58e7b94adacf2f3cc2b5eb1e4c59c4f06"
+  },
+  "authorization_current": "Usuário aprovou o delta, o Portão 2 do Change 11 e integração/publicação em main condicionadas aos gates e à revisão independente em 14/12/2026."
 }
