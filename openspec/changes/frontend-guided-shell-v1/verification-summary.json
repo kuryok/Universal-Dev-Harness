@@ -1,7 +1,7 @@
 {
   "change": "frontend-guided-shell-v1",
   "increment": "T1",
-  "status": "GATE_2_APPROVED_PENDING_CURRENT_VERIFICATION_AND_INTEGRATION",
+  "status": "MERGED_TO_MAIN",
   "candidate": "f2010c226f9b1cf897c714b5d785c705227fa8da",
   "approval_commit": "35ec7f0",
   "scope": "39 arquivos de frontend e emenda autorizada limitada a udh/dependencies/provision.py/tests/test_provision.py; sem alteração de contrato, política, schema, manifests, harness ou aceites selados.",
@@ -229,7 +229,7 @@
     "integration_approval": false
   },
   "verification_temporary_cleanup": "Quatro clones descartáveis, armazenamento VFS/tmpfs, bancos sintéticos e temporários dos testes/selos removidos. Contêineres residuais da rodada rejeitada foram inspecionados e removidos; nenhum contêiner da sessão permanece. Ferramentas e evidências compactas/brutas em /tmp são transitórias; somente resumos/hashes vão ao Git.",
-  "integration": "Portão 2 aprovado em 14/12/2026; integração/publicação autorizadas após gates e revisão atuais. Resultado efetivo será registrado no fechamento; verificações anteriores permanecem históricas.",
+  "integration": "Fast-forward de d7832f9 para a7904ad e push atômico das três branches comprovados em 14/12/2026. O fechamento documental posterior estende esse checkpoint, sem alteração do produto. Evidências atuais no resumo do change de engenharia.",
   "historical_wsl_gates": {
     "structure": {
       "status": "PASS",
@@ -593,5 +593,21 @@
     "condition": "Gates atuais e revisão independente permitem integração; autorização não constitui resultado de verificação.",
     "current_evidence": "../frontend-engineering-environment/verification-summary.json"
   },
-  "evidence_provenance": "frontend, browser, gates, sealed_acceptance e independent_review preservam a verificação histórica de f2010c2. O campo integration_approval dentro daquela revisão registra a situação à época. human_gate_2 e remote_evidence_reconciliation registram eventos de 14/12/2026; gates desta sessão ficam no resumo do change de engenharia."
+  "evidence_provenance": "frontend, browser, gates, sealed_acceptance e independent_review preservam a verificação histórica de f2010c2. O campo integration_approval dentro daquela revisão registra a situação à época. human_gate_2 e remote_evidence_reconciliation registram eventos de 14/12/2026; gates desta sessão ficam no resumo do change de engenharia.",
+  "integration_current": {
+    "main_before": "d7832f9687e81362c3c9797ab45089b85a441f60",
+    "verified_integrated_commit": "a7904ada0caf88f416076e83d7b6735a66566b66",
+    "remote_heads": {
+      "refs/heads/feat/frontend-engineering-environment": "a7904ada0caf88f416076e83d7b6735a66566b66",
+      "refs/heads/feat/frontend-guided-shell-v1": "a7904ada0caf88f416076e83d7b6735a66566b66",
+      "refs/heads/main": "a7904ada0caf88f416076e83d7b6735a66566b66"
+    },
+    "fast_forward": true,
+    "atomic_push": true,
+    "force_or_rebase": false,
+    "main_clean": true,
+    "frontend_worktree_clean": true,
+    "current_verification": "../frontend-engineering-environment/verification-summary.json",
+    "documentation_followup": true
+  }
 }

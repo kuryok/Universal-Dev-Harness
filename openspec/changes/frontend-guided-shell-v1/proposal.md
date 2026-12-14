@@ -1,6 +1,6 @@
 # Change 11 — Primeira interface guiada sobre a API do UDH
 
-- **Status:** T1 VERIFICADA · Portão 2 aprovado pelo usuário em 14/12/2026; integração/publicação autorizadas após gates e revisão atuais; Portão 1 aprovado em 12/12/2026
+- **Status:** MERGED_TO_MAIN · T1 verificada, Portão 2 aprovado e integração/publicação comprovadas em 14/12/2026 após gates e R2/F-02 PASS; Portão 1 aprovado em 12/12/2026
 - **Branch:** `feat/frontend-guided-shell-v1`
 - **Base:** `main` em `d7832f9687e81362c3c9797ab45089b85a441f60`, após os Changes 9 e 10
 - **Contrato:** [OpenAPI 1.0.0](../../../contracts/udh-api.openapi.json), 85 rotas e 92 operações
@@ -31,6 +31,6 @@ Criação, início ou qualquer mutação de execução. Jobs, preview, provedore
 
 Referências de rastreabilidade: [arquitetura](../../../docs/frontend/FRONTEND-ARCHITECTURE.md), [matriz](../../../docs/frontend/FRONTEND-INTEGRATION-MATRIX.md), [Change 9](../core-api-hardening-jobs-and-providers/tasks.md), [Change 10](../http-api-full-backend-exposure/t6-release-and-verification.md).
 
-## Fechamento autorizado em 14/12/2026
+## Fechamento comprovado em 14/12/2026
 
-O usuário aprovou explicitamente o Portão 2 e autorizou integração/publicação quando verificações e revisão independente permitirem. A reconciliação do commit remoto documental `9c7b67b` preserva ambos os históricos, sem código exclusivo remoto. O [delta de engenharia aprovado](../frontend-engineering-environment/governance-alignment.md) coordena o alinhamento e registra nova verificação separada das evidências originais. Aprovação não afirma integração já executada.
+O usuário aprovou explicitamente o Portão 2 e autorizou integração/publicação quando verificações e revisão independente permitirem. A reconciliação do commit remoto documental `9c7b67b` preserva ambos os históricos, sem código exclusivo remoto. O [delta de engenharia aprovado](../frontend-engineering-environment/governance-alignment.md) coordena o alinhamento e registra nova verificação separada das evidências originais. Integração por fast-forward e publicação das três branches comprovadas no checkpoint a7904ad; o fechamento documental pode estender esse commit, sem novo código.

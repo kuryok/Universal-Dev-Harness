@@ -1,7 +1,7 @@
 {
   "change": "frontend-engineering-environment",
   "date": "2026-12-14",
-  "status": "VERIFIED_REVIEW_PASS_READY_FOR_AUTHORIZED_INTEGRATION",
+  "status": "MERGED_TO_MAIN",
   "authorization": "Usuário reafirmou preparação já definida no Kit v0.3.1 e worktree separada; instalação exclusivamente nos perfis pessoais, sem dependências novas no produto.",
   "profiles": {
     "codex": {
@@ -510,11 +510,25 @@
       "origin": "Primeira rodada complementar rejeitada, observação instrumentada; identidade/mounts/imagem/horário conferidos antes da remoção.",
       "stopped": true,
       "default_storage_empty": true
+    },
+    "cleanup": {
+      "removed_paths": [
+        "/tmp/udh-governance-20261214-WVd1gi/verify-repo",
+        "/tmp/udh-governance-20261214-WVd1gi/oci-overlay",
+        "/tmp/udh-governance-20261214-WVd1gi/oci-overlay-ro",
+        "/run/user/1000/udh-governance-WVd1gi",
+        "/run/user/1000/udh-governance-ro-WVd1gi",
+        "/tmp/udh-governance-20261214-WVd1gi/image-artifact-image-manifest.json.tar"
+      ],
+      "verification_clone_removed": true,
+      "private_storage_removed": true,
+      "logs_and_invokers_retained_in_tmp": true,
+      "default_containers_empty": true,
+      "original_image_identities_preserved": true,
+      "rejected_round_stopped_container_removed": true
     }
   },
-  "current_pending_actions": [
-    "Integrar/publicar por fast-forward conforme autorização e comprovar fechamento."
-  ],
+  "current_pending_actions": [],
   "historical_fields_notice": "Campos historical_* registram preparação de13/12/2026, não estado atual. Autorização e MCPs atuais estão nos campos correspondentes; current_verification registra todas as rodadas desta sessão.",
   "independent_review_current": {
     "status": "PASS",
@@ -540,21 +554,46 @@
       "pocs4",
       "sealed50/714audits"
     ],
-    "private_configurations_or_credentials_read": false
+    "private_configurations_or_credentials_read": false,
+    "documentary_followup": {
+      "candidate": "a7904ada0caf88f416076e83d7b6735a66566b66",
+      "verdict": "NO_NEW_BLOCKER",
+      "scope": "Registro do parecer, retomada e limpeza; complemento conferido pelo mesmo revisor independente."
+    }
   },
   "publication_current": {
     "remote": "origin",
     "branch": "feat/frontend-engineering-environment",
-    "verified_published_commit": "0bb7763820ba099823b2cbf4f3b24f40dd15e688",
+    "verified_published_commit": "a7904ada0caf88f416076e83d7b6735a66566b66",
     "documentation_followup": "Novos commits documentais podem estender este checkpoint comprovado, sem reescrever histórico.",
-    "credentials_or_profiles_published": false
+    "credentials_or_profiles_published": false,
+    "verified_remote_heads_at_checkpoint": {
+      "refs/heads/feat/frontend-engineering-environment": "a7904ada0caf88f416076e83d7b6735a66566b66",
+      "refs/heads/feat/frontend-guided-shell-v1": "a7904ada0caf88f416076e83d7b6735a66566b66",
+      "refs/heads/main": "a7904ada0caf88f416076e83d7b6735a66566b66"
+    }
   },
   "integration_current": {
     "authorized": true,
-    "performed": false,
+    "performed": true,
     "gate_2_approved": "2026-12-14",
     "main_before": "d7832f9687e81362c3c9797ab45089b85a441f60",
     "remote_evidence_reconciled": "a256b5e",
-    "force_or_rebase": false
+    "force_or_rebase": false,
+    "verified_checkpoint": {
+      "main_before": "d7832f9687e81362c3c9797ab45089b85a441f60",
+      "verified_integrated_commit": "a7904ada0caf88f416076e83d7b6735a66566b66",
+      "remote_heads": {
+        "refs/heads/feat/frontend-engineering-environment": "a7904ada0caf88f416076e83d7b6735a66566b66",
+        "refs/heads/feat/frontend-guided-shell-v1": "a7904ada0caf88f416076e83d7b6735a66566b66",
+        "refs/heads/main": "a7904ada0caf88f416076e83d7b6735a66566b66"
+      },
+      "fast_forward": true,
+      "atomic_push": true,
+      "force_or_rebase": false,
+      "main_clean": true,
+      "frontend_worktree_clean": true
+    },
+    "documentation_followup": "Snapshot de integração/publicação comprovado antes deste fechamento documental; commits posteriores estendem o checkpoint sem alterar produto, testes ou selos."
   }
 }

@@ -4,7 +4,7 @@ Sistema local-first que conduz da ideia a software funcional, testado e utilizá
 
 ## Estado e fontes
 
-Changes 1–10 integrados em main. O [Change 11](openspec/changes/frontend-guided-shell-v1/proposal.md) implementou a T1 de consulta guiada e recebeu aprovação humana do Portão 2 em 14/12/2026. Integração/publicação autorizadas, condicionadas aos gates e à revisão independente. Confira o resultado efetivo em [STATE](STATE.md), [MEMORY](MEMORY.md) e no [resumo atual de engenharia](openspec/changes/frontend-engineering-environment/verification-summary.json). Resultados históricos não substituem verificações desta sessão.
+Changes 1–11 integrados em main. O [Change 11](openspec/changes/frontend-guided-shell-v1/proposal.md) implementou a T1 de consulta guiada e recebeu aprovação humana do Portão 2 em 14/12/2026. Integração/publicação e alinhamento de governança comprovados em 14/12/2026 após gates atuais e revisão independente PASS. Confira o resultado efetivo em [STATE](STATE.md), [MEMORY](MEMORY.md) e no [resumo atual de engenharia](openspec/changes/frontend-engineering-environment/verification-summary.json). Resultados históricos não substituem verificações desta sessão.
 
 O [baseline normativo](docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) preserva invariantes; [OpenSpec](openspec/project.md) define os incrementos; [AGENTS](AGENTS.md) orienta o trabalho; [REPO-STRUCTURE](docs/architecture/REPO-STRUCTURE.md) define a organização. A [nota v2.5.1](docs/architecture/UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é derivada.
 

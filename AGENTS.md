@@ -79,7 +79,7 @@ O [Engineering Kit v0.3.1](docs/frontend/UDH-Engineering-Kit-v0.3.1.zip), extra�
 
 ## Marco atual
 
-Changes 1–10, `e2e-integration-fixes`, Fases estruturais A/B e correções Gateway/OpenCode estão integrados em `main` (Core SQLite `v1–v13`, 4 imagens OCI rootless, OpenAPI `1.0.0` com 85 rotas/92 operações, jobs `202` e cofre local `B1.5`). O Change 11 verificou a consulta guiada T1 e a emenda autorizada de inicialização do provisionamento em `feat/frontend-guided-shell-v1`; recebeu aprovação humana do Portão 2 em 14/12/2026; integração/publicação autorizadas quando os gates e a revisão independente permitirem. O panorama operacional e as evidências ficam em [STATE.md](STATE.md) e [MEMORY.md](MEMORY.md).
+Changes 1–11, `e2e-integration-fixes`, Fases estruturais A/B e correções Gateway/OpenCode estão integrados em `main` (Core SQLite `v1–v13`, 4 imagens OCI rootless, OpenAPI `1.0.0` com 85 rotas/92 operações, jobs `202` e cofre local `B1.5`). O Change 11 verificou a consulta guiada T1 e a emenda autorizada de inicialização do provisionamento em `feat/frontend-guided-shell-v1`; recebeu aprovação humana do Portão 2 e foi integrado/publicado em main em 14/12/2026 após gates atuais e R2/F-02 PASS. A preparação e o alinhamento de engenharia também foram integrados. O panorama operacional e as evidências ficam em [STATE.md](STATE.md) e [MEMORY.md](MEMORY.md).
 
 ## Formato do relatório de cada tarefa
 

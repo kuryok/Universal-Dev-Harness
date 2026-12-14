@@ -13,4 +13,4 @@
 - [x] Registrar resumo compacto das evidências e sincronizar documentos ativos afetados.
 - [x] Portão 2 aprovado explicitamente pelo usuário em 14/12/2026; integração/publicação autorizadas quando gates e revisão independente atuais permitirem.
 - [x] Reconciliar commit remoto documental 9c7b67b preservando ambos os históricos por merge normal.
-- [ ] Consolidar verificação/revisão atuais e integrar/publicar por fast-forward, conforme o change de engenharia.
+- [x] Gates atuais e R2/F-02 PASS; integração por fast-forward e publicação comprovadas no checkpoint a7904ad em 14/12/2026. Fechamento documental posterior da mesma entrega, sem alteração de produto.

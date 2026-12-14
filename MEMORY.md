@@ -3,11 +3,11 @@
 14/12/2026. Ler AGENTS/STATE e conferir Git; memória não aprova requisitos.
 
 ## Confirmado
-- Alinhamento na branch feat/frontend-engineering-environment, worktree Universal Dev Harness-frontend; main ainda d7832f9 nesta etapa. Usuário aprovou delta, Portão 2 e integração/publicação após gates/R2.
-- Produto preservado em 83b1c9d/f2010c2; commit remoto documental 9c7b67b reconciliado sem rebase/force. Governança e referências externas distinguidas; ferramentas pessoais usadas sob demanda.
-- Gates atuais: estrutura 21/21, frontend 22/22/build, full 552/552/0 skips, ambas conformances READY, POCs 4/4, selados 50/50/714 chamadas/0 infra. [Evidências e limitações](openspec/changes/frontend-engineering-environment/verification-summary.json).
-- Full aceita: clone tmpfs, Podman padrão, CLI real com Node ao lado por links finais diretos. Selados: overlay tmpfs com imagens originais somente leitura. Rodadas rejeitadas e observador v5 corrigido preservados; sem prova de estabilidade estatística do overlay.
-- Context7 API key autorizado: busca/consulta PASS; shadcn PASS no Codex, sem ler chaves; AGY não revalidado. Kit/ZIP/starter históricos não substituem AGENTS/OpenSpec. Alteração local preexistente do resumo preservada e identificada.
+- Change 11 e alinhamento de engenharia integrados/publicados em main; checkpoint comprovado a7904ad, seguido deste fechamento documental. Main e duas branches de entrega sincronizadas local/GitHub; históricos preservados sem force/rebase.
+- Worktree frontend: Universal Dev Harness-frontend; branch de engenharia fechada feat/frontend-engineering-environment. Original em main. Produto preservado 83b1c9d/f2010c2; T1 cobre três GETs.
+- Gates atuais: estrutura 21/21, frontend 22/22/build, full 552/552, 0 skips, duas conformances READY, POCs 4/4, selados 50/50, 714 chamadas, 0 infra, R2/F-02 PASS sem achados. [Resumo](openspec/changes/frontend-engineering-environment/verification-summary.json).
+- Full em clone tmpfs/Podman padrão; selados em overlay tmpfs/imagens originais readonly. Clone/storages e resíduo da rodada rejeitada removidos. Rodadas rejeitadas, observador v5 corrigido e limitações preservados; não alegar estabilidade estatística do overlay.
+- Skills/MCPs pessoais sob demanda conforme AGENTS; kit/ZIP/starter históricos. Context7 API key e consultas PASS, shadcn PASS no Codex, sem ler chaves; AGY não revalidado. Alteração local preexistente preservada/identificada.
 
 ## Próximo item
-- R2/F-02 PASS em e72716e; integrar/publicar conforme autorização e registrar comprovação/limpeza. Depois novo incremento frontend por OpenSpec; T1 cobre três GETs, sem autorizar novas telas/mutações/dependências. UX-04/FE-23–FE-27 seguem pendentes.
+- Novo incremento frontend: especificar e obter aprovação no OpenSpec antes de implementar, em branch dedicada a partir de main. UX-04/FE-23–FE-27 e demais capacidades fora da T1 continuam pendentes; preparação não aprova novas dependências ou componentes.

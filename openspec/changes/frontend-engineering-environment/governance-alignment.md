@@ -12,7 +12,7 @@ Reconciliar os documentos ativos com o estado comprovado do frontend, estabelece
 - O frontend/AGENTS.md aponta para a orientação raiz e acrescenta somente particularidades locais. Ferramentas pessoais de engenharia não integram o catálogo de skills do produto, não decidem estados e não ampliam permissões do Core.
 - Registrar que o usuário autorizou Context7 com API key em 14/12/2026; substituir o requisito exclusivo de OAuth por autenticação configurada pelo usuário no cliente. Não ler configurações privadas nem receber/exibir chaves. Distinguir ferramentas expostas na sessão de autenticação e consulta funcional comprovadas.
 - Consultas de validação MCP serão somente de leitura: Context7 com consulta mínima de documentação pública e shadcn com leitura dos registros do projeto, sem instalar componentes, executar comandos sugeridos ou alterar configuração pessoal. O delta solicita autorização para esse acesso externo limitado; falha de rede/autenticação será registrada sem contorno.
-- Conservar Change 11 como candidato verificado nas evidências anteriores, não integrado. Não repetir contagens antigas como resultados desta sessão. Preservar a divergência documental no histórico por merge normal autorizado; sem rebase ou force. Publicar após gates e revisão. Não classificar FE-01/FE-03 inteiros como entregues: T1 cobre apenas as três leituras aprovadas.
+- Preservar a proveniência do candidato original e registrar a integração efetiva no fechamento. Não repetir contagens antigas como resultados desta sessão. Preservar a divergência documental no histórico por merge normal autorizado; sem rebase ou force. Publicar após gates e revisão. Não classificar FE-01/FE-03 inteiros como entregues: T1 cobre apenas as três leituras aprovadas.
 - Corrigir afirmações atuais como “frontend não criado” e “nenhuma biblioteca aprovada” quando usadas como panorama desta branch; preservar achados históricos identificados como tal. Propostas de stack e capacidades futuras continuam sujeitas a change próprio; não aprovar por documentação.
 
 ## Lista fechada de arquivos permitidos nesta worktree
@@ -62,8 +62,12 @@ A lista é um limite, não obrigação de reescrever todos os arquivos. Na nota 
 2. Conferir alteração local preexistente; validar MCPs e consolidar fatos sem ler credenciais.
 3. Reconciliar AGENTS, orientação local, change de preparação e documentação ativa em lotes pequenos; verificar estrutura após cada lote.
 4. Verificar consistência, limites, links, escopo e gates oficiais; registrar resultados atuais separados das evidências históricas.
-5. Gerar candidato documental isolado, obter revisão independente, sincronizar retomada e registrar próximo passo do Portão 2.
+5. Gerar candidato documental isolado, obter revisão independente, sincronizar retomada e registrar o fechamento do Portão 2 e o próximo incremento.
 
 ## Fora de escopo, riscos e dependências
 
 Sem código ou dependência nova. Sem configurações pessoais, credenciais, alterações no kit externo/ZIP/starter ou baseline congelado, contratos, runtime, harness, testes ou selos. Sem rebase, force push ou tag. Merge normal da divergência documental, fast-forward de main e publicação autorizados após gates e revisão. A autorização posterior amplia o escopo para reconciliar a divergência documental preservando ambos os históricos por merge normal, atualizar as branches de entrega por fast-forward e publicar sem force. Riscos: confundir snapshot histórico com estado corrente, reclassificar evidências antigas ou sobrescrever alteração local; mitigados pelos critérios acima. Falhas de infraestrutura não autorizam alterar proteções.
+
+## Fechamento comprovado — 14/12/2026
+
+GOV-01–GOV-09 verificados: orientação sob demanda, escopo documental fechado, referências históricas identificadas, MCPs consultados sem credenciais, alteração local preservada, limites/links conferidos, gates atuais e R2/F-02 PASS. Integração por fast-forward e publicação atômica das três branches comprovadas no checkpoint a7904ad; fechamento documental posterior sem alteração de produto. Contagens, hashes, rodadas rejeitadas, perfis e limpeza no [resumo](verification-summary.json). Próximo trabalho: especificar novo incremento funcional do frontend.
