@@ -226,7 +226,7 @@
       "PASS selado no armazenamento VFS/tmpfs; sem alegar estabilização do overlay padrão.",
       "Causa do primeiro PLAN_BLOCKED E2E não determinada; isolado e full posteriores passaram."
     ],
-    "integration_approval": true
+    "integration_approval": false
   },
   "verification_temporary_cleanup": "Quatro clones descartáveis, armazenamento VFS/tmpfs, bancos sintéticos e temporários dos testes/selos removidos. Contêineres residuais da rodada rejeitada foram inspecionados e removidos; nenhum contêiner da sessão permanece. Ferramentas e evidências compactas/brutas em /tmp são transitórias; somente resumos/hashes vão ao Git.",
   "integration": "Portão 2 aprovado em 14/12/2026; integração/publicação autorizadas após gates e revisão atuais. Resultado efetivo será registrado no fechamento; verificações anteriores permanecem históricas.",
@@ -592,5 +592,6 @@
     "integration_and_publication_authorized": true,
     "condition": "Gates atuais e revisão independente permitem integração; autorização não constitui resultado de verificação.",
     "current_evidence": "../frontend-engineering-environment/verification-summary.json"
-  }
+  },
+  "evidence_provenance": "frontend, browser, gates, sealed_acceptance e independent_review preservam a verificação histórica de f2010c2. O campo integration_approval dentro daquela revisão registra a situação à época. human_gate_2 e remote_evidence_reconciliation registram eventos de 14/12/2026; gates desta sessão ficam no resumo do change de engenharia."
 }
