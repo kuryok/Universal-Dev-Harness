@@ -15,7 +15,7 @@
 Lotes estimados de 30–60 minutos; dividir novamente se necessário, sem ampliar arquivos ou escopo. Cada lote recebe testes complementares e todos os gates frontend + estrutura indicados no delta antes do commit. Nunca alterar aceites protegidos.
 
 - [x] T1.1 — Transporte de mutação, validação de sessão e criação/listagem/detalhe. Arquivos: client.ts/client.test.ts e discovery.ts/discovery.test.ts. Verificar D01/D08/D09; gates do lote.
-- [ ] T1.2 — Cliente de jobs, correlação com sessão e polling/reconciliação. Arquivos: jobs.ts/jobs.test.ts e use-discovery-job.ts/use-discovery-job.test.tsx. Verificar D06/D07/D08; gates do lote.
+- [x] T1.2 — Cliente de jobs, correlação com sessão e polling/reconciliação. Arquivos: jobs.ts/jobs.test.ts e use-discovery-job.ts/use-discovery-job.test.tsx. Verificar D06/D07/D08; gates do lote.
 - [ ] T1.3 — Navegação, formulário, lista e seleção de sessão. Arquivos: App.tsx/App.test.tsx, discovery-workspace.tsx/discovery-workspace.test.tsx e index.css. Verificar D01/D10; gates do lote.
 - [ ] T1.4 — Rodadas, salvar/confirmar respostas e hash do texto salvo. Arquivos: discovery.ts/discovery.test.ts e discovery-workspace.tsx/discovery-workspace.test.tsx. Verificar D02/D03 e recusas; gates do lote.
 - [ ] T1.5 — Rascunho integral escapado e aprovação vinculada ao snapshot. Mesmos arquivos de T1.4. Verificar D04/D05; gates do lote.
@@ -45,3 +45,5 @@ Frontend, suíte completa, conformances, POCs, selados, navegador e R2/F-02: nã
 Ajuste documental de roteamento solicitado pelo usuário: links locais, limites de STATE/MEMORY e diff PASS; estrutura/CLI 21/21 em 4,730 s na cópia tmpfs limpa deste ajuste, removida após a coleta. Demais gates não executados por ausência de mudança de produto.
 
 T1.1: testes novos falharam antes da implementação; frontend 34/34, lint/formato/tipos/build PASS; estrutura/CLI 21/21 em cópia limpa. Formatação do índice frontend/AGENTS do ajuste anterior corrigida sem mudança de conteúdo após format:check detectá-la.
+
+T1.2: testes novos falharam antes da implementação; frontend 43/43 e lint/formato/tipos/build PASS. Correlação por request_id, paginação, suspensão por visibilidade, ausência de sobreposição e parada por 401/403 cobertas.
