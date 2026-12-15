@@ -17,4 +17,4 @@ Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). Requisitos no 
 
 Definir e aprovar novo incremento frontend no OpenSpec, a partir de main e em branch/worktree dedicada. A preparação não aprova novas telas, componentes, dependências ou mutações. UX-04, FE-23–FE-27, terceiro agente no produto, Memorix, Judge, instalador e Windows/interop continuam fora do recorte. Ainda não é MVP completo.
 
-Na branch local `feat/managed-local-git`, [T1 de Git local](openspec/changes/managed-local-git/proposal.md) aguarda aprovação humana. Sem alteração do produto ou da prioridade de main.
+Na branch local `feat/managed-local-git`, [T1 de Git local](openspec/changes/managed-local-git/proposal.md) aprovada para implementação. Candidato `4f38deb` optativo, desligado por padrão. 31/31 focados, 21/21 estrutura. Revisão estática independente sem bloqueios após correções. Verificação integral pendente em Linux com Podman rootless, imagens do projeto e OpenSpec. [Resumo parcial](openspec/changes/managed-local-git/verification-summary.json). Sem integração ou publicação.

@@ -1,0 +1,18 @@
+{
+  "change": "managed-local-git",
+  "status": "LOCAL_CANDIDATE_PARTIAL_VERIFICATION",
+  "base": "26af493ee08c0326a78508d8aff0622b7cfa5b80",
+  "candidate": "4f38deb540a347487a2bb25d27fe1aba12607a55",
+  "authorization": "T1 local somente. Sem promoção, integração ou push.",
+  "environment": {"platform": "Linux", "git": "2.56.1", "TMPDIR": "/tmp", "PYTHONDONTWRITEBYTECODE": "1"},
+  "focused": {"run": 31, "passed": 31, "new": 12},
+  "structure": {"run": 21, "passed": 21},
+  "full": {"run": 564, "failures": 10, "errors": 20, "skipped": 18},
+  "base_full": {"run": 552, "failures": 10, "errors": 20, "skipped": 18},
+  "comparison": "Listas ordenadas de linhas FAIL e ERROR idênticas na base e no candidato. Mesma contagem de skips. Não comprova ausência de regressões nos caminhos não exercitados.",
+  "conformance": {"status": "NOT_READY", "reasons": ["USERNS_OR_SUBID_MISSING", "PODMAN_ROOTLESS_UNAVAILABLE", "AGENT_IMAGE_NOT_BUILT"]},
+  "pocs": "Interrompidas em IMAGE_DIGEST_UNAVAILABLE por ausência de podman.",
+  "sealed_regression": "NOT_RUN",
+  "technical_review": "Revisão independente de e02e54f encontrou base incorreta na retomada e falta de conferência da origem com SQLite. Ambas reproduzidas por testes e corrigidas em 4f38deb. Nova revisão estática sem bloqueios restantes.",
+  "release_gate": "Pendente de ambiente completo e revisão formal R2/F-02. Sem aceite oficial."
+}

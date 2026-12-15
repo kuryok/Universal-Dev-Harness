@@ -8,6 +8,12 @@ Changes 1–11 integrados em main. O [Change 11](openspec/changes/frontend-guide
 
 O [baseline normativo](docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) preserva invariantes; [OpenSpec](openspec/project.md) define os incrementos; [AGENTS](AGENTS.md) orienta o trabalho; [REPO-STRUCTURE](docs/architecture/REPO-STRUCTURE.md) define a organização. A [nota v2.5.1](docs/architecture/UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é derivada.
 
+### Experimento de Git local nesta branch
+
+O [candidato T1](openspec/changes/managed-local-git/proposal.md) acrescenta `managed_local_git=True` ao construtor Python de `PlanOrchestrator`. A opção padrão é `False`. Para experimentar, use um workspace dedicado descartável com Git externo inicializado pelo Core e um plano novo já aprovado. Nunca aponte a execução para uma pasta de uso pessoal. O mecanismo de recuperação pode remover arquivos não rastreados, inclusive ignorados, dentro do workspace. A cópia de trabalho acompanha as tentativas mesmo com a referência original preservada.
+
+A interface, a API e a CLI permanecem inalteradas. Para repetir a verificação focada, veja as [tarefas](openspec/changes/managed-local-git/tasks.md).
+
 ## Executar
 
 Core Python 3 stdlib, sem instalação de pacotes Python:

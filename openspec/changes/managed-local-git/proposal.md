@@ -1,12 +1,12 @@
 # Git local gerenciado para planos do UDH
 
-**Estado** Aprovado pelo usuário nesta conversa para implementação local de T1, sem push nem integração (proposta 360f63e). Base `26af493`. Branch do UDH `feat/managed-local-git`.
+**Estado** T1 aprovada pelo usuário para implementação local (proposta 360f63e, registro b688c31). Candidato 4f38deb sem aceite de entrega, push ou integração. Base `26af493`. Branch do UDH `feat/managed-local-git`.
 
 ## Objetivo
 
 Quando um plano aprovado começa a modificar um aplicativo, preservar o commit de partida e manter os commits das tentativas numa branch local do plano. O operador pode comparar os dois históricos mesmo se a verificação falhar. Preservar a referência de partida não garante que seu conteúdo já foi aceito.
 
-O fluxo atual cria snapshots antes da verificação em `PlanOrchestrator._verify_step` (função interna). A restauração de determinados bloqueios move HEAD. O primeiro incremento isola essas movimentações sem trocar a forma de verificar o artefato.
+O fluxo atual cria snapshots antes da verificação na função interna `_verify_step` de `PlanOrchestrator._run_ticket_step`. A restauração de determinados bloqueios move HEAD. O primeiro incremento isola essas movimentações sem trocar a forma de verificar o artefato.
 
 ## Escopo fechado
 
