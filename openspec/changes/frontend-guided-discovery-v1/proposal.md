@@ -1,6 +1,6 @@
 # Descoberta guiada no frontend — primeiro incremento funcional após T1
 
-- **Status:** PROPOSED — aguardando aprovação humana do Portão 1; nenhuma implementação autorizada.
+- **Status:** APPROVED — Portão 1 aprovado explicitamente pelo usuário em 14/12/2026: “aprovado! faça”. Implementação autorizada no recorte; Portão 2 pendente.
 - **Branch:** `feat/frontend-guided-discovery-v1`
 - **Base:** `main` em `26af493ee08c0326a78508d8aff0622b7cfa5b80`.
 - **Contrato:** OpenAPI `1.0.0`, 85 rotas / 92 operações, sem alteração proposta.

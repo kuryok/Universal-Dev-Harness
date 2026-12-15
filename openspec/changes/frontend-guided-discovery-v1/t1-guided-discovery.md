@@ -1,6 +1,6 @@
 # Delta T1 — Descoberta guiada (FE-13 + subconjunto FE-22)
 
-**Estado:** PROPOSED; ver [proposta](proposal.md). Requisitos DISC-01, UX-01/03, ADR-001/025, B1.7 e DEF-04 preservados. Sem mudança no Core.
+**Estado:** APPROVED — Portão 1 autorizado em 14/12/2026; ver [proposta](proposal.md). Requisitos DISC-01, UX-01/03, ADR-001/025, B1.7 e DEF-04 preservados. Sem mudança no Core.
 
 ## 1. Jornada e UX
 
@@ -75,3 +75,7 @@ Por lote: gates frontend `npm run lint`, `npm run format:check`, `npm run typech
 Ensaio definitivo: build servido pelo Core real, banco/store descartáveis, gateway stub offline e CLI OpenSpec real em layout suportado. Cenários: ideia sem lacunas materiais, ideia com resposta/confirmação pendente, conflito, job com falha e encaminhamento validado. Registrar versões, comandos de inicialização sem credenciais, requests/status relevantes e screenshots 360/1280; logs pesados fora do Git e resumo <=32 KiB. Se a configuração existente não permitir um cenário, registrar bloqueio em vez de alterar backend ou declarar integração.
 
 Não há novo comportamento LLM no backend. Verificar UI com saídas sintéticas determinísticas; não alegar qualidade semântica do modelo ou executar provedor externo. Ensaios ao vivo e UX-04 exigem escopo próprio. Jobs são voláteis e não há recuperação total de requisição perdida após reinício; a UI deve expor esse limite. Handoff valida snapshot e depende da CLI confiável do operador; não confundir sucesso de geração com SPEC_READY. Sem novas dependências e sem avaliação de pacote necessária.
+
+## Composição de implementação — Impeccable
+
+Preservar o tema existente (modo Operate). Navegação superior Execuções/Minha ideia; coluna compacta de sessões e área principal linear no desktop, empilhadas em 360 px. Cabeçalho da sessão com identificador, estado e revisão; perguntas separadas por divisores, não cards aninhados. Formulário explícito para nova ideia, rascunho em documentos expansíveis nativos, aprovação junto ao snapshot e encaminhamento separado. Status descritivo em vez de percentual; erros com próxima ação e texto não enviado preservado. Sem assets, novos componentes de biblioteca, identidade visual nova ou documentos paralelos de design.

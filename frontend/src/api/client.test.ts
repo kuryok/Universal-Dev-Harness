@@ -95,3 +95,25 @@ it("preserves the status and safe ADR-025 fields without echoing the token", asy
     },
   })
 })
+
+it("sends a JSON mutation once and treats a lost response as unknown", async () => {
+  const { createTransport } = await import("./client")
+  vi.stubGlobal("fetch", request)
+  request.mockRejectedValueOnce(new TypeError(fixture))
+  await expect(
+    createTransport(fixture).request(
+      "/api/discovery/sessions",
+      new AbortController().signal,
+      { idea: "Agenda" }
+    )
+  ).rejects.toMatchObject({ status: null })
+  expect(request).toHaveBeenCalledTimes(1)
+  expect(request.mock.calls[0]?.[1]).toMatchObject({
+    method: "POST",
+    credentials: "omit",
+    redirect: "error",
+    mode: "same-origin",
+    headers: { "Content-Type": "application/json", "X-UDH-Token": fixture },
+    body: JSON.stringify({ idea: "Agenda" }),
+  })
+})

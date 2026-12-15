@@ -52,11 +52,11 @@ export class ApiError extends Error {
   }
 }
 
-function record(value: unknown): value is Record<string, unknown> {
+export function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-function natural(value: unknown): value is number {
+export function natural(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 }
 
@@ -75,7 +75,7 @@ function isRun(value: unknown): value is RunSummary {
   )
 }
 
-export function createClient(token: string) {
+export function createTransport(token: string) {
   function explanation(value: unknown): Explanation {
     const result: Explanation = {}
     if (!record(value)) return result
@@ -88,33 +88,60 @@ export function createClient(token: string) {
     return result
   }
 
-  async function get(path: string, signal: AbortSignal): Promise<unknown> {
+  async function request(
+    path: string,
+    signal: AbortSignal,
+    body?: object
+  ): Promise<unknown> {
+    if (!/^\/api\/[a-zA-Z0-9/?=&_-]+$/.test(path)) throw new ApiError(null)
     let response: Response
     try {
       response = await fetch(path, {
-        method: "GET",
+        method: body === undefined ? "GET" : "POST",
         mode: "same-origin",
         credentials: "omit",
         redirect: "error",
         cache: "no-store",
         referrerPolicy: "no-referrer",
         signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
-        headers: { Accept: "application/json", "X-UDH-Token": token },
+        headers: {
+          Accept: "application/json",
+          "X-UDH-Token": token,
+          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       })
     } catch {
       throw new ApiError(null)
     }
 
-    const body: unknown = await response.json().catch(() => null)
+    const data: unknown = await response.json().catch(() => null)
     if (!response.ok) {
       throw new ApiError(
         response.status,
-        explanation(record(body) ? body.explanation : null)
+        explanation(record(data) ? data.explanation : null)
       )
     }
-    return body
+    if (data === null) throw new ApiError(null)
+    return data
   }
+  return {
+    request,
+    redact: (value: string) => value.replaceAll(token, "[oculto]"),
+  }
+}
 
+export function createClient(token: string) {
+  const { request: get } = createTransport(token)
+  function explanation(value: unknown): Explanation {
+    const result: Explanation = {}
+    if (record(value))
+      for (const key of EXPLANATION_FIELDS) {
+        if (typeof value[key] === "string")
+          result[key] = value[key].replaceAll(token, "[oculto]")
+      }
+    return result
+  }
   return {
     async overview(signal: AbortSignal): Promise<Health> {
       const body = await get("/api/overview", signal)
