@@ -216,7 +216,7 @@ it("shows every draft document as inert text and requires explicit approval", as
     await screen.findByRole("button", { name: "Encaminhar para especificação" })
   ).toBeEnabled()
 })
-it("preserves unsent answers and resets approval after a revision conflict", async () => {
+it("preserves unsent answers after a revision conflict", async () => {
   current = {
     ...current,
     rounds: 1,
@@ -483,4 +483,92 @@ it("shows the Core next action when an asynchronous job fails and hides echoed t
     await screen.findByText(/Confira a configuração local/i)
   ).toHaveTextContent("[oculto]")
   expect(document.body.textContent).not.toContain(token)
+})
+
+it("requires a new confirmation when approval conflicts with a newer snapshot", async () => {
+  current = {
+    ...current,
+    status: "DRAFT",
+    rounds: 1,
+    draft_attempts: 1,
+    ready_for_document_review: true,
+    snapshot_sha256: hash,
+    draft: {
+      proposal: "Proposta",
+      tasks: "Tarefas",
+      specs: { agenda: "Requisitos" },
+    },
+  }
+  start()
+  await select()
+  fireEvent.change(screen.getByLabelText("Referência da aprovação"), {
+    target: { value: "minha-decisao" },
+  })
+  fireEvent.click(screen.getByLabelText(/Revisei os documentos/i))
+  request.mockImplementationOnce(async () => {
+    current = { ...current, revision: 1, snapshot_sha256: "c".repeat(64) }
+    return Response.json({}, { status: 409 })
+  })
+  fireEvent.click(screen.getByRole("button", { name: "Aprovar este rascunho" }))
+  await screen.findByRole("alert")
+  await waitFor(() =>
+    expect(screen.getByLabelText(/Revisei os documentos/i)).not.toBeChecked()
+  )
+  expect(screen.getByLabelText("Referência da aprovação")).toHaveValue("")
+  expect(
+    screen.getByRole("button", { name: "Aprovar este rascunho" })
+  ).toBeDisabled()
+  expect(screen.getByText(/Snapshot SHA-256:/)).toHaveTextContent(
+    "c".repeat(64)
+  )
+})
+it("paginates ideas from the server without treating an empty page as a failure", async () => {
+  start()
+  const fallback = request.getMockImplementation()!
+  request.mockImplementation(async (path, options) => {
+    const p = String(path)
+    if (p.startsWith("/api/discovery/sessions?")) {
+      const offset = Number(
+        new URL(p, "http://localhost").searchParams.get("offset")
+      )
+      return Response.json({
+        sessions: offset
+          ? []
+          : [
+              {
+                ...current,
+                open_gaps_count: 0,
+                has_draft: false,
+                has_approval: false,
+                has_handoff: false,
+              },
+            ],
+        total: 11,
+        limit: 10,
+        offset,
+        has_more: offset === 0,
+      })
+    }
+    return fallback(path, options)
+  })
+  fireEvent.click(screen.getByRole("button", { name: "Atualizar lista" }))
+  const nav = await screen.findByRole("navigation", {
+    name: "Páginas de ideias",
+  })
+  await waitFor(() =>
+    expect(within(nav).getByRole("button", { name: "Próxima" })).toBeEnabled()
+  )
+  fireEvent.click(within(nav).getByRole("button", { name: "Próxima" }))
+  expect(
+    await screen.findByText(/Nenhuma ideia encontrada/)
+  ).toBeInTheDocument()
+  expect(
+    request.mock.calls.some(([p]) => String(p).endsWith("offset=10"))
+  ).toBe(true)
+  expect(
+    within(
+      screen.getByRole("navigation", { name: "Páginas de ideias" })
+    ).getByRole("button", { name: "Anterior" })
+  ).toBeEnabled()
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument()
 })

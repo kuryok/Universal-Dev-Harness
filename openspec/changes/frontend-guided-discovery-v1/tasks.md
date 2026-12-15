@@ -32,7 +32,7 @@ Lotes estimados de 30–60 minutos; dividir novamente se necessário, sem amplia
 
 ## Retomada
 
-Branch `feat/frontend-guided-discovery-v1`; próximo item: revisão humana do Portão 1. Nenhum checkbox de implementação concluído e nenhum gate de produto atribuído a esta proposta.
+Branch `feat/frontend-guided-discovery-v1`; próximo item: gates globais atuais, revisão independente de fechamento e Portão 2 humano. Portão 1 e implementação autorizados; não integrar/publicar sem Portão 2.
 
 ## Verificação da preparação documental — 14/12/2026
 
@@ -55,3 +55,5 @@ Rodada de navegador rejeitada: no-referrer produziu Origin:null no Firefox e POS
 Revisão independente preliminar identificou descarte da explicação de erro em jobs FAILED. Correção com duas regressões inicialmente vermelhas: validar envelope consumido, redigir token em POST/get/recover e mostrar orientação do Core. Frontend 57/57 e lint/formato/tipos/build PASS; revisor confirmou resolução do achado, sem verdict global enquanto gates pendentes.
 
 Diagnóstico da primeira full: três casos de integração com BRIDGE_START_FAILED passaram isoladamente; provisionamento também PASS isolado. A primeira invocação isolada deste último falhou no import de test_package_mediator e não executou o caso; PYTHONPATH alinhado à descoberta oficial corrigiu a invocação, sem mudar testes. Segunda full completa iniciada sem browser/fixture concorrentes, Podman padrão; rodada rejeitada preservada.
+
+Critérios D01/D05 reforçados com testes de paginação da lista e reset da confirmação/referência quando409 devolve outro snapshot; nenhuma lógica de produto alterada. Frontend consolidado59/59 + lint/formato/tipos/build PASS.
