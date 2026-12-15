@@ -75,7 +75,7 @@ function isRun(value: unknown): value is RunSummary {
   )
 }
 
-export function createTransport(token: string) {
+export function createTransport(token: string, onRefused?: () => void) {
   function explanation(value: unknown): Explanation {
     const result: Explanation = {}
     if (!record(value)) return result
@@ -102,7 +102,7 @@ export function createTransport(token: string) {
         credentials: "omit",
         redirect: "error",
         cache: "no-store",
-        referrerPolicy: "no-referrer",
+        referrerPolicy: body === undefined ? "no-referrer" : "same-origin",
         signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
         headers: {
           Accept: "application/json",
@@ -117,6 +117,7 @@ export function createTransport(token: string) {
 
     const data: unknown = await response.json().catch(() => null)
     if (!response.ok) {
+      if (response.status === 401 || response.status === 403) onRefused?.()
       throw new ApiError(
         response.status,
         explanation(record(data) ? data.explanation : null)

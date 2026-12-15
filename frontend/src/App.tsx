@@ -11,6 +11,7 @@ import {
 } from "@/api/client"
 import { AccentThemeToggle } from "@/components/accent-theme-toggle"
 import { ModeToggle } from "@/components/mode-toggle"
+import { DiscoveryWorkspace } from "@/components/discovery-workspace"
 import { Button } from "@/components/ui/button"
 
 const PAGE_SIZE = 10
@@ -314,6 +315,7 @@ function GuidedView({ client }: { client: Client }) {
 }
 
 export default function App({ token }: { token: string | null }) {
+  const [area, setArea] = useState<"runs" | "discovery">("runs")
   const client = useMemo(() => (token ? createClient(token) : null), [token])
   return (
     <main className="mx-auto grid max-w-5xl gap-4 px-4 py-8 sm:px-6">
@@ -327,7 +329,29 @@ export default function App({ token }: { token: string | null }) {
         </div>
       </header>
       {client ? (
-        <GuidedView client={client} />
+        <>
+          <nav aria-label="Áreas do UDH" className="flex gap-2 border-b pb-3">
+            <Button
+              variant={area === "runs" ? "default" : "ghost"}
+              aria-pressed={area === "runs"}
+              onClick={() => setArea("runs")}
+            >
+              Execuções
+            </Button>
+            <Button
+              variant={area === "discovery" ? "default" : "ghost"}
+              aria-pressed={area === "discovery"}
+              onClick={() => setArea("discovery")}
+            >
+              Minha ideia
+            </Button>
+          </nav>
+          {area === "runs" ? (
+            <GuidedView client={client} />
+          ) : (
+            <DiscoveryWorkspace token={token!} />
+          )}
+        </>
       ) : (
         <p role="status" className="rounded-lg border bg-card p-5">
           Sessão ausente. Reabra a interface pelo endereço fornecido pelo UDH.

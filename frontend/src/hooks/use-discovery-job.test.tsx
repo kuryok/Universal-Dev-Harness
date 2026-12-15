@@ -89,3 +89,23 @@ it.each([401, 403])(
     expect(api.get).not.toHaveBeenCalled()
   }
 )
+
+it("reconciles the session after a missing job without repeating any operation", async () => {
+  vi.useFakeTimers()
+  const api = {
+    recover: vi.fn().mockResolvedValue([job()]),
+    get: vi.fn().mockRejectedValue(new ApiError(404)),
+  } as unknown as JobsClient
+  const settled = vi.fn()
+  const { result } = renderHook(() => useDiscoveryJob(api, id, settled))
+  await flush()
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000)
+  })
+  expect(result.current.error?.status).toBe(404)
+  expect(settled).toHaveBeenCalledTimes(1)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(6000)
+  })
+  expect(api.get).toHaveBeenCalledTimes(1)
+})

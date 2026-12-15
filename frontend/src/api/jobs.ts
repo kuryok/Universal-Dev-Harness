@@ -56,8 +56,8 @@ export function parseJobResponse(value: unknown, id: string): Job {
     result,
   }
 }
-export function createJobsClient(token: string) {
-  const { request } = createTransport(token)
+export function createJobsClient(token: string, onRefused?: () => void) {
+  const { request } = createTransport(token, onRefused)
   return {
     async get(job: Job, id: string, signal: AbortSignal) {
       if (!UUID.test(id)) throw new ApiError(null)

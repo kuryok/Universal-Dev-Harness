@@ -9,7 +9,8 @@ function isVisible() {
 export function useDiscoveryJob(
   api: JobsClient,
   id: string,
-  onSettled: () => void
+  onSettled: () => void,
+  enabled = true
 ) {
   const known = useRef<Job[]>([])
   const [cycle, setCycle] = useState(0)
@@ -18,7 +19,10 @@ export function useDiscoveryJob(
     checking: boolean
     error: ApiError | null
   }>({ jobs: [], checking: true, error: null })
-  const refresh = useCallback(() => setCycle((v) => v + 1), [])
+  const refresh = useCallback(() => {
+    setState((v) => ({ ...v, checking: true }))
+    setCycle((v) => v + 1)
+  }, [])
   const track = useCallback((job: Job) => {
     known.current = [
       ...known.current.filter((j) => j.job_id !== job.job_id),
@@ -28,6 +32,7 @@ export function useDiscoveryJob(
     setCycle((v) => v + 1)
   }, [])
   useEffect(() => {
+    if (!enabled) return
     let closed = false
     let stopped = false
     let running = false
@@ -64,6 +69,8 @@ export function useDiscoveryJob(
       } catch (error) {
         if (!closed && !controller.signal.aborted) {
           stopped = true
+          const failure = error instanceof ApiError ? error : new ApiError(null)
+          if (failure.status !== 401 && failure.status !== 403) onSettled()
           setState({
             jobs: known.current,
             checking: false,
@@ -89,7 +96,7 @@ export function useDiscoveryJob(
       clearTimeout(timer)
       document.removeEventListener("visibilitychange", visibility)
     }
-  }, [api, id, onSettled, cycle])
+  }, [api, id, onSettled, cycle, enabled])
   return {
     ...state,
     active: state.checking || state.jobs.some(activeJob),

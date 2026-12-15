@@ -110,6 +110,7 @@ it("sends a JSON mutation once and treats a lost response as unknown", async () 
   expect(request).toHaveBeenCalledTimes(1)
   expect(request.mock.calls[0]?.[1]).toMatchObject({
     method: "POST",
+    referrerPolicy: "same-origin",
     credentials: "omit",
     redirect: "error",
     mode: "same-origin",

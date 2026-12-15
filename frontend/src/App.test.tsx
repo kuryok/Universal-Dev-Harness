@@ -173,3 +173,34 @@ it("shows why an execution disappeared and distinguishes a 503 response", async 
   expect(screen.getByText("Consulte novamente a lista.")).toBeInTheDocument()
   expect(screen.getByText(/UDH está indisponível/i)).toBeInTheDocument()
 })
+
+it("opens discovery on demand and returns to the existing executions", async () => {
+  request.mockImplementation(async (path) =>
+    String(path).startsWith("/api/discovery/")
+      ? response({
+          sessions: [],
+          total: 0,
+          limit: 10,
+          offset: 0,
+          has_more: false,
+        })
+      : String(path) === "/api/overview"
+        ? overview()
+        : page([])
+  )
+  start()
+  await screen.findByText(/nenhuma execução encontrada/i)
+  expect(
+    request.mock.calls.some(([path]) =>
+      String(path).startsWith("/api/discovery/")
+    )
+  ).toBe(false)
+  fireEvent.click(screen.getByRole("button", { name: "Minha ideia" }))
+  expect(
+    await screen.findByText(/nenhuma ideia encontrada/i)
+  ).toBeInTheDocument()
+  fireEvent.click(screen.getByRole("button", { name: "Execuções" }))
+  expect(
+    await screen.findByText(/nenhuma execução encontrada/i)
+  ).toBeInTheDocument()
+})

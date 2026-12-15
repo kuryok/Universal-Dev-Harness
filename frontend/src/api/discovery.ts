@@ -102,6 +102,15 @@ function summary(value: unknown): value is SessionSummary {
   )
 }
 export function parseSession(value: unknown): Session {
+  if (
+    record(value) &&
+    typeof value.revision === "number" &&
+    !natural(value.revision)
+  )
+    throw new ApiError(null, {
+      what_happened:
+        "A revisão recebida não pode ser representada com segurança nesta interface. Não é possível alterar esta sessão; verifique a compatibilidade com o Core.",
+    })
   requireValue(summary(value) && record(value))
   const s = value as unknown as Record<string, unknown>
   requireValue(
@@ -167,8 +176,8 @@ export function requestIdentity(id: string, action: Action) {
   requireValue(UUID.test(id))
   return `discovery:${id}:${action}:${crypto.randomUUID()}`
 }
-export function createDiscoveryClient(token: string) {
-  const transport = createTransport(token)
+export function createDiscoveryClient(token: string, onRefused?: () => void) {
+  const transport = createTransport(token, onRefused)
   function path(id: string, suffix = "") {
     requireValue(UUID.test(id))
     return `/api/discovery/sessions/${id}${suffix}`

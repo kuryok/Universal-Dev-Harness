@@ -222,3 +222,37 @@
     @apply rounded-md border border-input bg-background px-2 py-1 text-foreground focus-visible:ring-2 focus-visible:ring-ring;
   }
 }
+
+.discovery-form {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.discovery-form > label {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.discovery-form > input,
+.discovery-form textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  padding: 0.625rem 0.75rem;
+  background: var(--background);
+  color: var(--foreground);
+}
+.discovery-form textarea {
+  resize: vertical;
+}
+.discovery-form input[type="checkbox"] {
+  accent-color: var(--primary);
+  margin-top: 0.25rem;
+  flex-shrink: 0;
+}
+.discovery-form input:focus-visible,
+.discovery-form textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}

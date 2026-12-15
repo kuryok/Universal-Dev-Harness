@@ -75,3 +75,39 @@ it("rejects mismatched identities, unknown states and incomplete success", () =>
     parseJobResponse({ job: { ...job(), status: "SUCCEEDED" } }, id)
   ).toThrow()
 })
+
+it("accepts success only with a complete session result for the same resource", () => {
+  const session = {
+    session_id: id,
+    change_id: "agenda",
+    revision: 2,
+    status: "DISCOVERY",
+    rounds: 1,
+    discovery_attempts: 1,
+    draft_attempts: 0,
+    ready_for_document_review: true,
+    snapshot_sha256: null,
+    open_gaps: [],
+    draft: null,
+    approval: null,
+    handoff: null,
+  }
+  expect(
+    parseJobResponse(
+      { job: { ...job(), status: "SUCCEEDED", result: { session } } },
+      id
+    ).result?.revision
+  ).toBe(2)
+  expect(() =>
+    parseJobResponse(
+      {
+        job: {
+          ...job(),
+          status: "SUCCEEDED",
+          result: { session: { ...session, session_id: uuid } },
+        },
+      },
+      id
+    )
+  ).toThrow()
+})
