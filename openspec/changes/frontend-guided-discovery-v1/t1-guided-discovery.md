@@ -49,7 +49,7 @@ Implementação, somente após Portão 1:
 - Novos: `frontend/src/api/discovery.ts`, `frontend/src/api/discovery.test.ts`, `frontend/src/api/jobs.ts`, `frontend/src/api/jobs.test.ts`, `frontend/src/hooks/use-discovery-job.ts`, `frontend/src/hooks/use-discovery-job.test.tsx`, `frontend/src/components/discovery-workspace.tsx`, `frontend/src/components/discovery-workspace.test.tsx`.
 - Documentação desta entrega: `proposal.md`, `tasks.md`, `t1-guided-discovery.md` e futuro `verification-summary.json` neste diretório; `STATE.md`, `MEMORY.md`, `README.md`, `openspec/project.md` e `docs/frontend/FRONTEND-INTEGRATION-MATRIX.md`.
 
-Nenhum outro arquivo permitido. Não alterar AGENTS, dependências/lockfile/configurações, Core, OpenAPI, runtime, CI, harness ou testes de aceite. Novos arquivos frontend são módulos próprios, não cópia de componentes adicionais de biblioteca. Expansão exige emenda aprovada.
+Exceção documental autorizada explicitamente pelo usuário: `AGENTS.md` e `frontend/AGENTS.md`, somente para índice e consulta sob demanda dos mapas existentes, sem autorização de produto. Nenhum outro arquivo permitido. Na implementação, não alterar AGENTS, dependências/lockfile/configurações, Core, OpenAPI, runtime, CI, harness ou testes de aceite. Novos arquivos frontend são módulos próprios, não cópia de componentes adicionais de biblioteca. Expansão exige emenda aprovada.
 
 ## 4. Critérios verificáveis
 

@@ -71,7 +71,7 @@ Leia somente a skill e as referências necessárias à tarefa. O catálogo da se
 | Descoberta de componentes e exemplos | shadcn MCP | Stack e componente previstos no change; consulta não autoriza instalação |
 | Revisão independente R2/F-02 | `review-change` | Sessão/subagente limpo após verificação; nunca aprovar a própria implementação |
 
-Na worktree do frontend, leia também [frontend/AGENTS.md](frontend/AGENTS.md), o [change aprovado](openspec/changes/frontend-guided-shell-v1/proposal.md) e a [matriz de integração](docs/frontend/FRONTEND-INTEGRATION-MATRIX.md). Cada fluxo deve corresponder ao OpenAPI vigente; propostas de interface não criam capacidades.
+Na worktree do frontend, leia também [frontend/AGENTS.md](frontend/AGENTS.md) e o change OpenSpec da tarefa; confirme sua aprovação antes de implementar. Use o índice de documentos em frontend/AGENTS.md para consultar docs/frontend/ sob demanda, apenas nas seções relevantes à tarefa, sem carregar todos os mapas a cada sessão. Cada fluxo deve corresponder ao OpenAPI vigente; propostas de interface não criam capacidades.
 
 Use [shadcn/ui AI Elements](https://ui.shadcn.com/docs/ai-elements) como referência de composição quando pertinente e autorizado. Adapte à variante Radix e ao contrato UDH; não introduza Next.js, AI SDK ou dependências sem change aprovado. Impeccable orienta UX; shadcn fornece componentes; AI Elements fornece padrões.
 

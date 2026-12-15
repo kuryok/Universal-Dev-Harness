@@ -11,7 +11,7 @@ Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). Requisitos no 
 - Gates atuais: estrutura 21/21, frontend 22/22 e lint/formato/tipos/build, full 552/552, 0 skips, ambas conformances READY, POCs 4/4, selados 50/50, 714 chamadas, 0 infra; R2/F-02 PASS, zero achados.
 - Full aceita em clone tmpfs com Podman padrão e CLI real em layout suportado. Selados em overlay tmpfs com imagens originais somente leitura. Clone/storages descartáveis e contêiner residual da rodada rejeitada removidos; logs/hashes preservados fora do Git.
 - Tentativas rejeitadas e correção do observador v5 registradas. Causas únicas de oscilações de I/O/conformance/PLAN_BLOCKED não comprovadas; não alegar estabilidade estatística do overlay. Ensaio de navegador continua histórico; UI inalterada neste alinhamento.
-- AGENTS/OpenSpec orientam ferramentas sob demanda; kit externo/ZIP e starter são históricos. Context7 API key autorizado e consultas funcionais, shadcn PASS no Codex, sem ler credenciais; AGY não revalidado.
+- AGENTS raiz/frontend orientam consulta dos quatro mapas de docs/frontend por demanda e ferramentas sob demanda; kit externo/ZIP e starter são históricos. Context7 API key autorizado e consultas funcionais, shadcn PASS no Codex, sem ler credenciais; AGY não revalidado.
 
 ## Próximo passo
 

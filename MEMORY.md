@@ -10,6 +10,6 @@
 - Skills/MCPs pessoais sob demanda conforme AGENTS; kit/ZIP/starter históricos. Context7 API key e consultas PASS, shadcn PASS no Codex, sem ler chaves; AGY não revalidado. Alteração local preexistente preservada/identificada.
 
 ## Próximo item
-- Branch atual `feat/frontend-guided-discovery-v1`, base main `26af493`. [Proposta](openspec/changes/frontend-guided-discovery-v1/proposal.md) e delta preparados: FE-13 + jobs FE-22 limitados à descoberta até SPEC_READY. Próximo item: Portão 1 humano; nada implementado/aprovado. Sem dependências novas; AGENTS preservado. UX-04/FE-23–FE-27 e restante do MVP continuam pendentes.
+- Branch atual `feat/frontend-guided-discovery-v1`, base main `26af493`. [Proposta](openspec/changes/frontend-guided-discovery-v1/proposal.md) e delta preparados: FE-13 + jobs FE-22 limitados à descoberta até SPEC_READY. Próximo item: Portão 1 humano; nada implementado/aprovado. Sem dependências novas; AGENTS raiz/frontend com índice dos mapas por demanda, autorizado pelo usuário. UX-04/FE-23–FE-27 e restante do MVP continuam pendentes.
 
 Preparação atual: estrutura/CLI 21/21 em cópia limpa tmpfs; falhas anteriores e demais gates não executados registrados nas tarefas. Não atribuir os gates históricos à proposta.

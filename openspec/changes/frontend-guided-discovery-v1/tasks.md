@@ -7,6 +7,7 @@
 - [x] Conferir estado/Git e mapear FE-13/FE-22 contra OpenAPI e fluxo atual.
 - [x] Criar branch dedicada a partir de main `26af493`.
 - [x] Escrever proposta, delta, allowlist, critérios e plano sem implementar.
+- [x] Ajuste documental de AGENTS raiz/frontend autorizado pelo usuário: índice dos quatro mapas por demanda, sem aprovação de implementação.
 - [ ] Portão 1: aprovação humana explícita dos documentos e arquivos propostos.
 
 ## Implementação após aprovação
@@ -40,3 +41,5 @@ Links locais e limites de STATE/MEMORY conferidos; `git diff --check` PASS. Gate
 Rodadas rejeitadas preservadas neste registro: na worktree original, 4 falhas (diretórios do ambiente `.agents`/`.aws`/`.codex` fora da allowlist e três servidores sem URL de entrada no sandbox); primeira rodada na cópia limpa, 20/21 com timeout de 5 segundos em `/api/overview`; repetição integral 21/21 em 5,045 s, sem mudar testes/limites. Causa do timeout não comprovada; PASS isolado não comprova estabilidade.
 
 Frontend, suíte completa, conformances, POCs, selados, navegador e R2/F-02: não executados nesta preparação exclusivamente documental. São requisitos de fechamento da implementação, não resultados desta proposta. Não houve alteração de produto, testes, dependências ou AGENTS.
+
+Ajuste documental de roteamento solicitado pelo usuário: links locais, limites de STATE/MEMORY e diff PASS; estrutura/CLI 21/21 em 4,730 s na cópia tmpfs limpa deste ajuste, removida após a coleta. Demais gates não executados por ausência de mudança de produto.

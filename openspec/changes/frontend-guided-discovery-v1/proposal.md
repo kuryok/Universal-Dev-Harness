@@ -28,7 +28,7 @@ Os documentos de frontend contêm análises históricas. Por exemplo, os estados
 2. Entregar todo o ciclo de descoberta existente, em lotes verificáveis, sem construir planejamento, execução ou entrega neste change. Próximos incrementos terão deltas e aprovação próprios; esta proposta não aprova o MVP inteiro.
 3. Usar componentes locais existentes e elementos HTML semânticos. Nenhuma dependência nova, mudança de versão, lockfile, CSP ou backend.
 4. Manter decisões no Core. Texto do LLM é dado não confiável. Aprovar o rascunho é uma ação humana distinta de confirmar cada resposta e de solicitar encaminhamento.
-5. Não alterar `AGENTS.md`: ele já exige o mapeamento, OpenSpec e aprovação por incremento. Requisitos detalhados ficam neste change; STATE/MEMORY guardam apenas o ponteiro de retomada.
+5. Ajuste documental de roteamento autorizado explicitamente pelo usuário após a proposta: AGENTS da raiz e do frontend apontam os quatro mapas por demanda, sem leitura integral a cada sessão. Isso não aprova a implementação deste change. Requisitos detalhados ficam neste change; STATE/MEMORY guardam apenas o ponteiro de retomada.
 6. Pressupor Debian 13, Core real, SQLite v13 e configuração de descoberta/OpenSpec fornecida pelo operador. A UI explica configuração ausente; não instala ferramentas nem coleta credenciais.
 
 ## Fora de escopo
