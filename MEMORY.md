@@ -11,3 +11,5 @@
 
 ## Próximo item
 - Novo incremento frontend: especificar e obter aprovação no OpenSpec antes de implementar, em branch dedicada a partir de main. UX-04/FE-23–FE-27 e demais capacidades fora da T1 continuam pendentes; preparação não aprova novas dependências ou componentes.
+
+Na branch `feat/managed-local-git`, retomar pelo [escopo T1](openspec/changes/managed-local-git/proposal.md) e registrar aprovação humana antes de implementar. Somente proposta local.
