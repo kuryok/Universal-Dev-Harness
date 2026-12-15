@@ -111,3 +111,25 @@ it("accepts success only with a complete session result for the same resource", 
     )
   ).toThrow()
 })
+
+it("preserves the Core explanation of a failed job while redacting the session token", () => {
+  const failed = {
+    ...job(),
+    status: "FAILED",
+    error: {
+      error: "Configuração ausente",
+      reason_code: "OPENSPEC_CLI_UNCONFIGURED",
+      explanation: {
+        what_happened: "CLI indisponível",
+        safe_next_action: "Configure o OpenSpec. fixture-secret",
+      },
+    },
+  }
+  const parsed = parseJobResponse({ job: failed }, id, (text) =>
+    text.replaceAll("fixture-secret", "[oculto]")
+  )
+  expect(parsed.error?.explanation).toEqual({
+    what_happened: "CLI indisponível",
+    safe_next_action: "Configure o OpenSpec. [oculto]",
+  })
+})

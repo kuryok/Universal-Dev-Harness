@@ -30,9 +30,16 @@ const refused = (e: ApiError | null) => e?.status === 401 || e?.status === 403
 const apiError = (e: unknown) =>
   e instanceof ApiError ? e : new ApiError(null)
 
-function Failure({ error }: { error: ApiError }) {
-  let message =
-    "O resultado não pôde ser confirmado. Atualize a sessão antes de continuar; nenhuma ação foi repetida automaticamente."
+function Failure({
+  error,
+  jobFailure = false,
+}: {
+  error: ApiError
+  jobFailure?: boolean
+}) {
+  let message = jobFailure
+    ? "A operação falhou. Confira a orientação do Core antes de tentar uma nova ação."
+    : "O resultado não pôde ser confirmado. Atualize a sessão antes de continuar; nenhuma ação foi repetida automaticamente."
   if (refused(error))
     message =
       "A sessão foi recusada. Reabra a interface pelo endereço fornecido pelo UDH."
@@ -505,7 +512,7 @@ function SessionDetail({
       const result = await write(signal)
       if (!mounted.current) return
       if (action) {
-        const job = parseJobResponse(result, id)
+        const job = parseJobResponse(result, id, client.redact)
         if (job.request_id !== identity) throw new ApiError(null)
         jobs.track(job)
       }
@@ -594,6 +601,11 @@ function SessionDetail({
       {jobs.error && (
         <div className="mt-4">
           <Failure error={jobs.error} />
+        </div>
+      )}
+      {last?.error && (
+        <div className="mt-4">
+          <Failure error={last.error} jobFailure />
         </div>
       )}
       {last && (

@@ -439,3 +439,48 @@ it("preserves a creation form after a lost response and never resubmits it", asy
     request.mock.calls.filter(([, options]) => options?.method === "POST")
   ).toHaveLength(before)
 })
+
+it("shows the Core next action when an asynchronous job fails and hides echoed tokens", async () => {
+  start()
+  const fallback = request.getMockImplementation()!
+  let failed: Record<string, unknown> | null = null
+  request.mockImplementation(async (path, options) => {
+    const p = String(path)
+    if (p.endsWith("/discover") && options?.method === "POST") {
+      const body = JSON.parse(String(options.body))
+      failed = {
+        job_id: "failed-job",
+        kind: "DISCOVERY_ROUND",
+        status: "FAILED",
+        request_id: body.request_id,
+        run_id: null,
+        created_at: "2026",
+        result: null,
+        error: {
+          error: "Indisponível",
+          reason_code: "DISCOVERY_FLOW_FAILED",
+          explanation: {
+            what_happened: "Não foi possível consultar o agente.",
+            safe_next_action: `Confira a configuração local. ${token}`,
+          },
+        },
+      }
+      return Response.json({ job: failed }, { status: 202 })
+    }
+    if (p.startsWith("/api/jobs?") && failed && p.includes("DISCOVERY_ROUND"))
+      return Response.json({
+        jobs: [failed],
+        total: 1,
+        limit: 50,
+        offset: 0,
+        has_more: false,
+      })
+    return fallback(path, options)
+  })
+  await select()
+  fireEvent.click(screen.getByRole("button", { name: "Iniciar perguntas" }))
+  expect(
+    await screen.findByText(/Confira a configuração local/i)
+  ).toHaveTextContent("[oculto]")
+  expect(document.body.textContent).not.toContain(token)
+})
