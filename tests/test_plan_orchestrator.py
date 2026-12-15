@@ -721,6 +721,96 @@ class PlanOrchestratorUnitTests(unittest.TestCase):
             trust_store=self.trust,
         )
 
+    def _managed_step(self, *, second=False, fail=False, managed=True, **options):
+        def runner(adapter):
+            def run(**kwargs):
+                (self.ws / 'app.py').write_text(f'# {adapter}\n')
+                return AgentExecutionResult(
+                    adapter, '1.0', 'developer_python_stdlib', True, 'AGENT_RUN_OK', 'ok', 'stop', 1, True,
+                    ContainerResult('c', 'developer', 'img', 0, '', '', None, 0.01, {}, True), {},
+                )
+            return run
+        tests = ['test_u_t2.TestU2.test_t2' if second else 'test_u_t1.TestU1.test_t1']
+        runtime = self._failing_runtime if fail else self._passing_runtime
+        return PlanOrchestrator(
+            core_service=self.core, trust_store=self.trust, git_dir=self.git_dir, workspace=self.ws,
+            runtime_manager=_ArtifactStubRuntimeManager(runtime(tests)), managed_local_git=managed,
+            env_probes=_ready_probes(), adapter_runners={name: runner(name) for name in ('pi', 'opencode')},
+        ).run_next(self.ref, approval_revision=1, plan_sha256=self.plan_sha, **options)
+
+    def _git(self, *args):
+        return _run_git_core(self.git_dir, self.ws, args).stdout.strip()
+
+    def test_managed_plan_two_tickets_restart_and_rollback(self):
+        self._git('branch', '-m', 'release/local')
+        base = self._git('rev-parse', 'HEAD')
+        first = self._managed_step()
+        self.assertEqual(first.status, 'AWAITING_INDEPENDENT_REVIEW')
+        branch = self._git('symbolic-ref', 'HEAD')
+        self.assertRegex(branch, r'^refs/heads/udh/plan/[a-f0-9]{64}$')
+        self.assertEqual(self._git('rev-parse', 'HEAD'), first.commit_sha)
+        self.assertEqual(self._managed_step().commit_sha, first.commit_sha)
+        with self.assertRaisesRegex(CoreError, 'reservado'):
+            self._managed_step(managed=False)
+        self._external_accept(self.run1.run_id, first.at_evidence_id, 'plan-t1')
+        blocked = self._managed_step(second=True, fail=True, budget=ExecutionBudget(max_attempts=1))
+        self.assertEqual(blocked.reason_code, 'EXECUTION_BUDGET_EXHAUSTED')
+        self.assertTrue(blocked.attempts[-1]['evidence_sha256'])
+        self.assertEqual(verify_worktree_clean(self.git_dir, self.ws)['head_commit_sha'], first.commit_sha)
+        self.assertEqual(self._git('rev-parse', 'release/local'), base)
+        self.core.unblock_v4(self.run2.run_id, blocked.run_revision, 'retry-plan-t2', 'Corrigir teste')
+        second = self._managed_step(second=True)
+        self.assertEqual(second.status, 'AWAITING_INDEPENDENT_REVIEW')
+        self.assertEqual(self._git('symbolic-ref', 'HEAD'), branch)
+        self.assertEqual(self._git('rev-parse', 'HEAD^'), first.commit_sha)
+        self.assertEqual(self._git('rev-parse', 'release/local'), base)
+        self.assertEqual(self._git('rev-list', '--count', 'HEAD'), '3')
+        for run, result in ((self.run1, first), (self.run2, second)):
+            done = self.core.show(run.run_id)
+            at = next(e for e in done.evidence_refs if e.evidence_id == result.at_evidence_id)
+            self.assertEqual(result.commit_sha, at.commit_sha)
+            self.assertEqual(done.checkpoints[-1].head_commit_sha, at.commit_sha)
+
+    def test_managed_plan_recovers_persisted_pass_without_new_commit(self):
+        base = self._git('rev-parse', 'HEAD')
+        with patch.object(TrustedExecutor, 'complete_verified_run', side_effect=InterruptedError):
+            with self.assertRaises(InterruptedError):
+                self._managed_step()
+        refs = self._git('show-ref', '--head')
+        with patch.object(PlanOrchestrator, '_run_adapter_once', side_effect=AssertionError):
+            recovered = self._managed_step()
+        self.assertEqual(recovered.status, 'AWAITING_INDEPENDENT_REVIEW')
+        self.assertEqual(self._git('show-ref', '--head'), refs)
+        self.assertEqual(self.core.show(self.run1.run_id).checkpoints[-1].base_commit_sha, base)
+
+    def test_managed_plan_refuses_unrecorded_tip(self):
+        first = self._managed_step()
+        self._external_accept(self.run1.run_id, first.at_evidence_id, 'plan-diverge')
+        self._git('commit', '--allow-empty', '-m', 'outside')
+        refs = self._git('show-ref', '--head')
+        with self.assertRaisesRegex(CoreError, 'histórico persistido'):
+            self._managed_step(second=True)
+        self.assertEqual(self._git('show-ref', '--head'), refs)
+        self.assertEqual(self.core.show(self.run2.run_id).state, 'PENDING')
+
+    def test_managed_plan_cannot_adopt_started_plan(self):
+        self._managed_step(managed=False)
+        refs = self._git('show-ref', '--head')
+        with self.assertRaisesRegex(CoreError, 'Adoção recusada'):
+            self._managed_step()
+        self.assertEqual(self._git('show-ref', '--head'), refs)
+
+    def test_managed_plan_dirty_or_invalid_context_no_branch(self):
+        refs = self._git('show-ref', '--head')
+        (self.ws / 'extra').write_text('keep')
+        self.assertEqual(self._managed_step().status, 'PLAN_BLOCKED')
+        self.assertEqual(self._git('show-ref', '--head'), refs)
+        self.assertEqual((self.ws / 'extra').read_text(), 'keep')
+        (self.ws / 'extra').unlink()
+        result = self._managed_step(context_refs_by_ticket={'T1': {'messages': ['unsafe']}})
+        self.assertEqual(result.status, 'PLAN_BLOCKED')
+        self.assertEqual(self._git('show-ref', '--head'), refs)
+
     def test_retry_persistence_unblock_second_round_and_reopen_survival(self):
         # Rodada 1: tentativa 1 falha funcional (TEST_FAILED) e tentativa 2 passa (VERIFIED_PASS) em T1,
         # depois testamos bloqueio por esgotamento e segunda rodada pós-UNBLOCK_RUN em T2.

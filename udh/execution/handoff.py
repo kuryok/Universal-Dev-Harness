@@ -1,5 +1,6 @@
 """Seleção determinística de adaptadores (ADR-026) e Handoff F-03 fail-closed com git_dir externo."""
 from collections.abc import Sequence
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -133,6 +134,7 @@ def _run_git_core(
     args: Sequence[str],
     *,
     check: bool = True,
+    stdin: str | None = None,
 ) -> subprocess.CompletedProcess:
     git_resolved, ws_resolved = _ensure_external_git_dir(git_dir, workspace)
     cmd = [
@@ -149,6 +151,7 @@ def _run_git_core(
     completed = subprocess.run(
         cmd,
         cwd=str(ws_resolved),
+        input=stdin,
         env=_sanitized_git_env(),
         capture_output=True,
         text=True,
@@ -313,26 +316,174 @@ def init_core_worktree(git_dir: Path, workspace: Path, *, initial_message: str =
     }
 
 
+_PLAN_PREFIX = 'refs/heads/udh/plan/'
+_BASE_PREFIX = 'refs/udh/plan/'
+
+
+@contextmanager
+def lock_plan_git(git_dir: Path, workspace: Path):
+    """Serializa run_next no próprio inode do Git externo, sem lockfile residual."""
+    import fcntl
+
+    root, _ = _ensure_external_git_dir(git_dir, workspace)
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise HandoffError('Outra execução já controla este diretório Git.') from exc
+        yield
+    finally:
+        os.close(fd)
+
+
+def _local_symref(git_dir, workspace, ref='HEAD'):
+    head = _run_git_core(git_dir, workspace, ['symbolic-ref', '-q', '--no-recurse', ref], check=False)
+    if head.returncode == 1:
+        return ''  # detached HEAD
+    if head.returncode:
+        raise HandoffError('Não foi possível validar HEAD.')
+    return head.stdout.rstrip('\n')
+
+
+def require_unmanaged_head(git_dir, workspace):
+    head = _run_git_core(git_dir, workspace, ['symbolic-ref', '-q', 'HEAD'], check=False)
+    if head.returncode not in (0, 1):
+        raise HandoffError('Não foi possível verificar HEAD.')
+    marker = _run_git_core(git_dir, workspace, ['for-each-ref', '--count=1', _BASE_PREFIX])
+    if head.stdout.startswith(_PLAN_PREFIX) or marker.stdout:
+        raise HandoffError('Workspace reservado a um plano. Retome com Git gerenciado.')
+
+
+class PlanBranch:
+    """Uma branch de trabalho. A ref privada codifica a origem e fixa seu SHA."""
+
+    def __init__(self, git_dir: Path, workspace: Path, plan_id: str, runs_id: str):
+        self.root, self.ws = _ensure_external_git_dir(git_dir, workspace)
+        self.ref = _PLAN_PREFIX + require_sha256(plan_id, 'Identidade do plano')
+        prefix = _BASE_PREFIX + plan_id + '/' + require_sha256(runs_id, 'Vínculos') + '/'
+        head = _local_symref(self.root, self.ws)
+        markers = self._markers()
+        self.active = bool(markers)
+        if self.active:
+            if len(markers) != 1 or not markers[0].startswith(prefix):
+                raise HandoffError('Vínculo Git parcial ou pertencente a outro plano.')
+            self.origin = markers[0][len(prefix):]
+        else:
+            self.origin = head
+        if not self.origin.startswith('refs/heads/') or self.origin.startswith(_PLAN_PREFIX):
+            raise HandoffError('Git gerenciado exige uma branch local de origem válida.')
+        self.marker = prefix + self.origin
+        self.base = self._oid(self.marker if self.active else self.origin)
+        self.tip = self._oid(self.ref) if self.active else self.base
+        self.step_base = None
+        self.validate()
+
+    def _git(self, *args):
+        return _run_git_core(self.root, self.ws, list(args)).stdout.rstrip('\n')
+
+    def _markers(self):
+        return self._git('for-each-ref', '--format=%(refname)', _BASE_PREFIX).splitlines()
+
+    def _oid(self, ref):
+        if _local_symref(self.root, self.ws, ref):
+            raise HandoffError('A referência Git do plano não pode ser indireta.')
+        return require_sha1(self._git('show-ref', '--verify', '--hash', ref), 'Commit do plano')
+
+    def validate(self):
+        expected = self.ref if self.active else self.origin
+        if (_local_symref(self.root, self.ws) != expected or self._oid(self.origin) != self.base
+                or self._markers() != ([self.marker] if self.active else [])):
+            raise HandoffError('HEAD, origem ou vínculo do plano mudou. Inspecione o Git externo.')
+        if self.active:
+            if self._oid(self.marker) != self.base or self._oid(self.ref) != self.tip:
+                raise HandoffError('A ponta ou a base do plano diverge da referência esperada.')
+        elif self._git('for-each-ref', '--count=1', _PLAN_PREFIX):
+            raise HandoffError('Branch de plano preexistente sem vínculo. Nenhuma alteração permitida.')
+
+    def activate(self):
+        self.validate()
+        clean = verify_worktree_clean(self.root, self.ws)
+        if clean['head_commit_sha'] != self.tip:
+            raise HandoffError('HEAD mudou antes de vincular o plano.')
+        if not self.active:
+            # Criação condicional das duas refs. Uma interrupção antes da troca
+            # de HEAD deixa um vínculo incompleto que validate() recusa.
+            _run_git_core(self.root, self.ws, ['update-ref', '--no-deref', '--stdin'], stdin=(
+                f'verify {self.origin} {self.base}\n'
+                f'create {self.marker} {self.base}\n'
+                f'create {self.ref} {self.base}\n'
+            ))
+            if _local_symref(self.root, self.ws) != self.origin:
+                raise HandoffError('HEAD mudou durante a criação da branch.')
+            self._git('symbolic-ref', 'HEAD', self.ref)
+            self.active = True
+            self.validate()
+        self.step_base = self.tip
+
+    def _advance(self, sha):
+        # Nunca mover HEAD implicitamente: mesmo uma troca externa de HEAD
+        # não pode redirecionar a escrita para a branch de origem.
+        self.validate()
+        _run_git_core(self.root, self.ws, ['update-ref', '--no-deref', '--stdin'], stdin=(
+            f'verify {self.origin} {self.base}\n'
+            f'verify {self.marker} {self.base}\n'
+            f'update {self.ref} {sha} {self.tip}\n'
+        ))
+        self.tip = sha
+        self.validate()
+
+    def commit_index(self, message):
+        tree = self._git('write-tree')
+        sha = self._git('commit-tree', tree, '-p', self.tip, '-m', message)
+        self._advance(require_sha1(sha, 'Commit da tentativa'))
+
+    def restore(self, sha):
+        if not self.active or sha != self.step_base:
+            raise HandoffError('Restauração fora da base do passo atual.')
+        self._advance(sha)
+        self._git('read-tree', '--reset', '-u', sha)
+        self.validate()
+        self._git('clean', '-fdx')
+        self.validate()
+
+
 def commit_handoff_snapshot(
     git_dir: Path,
     workspace: Path,
     *,
     message: str = 'udh: handoff snapshot',
+    branch: PlanBranch | None = None,
 ) -> dict:
     """Valida fisicamente o worktree, cria commit de handoff determinístico no Core e calcula snapshot 1:1."""
     git_resolved, ws_resolved = _ensure_external_git_dir(git_dir, workspace)
-    file_hashes = scan_worktree_physical(ws_resolved)
+    if branch is None:
+        require_unmanaged_head(git_resolved, ws_resolved)
+    else:
+        if not branch.active or (branch.root, branch.ws) != (git_resolved, ws_resolved):
+            raise HandoffError('Branch inativa ou de outro workspace.')
+        branch.validate()
+    scan_worktree_physical(ws_resolved)
     _run_git_core(git_resolved, ws_resolved, ['add', '-A', '-f'])
     diff_cached = _run_git_core(git_resolved, ws_resolved, ['diff', '--cached', '--quiet'], check=False)
     if diff_cached.returncode == 1:
-        _run_git_core(git_resolved, ws_resolved, ['commit', '--no-verify', '-m', message])
+        if branch is None:
+            require_unmanaged_head(git_resolved, ws_resolved)
+            _run_git_core(git_resolved, ws_resolved, ['commit', '--no-verify', '-m', message])
+        else:
+            branch.commit_index(message)
     elif diff_cached.returncode != 0:
         raise HandoffError(
             'HANDOFF_INTEGRITY_VIOLATION: erro ao inspecionar diff staged de handoff.',
             reason_code='HANDOFF_INTEGRITY_VIOLATION',
         )
 
-    return verify_worktree_clean(git_resolved, ws_resolved)
+    clean = verify_worktree_clean(git_resolved, ws_resolved)
+    if branch is not None:
+        branch.validate()
+        if branch.tip != clean['head_commit_sha']:
+            raise HandoffError('HEAD mudou durante a captura do snapshot.')
+    return clean
 
 
 def verify_worktree_clean(git_dir: Path, workspace: Path) -> dict:

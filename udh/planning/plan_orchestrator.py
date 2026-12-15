@@ -24,6 +24,9 @@ from ..core.explanations import explain_run_block, make_explanation
 from ..execution.gateway import DEFAULT_STUB_MODEL, GatewayConfig, GatewayError, InferenceGateway
 from ..execution.handoff import (
     HandoffError,
+    PlanBranch,
+    lock_plan_git,
+    require_unmanaged_head,
     _ensure_external_git_dir,
     _run_git_core,
     commit_handoff_snapshot,
@@ -322,7 +325,11 @@ class PlanOrchestrator:
         opencode_manifest_path: Path | None = None,
         doctor_adapters: tuple[str, ...] | list[str] | None = None,
         adapter_runners: Mapping[str, Callable[..., AgentExecutionResult]] | None = None,
+        managed_local_git: bool = False,
     ):
+        if type(managed_local_git) is not bool:
+            raise PlanOrchestrationError('managed_local_git exige um booleano.')
+        self.managed_local_git = managed_local_git
         self.core_service = core_service
         self.trust_store = trust_store
         self.git_dir = Path(git_dir)
@@ -525,6 +532,7 @@ class PlanOrchestrator:
         return str(attempts[-1]['adapter']), None
 
     def _restore_worktree_to_base(self, base_commit_sha: str) -> None:
+        require_unmanaged_head(self.git_dir, self.workspace)
         _run_git_core(self.git_dir, self.workspace, ['reset', '--hard', base_commit_sha])
         _run_git_core(self.git_dir, self.workspace, ['clean', '-fdx'])
         clean = verify_worktree_clean(self.git_dir, self.workspace)
@@ -630,6 +638,64 @@ class PlanOrchestrator:
 
         return _translate_agent_result(result, audit_path=Path(gw_config.audit_path))
 
+    def _plan_branch(self, ref, revision, digest, snapshot) -> PlanBranch | None:
+        if not self.managed_local_git:
+            require_unmanaged_head(self.git_dir, self.workspace)
+            return None
+
+        tickets = snapshot['tickets']
+        identity = {field: ref[field] for field in ('change_id', 'spec_version', 'spec_sha256')}
+        identity.update(approval_revision=revision, plan_sha256=digest)
+        bindings = {entry['ticket']['id']: entry['run'].run_id for entry in tickets}
+        branch = PlanBranch(
+            self.git_dir, self.workspace,
+            hashlib.sha256(_canonical_json_bytes(identity)).hexdigest(),
+            hashlib.sha256(_canonical_json_bytes(bindings)).hexdigest(),
+        )
+        if not branch.active:
+            if snapshot['integration'] or any(
+                entry['run'].state != 'PENDING' or entry['run'].revision or entry['attempts']
+                or entry['run'].checkpoints or entry['acceptance'] for entry in tickets
+            ):
+                raise HandoffError('Plano em andamento sem vínculo Git. Adoção recusada.')
+            return branch
+
+        # O id global das tentativas ordena os tickets mesmo em DAGs com
+        # raízes independentes. Tentativas revertidas não avançam a ponta.
+        expected = branch.base
+        expected_snapshot = None
+        for entry in sorted(tickets, key=lambda t: t['attempts'][-1]['id'] if t['attempts'] else -1):
+            run = entry['run']
+            last = entry['attempts'][-1] if entry['attempts'] else None
+            if run.state == 'DONE':
+                ok, evidence, _ = self._verify_done_ticket_ready_for_review(entry)
+                if (not ok or not last or last['outcome'] != 'VERIFIED_PASS'
+                        or last['evidence_sha256'] != evidence.evidence_sha256
+                        or (entry['acceptance'] and entry['acceptance']['commit_sha'] != evidence.commit_sha)):
+                    raise HandoffError('Checkpoint ou tentativa incompatível com o plano.')
+                expected = evidence.commit_sha
+                expected_snapshot = run.checkpoints[-1].worktree_snapshot_sha256
+            elif (run.state == 'IN_PROGRESS' and last and last['run_revision'] == run.revision
+                  and last['outcome'] == 'VERIFIED_PASS'):
+                # Queda entre a persistência de VERIFIED_PASS e COMPLETE_RUN.
+                evidence = next((ev for ev in run.evidence_refs
+                                 if ev.evidence_sha256 == last['evidence_sha256']
+                                 and ev.kind == 'AT_RESULT' and ev.verdict == 'PASS'
+                                 and ev.collector_route == 'TRUSTED_EXECUTOR'
+                                 and ev.at_version == entry['contract']['at_version']), None)
+                if not evidence:
+                    raise HandoffError('Tentativa interrompida sem evidência oficial correspondente.')
+                expected = evidence.commit_sha
+                expected_snapshot = None
+
+        clean = verify_worktree_clean(self.git_dir, self.workspace)
+        if (branch.tip != expected or clean['head_commit_sha'] != expected
+                or (expected_snapshot and clean['worktree_snapshot_sha256'] != expected_snapshot)
+                or _run_git_core(self.git_dir, self.workspace,
+                                 ['merge-base', '--is-ancestor', branch.base, expected], check=False).returncode):
+            raise HandoffError('A ponta da branch não corresponde ao histórico persistido do plano.')
+        return branch
+
     def _run_ticket_step(
         self,
         *,
@@ -637,6 +703,7 @@ class PlanOrchestrator:
         approval_revision: int,
         plan_sha256: str,
         target: Mapping,
+        branch: PlanBranch | None,
         tickets_by_id: Mapping[str, Mapping],
         budget: ExecutionBudget,
         stack_profile: str,
@@ -902,6 +969,11 @@ class PlanOrchestrator:
         else:
             effective_tools = ('read', 'write', 'edit')
 
+        if branch is not None:
+            if clean['head_commit_sha'] != branch.tip:
+                raise HandoffError('A ponta mudou após a verificação inicial.')
+            branch.activate()
+
         if run.state == 'PENDING':
             self.core_service.start(
                 run.run_id,
@@ -969,9 +1041,30 @@ class PlanOrchestrator:
         )
         verify_meta: dict[int, dict] = {}
 
+        def _guard_write() -> None:
+            if branch is None:
+                require_unmanaged_head(self.git_dir, self.workspace)
+                return
+            branch.validate()
+            current = self.core_service.plan_execution_snapshot(
+                ref, approval_revision=approval_revision, plan_sha256=plan_sha256,
+            )['tickets_by_id'][ticket_id]
+            if (current['run'].run_id != run.run_id or current['run'].revision != run_revision
+                    or current['run'].state != 'IN_PROGRESS' or current['contract_sha256'] != contract_sha256):
+                raise HandoffError('A autorização do ticket mudou durante a execução.')
+
+        def _restore() -> None:
+            _guard_write()
+            if branch is None:
+                self._restore_worktree_to_base(base_commit_sha)
+            else:
+                branch.restore(base_commit_sha)
+                if verify_worktree_clean(self.git_dir, self.workspace)['head_commit_sha'] != base_commit_sha:
+                    raise HandoffError('Restauração da branch incompleta.')
+
         def _integrity_check() -> dict:
             try:
-                _ensure_external_git_dir(self.git_dir, self.workspace)
+                _guard_write()
                 bound = self.core_service.managed_verification_contract(
                     run.run_id, expected_revision=run_revision,
                 )
@@ -1018,8 +1111,9 @@ class PlanOrchestrator:
             )
 
         def _verify_step(attempt: int) -> dict:
+            _guard_write()
             snap = commit_handoff_snapshot(
-                self.git_dir, self.workspace, message=f'udh: {ticket_id} attempt {attempt}',
+                self.git_dir, self.workspace, branch=branch, message=f'udh: {ticket_id} attempt {attempt}',
             )
             commit_sha = snap['head_commit_sha']
             worktree_snap_sha = snap['worktree_snapshot_sha256']
@@ -1090,7 +1184,7 @@ class PlanOrchestrator:
             )
         except ExecutionLoopError as exc:
             try:
-                self._restore_worktree_to_base(base_commit_sha)
+                _restore()
             except (CoreError, OSError) as restore_err:
                 self._safe_block_in_progress(
                     run.run_id, run_revision,
@@ -1137,7 +1231,7 @@ class PlanOrchestrator:
             rc = str(card.get('reason_code') or '')
             if rc in _RESTORABLE_BLOCK_REASON_CODES:
                 try:
-                    self._restore_worktree_to_base(base_commit_sha)
+                    _restore()
                 except (CoreError, OSError) as restore_err:
                     self._safe_block_in_progress(
                         run.run_id, run_revision,
@@ -1736,80 +1830,83 @@ class PlanOrchestrator:
         if not isinstance(effective_budget, ExecutionBudget):
             raise PlanOrchestrationError('budget deve ser ExecutionBudget.')
 
-        snapshot = self.core_service.plan_execution_snapshot(
-            ref, approval_revision=approval_revision, plan_sha256=plan_sha256,
-        )
-        tickets = snapshot['tickets']
-        tickets_by_id = snapshot['tickets_by_id']
-        integration = snapshot['integration']
+        with lock_plan_git(self.git_dir, self.workspace):
+            snapshot = self.core_service.plan_execution_snapshot(
+                ref, approval_revision=approval_revision, plan_sha256=plan_sha256,
+            )
+            tickets = snapshot['tickets']
+            tickets_by_id = snapshot['tickets_by_id']
+            integration = snapshot['integration']
 
-        # Pré-condição global: contratos B4.2 selados e ausência de pendência UNKNOWN ativa
-        for entry in tickets:
-            verify_contract_seal(entry['contract'], self.trust_store)
-            if entry['run'].has_unknown_pendencies:
+            # Pré-condição global: contratos B4.2 selados e ausência de pendência UNKNOWN ativa
+            for entry in tickets:
+                verify_contract_seal(entry['contract'], self.trust_store)
+                if entry['run'].has_unknown_pendencies:
+                    return self._blocked_result(
+                        ref=ref, approval_revision=approval_revision, plan_sha256=plan_sha256,
+                        category='POLICY_VIOLATION',
+                        reason_code='UNKNOWN_PENDENCY_ACTIVE',
+                        what_happened=f"Pendência UNKNOWN ativa no ticket {entry['ticket']['id']}.",
+                        why_it_matters='Nenhuma etapa do plano pode iniciar ou retomar com pendência UNKNOWN não reconciliada.',
+                        what_was_verified='Leitura determinística dos checkpoints F-03 de todos os tickets do plano.',
+                        safe_next_action='Reconcilie a pendência UNKNOWN registrada antes de retomar a orquestração.',
+                        ticket_id=entry['ticket']['id'],
+                        run_id=entry['run'].run_id,
+                        run_revision=entry['run'].revision,
+                        attempts=entry['attempts'],
+                    )
+
+            if integration is not None and integration['run'].has_unknown_pendencies:
+                int_run = integration['run']
                 return self._blocked_result(
                     ref=ref, approval_revision=approval_revision, plan_sha256=plan_sha256,
                     category='POLICY_VIOLATION',
                     reason_code='UNKNOWN_PENDENCY_ACTIVE',
-                    what_happened=f"Pendência UNKNOWN ativa no ticket {entry['ticket']['id']}.",
-                    why_it_matters='Nenhuma etapa do plano pode iniciar ou retomar com pendência UNKNOWN não reconciliada.',
-                    what_was_verified='Leitura determinística dos checkpoints F-03 de todos os tickets do plano.',
-                    safe_next_action='Reconcilie a pendência UNKNOWN registrada antes de retomar a orquestração.',
-                    ticket_id=entry['ticket']['id'],
-                    run_id=entry['run'].run_id,
-                    run_revision=entry['run'].revision,
-                    attempts=entry['attempts'],
+                    what_happened='Pendência UNKNOWN ativa no run de integração do plano.',
+                    why_it_matters='Nenhuma entrega ou verificação final prossegue com pendência UNKNOWN ativa.',
+                    what_was_verified='Leitura determinística do último checkpoint do run de integração.',
+                    safe_next_action='Reconcilie a pendência UNKNOWN antes de retomar o estágio final.',
+                    integration_run_id=int_run.run_id,
+                    integration_run_revision=int_run.revision,
                 )
 
-        if integration is not None and integration['run'].has_unknown_pendencies:
-            int_run = integration['run']
-            return self._blocked_result(
-                ref=ref, approval_revision=approval_revision, plan_sha256=plan_sha256,
-                category='POLICY_VIOLATION',
-                reason_code='UNKNOWN_PENDENCY_ACTIVE',
-                what_happened='Pendência UNKNOWN ativa no run de integração do plano.',
-                why_it_matters='Nenhuma entrega ou verificação final prossegue com pendência UNKNOWN ativa.',
-                what_was_verified='Leitura determinística do último checkpoint do run de integração.',
-                safe_next_action='Reconcilie a pendência UNKNOWN antes de retomar o estágio final.',
-                integration_run_id=int_run.run_id,
-                integration_run_revision=int_run.revision,
-            )
+            branch = self._plan_branch(ref, approval_revision, plan_sha256, snapshot)
+            unaccepted = [entry for entry in tickets if entry['acceptance'] is None]
+            if unaccepted:
+                eligible = [
+                    entry for entry in unaccepted
+                    if all(tickets_by_id[dep]['acceptance'] is not None for dep in entry['ticket']['depends_on'])
+                ]
+                if not eligible:
+                    raise PlanOrchestrationError('Nenhum ticket elegível no DAG não aceito.')
+                target = min(eligible, key=lambda entry: entry['ticket']['id'])
+                return self._run_ticket_step(
+                    ref=ref,
+                    approval_revision=approval_revision,
+                    plan_sha256=plan_sha256,
+                    target=target,
+                    branch=branch,
+                    tickets_by_id=tickets_by_id,
+                    budget=effective_budget,
+                    stack_profile=stack_profile,
+                    allowed_tools_by_adapter=allowed_tools_by_adapter,
+                    context_refs_by_ticket=context_refs_by_ticket,
+                    gateway_config_factory=gateway_config_factory,
+                    developer_limits=developer_limits,
+                )
 
-        unaccepted = [entry for entry in tickets if entry['acceptance'] is None]
-        if unaccepted:
-            eligible = [
-                entry for entry in unaccepted
-                if all(tickets_by_id[dep]['acceptance'] is not None for dep in entry['ticket']['depends_on'])
-            ]
-            if not eligible:
-                raise PlanOrchestrationError('Nenhum ticket elegível no DAG não aceito.')
-            target = min(eligible, key=lambda entry: entry['ticket']['id'])
-            return self._run_ticket_step(
+            return self._run_integration_stage(
                 ref=ref,
                 approval_revision=approval_revision,
                 plan_sha256=plan_sha256,
-                target=target,
-                tickets_by_id=tickets_by_id,
-                budget=effective_budget,
+                tickets=tickets,
+                integration=integration,
                 stack_profile=stack_profile,
-                allowed_tools_by_adapter=allowed_tools_by_adapter,
-                context_refs_by_ticket=context_refs_by_ticket,
-                gateway_config_factory=gateway_config_factory,
-                developer_limits=developer_limits,
+                integrated_at_version=integrated_at_version,
+                integrated_at_manifest_sha256=integrated_at_manifest_sha256,
+                smoke_checks=smoke_checks,
+                smoke_limits=smoke_limits,
+                smoke_ready_timeout=smoke_ready_timeout,
+                integration_mode=integration_mode,
+                deliver=deliver,
             )
-
-        return self._run_integration_stage(
-            ref=ref,
-            approval_revision=approval_revision,
-            plan_sha256=plan_sha256,
-            tickets=tickets,
-            integration=integration,
-            stack_profile=stack_profile,
-            integrated_at_version=integrated_at_version,
-            integrated_at_manifest_sha256=integrated_at_manifest_sha256,
-            smoke_checks=smoke_checks,
-            smoke_limits=smoke_limits,
-            smoke_ready_timeout=smoke_ready_timeout,
-            integration_mode=integration_mode,
-            deliver=deliver,
-        )
