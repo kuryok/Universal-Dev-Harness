@@ -57,3 +57,5 @@ Revisão independente preliminar identificou descarte da explicação de erro em
 Diagnóstico da primeira full: três casos de integração com BRIDGE_START_FAILED passaram isoladamente; provisionamento também PASS isolado. A primeira invocação isolada deste último falhou no import de test_package_mediator e não executou o caso; PYTHONPATH alinhado à descoberta oficial corrigiu a invocação, sem mudar testes. Segunda full completa iniciada sem browser/fixture concorrentes, Podman padrão; rodada rejeitada preservada.
 
 Critérios D01/D05 reforçados com testes de paginação da lista e reset da confirmação/referência quando409 devolve outro snapshot; nenhuma lógica de produto alterada. Frontend consolidado59/59 + lint/formato/tipos/build PASS.
+
+D03 alinhado ao guard atual do Core: após consumir a tentativa única de rascunho, não oferecer novas rodadas; exibir motivo do bloqueio. Regressão inicialmente vermelha, frontend60/60 + lint/formato/tipos/build PASS; revisor independente confirmou condição e60/60. Estrutura/CLI21/21 PASS na cópia limpa correspondente.

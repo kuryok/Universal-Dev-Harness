@@ -672,10 +672,21 @@ function SessionDetail({
                       }
                     />
                   ))}
+                  {session.draft_attempts > 0 && (
+                    <p role="status" className="mt-4 text-sm">
+                      A tentativa de rascunho foi utilizada. Esta sessão não
+                      permite novas perguntas ou outro rascunho. Consulte o
+                      resultado da operação.
+                    </p>
+                  )}
                   <div className="mt-5 flex flex-wrap gap-3">
                     <Button
                       variant="outline"
-                      disabled={disabled || session.discovery_attempts >= 3}
+                      disabled={
+                        disabled ||
+                        session.discovery_attempts >= 3 ||
+                        session.draft_attempts > 0
+                      }
                       onClick={() => start("discover")}
                     >
                       {session.rounds

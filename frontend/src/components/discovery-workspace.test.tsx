@@ -572,3 +572,23 @@ it("paginates ideas from the server without treating an empty page as a failure"
   ).toBeEnabled()
   expect(screen.queryByRole("alert")).not.toBeInTheDocument()
 })
+
+it("respects the Core phase limit after the single draft attempt is consumed", async () => {
+  current = {
+    ...current,
+    rounds: 1,
+    discovery_attempts: 1,
+    draft_attempts: 1,
+    ready_for_document_review: true,
+  }
+  start()
+  await select()
+  expect(
+    screen.getByRole("button", { name: "Buscar próximas perguntas" })
+  ).toBeDisabled()
+  expect(screen.getByRole("button", { name: "Gerar rascunho" })).toBeDisabled()
+  expect(
+    screen.getByText(/A tentativa de rascunho foi utilizada/)
+  ).toBeInTheDocument()
+  expect(posts).toHaveLength(0)
+})
