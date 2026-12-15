@@ -31,7 +31,7 @@ class PlanBranchTests(unittest.TestCase):
 
     def state(self):
         return (self.git('show-ref', '--head'), (self.repo / 'HEAD').read_bytes(),
-                self.git('ls-files', '--stage'),
+                (self.repo / 'index').read_bytes(),
                 {p.name: p.read_bytes() for p in self.ws.iterdir()})
 
     def branch(self, key='a'):

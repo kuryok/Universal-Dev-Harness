@@ -368,13 +368,15 @@ class PlanBranch:
         if self.active:
             if len(markers) != 1 or not markers[0].startswith(prefix):
                 raise HandoffError('Vínculo Git parcial ou pertencente a outro plano.')
-            self.origin = markers[0][len(prefix):]
+            base, _, self.origin = markers[0][len(prefix):].partition('/')
+            self.base = require_sha1(base, 'Base do vínculo Git')
         else:
             self.origin = head
         if not self.origin.startswith('refs/heads/') or self.origin.startswith(_PLAN_PREFIX):
             raise HandoffError('Git gerenciado exige uma branch local de origem válida.')
-        self.marker = prefix + self.origin
-        self.base = self._oid(self.marker if self.active else self.origin)
+        if not self.active:
+            self.base = self._oid(self.origin)
+        self.marker = prefix + self.base + '/' + self.origin
         self.tip = self._oid(self.ref) if self.active else self.base
         self.step_base = None
         self.validate()
@@ -490,7 +492,7 @@ def verify_worktree_clean(git_dir: Path, workspace: Path) -> dict:
     """Confere árvore 100% limpa, correspondência física 1:1 com git ls-files e ausência de entradas proibidas."""
     git_resolved, ws_resolved = _ensure_external_git_dir(git_dir, workspace)
     file_hashes = scan_worktree_physical(ws_resolved)
-    status = _run_git_core(git_resolved, ws_resolved, ['status', '--porcelain', '--ignored'])
+    status = _run_git_core(git_resolved, ws_resolved, ['--no-optional-locks', 'status', '--porcelain', '--ignored'])
     if status.stdout.strip():
         raise HandoffError(
             'HANDOFF_INTEGRITY_VIOLATION: worktree sujo ou contendo arquivos não rastreados/ignorados.',

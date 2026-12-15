@@ -670,6 +670,7 @@ class PlanOrchestrator:
             if run.state == 'DONE':
                 ok, evidence, _ = self._verify_done_ticket_ready_for_review(entry)
                 if (not ok or not last or last['outcome'] != 'VERIFIED_PASS'
+                        or run.checkpoints[-1].base_commit_sha != expected
                         or last['evidence_sha256'] != evidence.evidence_sha256
                         or (entry['acceptance'] and entry['acceptance']['commit_sha'] != evidence.commit_sha)):
                     raise HandoffError('Checkpoint ou tentativa incompatível com o plano.')
@@ -685,6 +686,8 @@ class PlanOrchestrator:
                                  and ev.at_version == entry['contract']['at_version']), None)
                 if not evidence:
                     raise HandoffError('Tentativa interrompida sem evidência oficial correspondente.')
+                # HEAD^ pode ser uma tentativa rejeitada ou nem existir.
+                branch.step_base = expected
                 expected = evidence.commit_sha
                 expected_snapshot = None
 
@@ -840,7 +843,9 @@ class PlanOrchestrator:
                             artifact_digest=at_ev.artifact_digest,
                             at_version=contract['at_version'],
                         )
-                        if ticket['depends_on']:
+                        if branch is not None:
+                            base_sha = branch.step_base
+                        elif ticket['depends_on']:
                             prior_candidates = [
                                 tickets_by_id[p_id] for p_id in ticket['depends_on']
                             ]

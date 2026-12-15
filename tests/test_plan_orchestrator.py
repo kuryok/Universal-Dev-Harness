@@ -721,20 +721,27 @@ class PlanOrchestratorUnitTests(unittest.TestCase):
             trust_store=self.trust,
         )
 
-    def _managed_step(self, *, second=False, fail=False, managed=True, **options):
+    def _managed_step(self, *, second=False, fail=False, managed=True, retry=False, **options):
+        writes = []
+
         def runner(adapter):
             def run(**kwargs):
-                (self.ws / 'app.py').write_text(f'# {adapter}\n')
+                writes.append(adapter)
+                (self.ws / 'app.py').write_text(f'# {adapter} {len(writes)}\n')
                 return AgentExecutionResult(
                     adapter, '1.0', 'developer_python_stdlib', True, 'AGENT_RUN_OK', 'ok', 'stop', 1, True,
                     ContainerResult('c', 'developer', 'img', 0, '', '', None, 0.01, {}, True), {},
                 )
             return run
         tests = ['test_u_t2.TestU2.test_t2' if second else 'test_u_t1.TestU1.test_t1']
-        runtime = self._failing_runtime if fail else self._passing_runtime
+        def runtime(kwargs):
+            if fail or (retry and len(writes) == 1):
+                return self._failing_runtime(tests)(kwargs)
+            return self._passing_runtime(tests)(kwargs)
+
         return PlanOrchestrator(
             core_service=self.core, trust_store=self.trust, git_dir=self.git_dir, workspace=self.ws,
-            runtime_manager=_ArtifactStubRuntimeManager(runtime(tests)), managed_local_git=managed,
+            runtime_manager=_ArtifactStubRuntimeManager(runtime), managed_local_git=managed,
             env_probes=_ready_probes(), adapter_runners={name: runner(name) for name in ('pi', 'opencode')},
         ).run_next(self.ref, approval_revision=1, plan_sha256=self.plan_sha, **options)
 
@@ -782,6 +789,31 @@ class PlanOrchestratorUnitTests(unittest.TestCase):
         self.assertEqual(recovered.status, 'AWAITING_INDEPENDENT_REVIEW')
         self.assertEqual(self._git('show-ref', '--head'), refs)
         self.assertEqual(self.core.show(self.run1.run_id).checkpoints[-1].base_commit_sha, base)
+
+    def test_managed_recovery_after_retry_keeps_original_step_base(self):
+        base = self._git('rev-parse', 'HEAD')
+        with patch.object(TrustedExecutor, 'complete_verified_run', side_effect=InterruptedError):
+            with self.assertRaises(InterruptedError):
+                self._managed_step(retry=True)
+        self.assertEqual(self._git('rev-parse', 'HEAD^^'), base)
+        self.assertEqual(self._managed_step().status, 'AWAITING_INDEPENDENT_REVIEW')
+        self.assertEqual(self.core.show(self.run1.run_id).checkpoints[-1].base_commit_sha, base)
+        self.assertEqual(self._managed_step().status, 'AWAITING_INDEPENDENT_REVIEW')
+
+    def test_managed_rejects_moved_origin_even_when_marker_also_moved(self):
+        origin = self._git('symbolic-ref', 'HEAD')
+        first = self._managed_step()
+        self._external_accept(self.run1.run_id, first.at_evidence_id, 'moved-t1')
+        marker = self._git('for-each-ref', '--format=%(refname)', 'refs/udh/plan/')
+        base = self._git('rev-parse', origin)
+        self._git('update-ref', origin, first.commit_sha)
+        self._git('update-ref', '-d', marker)
+        self._git('update-ref', marker.replace('/' + base + '/', '/' + first.commit_sha + '/'), first.commit_sha)
+        refs = self._git('show-ref', '--head')
+        with self.assertRaises(CoreError):
+            self._managed_step(second=True)
+        self.assertEqual(self._git('show-ref', '--head'), refs)
+        self.assertEqual(self.core.show(self.run2.run_id).state, 'PENDING')
 
     def test_managed_plan_refuses_unrecorded_tip(self):
         first = self._managed_step()
