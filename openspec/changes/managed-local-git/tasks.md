@@ -1,7 +1,7 @@
 # Tarefas — Git local gerenciado
 
 - [x] Levantar a base atual e documentar [escopo](proposal.md) e [critérios T1](t1-plan-branch.md).
-- [ ] Registrar aprovação humana explícita de T1 antes de alterar o código.
+- [x] Registrar aprovação humana explícita de T1 antes de alterar o código.
 - [ ] Adicionar testes complementares com Git real em diretórios temporários, incluindo corrida entre processos e interrupção.
 - [ ] Implementar o isolamento optativo e conferir as referências antes das mutações do orquestrador.
 - [ ] Criar candidato isolado e rodar testes focados e verificações oficiais do AGENTS.md com ambiente compatível, zero skips e 50 aceites selados sem falha de infraestrutura.

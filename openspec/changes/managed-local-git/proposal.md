@@ -1,6 +1,6 @@
 # Git local gerenciado para planos do UDH
 
-**Estado** Proposta para aprovação humana. Base `26af493`. Branch do UDH `feat/managed-local-git`.
+**Estado** Aprovado pelo usuário nesta conversa para implementação local de T1, sem push nem integração (proposta 360f63e). Base `26af493`. Branch do UDH `feat/managed-local-git`.
 
 ## Objetivo
 
