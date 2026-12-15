@@ -15,4 +15,6 @@ Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). Requisitos no 
 
 ## Próximo passo
 
-Definir e aprovar novo incremento frontend no OpenSpec, a partir de main e em branch/worktree dedicada. A preparação não aprova novas telas, componentes, dependências ou mutações. UX-04, FE-23–FE-27, terceiro agente no produto, Memorix, Judge, instalador e Windows/interop continuam fora do recorte. Ainda não é MVP completo.
+Proposta [frontend-guided-discovery-v1](openspec/changes/frontend-guided-discovery-v1/proposal.md) preparada na branch `feat/frontend-guided-discovery-v1`, baseada em main `26af493`: FE-13 e jobs FE-22 limitados à descoberta até SPEC_READY. Aguardar Portão 1 humano antes de implementar. A preparação não aprova novas telas, componentes, dependências ou mutações. UX-04, FE-23–FE-27, terceiro agente no produto, Memorix, Judge, instalador e Windows/interop continuam fora do recorte. Ainda não é MVP completo.
+
+Preparação documental atual: estrutura/CLI 21/21 em cópia tmpfs limpa; rodadas rejeitadas e limites em [tarefas](openspec/changes/frontend-guided-discovery-v1/tasks.md). Demais gates não executados nesta preparação; resultados acima são históricos da entrega integrada.

@@ -55,4 +55,4 @@ No frontend, executar em `frontend/`: `npm run lint`, `npm run format:check`, `n
 - [openspec/changes/](openspec/changes/): requisitos, aprovações e evidências dos incrementos.
 - [docs/architecture/](docs/architecture/), [docs/frontend/](docs/frontend/) e [docs/legacy/](docs/legacy/README.md): arquitetura, referências e legado.
 
-O próximo passo após a integração verificada é propor um novo incremento funcional no OpenSpec, com recorte, arquivos, componentes e dependências aprovados antes da implementação.
+O próximo incremento está proposto em [frontend-guided-discovery-v1](openspec/changes/frontend-guided-discovery-v1/proposal.md): descoberta guiada FE-13 e acompanhamento de seus jobs FE-22 até SPEC_READY. Aguarda aprovação humana do Portão 1; nenhuma implementação ou dependência nova aprovada.

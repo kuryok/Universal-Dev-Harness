@@ -1,0 +1,42 @@
+# Tarefas — Descoberta guiada no frontend
+
+[Proposta](proposal.md) · [Delta T1 e allowlist](t1-guided-discovery.md)
+
+## Preparação documental
+
+- [x] Conferir estado/Git e mapear FE-13/FE-22 contra OpenAPI e fluxo atual.
+- [x] Criar branch dedicada a partir de main `26af493`.
+- [x] Escrever proposta, delta, allowlist, critérios e plano sem implementar.
+- [ ] Portão 1: aprovação humana explícita dos documentos e arquivos propostos.
+
+## Implementação após aprovação
+
+Lotes estimados de 30–60 minutos; dividir novamente se necessário, sem ampliar arquivos ou escopo. Cada lote recebe testes complementares e todos os gates frontend + estrutura indicados no delta antes do commit. Nunca alterar aceites protegidos.
+
+- [ ] T1.1 — Transporte de mutação, validação de sessão e criação/listagem/detalhe. Arquivos: client.ts/client.test.ts e discovery.ts/discovery.test.ts. Verificar D01/D08/D09; gates do lote.
+- [ ] T1.2 — Cliente de jobs, correlação com sessão e polling/reconciliação. Arquivos: jobs.ts/jobs.test.ts e use-discovery-job.ts/use-discovery-job.test.tsx. Verificar D06/D07/D08; gates do lote.
+- [ ] T1.3 — Navegação, formulário, lista e seleção de sessão. Arquivos: App.tsx/App.test.tsx, discovery-workspace.tsx/discovery-workspace.test.tsx e index.css. Verificar D01/D10; gates do lote.
+- [ ] T1.4 — Rodadas, salvar/confirmar respostas e hash do texto salvo. Arquivos: discovery.ts/discovery.test.ts e discovery-workspace.tsx/discovery-workspace.test.tsx. Verificar D02/D03 e recusas; gates do lote.
+- [ ] T1.5 — Rascunho integral escapado e aprovação vinculada ao snapshot. Mesmos arquivos de T1.4. Verificar D04/D05; gates do lote.
+- [ ] T1.6 — Encaminhamento, conflitos, resultado desconhecido e retomada. Arquivos: discovery-workspace.tsx/discovery-workspace.test.tsx e hook/teste de job. Verificar D06–D09; gates do lote.
+
+## Fechamento de implementação
+
+- [ ] Build + ensaio funcional/visual no Core real, offline, com cenários e tamanhos do delta; remover temporários.
+- [ ] Commit candidato isolado, estrutura, frontend completo, suíte complementar 0 skips, conformances, POCs e 50 selados com 0 infraestrutura; não reutilizar evidência histórica.
+- [ ] R2/F-02 independente em sessão limpa PASS, após verificação.
+- [ ] Resumo compacto de evidências e sincronização documental; atualizar somente FE-13/recorte FE-22 realmente entregue na matriz.
+- [ ] Portão 2: aprovação humana explícita de integração/publicação.
+- [ ] Integrar/publicar apenas após Portão 2 e comprovar estado do Git.
+
+## Retomada
+
+Branch `feat/frontend-guided-discovery-v1`; próximo item: revisão humana do Portão 1. Nenhum checkbox de implementação concluído e nenhum gate de produto atribuído a esta proposta.
+
+## Verificação da preparação documental — 14/12/2026
+
+Links locais e limites de STATE/MEMORY conferidos; `git diff --check` PASS. Gate oficial `PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py structure`: 21/21 PASS em cópia tmpfs descartável dos arquivos rastreados de `26af493` mais estes documentos, com execução autorizada dos testes loopback. Cópia removida após a coleta.
+
+Rodadas rejeitadas preservadas neste registro: na worktree original, 4 falhas (diretórios do ambiente `.agents`/`.aws`/`.codex` fora da allowlist e três servidores sem URL de entrada no sandbox); primeira rodada na cópia limpa, 20/21 com timeout de 5 segundos em `/api/overview`; repetição integral 21/21 em 5,045 s, sem mudar testes/limites. Causa do timeout não comprovada; PASS isolado não comprova estabilidade.
+
+Frontend, suíte completa, conformances, POCs, selados, navegador e R2/F-02: não executados nesta preparação exclusivamente documental. São requisitos de fechamento da implementação, não resultados desta proposta. Não houve alteração de produto, testes, dependências ou AGENTS.
