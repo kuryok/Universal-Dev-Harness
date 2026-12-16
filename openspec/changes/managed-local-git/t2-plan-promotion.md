@@ -1,6 +1,6 @@
 # T2 — Promoção explícita da branch do plano verificado e abertura de próximo plano
 
-**Estado:** Proposta para aprovação humana. Base `8f5fb85`. Branch `feat/managed-local-git-t2`.
+**Estado:** Aprovada pelo usuário em 15/12/2026 (base `9175f80`). Branch `feat/managed-local-git-t2`.
 
 ## Decisões fechadas
 
