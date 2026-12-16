@@ -12,7 +12,7 @@ from types import MappingProxyType
 from ..adapters import AgentExecutionResult
 from ..adapters.opencode import DEFAULT_OPENCODE_LIMITS, OpenCodeAdapter
 from ..adapters.pi import PiAdapter
-from ..core.domain import CoreError, require_sha256, require_text, strict_json_loads
+from ..core.domain import CoreError, require_sha1, require_sha256, require_text, strict_json_loads
 from ..execution.execution_loop import (
     ExecutionBudget,
     ExecutionLoopError,
@@ -25,6 +25,7 @@ from ..execution.gateway import DEFAULT_STUB_MODEL, GatewayConfig, GatewayError,
 from ..execution.handoff import (
     HandoffError,
     PlanBranch,
+    has_active_plan_markers,
     lock_plan_git,
     require_unmanaged_head,
     _ensure_external_git_dir,
@@ -181,6 +182,57 @@ class PlanOrchestrationResult:
             'smoke_evidence_id': self.smoke_evidence_id,
             'delivery': dict(self.delivery) if self.delivery is not None else None,
             'explanation': dict(self.explanation) if self.explanation is not None else None,
+        }
+
+
+@dataclass(frozen=True)
+class PlanPromotionResult:
+    """Resultado determinístico e imutável da promoção explícita da branch de um plano entregue."""
+
+    status: str
+    change_id: str
+    spec_version: str
+    spec_sha256: str
+    approval_revision: int
+    plan_sha256: str
+    reason_code: str
+    already_promoted: bool
+    origin_ref: str
+    plan_ref: str
+    promoted_ref: str
+    base_commit_sha: str
+    promoted_commit_sha: str
+    integration_run_id: str
+    integration_run_revision: int
+    artifact_digest: str
+    f05_evidence_id: str
+    smoke_evidence_id: str
+    delivery: Mapping[str, object]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, 'delivery', MappingProxyType(dict(self.delivery)))
+
+    def to_dict(self) -> dict:
+        return {
+            'status': self.status,
+            'change_id': self.change_id,
+            'spec_version': self.spec_version,
+            'spec_sha256': self.spec_sha256,
+            'approval_revision': self.approval_revision,
+            'plan_sha256': self.plan_sha256,
+            'reason_code': self.reason_code,
+            'already_promoted': self.already_promoted,
+            'origin_ref': self.origin_ref,
+            'plan_ref': self.plan_ref,
+            'promoted_ref': self.promoted_ref,
+            'base_commit_sha': self.base_commit_sha,
+            'promoted_commit_sha': self.promoted_commit_sha,
+            'integration_run_id': self.integration_run_id,
+            'integration_run_revision': self.integration_run_revision,
+            'artifact_digest': self.artifact_digest,
+            'f05_evidence_id': self.f05_evidence_id,
+            'smoke_evidence_id': self.smoke_evidence_id,
+            'delivery': dict(self.delivery),
         }
 
 
@@ -638,32 +690,33 @@ class PlanOrchestrator:
 
         return _translate_agent_result(result, audit_path=Path(gw_config.audit_path))
 
-    def _plan_branch(self, ref, revision, digest, snapshot) -> PlanBranch | None:
-        if not self.managed_local_git:
-            require_unmanaged_head(self.git_dir, self.workspace)
-            return None
-
-        tickets = snapshot['tickets']
+    def _plan_git_ids(
+        self,
+        ref: Mapping[str, str],
+        revision: int,
+        digest: str,
+        tickets: Sequence[Mapping],
+    ) -> tuple[str, str]:
         identity = {field: ref[field] for field in ('change_id', 'spec_version', 'spec_sha256')}
         identity.update(approval_revision=revision, plan_sha256=digest)
         bindings = {entry['ticket']['id']: entry['run'].run_id for entry in tickets}
-        branch = PlanBranch(
-            self.git_dir, self.workspace,
+        return (
             hashlib.sha256(_canonical_json_bytes(identity)).hexdigest(),
             hashlib.sha256(_canonical_json_bytes(bindings)).hexdigest(),
         )
-        if not branch.active:
-            if snapshot['integration'] or any(
-                entry['run'].state != 'PENDING' or entry['run'].revision or entry['attempts']
-                or entry['run'].checkpoints or entry['acceptance'] for entry in tickets
-            ):
-                raise HandoffError('Plano em andamento sem vínculo Git. Adoção recusada.')
-            return branch
 
+    def _verify_managed_ticket_chain(
+        self,
+        tickets: Sequence[Mapping],
+        *,
+        base_sha: str,
+        allow_interrupted: bool = False,
+    ) -> tuple[str, str | None, str | None]:
         # O id global das tentativas ordena os tickets mesmo em DAGs com
         # raízes independentes. Tentativas revertidas não avançam a ponta.
-        expected = branch.base
+        expected = base_sha
         expected_snapshot = None
+        step_base = None
         for entry in sorted(tickets, key=lambda t: t['attempts'][-1]['id'] if t['attempts'] else -1):
             run = entry['run']
             last = entry['attempts'][-1] if entry['attempts'] else None
@@ -676,8 +729,8 @@ class PlanOrchestrator:
                     raise HandoffError('Checkpoint ou tentativa incompatível com o plano.')
                 expected = evidence.commit_sha
                 expected_snapshot = run.checkpoints[-1].worktree_snapshot_sha256
-            elif (run.state == 'IN_PROGRESS' and last and last['run_revision'] == run.revision
-                  and last['outcome'] == 'VERIFIED_PASS'):
+            elif (allow_interrupted and run.state == 'IN_PROGRESS' and last
+                  and last['run_revision'] == run.revision and last['outcome'] == 'VERIFIED_PASS'):
                 # Queda entre a persistência de VERIFIED_PASS e COMPLETE_RUN.
                 evidence = next((ev for ev in run.evidence_refs
                                  if ev.evidence_sha256 == last['evidence_sha256']
@@ -687,9 +740,34 @@ class PlanOrchestrator:
                 if not evidence:
                     raise HandoffError('Tentativa interrompida sem evidência oficial correspondente.')
                 # HEAD^ pode ser uma tentativa rejeitada ou nem existir.
-                branch.step_base = expected
+                step_base = expected
                 expected = evidence.commit_sha
                 expected_snapshot = None
+            elif not allow_interrupted:
+                raise HandoffError('Todos os tickets devem estar concluídos para validar a cadeia do plano.')
+        return expected, expected_snapshot, step_base
+
+    def _plan_branch(self, ref, revision, digest, snapshot) -> PlanBranch | None:
+        if not self.managed_local_git:
+            require_unmanaged_head(self.git_dir, self.workspace)
+            return None
+
+        tickets = snapshot['tickets']
+        plan_id, runs_id = self._plan_git_ids(ref, revision, digest, tickets)
+        branch = PlanBranch(self.git_dir, self.workspace, plan_id, runs_id)
+        if not branch.active:
+            if snapshot['integration'] or any(
+                entry['run'].state != 'PENDING' or entry['run'].revision or entry['attempts']
+                or entry['run'].checkpoints or entry['acceptance'] for entry in tickets
+            ):
+                raise HandoffError('Plano em andamento sem vínculo Git. Adoção recusada.')
+            return branch
+
+        expected, expected_snapshot, step_base = self._verify_managed_ticket_chain(
+            tickets, base_sha=branch.base, allow_interrupted=True,
+        )
+        if step_base is not None:
+            branch.step_base = step_base
 
         clean = verify_worktree_clean(self.git_dir, self.workspace)
         if (branch.tip != expected or clean['head_commit_sha'] != expected
@@ -1914,4 +1992,203 @@ class PlanOrchestrator:
                 smoke_ready_timeout=smoke_ready_timeout,
                 integration_mode=integration_mode,
                 deliver=deliver,
+            )
+
+    def promote_plan(
+        self,
+        ref: Mapping[str, str],
+        *,
+        approval_revision: int,
+        plan_sha256: str,
+    ) -> PlanPromotionResult:
+        """Promove explicitamente a branch do plano DELIVERED para a referência de origem."""
+        if not self.managed_local_git:
+            raise PlanOrchestrationError('Promoção de branch exige managed_local_git=True.')
+        _ensure_external_git_dir(self.git_dir, self.workspace)
+
+        with lock_plan_git(self.git_dir, self.workspace):
+            snapshot = self.core_service.plan_execution_snapshot(
+                ref, approval_revision=approval_revision, plan_sha256=plan_sha256,
+            )
+            tickets = snapshot['tickets']
+            referenced = {dep for entry in tickets for dep in entry['ticket']['depends_on']}
+            sink_ids = {entry['ticket']['id'] for entry in tickets if entry['ticket']['id'] not in referenced}
+            sink_heads: set[tuple[str, str]] = set()
+            accepted_commits: list[str] = []
+
+            for entry in tickets:
+                try:
+                    verify_contract_seal(entry['contract'], self.trust_store)
+                except (TrustStoreError, CoreError, SyntaxError, UnicodeDecodeError, OSError) as exc:
+                    raise HandoffError(
+                        f"HANDOFF_INTEGRITY_VIOLATION: contrato B4.2 inválido no ticket {entry['ticket']['id']}: {exc}",
+                        reason_code='HANDOFF_INTEGRITY_VIOLATION',
+                    ) from exc
+                run = entry['run']
+                if run.has_unknown_pendencies:
+                    raise ConflictError(f"Pendência UNKNOWN ativa no ticket {entry['ticket']['id']}.")
+                acc = entry['acceptance']
+                if run.state != 'DONE' or acc is None:
+                    raise ConflictError(
+                        f"Promoção exige todos os tickets concluídos e aceitos (ticket {entry['ticket']['id']} em {run.state})."
+                    )
+                ok_done, _, err_code = self._verify_done_ticket_ready_for_review(entry)
+                if not ok_done:
+                    raise HandoffError(
+                        f"Ticket {entry['ticket']['id']} falhou na revalidação F-04/F-03 antes da promoção.",
+                        reason_code=err_code or 'HANDOFF_INTEGRITY_VIOLATION',
+                    )
+                ckpt = run.checkpoints[-1]
+                if (ckpt.run_revision != acc['run_revision']
+                        or ckpt.has_unknown_pendencies
+                        or ckpt.head_commit_sha != acc['commit_sha']
+                        or acc['at_evidence_sha256'] not in ckpt.evidence_hashes):
+                    raise HandoffError(
+                        f"Checkpoint F-03 do ticket {entry['ticket']['id']} diverge do aceite F-02.",
+                        reason_code='HANDOFF_INTEGRITY_VIOLATION',
+                    )
+                accepted_commits.append(acc['commit_sha'])
+                if entry['ticket']['id'] in sink_ids and ckpt.worktree_snapshot_sha256:
+                    sink_heads.add((acc['commit_sha'], ckpt.worktree_snapshot_sha256))
+
+            integration = snapshot['integration']
+            if integration is None:
+                raise ConflictError('Promoção exige execução de integração final concluída em DELIVERED.')
+            int_run = integration['run']
+            if int_run.has_unknown_pendencies:
+                raise ConflictError('Pendência UNKNOWN ativa no run de integração impede promoção.')
+            if int_run.state != 'DONE':
+                raise ConflictError(f'Promoção exige run de integração em DONE (estado atual: {int_run.state}).')
+
+            delivery = self.core_service.delivery_summary(int_run.run_id, trust_store=self.trust_store)
+            if (not delivery['artifact_intact']
+                    or (delivery.get('latest_at') and not delivery['latest_at'].get('verified'))
+                    or (delivery.get('latest_smoke') and not delivery['latest_smoke'].get('verified'))):
+                raise HandoffError(
+                    'HANDOFF_EVIDENCE_MISMATCH: artefato ou evidência oficial de entrega falhou na TrustStore.',
+                    reason_code='HANDOFF_EVIDENCE_MISMATCH',
+                )
+            if (delivery['delivery_stage'] != 'DELIVERED'
+                    or not delivery['at_passed']
+                    or not delivery['smoke_passed']
+                    or not delivery['current_artifact_digest']):
+                raise ConflictError(
+                    f"Promoção exige estágio DELIVERED com F-05 e B3.4 aprovados (estágio atual: {delivery['delivery_stage']})."
+                )
+
+            artifact_digest = str(delivery['current_artifact_digest'])
+            try:
+                _, promo_manifest = self.trust_store.verify_artifact(artifact_digest)
+                delivered_commit_sha = require_sha1(promo_manifest.get('commit_sha'), 'Commit do artefato entregue')
+            except (TrustStoreError, CoreError) as exc:
+                raise HandoffError(
+                    f'HANDOFF_EVIDENCE_MISMATCH: manifesto do artefato entregue inválido na TrustStore: {exc}',
+                    reason_code='HANDOFF_EVIDENCE_MISMATCH',
+                ) from exc
+
+            complete_ev = next((ev for ev in reversed(int_run.events) if ev.operation == 'COMPLETE_RUN'), None)
+            ev_by_id = {ev.evidence_id: ev for ev in int_run.evidence_refs}
+            at_id = (delivery.get('latest_at') or {}).get('evidence_id')
+            smoke_id = (delivery.get('latest_smoke') or {}).get('evidence_id')
+            comp_id = complete_ev.evidence_id if complete_ev is not None else None
+            at_ev = ev_by_id.get(at_id) if at_id else None
+            smoke_ev = ev_by_id.get(smoke_id) if smoke_id else None
+            comp_ev = ev_by_id.get(comp_id) if comp_id else None
+            if at_ev is None or smoke_ev is None or comp_ev is None:
+                raise HandoffError(
+                    'HANDOFF_EVIDENCE_MISMATCH: evidência obrigatória de entrega ausente no run de integração.',
+                    reason_code='HANDOFF_EVIDENCE_MISMATCH',
+                )
+            for ev in (at_ev, smoke_ev, comp_ev):
+                if (ev.collector_route != 'TRUSTED_EXECUTOR'
+                        or ev.verdict != 'PASS'
+                        or ev.artifact_digest != artifact_digest
+                        or ev.commit_sha != delivered_commit_sha):
+                    raise HandoffError(
+                        'HANDOFF_EVIDENCE_MISMATCH: evidência de entrega diverge do commit ou digest promovido.',
+                        reason_code='HANDOFF_EVIDENCE_MISMATCH',
+                    )
+                try:
+                    report = self.trust_store.read_evidence(
+                        int_run.run_id, ev.request_id, ev.summary_ref, ev.evidence_sha256,
+                    )
+                except (TrustStoreError, CoreError) as exc:
+                    raise HandoffError(
+                        f'HANDOFF_EVIDENCE_MISMATCH: falha ao revalidar evidência oficial na TrustStore: {exc}',
+                        reason_code='HANDOFF_EVIDENCE_MISMATCH',
+                    ) from exc
+                if (report.get('run_id') != int_run.run_id
+                        or report.get('verdict') != 'PASS'
+                        or report.get('artifact_digest') != artifact_digest
+                        or report.get('commit_sha') != delivered_commit_sha):
+                    raise HandoffError(
+                        'HANDOFF_EVIDENCE_MISMATCH: relatório oficial diverge do commit ou digest entregue.',
+                        reason_code='HANDOFF_EVIDENCE_MISMATCH',
+                    )
+
+            clean = verify_worktree_clean(self.git_dir, self.workspace)
+            if (clean['head_commit_sha'] != delivered_commit_sha
+                    or _workspace_artifact_digest(self.workspace) != artifact_digest):
+                raise HandoffError('Worktree atual diverge do commit ou artefato entregue em DELIVERED.')
+            if (clean['head_commit_sha'], clean['worktree_snapshot_sha256']) not in sink_heads:
+                raise HandoffError('HEAD ou snapshot do worktree diverge do topo aceito do DAG.')
+            for acc_sha in accepted_commits:
+                if acc_sha != delivered_commit_sha:
+                    anc = _run_git_core(
+                        self.git_dir, self.workspace, ['merge-base', '--is-ancestor', acc_sha, delivered_commit_sha],
+                        check=False,
+                    )
+                    if anc.returncode != 0:
+                        raise HandoffError(f'Commit aceito {acc_sha[:12]} não é ancestral do commit entregue.')
+
+            plan_id, runs_id = self._plan_git_ids(ref, approval_revision, plan_sha256, tickets)
+            if has_active_plan_markers(self.git_dir, self.workspace):
+                branch = PlanBranch(self.git_dir, self.workspace, plan_id, runs_id)
+                expected, expected_snapshot, _ = self._verify_managed_ticket_chain(
+                    tickets, base_sha=branch.base, allow_interrupted=False,
+                )
+                if (branch.tip != expected
+                        or expected != delivered_commit_sha
+                        or (expected_snapshot and clean['worktree_snapshot_sha256'] != expected_snapshot)):
+                    raise HandoffError('A ponta da branch do plano não corresponde à entrega verificada.')
+                info = branch.promote()
+                status = 'PROMOTED'
+                reason_code = 'PLAN_BRANCH_PROMOTED'
+                already_promoted = False
+            else:
+                info = PlanBranch.read_promoted(self.git_dir, self.workspace, plan_id, runs_id)
+                if info is None:
+                    raise HandoffError('Plano não possui branch ativa nem registro de promoção no Git gerenciado.')
+                if info['promoted_commit_sha'] != delivered_commit_sha:
+                    raise HandoffError('Commit promovido no Git diverge da entrega oficial.')
+                expected, expected_snapshot, _ = self._verify_managed_ticket_chain(
+                    tickets, base_sha=info['base_commit_sha'], allow_interrupted=False,
+                )
+                if (expected != delivered_commit_sha
+                        or (expected_snapshot and clean['worktree_snapshot_sha256'] != expected_snapshot)):
+                    raise HandoffError('Histórico persistido de checkpoints diverge da entrega promovida.')
+                status = 'ALREADY_PROMOTED'
+                reason_code = 'PLAN_BRANCH_ALREADY_PROMOTED'
+                already_promoted = True
+
+            return PlanPromotionResult(
+                status=status,
+                change_id=ref['change_id'],
+                spec_version=ref['spec_version'],
+                spec_sha256=ref['spec_sha256'],
+                approval_revision=approval_revision,
+                plan_sha256=plan_sha256,
+                reason_code=reason_code,
+                already_promoted=already_promoted,
+                origin_ref=info['origin_ref'],
+                plan_ref=info['plan_ref'],
+                promoted_ref=info['promoted_ref'],
+                base_commit_sha=info['base_commit_sha'],
+                promoted_commit_sha=info['promoted_commit_sha'],
+                integration_run_id=int_run.run_id,
+                integration_run_revision=int_run.revision,
+                artifact_digest=artifact_digest,
+                f05_evidence_id=at_ev.evidence_id,
+                smoke_evidence_id=smoke_ev.evidence_id,
+                delivery=delivery,
             )

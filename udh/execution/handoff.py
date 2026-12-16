@@ -318,6 +318,7 @@ def init_core_worktree(git_dir: Path, workspace: Path, *, initial_message: str =
 
 _PLAN_PREFIX = 'refs/heads/udh/plan/'
 _BASE_PREFIX = 'refs/udh/plan/'
+_PROMOTED_PREFIX = 'refs/udh/promoted/'
 
 
 @contextmanager
@@ -355,13 +356,22 @@ def require_unmanaged_head(git_dir, workspace):
         raise HandoffError('Workspace reservado a um plano. Retome com Git gerenciado.')
 
 
+def has_active_plan_markers(git_dir: Path, workspace: Path) -> bool:
+    """Indica se há vínculo ativo de plano sob refs/udh/plan/ no Git externo."""
+    root, ws = _ensure_external_git_dir(git_dir, workspace)
+    return bool(_run_git_core(root, ws, ['for-each-ref', '--count=1', _BASE_PREFIX]).stdout.strip())
+
+
 class PlanBranch:
     """Uma branch de trabalho. A ref privada codifica a origem e fixa seu SHA."""
 
     def __init__(self, git_dir: Path, workspace: Path, plan_id: str, runs_id: str):
         self.root, self.ws = _ensure_external_git_dir(git_dir, workspace)
-        self.ref = _PLAN_PREFIX + require_sha256(plan_id, 'Identidade do plano')
-        prefix = _BASE_PREFIX + plan_id + '/' + require_sha256(runs_id, 'Vínculos') + '/'
+        self.plan_id = require_sha256(plan_id, 'Identidade do plano')
+        self.runs_id = require_sha256(runs_id, 'Vínculos')
+        self.ref = _PLAN_PREFIX + self.plan_id
+        prefix = _BASE_PREFIX + self.plan_id + '/' + self.runs_id + '/'
+        self._promoted_prefix = _PROMOTED_PREFIX + self.plan_id + '/'
         head = _local_symref(self.root, self.ws)
         markers = self._markers()
         self.active = bool(markers)
@@ -372,7 +382,9 @@ class PlanBranch:
             self.base = require_sha1(base, 'Base do vínculo Git')
         else:
             self.origin = head
-        if not self.origin.startswith('refs/heads/') or self.origin.startswith(_PLAN_PREFIX):
+        if (not self.origin.startswith('refs/heads/')
+                or self.origin.startswith(_PLAN_PREFIX)
+                or any(ch.isspace() for ch in self.origin)):
             raise HandoffError('Git gerenciado exige uma branch local de origem válida.')
         if not self.active:
             self.base = self._oid(self.origin)
@@ -387,12 +399,21 @@ class PlanBranch:
     def _markers(self):
         return self._git('for-each-ref', '--format=%(refname)', _BASE_PREFIX).splitlines()
 
+    def _promoted_refs(self):
+        return self._git('for-each-ref', '--format=%(refname)', self._promoted_prefix).splitlines()
+
+    @property
+    def promoted_ref(self) -> str:
+        return self._promoted_prefix + self.runs_id + '/' + self.base + '/' + self.origin
+
     def _oid(self, ref):
         if _local_symref(self.root, self.ws, ref):
             raise HandoffError('A referência Git do plano não pode ser indireta.')
         return require_sha1(self._git('show-ref', '--verify', '--hash', ref), 'Commit do plano')
 
     def validate(self):
+        if self._promoted_refs():
+            raise HandoffError('Plano já promovido para a referência de origem. Abra um novo plano aprovado.')
         expected = self.ref if self.active else self.origin
         if (_local_symref(self.root, self.ws) != expected or self._oid(self.origin) != self.base
                 or self._markers() != ([self.marker] if self.active else [])):
@@ -402,6 +423,55 @@ class PlanBranch:
                 raise HandoffError('A ponta ou a base do plano diverge da referência esperada.')
         elif self._git('for-each-ref', '--count=1', _PLAN_PREFIX):
             raise HandoffError('Branch de plano preexistente sem vínculo. Nenhuma alteração permitida.')
+
+    @classmethod
+    def read_promoted(cls, git_dir: Path, workspace: Path, plan_id: str, runs_id: str) -> dict | None:
+        """Lê e valida o registro imutável de promoção de um plano já promovido."""
+        root, ws = _ensure_external_git_dir(git_dir, workspace)
+        norm_plan_id = require_sha256(plan_id, 'Identidade do plano')
+        norm_runs_id = require_sha256(runs_id, 'Vínculos')
+        if (_run_git_core(root, ws, ['for-each-ref', '--count=1', _BASE_PREFIX]).stdout.strip()
+                or _run_git_core(root, ws, ['for-each-ref', '--count=1', _PLAN_PREFIX]).stdout.strip()):
+            raise HandoffError('Workspace reservado a um plano ativo ou branch pendente.')
+        refs = _run_git_core(
+            root, ws, ['for-each-ref', '--format=%(refname)', _PROMOTED_PREFIX + norm_plan_id + '/'],
+        ).stdout.splitlines()
+        if not refs:
+            return None
+        if len(refs) != 1:
+            raise HandoffError('Registro de promoção Git duplicado ou corrompido.')
+        ref_name = refs[0]
+        expected_prefix = _PROMOTED_PREFIX + norm_plan_id + '/' + norm_runs_id + '/'
+        if not ref_name.startswith(expected_prefix):
+            raise HandoffError('Registro de promoção Git incompatível com os vínculos do plano.')
+        base_raw, sep, origin = ref_name[len(expected_prefix):].partition('/')
+        if (not sep or not origin.startswith('refs/heads/')
+                or origin.startswith(_PLAN_PREFIX) or any(ch.isspace() for ch in origin)):
+            raise HandoffError('Referência de origem inválida no registro de promoção Git.')
+        base = require_sha1(base_raw, 'Base promovida')
+        if _local_symref(root, ws, ref_name) or _local_symref(root, ws, origin):
+            raise HandoffError('Referência promovida ou de origem não pode ser simbólica.')
+        tip = require_sha1(
+            _run_git_core(root, ws, ['show-ref', '--verify', '--hash', ref_name]).stdout.strip(),
+            'Commit promovido',
+        )
+        origin_oid = require_sha1(
+            _run_git_core(root, ws, ['show-ref', '--verify', '--hash', origin]).stdout.strip(),
+            'Commit da origem',
+        )
+        if _local_symref(root, ws, 'HEAD') != origin or origin_oid != tip:
+            raise HandoffError(
+                'Plano já promovido anteriormente; HEAD ou referência de origem não corresponde mais à entrega promovida.'
+            )
+        if _run_git_core(root, ws, ['merge-base', '--is-ancestor', base, tip], check=False).returncode != 0:
+            raise HandoffError('Histórico promovido inválido: base não é ancestral do commit promovido.')
+        return {
+            'origin_ref': origin,
+            'plan_ref': _PLAN_PREFIX + norm_plan_id,
+            'promoted_ref': ref_name,
+            'base_commit_sha': base,
+            'promoted_commit_sha': tip,
+        }
 
     def activate(self):
         self.validate()
@@ -448,6 +518,61 @@ class PlanBranch:
         self.validate()
         self._git('clean', '-fdx')
         self.validate()
+
+    def promote(self) -> dict:
+        """Promove a branch do plano por fast-forward estrito, retorna HEAD à origem e grava ref privada."""
+        if not self.active:
+            raise HandoffError('Plano sem branch de trabalho ativa para promover.')
+        self.validate()
+        clean = verify_worktree_clean(self.root, self.ws)
+        if clean['head_commit_sha'] != self.tip:
+            raise HandoffError('HEAD diverge da ponta esperada antes da promoção.')
+        expected_snap = clean['worktree_snapshot_sha256']
+        if _run_git_core(
+            self.root, self.ws, ['merge-base', '--is-ancestor', self.base, self.tip], check=False,
+        ).returncode != 0:
+            raise HandoffError('Promoção exige fast-forward estrito a partir da referência de origem.')
+
+        promoted = self.promoted_ref
+        # Etapa 1: avançar referência de origem (fast-forward estrito; update verifica base).
+        _run_git_core(self.root, self.ws, ['update-ref', '--no-deref', '--stdin'], stdin=(
+            f'verify {self.marker} {self.base}\n'
+            f'verify {self.ref} {self.tip}\n'
+            f'update {self.origin} {self.tip} {self.base}\n'
+        ))
+        # Etapa 2: retornar HEAD simbólico para a origem sem alterar árvore/índice.
+        if (_local_symref(self.root, self.ws) != self.ref
+                or self._oid(self.origin) != self.tip
+                or self._oid(self.ref) != self.tip):
+            raise HandoffError('Estado Git divergente durante troca de HEAD na promoção.')
+        self._git('symbolic-ref', 'HEAD', self.origin)
+        # Etapa 3: registrar promoção imutável e remover marcador e branch temporária.
+        if _local_symref(self.root, self.ws) != self.origin:
+            raise HandoffError('HEAD não aponta para a origem após a troca simbólica.')
+        _run_git_core(self.root, self.ws, ['update-ref', '--no-deref', '--stdin'], stdin=(
+            f'verify {self.origin} {self.tip}\n'
+            f'create {promoted} {self.tip}\n'
+            f'delete {self.marker} {self.base}\n'
+            f'delete {self.ref} {self.tip}\n'
+        ))
+
+        self.active = False
+        if (_local_symref(self.root, self.ws) != self.origin
+                or self._oid(self.origin) != self.tip
+                or self._oid(promoted) != self.tip
+                or self._markers()
+                or self._git('for-each-ref', '--count=1', _PLAN_PREFIX)):
+            raise HandoffError('Estado Git inconsistente após finalização da promoção.')
+        final_clean = verify_worktree_clean(self.root, self.ws)
+        if final_clean['head_commit_sha'] != self.tip or final_clean['worktree_snapshot_sha256'] != expected_snap:
+            raise HandoffError('Worktree divergiu após finalização da promoção.')
+        return {
+            'origin_ref': self.origin,
+            'plan_ref': self.ref,
+            'promoted_ref': promoted,
+            'base_commit_sha': self.base,
+            'promoted_commit_sha': self.tip,
+        }
 
 
 def commit_handoff_snapshot(
