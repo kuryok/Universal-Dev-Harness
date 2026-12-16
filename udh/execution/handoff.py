@@ -128,13 +128,14 @@ def _ensure_external_git_dir(git_dir: Path, workspace: Path) -> tuple[Path, Path
     return git_resolved, ws_resolved
 
 
-def _run_git_core(
+def _run_git_core_raw(
     git_dir: Path,
     workspace: Path,
     args: Sequence[str],
     *,
     check: bool = True,
     stdin: str | None = None,
+    text: bool = True,
 ) -> subprocess.CompletedProcess:
     git_resolved, ws_resolved = _ensure_external_git_dir(git_dir, workspace)
     cmd = [
@@ -148,23 +149,52 @@ def _run_git_core(
         '--work-tree', str(ws_resolved),
         *args,
     ]
-    completed = subprocess.run(
-        cmd,
-        cwd=str(ws_resolved),
-        input=stdin,
-        env=_sanitized_git_env(),
-        capture_output=True,
-        text=True,
-        timeout=20,
-        check=False,
-    )
+    try:
+        completed = subprocess.run(
+            cmd,
+            cwd=str(ws_resolved),
+            input=stdin,
+            env=_sanitized_git_env(),
+            capture_output=True,
+            text=text,
+            timeout=20,
+            check=False,
+        )
+    except UnicodeDecodeError as exc:
+        raise HandoffError('HANDOFF_INTEGRITY_VIOLATION: saída Git inválida em UTF-8.') from exc
     if check and completed.returncode != 0:
+        err = completed.stderr or completed.stdout
+        if isinstance(err, bytes):
+            err_text = err.decode('utf-8', errors='replace')
+        else:
+            err_text = err
         raise HandoffError(
             f'HANDOFF_INTEGRITY_VIOLATION: falha em comando git do Core (rc={completed.returncode}): '
-            f'{(completed.stderr or completed.stdout).strip()[:300]}',
+            f'{err_text.strip()[:300]}',
             reason_code='HANDOFF_INTEGRITY_VIOLATION',
         )
     return completed
+
+
+def _run_git_core(
+    git_dir: Path,
+    workspace: Path,
+    args: Sequence[str],
+    *,
+    check: bool = True,
+    stdin: str | None = None,
+) -> subprocess.CompletedProcess:
+    return _run_git_core_raw(git_dir, workspace, args, check=check, stdin=stdin, text=True)
+
+
+def _run_git_core_bytes(
+    git_dir: Path,
+    workspace: Path,
+    args: Sequence[str],
+    *,
+    check: bool = True,
+) -> subprocess.CompletedProcess:
+    return _run_git_core_raw(git_dir, workspace, args, check=check, text=False)
 
 
 def _is_forbidden_shadow_relpath(rel_posix: str) -> bool:
@@ -319,6 +349,9 @@ def init_core_worktree(git_dir: Path, workspace: Path, *, initial_message: str =
 _PLAN_PREFIX = 'refs/heads/udh/plan/'
 _BASE_PREFIX = 'refs/udh/plan/'
 _PROMOTED_PREFIX = 'refs/udh/promoted/'
+_ABANDONED_PREFIX = 'refs/udh/abandoned/'
+PLAN_STATUS_MAX_COMMITS = 200
+PLAN_STATUS_MAX_FILES = 500
 
 
 @contextmanager
@@ -347,12 +380,109 @@ def _local_symref(git_dir, workspace, ref='HEAD'):
     return head.stdout.rstrip('\n')
 
 
+def _validate_origin_ref(origin: str) -> str:
+    if (not origin.startswith('refs/heads/')
+            or len(origin) <= len('refs/heads/')
+            or origin.startswith(_PLAN_PREFIX)
+            or any(ch.isspace() for ch in origin)):
+        raise HandoffError('Git gerenciado exige uma branch local de origem válida.')
+    return origin
+
+
+def _oid_direct(root: Path, ws: Path, ref: str, label: str = 'Commit do plano') -> str:
+    if _local_symref(root, ws, ref):
+        raise HandoffError('A referência Git do plano não pode ser indireta.')
+    oid = _run_git_core(root, ws, ['show-ref', '--verify', '--hash', ref]).stdout.strip()
+    return require_sha1(oid, label)
+
+
+def _parse_plan_record_ref(
+    root: Path,
+    ws: Path,
+    ref_name: str,
+    *,
+    prefix: str,
+    plan_id: str,
+    runs_id: str,
+) -> dict:
+    expected_prefix = prefix + plan_id + '/' + runs_id + '/'
+    if not ref_name.startswith(expected_prefix):
+        raise HandoffError('Registro Git incompatível com os vínculos do plano.')
+    base_raw, sep, origin = ref_name[len(expected_prefix):].partition('/')
+    if not sep:
+        raise HandoffError('Referência de origem ausente no registro Git do plano.')
+    _validate_origin_ref(origin)
+    base = require_sha1(base_raw, 'Base registrada do plano')
+    tip = _oid_direct(root, ws, ref_name, 'Commit registrado')
+    if _run_git_core(root, ws, ['show-ref', '--verify', '--quiet', origin], check=False).returncode == 0:
+        if _local_symref(root, ws, origin):
+            raise HandoffError('Referência de origem não pode ser simbólica.')
+    if _run_git_core(root, ws, ['merge-base', '--is-ancestor', base, tip], check=False).returncode != 0:
+        raise HandoffError('Histórico registrado inválido: base não é ancestral do commit registrado.')
+    return {
+        'origin_ref': origin,
+        'plan_ref': _PLAN_PREFIX + plan_id,
+        'record_ref': ref_name,
+        'base_commit_sha': base,
+        'tip_commit_sha': tip,
+    }
+
+
+def _inspect_active_workspace_state(root: Path, ws: Path) -> tuple[dict | None, str, str]:
+    all_markers = _run_git_core(root, ws, ['for-each-ref', '--format=%(refname)', _BASE_PREFIX]).stdout.splitlines()
+    all_plan_heads = _run_git_core(root, ws, ['for-each-ref', '--format=%(refname)', _PLAN_PREFIX]).stdout.splitlines()
+    if len(all_markers) > 1 or len(all_plan_heads) > 1 or bool(all_markers) != bool(all_plan_heads):
+        raise HandoffError('Vínculo Git ativo parcial ou corrompido no workspace.')
+    if not all_markers:
+        head = _local_symref(root, ws, 'HEAD')
+        _validate_origin_ref(head)
+        head_oid = _oid_direct(root, ws, head, 'Commit HEAD')
+        return None, head, head_oid
+
+    marker = all_markers[0]
+    parts = marker[len(_BASE_PREFIX):].split('/', 3)
+    if len(parts) != 4:
+        raise HandoffError('Marcador Git ativo do plano em formato inválido.')
+    active_plan_id = require_sha256(parts[0], 'Identidade do plano ativo')
+    active_runs_id = require_sha256(parts[1], 'Vínculos do plano ativo')
+    active_base = require_sha1(parts[2], 'Base do plano ativo')
+    active_origin = _validate_origin_ref(parts[3])
+    plan_head = all_plan_heads[0]
+    if plan_head != _PLAN_PREFIX + active_plan_id:
+        raise HandoffError('Branch de trabalho divergente do marcador ativo.')
+    if _local_symref(root, ws, 'HEAD') != plan_head:
+        raise HandoffError('HEAD diverge da branch de trabalho ativa do plano.')
+    if _oid_direct(root, ws, active_origin, 'Commit da origem') != active_base:
+        raise HandoffError('Referência de origem divergiu da base do plano ativo.')
+    if _oid_direct(root, ws, marker, 'Commit do marcador') != active_base:
+        raise HandoffError('Marcador do plano ativo diverge da base esperada.')
+    active_tip = _oid_direct(root, ws, plan_head, 'Ponta do plano ativo')
+    if _run_git_core(root, ws, ['merge-base', '--is-ancestor', active_base, active_tip], check=False).returncode != 0:
+        raise HandoffError('Histórico ativo inválido: base não é ancestral da ponta do plano.')
+    if (_run_git_core(root, ws, ['for-each-ref', '--count=1', _PROMOTED_PREFIX + active_plan_id + '/']).stdout.strip()
+            or _run_git_core(root, ws, ['for-each-ref', '--count=1', _ABANDONED_PREFIX + active_plan_id + '/']).stdout.strip()):
+        raise HandoffError('Estado Git parcial ou ambíguo: plano ativo já possui registro final.')
+    return (
+        {
+            'plan_id': active_plan_id,
+            'runs_id': active_runs_id,
+            'origin_ref': active_origin,
+            'plan_ref': plan_head,
+            'base_commit_sha': active_base,
+            'tip_commit_sha': active_tip,
+        },
+        plan_head,
+        active_tip,
+    )
+
+
 def require_unmanaged_head(git_dir, workspace):
     head = _run_git_core(git_dir, workspace, ['symbolic-ref', '-q', 'HEAD'], check=False)
     if head.returncode not in (0, 1):
         raise HandoffError('Não foi possível verificar HEAD.')
     marker = _run_git_core(git_dir, workspace, ['for-each-ref', '--count=1', _BASE_PREFIX])
-    if head.stdout.startswith(_PLAN_PREFIX) or marker.stdout:
+    plan_heads = _run_git_core(git_dir, workspace, ['for-each-ref', '--count=1', _PLAN_PREFIX])
+    if head.stdout.startswith(_PLAN_PREFIX) or marker.stdout.strip() or plan_heads.stdout.strip():
         raise HandoffError('Workspace reservado a um plano. Retome com Git gerenciado.')
 
 
@@ -372,6 +502,7 @@ class PlanBranch:
         self.ref = _PLAN_PREFIX + self.plan_id
         prefix = _BASE_PREFIX + self.plan_id + '/' + self.runs_id + '/'
         self._promoted_prefix = _PROMOTED_PREFIX + self.plan_id + '/'
+        self._abandoned_prefix = _ABANDONED_PREFIX + self.plan_id + '/'
         head = _local_symref(self.root, self.ws)
         markers = self._markers()
         self.active = bool(markers)
@@ -382,10 +513,7 @@ class PlanBranch:
             self.base = require_sha1(base, 'Base do vínculo Git')
         else:
             self.origin = head
-        if (not self.origin.startswith('refs/heads/')
-                or self.origin.startswith(_PLAN_PREFIX)
-                or any(ch.isspace() for ch in self.origin)):
-            raise HandoffError('Git gerenciado exige uma branch local de origem válida.')
+        _validate_origin_ref(self.origin)
         if not self.active:
             self.base = self._oid(self.origin)
         self.marker = prefix + self.base + '/' + self.origin
@@ -402,18 +530,25 @@ class PlanBranch:
     def _promoted_refs(self):
         return self._git('for-each-ref', '--format=%(refname)', self._promoted_prefix).splitlines()
 
+    def _abandoned_refs(self):
+        return self._git('for-each-ref', '--format=%(refname)', self._abandoned_prefix).splitlines()
+
     @property
     def promoted_ref(self) -> str:
         return self._promoted_prefix + self.runs_id + '/' + self.base + '/' + self.origin
 
+    @property
+    def abandoned_ref(self) -> str:
+        return self._abandoned_prefix + self.runs_id + '/' + self.base + '/' + self.origin
+
     def _oid(self, ref):
-        if _local_symref(self.root, self.ws, ref):
-            raise HandoffError('A referência Git do plano não pode ser indireta.')
-        return require_sha1(self._git('show-ref', '--verify', '--hash', ref), 'Commit do plano')
+        return _oid_direct(self.root, self.ws, ref)
 
     def validate(self):
         if self._promoted_refs():
             raise HandoffError('Plano já promovido para a referência de origem. Abra um novo plano aprovado.')
+        if self._abandoned_refs():
+            raise HandoffError('Plano já abandonado no Git gerenciado. Abra uma nova revisão aprovada ou novo plano.')
         expected = self.ref if self.active else self.origin
         if (_local_symref(self.root, self.ws) != expected or self._oid(self.origin) != self.base
                 or self._markers() != ([self.marker] if self.active else [])):
@@ -433,6 +568,10 @@ class PlanBranch:
         if (_run_git_core(root, ws, ['for-each-ref', '--count=1', _BASE_PREFIX]).stdout.strip()
                 or _run_git_core(root, ws, ['for-each-ref', '--count=1', _PLAN_PREFIX]).stdout.strip()):
             raise HandoffError('Workspace reservado a um plano ativo ou branch pendente.')
+        if _run_git_core(
+            root, ws, ['for-each-ref', '--count=1', _ABANDONED_PREFIX + norm_plan_id + '/'],
+        ).stdout.strip():
+            raise HandoffError('Plano já abandonado no Git gerenciado; não pode ser promovido.')
         refs = _run_git_core(
             root, ws, ['for-each-ref', '--format=%(refname)', _PROMOTED_PREFIX + norm_plan_id + '/'],
         ).stdout.splitlines()
@@ -440,37 +579,54 @@ class PlanBranch:
             return None
         if len(refs) != 1:
             raise HandoffError('Registro de promoção Git duplicado ou corrompido.')
-        ref_name = refs[0]
-        expected_prefix = _PROMOTED_PREFIX + norm_plan_id + '/' + norm_runs_id + '/'
-        if not ref_name.startswith(expected_prefix):
-            raise HandoffError('Registro de promoção Git incompatível com os vínculos do plano.')
-        base_raw, sep, origin = ref_name[len(expected_prefix):].partition('/')
-        if (not sep or not origin.startswith('refs/heads/')
-                or origin.startswith(_PLAN_PREFIX) or any(ch.isspace() for ch in origin)):
-            raise HandoffError('Referência de origem inválida no registro de promoção Git.')
-        base = require_sha1(base_raw, 'Base promovida')
-        if _local_symref(root, ws, ref_name) or _local_symref(root, ws, origin):
-            raise HandoffError('Referência promovida ou de origem não pode ser simbólica.')
-        tip = require_sha1(
-            _run_git_core(root, ws, ['show-ref', '--verify', '--hash', ref_name]).stdout.strip(),
-            'Commit promovido',
+        rec = _parse_plan_record_ref(
+            root, ws, refs[0], prefix=_PROMOTED_PREFIX, plan_id=norm_plan_id, runs_id=norm_runs_id,
         )
-        origin_oid = require_sha1(
-            _run_git_core(root, ws, ['show-ref', '--verify', '--hash', origin]).stdout.strip(),
-            'Commit da origem',
-        )
+        origin = rec['origin_ref']
+        tip = rec['tip_commit_sha']
+        origin_oid = _oid_direct(root, ws, origin, 'Commit da origem')
         if _local_symref(root, ws, 'HEAD') != origin or origin_oid != tip:
             raise HandoffError(
                 'Plano já promovido anteriormente; HEAD ou referência de origem não corresponde mais à entrega promovida.'
             )
-        if _run_git_core(root, ws, ['merge-base', '--is-ancestor', base, tip], check=False).returncode != 0:
-            raise HandoffError('Histórico promovido inválido: base não é ancestral do commit promovido.')
         return {
             'origin_ref': origin,
-            'plan_ref': _PLAN_PREFIX + norm_plan_id,
-            'promoted_ref': ref_name,
-            'base_commit_sha': base,
+            'plan_ref': rec['plan_ref'],
+            'promoted_ref': rec['record_ref'],
+            'base_commit_sha': rec['base_commit_sha'],
             'promoted_commit_sha': tip,
+        }
+
+    @classmethod
+    def read_abandoned(cls, git_dir: Path, workspace: Path, plan_id: str, runs_id: str) -> dict | None:
+        """Lê e valida o registro imutável de abandono de um plano anteriormente abandonado."""
+        root, ws = _ensure_external_git_dir(git_dir, workspace)
+        norm_plan_id = require_sha256(plan_id, 'Identidade do plano')
+        norm_runs_id = require_sha256(runs_id, 'Vínculos')
+        active, _, _ = _inspect_active_workspace_state(root, ws)
+        promoted_refs = _run_git_core(
+            root, ws, ['for-each-ref', '--format=%(refname)', _PROMOTED_PREFIX + norm_plan_id + '/'],
+        ).stdout.splitlines()
+        abandoned_refs = _run_git_core(
+            root, ws, ['for-each-ref', '--format=%(refname)', _ABANDONED_PREFIX + norm_plan_id + '/'],
+        ).stdout.splitlines()
+        if promoted_refs and abandoned_refs:
+            raise HandoffError('Estado Git ambíguo: plano possui registros de promoção e abandono.')
+        if not abandoned_refs:
+            return None
+        if active is not None and active['plan_id'] == norm_plan_id:
+            raise HandoffError('Estado Git parcial: plano abandonado ainda possui vínculo ativo.')
+        if len(abandoned_refs) != 1:
+            raise HandoffError('Registro de abandono Git duplicado ou corrompido.')
+        rec = _parse_plan_record_ref(
+            root, ws, abandoned_refs[0], prefix=_ABANDONED_PREFIX, plan_id=norm_plan_id, runs_id=norm_runs_id,
+        )
+        return {
+            'origin_ref': rec['origin_ref'],
+            'plan_ref': rec['plan_ref'],
+            'abandoned_ref': rec['record_ref'],
+            'base_commit_sha': rec['base_commit_sha'],
+            'abandoned_commit_sha': rec['tip_commit_sha'],
         }
 
     def activate(self):
@@ -573,6 +729,322 @@ class PlanBranch:
             'base_commit_sha': self.base,
             'promoted_commit_sha': self.tip,
         }
+
+    def abandon(self) -> dict:
+        """Registra abandono imutável preservando a ponta, retorna HEAD e restaura a cópia de trabalho à origem."""
+        if not self.active:
+            raise HandoffError('Plano sem branch de trabalho ativa para abandonar.')
+        self.validate()
+        clean = verify_worktree_clean(self.root, self.ws)
+        if clean['head_commit_sha'] != self.tip:
+            raise HandoffError('HEAD diverge da ponta esperada antes do abandono.')
+        if _run_git_core(
+            self.root, self.ws, ['merge-base', '--is-ancestor', self.base, self.tip], check=False,
+        ).returncode != 0:
+            raise HandoffError('Abandono exige que a referência de origem seja ancestral da ponta do plano.')
+
+        abandoned = self.abandoned_ref
+        # Etapa 1: registrar ref imutável de abandono preservando a ponta atual.
+        _run_git_core(self.root, self.ws, ['update-ref', '--no-deref', '--stdin'], stdin=(
+            f'verify {self.origin} {self.base}\n'
+            f'verify {self.marker} {self.base}\n'
+            f'verify {self.ref} {self.tip}\n'
+            f'create {abandoned} {self.tip}\n'
+        ))
+        # Etapa 2: retornar HEAD simbólico para a referência de origem.
+        if (_local_symref(self.root, self.ws) != self.ref
+                or self._oid(self.origin) != self.base
+                or self._oid(self.ref) != self.tip
+                or self._oid(abandoned) != self.tip):
+            raise HandoffError('Estado Git divergente durante troca de HEAD no abandono.')
+        self._git('symbolic-ref', 'HEAD', self.origin)
+        # Etapa 3: restaurar índice e cópia de trabalho para a base original.
+        if (_local_symref(self.root, self.ws) != self.origin
+                or self._oid(self.origin) != self.base
+                or self._oid(abandoned) != self.tip):
+            raise HandoffError('Estado Git divergente antes da restauração no abandono.')
+        self._git('read-tree', '--reset', '-u', self.base)
+        self._git('clean', '-fdx')
+        restored = verify_worktree_clean(self.root, self.ws)
+        if restored['head_commit_sha'] != self.base:
+            raise HandoffError('Worktree não retornou para o commit base durante o abandono.')
+        # Etapa 4: remover marcador e branch temporária mantendo o registro imutável.
+        if _local_symref(self.root, self.ws) != self.origin:
+            raise HandoffError('HEAD não aponta para a origem antes de finalizar o abandono.')
+        _run_git_core(self.root, self.ws, ['update-ref', '--no-deref', '--stdin'], stdin=(
+            f'verify {self.origin} {self.base}\n'
+            f'verify {abandoned} {self.tip}\n'
+            f'delete {self.marker} {self.base}\n'
+            f'delete {self.ref} {self.tip}\n'
+        ))
+
+        self.active = False
+        if (_local_symref(self.root, self.ws) != self.origin
+                or self._oid(self.origin) != self.base
+                or self._oid(abandoned) != self.tip
+                or self._markers()
+                or self._git('for-each-ref', '--count=1', _PLAN_PREFIX)):
+            raise HandoffError('Estado Git inconsistente após finalização do abandono.')
+        final_clean = verify_worktree_clean(self.root, self.ws)
+        if final_clean['head_commit_sha'] != self.base:
+            raise HandoffError('Worktree divergiu após finalização do abandono.')
+        return {
+            'origin_ref': self.origin,
+            'plan_ref': self.ref,
+            'abandoned_ref': abandoned,
+            'base_commit_sha': self.base,
+            'abandoned_commit_sha': self.tip,
+        }
+
+
+def _is_worktree_clean_readonly(root: Path, ws: Path, expected_head_sha: str) -> bool:
+    file_hashes = scan_worktree_physical(ws)
+    status_bytes = _run_git_core_bytes(root, ws, ['--no-optional-locks', 'status', '--porcelain', '--ignored']).stdout
+    try:
+        status_text = status_bytes.decode('utf-8', errors='strict')
+    except UnicodeDecodeError as exc:
+        raise HandoffError('Caminho Git inválido em UTF-8.') from exc
+    if status_text.strip():
+        return False
+    tracked = _verify_git_index_and_tree_modes(root, ws)
+    if tracked != set(file_hashes.keys()):
+        return False
+    head_sha = require_sha1(
+        _run_git_core(root, ws, ['rev-parse', 'HEAD']).stdout.strip(),
+        'Commit HEAD',
+    )
+    if head_sha != expected_head_sha:
+        raise HandoffError('HEAD diverge da ponta esperada na leitura de estado.')
+    return True
+
+
+def _decode_git_z_path(raw: bytes) -> str:
+    try:
+        path = raw.decode('utf-8', errors='strict')
+    except UnicodeDecodeError as exc:
+        raise HandoffError('Caminho Git inválido em UTF-8.') from exc
+    if not path:
+        raise HandoffError('Caminho Git vazio em diff.')
+    return path
+
+
+def _read_plan_diff_summary(
+    root: Path,
+    ws: Path,
+    base_sha: str,
+    tip_sha: str,
+    *,
+    max_commits: int,
+    max_files: int,
+) -> dict:
+    if base_sha == tip_sha:
+        return {
+            'commits': (),
+            'commits_truncated': False,
+            'changed_files': (),
+            'files_truncated': False,
+            'files_changed': 0,
+            'total_additions': 0,
+            'total_deletions': 0,
+        }
+
+    rev_lines = _run_git_core(
+        root, ws, ['rev-list', '--topo-order', '--reverse', f'{base_sha}..{tip_sha}'],
+    ).stdout.splitlines()
+    all_commits = [require_sha1(line.strip(), 'Commit do histórico do plano') for line in rev_lines if line.strip()]
+    commits_truncated = len(all_commits) > max_commits
+    commits = tuple(all_commits[:max_commits])
+
+    ns_raw = _run_git_core_bytes(
+        root, ws, ['diff-tree', '-r', '--no-commit-id', '--no-renames', '-z', '--name-status', base_sha, tip_sha],
+    ).stdout
+    nu_raw = _run_git_core_bytes(
+        root, ws, ['diff-tree', '-r', '--no-commit-id', '--no-renames', '-z', '--numstat', base_sha, tip_sha],
+    ).stdout
+
+    status_by_path: dict[str, str] = {}
+    if ns_raw:
+        if not ns_raw.endswith(b'\x00'):
+            raise HandoffError('Saída inválida de git diff-tree --name-status.')
+        tokens = ns_raw[:-1].split(b'\x00')
+        if len(tokens) % 2 != 0:
+            raise HandoffError('Saída desalinhada de git diff-tree --name-status.')
+        for idx in range(0, len(tokens), 2):
+            try:
+                st = tokens[idx].decode('ascii', errors='strict')
+            except UnicodeDecodeError as exc:
+                raise HandoffError('Status inválido em git diff-tree --name-status.') from exc
+            if st not in ('A', 'M', 'D', 'T'):
+                raise HandoffError(f'Status de arquivo inesperado em diff-tree: {st}')
+            path = _decode_git_z_path(tokens[idx + 1])
+            if path in status_by_path:
+                raise HandoffError(f'Caminho duplicado em diff-tree --name-status: {path}')
+            status_by_path[path] = st
+
+    stats_by_path: dict[str, tuple[int | None, int | None]] = {}
+    if nu_raw:
+        if not nu_raw.endswith(b'\x00'):
+            raise HandoffError('Saída inválida de git diff-tree --numstat.')
+        for rec in nu_raw[:-1].split(b'\x00'):
+            parts = rec.split(b'\t', 2)
+            if len(parts) != 3:
+                raise HandoffError('Saída desalinhada de git diff-tree --numstat.')
+            add_b, del_b, path_b = parts
+            path = _decode_git_z_path(path_b)
+            if path in stats_by_path:
+                raise HandoffError(f'Caminho duplicado em diff-tree --numstat: {path}')
+            if add_b == b'-' and del_b == b'-':
+                stats_by_path[path] = (None, None)
+            elif add_b.isdigit() and del_b.isdigit():
+                stats_by_path[path] = (int(add_b), int(del_b))
+            else:
+                raise HandoffError('Contadores inválidos em git diff-tree --numstat.')
+
+    if set(status_by_path.keys()) != set(stats_by_path.keys()):
+        raise HandoffError('Divergência entre name-status e numstat no diff do plano.')
+
+    sorted_paths = sorted(status_by_path.keys())
+    files_changed = len(sorted_paths)
+    total_additions = sum(a for a, _ in stats_by_path.values() if a is not None)
+    total_deletions = sum(d for _, d in stats_by_path.values() if d is not None)
+    files_truncated = files_changed > max_files
+    changed_files = tuple(
+        {
+            'path': path,
+            'status': status_by_path[path],
+            'additions': stats_by_path[path][0],
+            'deletions': stats_by_path[path][1],
+        }
+        for path in sorted_paths[:max_files]
+    )
+    return {
+        'commits': commits,
+        'commits_truncated': commits_truncated,
+        'changed_files': changed_files,
+        'files_truncated': files_truncated,
+        'files_changed': files_changed,
+        'total_additions': total_additions,
+        'total_deletions': total_deletions,
+    }
+
+
+def inspect_plan_git_status(
+    git_dir: Path,
+    workspace: Path,
+    plan_id: str,
+    runs_id: str,
+    *,
+    max_commits: int = PLAN_STATUS_MAX_COMMITS,
+    max_files: int = PLAN_STATUS_MAX_FILES,
+) -> dict:
+    """Lê deterministicamente o estado e o resumo de diff do plano no Git externo sem mutações."""
+    root, ws = _ensure_external_git_dir(git_dir, workspace)
+    norm_plan_id = require_sha256(plan_id, 'Identidade do plano')
+    norm_runs_id = require_sha256(runs_id, 'Vínculos')
+    if type(max_commits) is not int or max_commits <= 0 or type(max_files) is not int or max_files <= 0:
+        raise HandoffError('Limites de leitura de status Git devem ser inteiros positivos.')
+
+    active, raw_head, raw_head_oid = _inspect_active_workspace_state(root, ws)
+    promoted_refs = _run_git_core(
+        root, ws, ['for-each-ref', '--format=%(refname)', _PROMOTED_PREFIX + norm_plan_id + '/'],
+    ).stdout.splitlines()
+    abandoned_refs = _run_git_core(
+        root, ws, ['for-each-ref', '--format=%(refname)', _ABANDONED_PREFIX + norm_plan_id + '/'],
+    ).stdout.splitlines()
+
+    if promoted_refs and abandoned_refs:
+        raise HandoffError('Estado Git ambíguo: plano possui registros de promoção e abandono.')
+    if len(promoted_refs) > 1 or len(abandoned_refs) > 1:
+        raise HandoffError('Registro Git duplicado ou corrompido para o plano.')
+
+    empty_diff = {
+        'commits': (),
+        'commits_truncated': False,
+        'changed_files': (),
+        'files_truncated': False,
+        'files_changed': 0,
+        'total_additions': 0,
+        'total_deletions': 0,
+    }
+    plan_ref = _PLAN_PREFIX + norm_plan_id
+
+    if active is not None and active['plan_id'] == norm_plan_id:
+        if active['runs_id'] != norm_runs_id or promoted_refs or abandoned_refs:
+            raise HandoffError('Vínculo ativo incompatível ou estado ambíguo do plano.')
+        worktree_clean = _is_worktree_clean_readonly(root, ws, active['tip_commit_sha'])
+        diff = _read_plan_diff_summary(
+            root, ws, active['base_commit_sha'], active['tip_commit_sha'],
+            max_commits=max_commits, max_files=max_files,
+        )
+        return {
+            'state': 'ACTIVE',
+            'plan_id': norm_plan_id,
+            'runs_id': norm_runs_id,
+            'origin_ref': active['origin_ref'],
+            'plan_ref': plan_ref,
+            'record_ref': None,
+            'base_commit_sha': active['base_commit_sha'],
+            'tip_commit_sha': active['tip_commit_sha'],
+            'head_ref': active['plan_ref'],
+            'head_commit_sha': active['tip_commit_sha'],
+            'worktree_clean': worktree_clean,
+            **diff,
+        }
+
+    if promoted_refs or abandoned_refs:
+        is_promoted = bool(promoted_refs)
+        prefix = _PROMOTED_PREFIX if is_promoted else _ABANDONED_PREFIX
+        ref_name = promoted_refs[0] if is_promoted else abandoned_refs[0]
+        rec = _parse_plan_record_ref(root, ws, ref_name, prefix=prefix, plan_id=norm_plan_id, runs_id=norm_runs_id)
+        diff = _read_plan_diff_summary(
+            root, ws, rec['base_commit_sha'], rec['tip_commit_sha'],
+            max_commits=max_commits, max_files=max_files,
+        )
+        return {
+            'state': 'PROMOTED' if is_promoted else 'ABANDONED',
+            'plan_id': norm_plan_id,
+            'runs_id': norm_runs_id,
+            'origin_ref': rec['origin_ref'],
+            'plan_ref': plan_ref,
+            'record_ref': rec['record_ref'],
+            'base_commit_sha': rec['base_commit_sha'],
+            'tip_commit_sha': rec['tip_commit_sha'],
+            'head_ref': None if active is not None else raw_head,
+            'head_commit_sha': None if active is not None else raw_head_oid,
+            'worktree_clean': None,
+            **diff,
+        }
+
+    if active is not None:
+        return {
+            'state': 'OTHER_PLAN_ACTIVE',
+            'plan_id': norm_plan_id,
+            'runs_id': norm_runs_id,
+            'origin_ref': None,
+            'plan_ref': plan_ref,
+            'record_ref': None,
+            'base_commit_sha': None,
+            'tip_commit_sha': None,
+            'head_ref': None,
+            'head_commit_sha': None,
+            'worktree_clean': None,
+            **empty_diff,
+        }
+
+    return {
+        'state': 'NOT_STARTED',
+        'plan_id': norm_plan_id,
+        'runs_id': norm_runs_id,
+        'origin_ref': raw_head,
+        'plan_ref': plan_ref,
+        'record_ref': None,
+        'base_commit_sha': raw_head_oid,
+        'tip_commit_sha': None,
+        'head_ref': raw_head,
+        'head_commit_sha': raw_head_oid,
+        'worktree_clean': None,
+        **empty_diff,
+    }
 
 
 def commit_handoff_snapshot(

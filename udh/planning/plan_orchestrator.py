@@ -26,6 +26,7 @@ from ..execution.handoff import (
     HandoffError,
     PlanBranch,
     has_active_plan_markers,
+    inspect_plan_git_status,
     lock_plan_git,
     require_unmanaged_head,
     _ensure_external_git_dir,
@@ -234,6 +235,132 @@ class PlanPromotionResult:
             'smoke_evidence_id': self.smoke_evidence_id,
             'delivery': dict(self.delivery),
         }
+
+
+@dataclass(frozen=True)
+class PlanAbandonResult:
+    """Resultado determinístico e imutável do abandono explícito de um plano não promovido."""
+
+    status: str
+    change_id: str
+    spec_version: str
+    spec_sha256: str
+    approval_revision: int
+    plan_sha256: str
+    reason_code: str
+    already_abandoned: bool
+    origin_ref: str
+    plan_ref: str
+    abandoned_ref: str
+    base_commit_sha: str
+    abandoned_commit_sha: str
+    ticket_states: Mapping[str, str]
+    integration_state: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            'ticket_states',
+            MappingProxyType({str(k): str(v) for k, v in sorted(self.ticket_states.items())}),
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            'status': self.status,
+            'change_id': self.change_id,
+            'spec_version': self.spec_version,
+            'spec_sha256': self.spec_sha256,
+            'approval_revision': self.approval_revision,
+            'plan_sha256': self.plan_sha256,
+            'reason_code': self.reason_code,
+            'already_abandoned': self.already_abandoned,
+            'origin_ref': self.origin_ref,
+            'plan_ref': self.plan_ref,
+            'abandoned_ref': self.abandoned_ref,
+            'base_commit_sha': self.base_commit_sha,
+            'abandoned_commit_sha': self.abandoned_commit_sha,
+            'ticket_states': dict(self.ticket_states),
+            'integration_state': self.integration_state,
+        }
+
+
+@dataclass(frozen=True)
+class PlanGitStatus:
+    """Leitura determinística e imutável do estado e resumo de diff local do plano no Git externo."""
+
+    state: str
+    change_id: str
+    spec_version: str
+    spec_sha256: str
+    approval_revision: int
+    plan_sha256: str
+    plan_id: str
+    runs_id: str
+    origin_ref: str | None
+    plan_ref: str
+    record_ref: str | None
+    base_commit_sha: str | None
+    tip_commit_sha: str | None
+    head_ref: str | None
+    head_commit_sha: str | None
+    worktree_clean: bool | None
+    commits: tuple[str, ...] = ()
+    commits_truncated: bool = False
+    changed_files: tuple[Mapping[str, object], ...] = ()
+    files_truncated: bool = False
+    files_changed: int = 0
+    total_additions: int = 0
+    total_deletions: int = 0
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, 'commits', tuple(str(c) for c in self.commits))
+        frozen_files = tuple(
+            MappingProxyType({
+                'path': str(item['path']),
+                'status': str(item['status']),
+                'additions': item['additions'],
+                'deletions': item['deletions'],
+            })
+            for item in self.changed_files
+        )
+        object.__setattr__(self, 'changed_files', frozen_files)
+
+    def to_dict(self) -> dict:
+        return {
+            'state': self.state,
+            'change_id': self.change_id,
+            'spec_version': self.spec_version,
+            'spec_sha256': self.spec_sha256,
+            'approval_revision': self.approval_revision,
+            'plan_sha256': self.plan_sha256,
+            'plan_id': self.plan_id,
+            'runs_id': self.runs_id,
+            'origin_ref': self.origin_ref,
+            'plan_ref': self.plan_ref,
+            'record_ref': self.record_ref,
+            'base_commit_sha': self.base_commit_sha,
+            'tip_commit_sha': self.tip_commit_sha,
+            'head_ref': self.head_ref,
+            'head_commit_sha': self.head_commit_sha,
+            'worktree_clean': self.worktree_clean,
+            'commits': list(self.commits),
+            'commits_truncated': self.commits_truncated,
+            'changed_files': [dict(item) for item in self.changed_files],
+            'files_truncated': self.files_truncated,
+            'files_changed': self.files_changed,
+            'total_additions': self.total_additions,
+            'total_deletions': self.total_deletions,
+        }
+
+
+def _has_plan_activity(snapshot: Mapping[str, object]) -> bool:
+    if snapshot['integration']:
+        return True
+    for entry in snapshot['tickets']:  # type: ignore[attr-defined]
+        if (entry['run'].state != 'PENDING' or entry['run'].revision or entry['attempts']
+                or entry['run'].checkpoints or entry['acceptance']):
+            return True
+    return False
 
 
 def _read_gateway_audit_denial(audit_path: Path) -> str | None:
@@ -756,10 +883,7 @@ class PlanOrchestrator:
         plan_id, runs_id = self._plan_git_ids(ref, revision, digest, tickets)
         branch = PlanBranch(self.git_dir, self.workspace, plan_id, runs_id)
         if not branch.active:
-            if snapshot['integration'] or any(
-                entry['run'].state != 'PENDING' or entry['run'].revision or entry['attempts']
-                or entry['run'].checkpoints or entry['acceptance'] for entry in tickets
-            ):
+            if _has_plan_activity(snapshot):
                 raise HandoffError('Plano em andamento sem vínculo Git. Adoção recusada.')
             return branch
 
@@ -2191,4 +2315,158 @@ class PlanOrchestrator:
                 f05_evidence_id=at_ev.evidence_id,
                 smoke_evidence_id=smoke_ev.evidence_id,
                 delivery=delivery,
+            )
+
+    def abandon_plan(
+        self,
+        ref: Mapping[str, str],
+        *,
+        approval_revision: int,
+        plan_sha256: str,
+    ) -> PlanAbandonResult:
+        """Abandona explicitamente a branch ativa do plano vigente não promovido, preservando a ponta."""
+        if not self.managed_local_git:
+            raise PlanOrchestrationError('Abandono de branch exige managed_local_git=True.')
+        _ensure_external_git_dir(self.git_dir, self.workspace)
+
+        with lock_plan_git(self.git_dir, self.workspace):
+            snapshot = self.core_service.plan_execution_snapshot(
+                ref, approval_revision=approval_revision, plan_sha256=plan_sha256,
+            )
+            tickets = snapshot['tickets']
+            integration = snapshot['integration']
+
+            for entry in tickets:
+                try:
+                    verify_contract_seal(entry['contract'], self.trust_store)
+                except (TrustStoreError, CoreError, SyntaxError, UnicodeDecodeError, OSError) as exc:
+                    raise HandoffError(
+                        f"HANDOFF_INTEGRITY_VIOLATION: contrato B4.2 inválido no ticket {entry['ticket']['id']}: {exc}",
+                        reason_code='HANDOFF_INTEGRITY_VIOLATION',
+                    ) from exc
+                if entry['run'].has_unknown_pendencies:
+                    raise ConflictError(f"Pendência UNKNOWN ativa no ticket {entry['ticket']['id']}.")
+
+            if integration is not None and integration['run'].has_unknown_pendencies:
+                raise ConflictError('Pendência UNKNOWN ativa no run de integração impede abandono.')
+
+            ticket_states = {entry['ticket']['id']: entry['run'].state for entry in tickets}
+            integration_state = integration['run'].state if integration is not None else None
+            plan_id, runs_id = self._plan_git_ids(ref, approval_revision, plan_sha256, tickets)
+
+            existing = PlanBranch.read_abandoned(self.git_dir, self.workspace, plan_id, runs_id)
+            if existing is not None:
+                expected, _, _ = self._verify_managed_ticket_chain(
+                    tickets, base_sha=existing['base_commit_sha'], allow_interrupted=True,
+                )
+                if expected != existing['abandoned_commit_sha']:
+                    raise HandoffError('Histórico persistido de checkpoints diverge do registro de abandono.')
+                status = 'ALREADY_ABANDONED'
+                reason_code = 'PLAN_BRANCH_ALREADY_ABANDONED'
+                already_abandoned = True
+                info = existing
+            else:
+                branch = PlanBranch(self.git_dir, self.workspace, plan_id, runs_id)
+                if not branch.active:
+                    if _has_plan_activity(snapshot):
+                        raise HandoffError('Plano em andamento sem vínculo Git gerenciado; não há branch ativa para abandonar.')
+                    raise ConflictError('Plano não iniciado no Git gerenciado; nada a abandonar.')
+
+                expected, expected_snapshot, _ = self._verify_managed_ticket_chain(
+                    tickets, base_sha=branch.base, allow_interrupted=True,
+                )
+                clean = verify_worktree_clean(self.git_dir, self.workspace)
+                if (branch.tip != expected
+                        or clean['head_commit_sha'] != expected
+                        or (expected_snapshot and clean['worktree_snapshot_sha256'] != expected_snapshot)):
+                    raise HandoffError('A ponta da branch do plano não corresponde ao histórico persistido.')
+                info = branch.abandon()
+                status = 'ABANDONED'
+                reason_code = 'PLAN_BRANCH_ABANDONED'
+                already_abandoned = False
+
+            return PlanAbandonResult(
+                status=status,
+                change_id=ref['change_id'],
+                spec_version=ref['spec_version'],
+                spec_sha256=ref['spec_sha256'],
+                approval_revision=approval_revision,
+                plan_sha256=plan_sha256,
+                reason_code=reason_code,
+                already_abandoned=already_abandoned,
+                origin_ref=info['origin_ref'],
+                plan_ref=info['plan_ref'],
+                abandoned_ref=info['abandoned_ref'],
+                base_commit_sha=info['base_commit_sha'],
+                abandoned_commit_sha=info['abandoned_commit_sha'],
+                ticket_states=ticket_states,
+                integration_state=integration_state,
+            )
+
+    def plan_git_status(
+        self,
+        ref: Mapping[str, str],
+        *,
+        approval_revision: int,
+        plan_sha256: str,
+    ) -> PlanGitStatus:
+        """Lê deterministicamente o estado e resumo de diff local do plano vigente sem mutações."""
+        if not self.managed_local_git:
+            raise PlanOrchestrationError('Leitura de estado Git do plano exige managed_local_git=True.')
+        _ensure_external_git_dir(self.git_dir, self.workspace)
+
+        with lock_plan_git(self.git_dir, self.workspace):
+            snapshot = self.core_service.plan_execution_snapshot(
+                ref, approval_revision=approval_revision, plan_sha256=plan_sha256,
+            )
+            tickets = snapshot['tickets']
+            plan_id, runs_id = self._plan_git_ids(ref, approval_revision, plan_sha256, tickets)
+            info = inspect_plan_git_status(self.git_dir, self.workspace, plan_id, runs_id)
+
+            state = info['state']
+            if state == 'ACTIVE':
+                expected, _, _ = self._verify_managed_ticket_chain(
+                    tickets, base_sha=info['base_commit_sha'], allow_interrupted=True,
+                )
+                if info['tip_commit_sha'] != expected:
+                    raise HandoffError('A ponta da branch ativa diverge do histórico persistido do plano.')
+            elif state == 'PROMOTED':
+                expected, _, _ = self._verify_managed_ticket_chain(
+                    tickets, base_sha=info['base_commit_sha'], allow_interrupted=False,
+                )
+                if info['tip_commit_sha'] != expected:
+                    raise HandoffError('O commit promovido diverge do histórico persistido do plano.')
+            elif state == 'ABANDONED':
+                expected, _, _ = self._verify_managed_ticket_chain(
+                    tickets, base_sha=info['base_commit_sha'], allow_interrupted=True,
+                )
+                if info['tip_commit_sha'] != expected:
+                    raise HandoffError('O commit abandonado diverge do histórico persistido do plano.')
+            elif state == 'NOT_STARTED' and _has_plan_activity(snapshot):
+                raise HandoffError('Plano em andamento sem vínculo Git gerenciado.')
+
+            return PlanGitStatus(
+                state=state,
+                change_id=ref['change_id'],
+                spec_version=ref['spec_version'],
+                spec_sha256=ref['spec_sha256'],
+                approval_revision=approval_revision,
+                plan_sha256=plan_sha256,
+                plan_id=info['plan_id'],
+                runs_id=info['runs_id'],
+                origin_ref=info['origin_ref'],
+                plan_ref=info['plan_ref'],
+                record_ref=info['record_ref'],
+                base_commit_sha=info['base_commit_sha'],
+                tip_commit_sha=info['tip_commit_sha'],
+                head_ref=info['head_ref'],
+                head_commit_sha=info['head_commit_sha'],
+                worktree_clean=info['worktree_clean'],
+                commits=info['commits'],
+                commits_truncated=info['commits_truncated'],
+                changed_files=info['changed_files'],
+                files_truncated=info['files_truncated'],
+                files_changed=info['files_changed'],
+                total_additions=info['total_additions'],
+                total_deletions=info['total_deletions'],
             )
