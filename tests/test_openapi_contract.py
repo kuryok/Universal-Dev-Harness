@@ -11,6 +11,8 @@ from uuid import uuid4
 
 from tests.test_guided_ui import _http_req
 from tests.test_providers_and_credentials import _FakeCatalogConn
+from tests import test_plan_orchestrator as orchestrator_fixtures
+from tests.test_ticket_persistence import approved, identity
 from tests.test_web_api_hardening import _healthy_fake_probes
 from tests.test_web_jobs import _wait_terminal_http
 from udh.core.service import CoreService
@@ -18,6 +20,7 @@ from udh.core.store import SQLiteStore
 from udh.core.trust_store import TrustStore
 from udh.delivery import preview as preview_mod
 from udh.delivery.smoke import SmokeCheck
+from udh.execution.handoff import init_core_worktree
 from udh.web.server import API_ROUTE_SPECS, GuidedWebServer
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -131,6 +134,13 @@ def _assert_matches_schema(testcase: unittest.TestCase, doc: dict, value, schema
             elif t == 'object' and isinstance(value, dict):
                 matched = True
         testcase.assertTrue(matched, f'{ctx}: tipo inválido para {value!r}, esperado {allowed_types}')
+    if isinstance(value, (int, float)) and type(value) is not bool:
+        if 'minimum' in schema:
+            testcase.assertGreaterEqual(value, schema['minimum'], ctx)
+        if 'maximum' in schema:
+            testcase.assertLessEqual(value, schema['maximum'], ctx)
+    if isinstance(value, str) and 'minLength' in schema:
+        testcase.assertGreaterEqual(len(value), schema['minLength'], ctx)
     if isinstance(value, dict):
         for req_key in schema.get('required', []):
             testcase.assertIn(req_key, value, f'{ctx}: campo obrigatório ausente: {req_key}')
@@ -140,9 +150,14 @@ def _assert_matches_schema(testcase: unittest.TestCase, doc: dict, value, schema
                 _assert_matches_schema(testcase, doc, v, props[k], ctx=f'{ctx}.{k}')
             elif schema.get('additionalProperties') is False:
                 testcase.fail(f'{ctx}: campo inesperado {k!r}')
-    if isinstance(value, list) and 'items' in schema:
-        for idx, item in enumerate(value):
-            _assert_matches_schema(testcase, doc, item, schema['items'], ctx=f'{ctx}[{idx}]')
+            elif isinstance(schema.get('additionalProperties'), dict):
+                _assert_matches_schema(testcase, doc, v, schema['additionalProperties'], ctx=f'{ctx}.{k}')
+    if isinstance(value, list):
+        if 'maxItems' in schema:
+            testcase.assertLessEqual(len(value), schema['maxItems'], ctx)
+        if 'items' in schema:
+            for idx, item in enumerate(value):
+                _assert_matches_schema(testcase, doc, item, schema['items'], ctx=f'{ctx}[{idx}]')
 
 
 class OpenApiContractTests(unittest.TestCase):
@@ -150,7 +165,7 @@ class OpenApiContractTests(unittest.TestCase):
         self.assertTrue(OPENAPI_PATH.is_file(), 'contracts/udh-api.openapi.json ausente')
         doc = _load_json_strict(OPENAPI_PATH)
         self.assertEqual(doc.get('openapi'), '3.1.0')
-        self.assertEqual(doc.get('info', {}).get('version'), '1.0.0')
+        self.assertEqual(doc.get('info', {}).get('version'), '1.1.0')
 
         schemes = doc.get('components', {}).get('securitySchemes', {})
         self.assertEqual(
@@ -173,12 +188,22 @@ class OpenApiContractTests(unittest.TestCase):
             for route, methods in API_ROUTE_SPECS
             for method in methods
         }
-        self.assertEqual(len(doc.get('paths', {})), 85)
-        self.assertEqual(len(openapi_pairs), 92)
+        self.assertEqual(len(doc.get('paths', {})), 88)
+        self.assertEqual(len(openapi_pairs), 95)
         self.assertEqual(
             doc['components']['schemas']['SmokeResponse'].get('additionalProperties'),
             False,
         )
+        overview_schema = doc['components']['schemas']['OverviewResponse']
+        self.assertEqual(
+            overview_schema.get('required'),
+            ['health', 'counts', 'runs', 'has_default_at', 'has_trusted_smoke_checks'],
+        )
+        self.assertEqual(
+            set(overview_schema.get('properties', {})),
+            {'health', 'counts', 'runs', 'has_default_at', 'has_trusted_smoke_checks'},
+        )
+        self.assertEqual(set(doc['paths']['/api/overview']), {'get'})
         self.assertEqual(openapi_pairs, server_pairs, 'Divergência entre OpenAPI e API_ROUTE_SPECS do servidor')
 
     def test_new_job_variants_and_checkpoint_pending_items_match_contract(self):
@@ -704,6 +729,220 @@ class OpenApiContractTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             _assert_matches_schema(self, document, {**request, 'mediator': '/tmp/private'},
                                    schemas['DependencyPrepareRequest'])
+
+    def test_managed_local_git_openapi_schemas_and_live_responses(self):
+        doc = _load_json_strict(OPENAPI_PATH)
+        schemas = doc['components']['schemas']
+        expected_schemas = (
+            'PlanGitActionRequest',
+            'PlanGitChangedFile',
+            'PlanGitStatus',
+            'PlanGitStatusResponse',
+            'PlanGitPromotion',
+            'PlanGitPromotionResponse',
+            'PlanGitAbandonment',
+            'PlanGitAbandonmentResponse',
+        )
+        for name in expected_schemas:
+            self.assertIn(name, schemas)
+            self.assertIs(schemas[name].get('additionalProperties'), False, name)
+
+        self.assertEqual(len(schemas['PlanGitStatus']['properties']), 23)
+        self.assertEqual(len(schemas['PlanGitPromotion']['properties']), 19)
+        self.assertEqual(len(schemas['PlanGitAbandonment']['properties']), 15)
+        self.assertEqual(schemas['PlanGitStatus']['properties']['commits'].get('maxItems'), 200)
+        self.assertEqual(schemas['PlanGitStatus']['properties']['changed_files'].get('maxItems'), 500)
+        self.assertEqual(
+            schemas['PlanGitAbandonment']['properties']['ticket_states'].get('additionalProperties'),
+            {'$ref': '#/components/schemas/RunState'},
+        )
+
+        valid_req = {
+            'spec_version': '1',
+            'spec_sha256': 'a' * 64,
+            'approval_revision': 1,
+            'plan_sha256': 'b' * 64,
+        }
+        _assert_matches_schema(self, doc, valid_req, schemas['PlanGitActionRequest'])
+        for bad_req in (
+            {**valid_req, 'extra': 1},
+            {**valid_req, 'approval_revision': 0},
+            {**valid_req, 'approval_revision': True},
+            {**valid_req, 'spec_sha256': 'not-sha'},
+            {**valid_req, 'plan_sha256': 'z' * 64},
+            {k: v for k, v in valid_req.items() if k != 'plan_sha256'},
+        ):
+            with self.subTest(bad_req=bad_req), self.assertRaises(AssertionError):
+                _assert_matches_schema(self, doc, bad_req, schemas['PlanGitActionRequest'])
+
+        valid_status = {
+            'state': 'ACTIVE',
+            'change_id': 'change-5',
+            'spec_version': '1',
+            'spec_sha256': 'a' * 64,
+            'approval_revision': 1,
+            'plan_sha256': 'b' * 64,
+            'plan_id': 'c' * 64,
+            'runs_id': 'd' * 64,
+            'origin_ref': 'refs/heads/main',
+            'plan_ref': 'refs/heads/udh/plan/' + ('c' * 64),
+            'record_ref': None,
+            'base_commit_sha': '1' * 40,
+            'tip_commit_sha': '2' * 40,
+            'head_ref': 'refs/heads/udh/plan/' + ('c' * 64),
+            'head_commit_sha': '2' * 40,
+            'worktree_clean': True,
+            'commits': ['2' * 40],
+            'commits_truncated': False,
+            'changed_files': [{'path': 'app.py', 'status': 'M', 'additions': 2, 'deletions': 1}],
+            'files_truncated': False,
+            'files_changed': 1,
+            'total_additions': 2,
+            'total_deletions': 1,
+        }
+        _assert_matches_schema(self, doc, {'git_status': valid_status}, schemas['PlanGitStatusResponse'])
+        for bad_status in (
+            {**valid_status, 'extra': True},
+            {**valid_status, 'state': 'INVALID_STATE'},
+            {**valid_status, 'commits': ['2' * 40] * 201},
+            {**valid_status, 'changed_files': [{'path': 'app.py', 'status': 'M', 'additions': -1, 'deletions': 0}]},
+            {**valid_status, 'changed_files': [{'path': 'app.py', 'status': 'R', 'additions': 0, 'deletions': 0}]},
+        ):
+            with self.subTest(bad_status=list(bad_status)[:3]), self.assertRaises(AssertionError):
+                _assert_matches_schema(self, doc, {'git_status': bad_status}, schemas['PlanGitStatusResponse'])
+
+        valid_abandon = {
+            'status': 'ABANDONED',
+            'change_id': 'change-5',
+            'spec_version': '1',
+            'spec_sha256': 'a' * 64,
+            'approval_revision': 1,
+            'plan_sha256': 'b' * 64,
+            'reason_code': 'PLAN_BRANCH_ABANDONED',
+            'already_abandoned': False,
+            'origin_ref': 'refs/heads/main',
+            'plan_ref': 'refs/heads/udh/plan/' + ('c' * 64),
+            'abandoned_ref': 'refs/udh/abandoned/' + ('c' * 64),
+            'base_commit_sha': '1' * 40,
+            'abandoned_commit_sha': '2' * 40,
+            'ticket_states': {'T1': 'BLOCKED'},
+            'integration_state': None,
+        }
+        _assert_matches_schema(self, doc, {'abandonment': valid_abandon}, schemas['PlanGitAbandonmentResponse'])
+        with self.assertRaises(AssertionError):
+            _assert_matches_schema(
+                self, doc, {'abandonment': {**valid_abandon, 'ticket_states': {'T1': 'BOGUS'}}},
+                schemas['PlanGitAbandonmentResponse'],
+            )
+        with self.assertRaises(AssertionError):
+            _assert_matches_schema(
+                self, doc, {'abandonment': {**valid_abandon, 'integration_state': 'BOGUS'}},
+                schemas['PlanGitAbandonmentResponse'],
+            )
+
+        with tempfile.TemporaryDirectory(prefix='udh-mlg-openapi-') as tmpdir:
+            root = Path(tmpdir)
+            trust = TrustStore(root / 'trust')
+            core = CoreService(SQLiteStore(root / 'state.db'))
+            core.initialize(schema_version=13)
+            spec = approved()
+            core.approve_ticket_input(spec)
+            ref = identity(spec)
+            plan = core.materialize_ticket_plan(ref, expected_revision=1)
+            core.reconcile_ticket_plan(ref, expected_revision=1, plan_sha256=plan['plan_sha256'])
+            at, manifest = orchestrator_fixtures._seal_suite(
+                trust, root, 'oa_mlg_at',
+                'import unittest\nclass TicketTests(unittest.TestCase):\n    def test_ok(self): pass\n',
+            )
+            test_id = 'test_oa_mlg_at.TicketTests.test_ok'
+            for ticket_id, criteria in spec['tasks'].items():
+                run = core.create_managed_ticket_run(
+                    ref, approval_revision=1, plan_sha256=plan['plan_sha256'],
+                    ticket_id=ticket_id, request_id=f'oa-mlg-{ticket_id}', mode='STANDARD',
+                )
+                core.register_managed_ticket_contract(
+                    run.run_id,
+                    expected_revision=0,
+                    contract={
+                        'approval_ref': f'approved-{ticket_id}',
+                        'at_version': at['at_version'],
+                        'at_manifest_sha256': manifest,
+                        'context_ids': [],
+                        'allowed_context_ids': [],
+                        'unresolved_gaps': [],
+                        'coverage': [
+                            {'task_id': ticket_id, 'criterion_id': crit, 'test_ids': [test_id]}
+                            for crit in criteria
+                        ],
+                    },
+                    trust_store=trust,
+                )
+
+            ws_dir = root / 'workspace'
+            ws_dir.mkdir()
+            (ws_dir / 'app.py').write_text('print("ok")\n', encoding='utf-8')
+            git_dir = root / 'git'
+            init_core_worktree(git_dir, ws_dir, initial_message='udh: openapi mlg base')
+
+            token = 'openapi-mlg-token-0123456789'
+            for enabled in (False, True):
+                srv = GuidedWebServer(
+                    core_service=core,
+                    trust_store=trust,
+                    session_token=token,
+                    workspace_dir=ws_dir,
+                    git_dir=git_dir,
+                    managed_local_git=enabled,
+                )
+                srv.start()
+                try:
+                    hdr = {
+                        'X-UDH-Token': token,
+                        'Origin': f'http://127.0.0.1:{srv.port}',
+                        'Sec-Fetch-Site': 'same-origin',
+                    }
+                    q = (
+                        f"spec_version={ref['spec_version']}&spec_sha256={ref['spec_sha256']}"
+                        f"&approval_revision=1&plan_sha256={plan['plan_sha256']}"
+                    )
+                    payload = {
+                        'spec_version': ref['spec_version'],
+                        'spec_sha256': ref['spec_sha256'],
+                        'approval_revision': 1,
+                        'plan_sha256': plan['plan_sha256'],
+                    }
+
+                    def validate_live(openapi_route: str, method: str, status: int, body_bytes: bytes):
+                        resp_spec = doc['paths'][openapi_route][method.lower()]['responses'][str(status)]
+                        if '$ref' in resp_spec:
+                            resp_spec = _resolve_ref(doc, resp_spec['$ref'])
+                        schema = resp_spec['content']['application/json']['schema']
+                        _assert_matches_schema(
+                            self, doc, json.loads(body_bytes.decode('utf-8')), schema,
+                            ctx=f'{method} {openapi_route} -> {status} (enabled={enabled})',
+                        )
+
+                    st, _, b = _http_req(srv.port, 'GET', f"/api/plans/{ref['change_id']}/git?{q}", headers=hdr)
+                    self.assertEqual(st, 200 if enabled else 409)
+                    validate_live('/api/plans/{change_id}/git', 'GET', st, b)
+
+                    for action in ('promote', 'abandon'):
+                        oa_route = f'/api/plans/{{change_id}}/git/{action}'
+                        st_a, _, b_a = _http_req(
+                            srv.port, 'POST', f"/api/plans/{ref['change_id']}/git/{action}",
+                            headers=hdr, body=json.dumps(payload).encode(),
+                        )
+                        self.assertEqual(st_a, 409)
+                        validate_live(oa_route, 'POST', 409, b_a)
+
+                        st_bad, _, b_bad = _http_req(
+                            srv.port, 'POST', f"/api/plans/{ref['change_id']}/git/{action}",
+                            headers=hdr, body=b'{}',
+                        )
+                        self.assertEqual(st_bad, 400)
+                        validate_live(oa_route, 'POST', 400, b_bad)
+                finally:
+                    srv.stop()
 
 
 if __name__ == '__main__':

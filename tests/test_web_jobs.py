@@ -19,6 +19,7 @@ from udh.core.trust_store import TrustStore, TrustStoreError
 from udh.delivery import preview as preview_mod
 from udh.delivery.preview import PreviewError
 from udh.delivery.smoke import SmokeCheck
+from udh.execution.handoff import HandoffError
 from udh.execution.runtime import RuntimeIsolationError
 from udh.web.jobs import (
     GENERIC_JOB_FAILURE_MESSAGE,
@@ -242,6 +243,75 @@ class JobManagerUnitTests(unittest.TestCase):
             serialized_events = json.dumps(events)
             self.assertNotIn(secret, serialized_events)
             self.assertNotIn('Traceback', serialized_events)
+        finally:
+            jm.shutdown()
+
+    def test_handoff_error_classification_busy_and_redacted_messages(self):
+        secret = 'super-secret-handoff-token-987'
+        private_path = '/tmp/udh-host-secret-git-dir'
+        jm = JobManager(max_workers=1, max_queued=16, max_retained_jobs=32, max_events=64, redact_tokens=(secret,))
+        try:
+            def raise_busy(_ev):
+                try:
+                    raise BlockingIOError(11, 'Resource temporarily unavailable')
+                except BlockingIOError as err:
+                    raise HandoffError(f'lock ocupado em {private_path} {secret}') from err
+
+            def raise_known(_ev):
+                raise HandoffError(
+                    f'falha git stderr em {private_path} {secret}',
+                    reason_code='HANDOFF_EVIDENCE_MISMATCH',
+                )
+
+            jobs = [
+                (
+                    jm.submit(
+                        kind='PLAN_RUN_NEXT', request_id='h-busy',
+                        fingerprint_payload={'case': 'busy'}, task_fn=raise_busy,
+                    )['job_id'],
+                    'WORKSPACE_BUSY',
+                ),
+                (
+                    jm.submit(
+                        kind='PLAN_RUN_NEXT', request_id='h-known',
+                        fingerprint_payload={'case': 'known'}, task_fn=raise_known,
+                    )['job_id'],
+                    'HANDOFF_EVIDENCE_MISMATCH',
+                ),
+            ]
+            for idx, bad_code in enumerate(('invalid code', 'lower', '', '1ABC', 'A' * 97, None)):
+                def make_bad(code):
+                    def _fn(_ev):
+                        raise HandoffError(f'stderr em {private_path} {secret}', reason_code=code)
+                    return _fn
+
+                jobs.append((
+                    jm.submit(
+                        kind='DOCTOR_CONFORMANCE', request_id=f'h-bad-{idx}',
+                        fingerprint_payload={'case': f'bad-{idx}'}, task_fn=make_bad(bad_code),
+                    )['job_id'],
+                    'HANDOFF_INTEGRITY_VIOLATION',
+                ))
+
+            with jm._cond:
+                self.assertTrue(jm._cond.wait_for(
+                    lambda: all(jm._jobs[jid].status in TERMINAL_JOB_STATES for jid, _ in jobs),
+                    timeout=5.0,
+                ))
+
+            for jid, expected_code in jobs:
+                got = jm.get_job(jid)
+                self.assertEqual(got['status'], 'FAILED')
+                self.assertEqual(got['error']['reason_code'], expected_code)
+                self.assertEqual(got['error']['explanation']['category'], 'FUNCTIONAL_FAILURE')
+                serialized = json.dumps(got)
+                self.assertNotIn(private_path, serialized)
+                self.assertNotIn(secret, serialized)
+                self.assertNotIn('stderr', serialized)
+
+            serialized_events = json.dumps(jm.list_events(since_seq=0, limit=100)['events'])
+            self.assertNotIn(private_path, serialized_events)
+            self.assertNotIn(secret, serialized_events)
         finally:
             jm.shutdown()
 

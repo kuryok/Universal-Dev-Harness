@@ -2,6 +2,8 @@
 
 import json
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from threading import Event
 from types import SimpleNamespace
@@ -19,11 +21,13 @@ from udh.core.service import CoreService
 from udh.core.store import SQLiteStore
 from udh.core.trust_store import TrustStore
 from udh.delivery.smoke import SmokeCheck
-from udh.execution.handoff import init_core_worktree
+from udh.execution.handoff import HandoffError, _run_git_core, init_core_worktree
 from udh.execution.runtime import ContainerResult
 from udh.planning.plan_orchestrator import PlanOrchestrationError
 from udh.web.routes_planning import _stub_gateway
-from udh.web.server import GuidedWebServer
+from udh.web.server import GuidedWebServer, MAX_UI_BODY_BYTES
+
+_UNSET = object()
 
 
 class WebPlanningApiTests(unittest.TestCase):
@@ -41,12 +45,18 @@ class WebPlanningApiTests(unittest.TestCase):
         self.addCleanup(app.stop)
         return app
 
-    def request(self, method, path, body=None, *, status=200, token=True, schema=None):
-        raw = b'' if body is None else json.dumps(body).encode()
-        host = f'127.0.0.1:{self.app.port}'
-        auth = f'X-UDH-Token: {self.app.session_token}\r\n' if token else ''
-        headers = (f'{method} {path} HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\n'
-                   f'Sec-Fetch-Site: same-origin\r\n{auth}Content-Length: {len(raw)}\r\n'
+    def request(self, method, path, body=None, *, status=200, token=True, schema=None,
+                raw_body=None, host=None, origin=_UNSET, sec_fetch_site='same-origin', token_value=None):
+        raw = raw_body if raw_body is not None else (b'' if body is None else json.dumps(body).encode())
+        host_header = host or f'127.0.0.1:{self.app.port}'
+        origin_header = '' if origin is None else (
+            f'Origin: http://{host_header}\r\n' if origin is _UNSET else f'Origin: {origin}\r\n'
+        )
+        sfs_header = f'Sec-Fetch-Site: {sec_fetch_site}\r\n' if sec_fetch_site is not None else ''
+        effective_token = self.app.session_token if token_value is None else token_value
+        auth = f'X-UDH-Token: {effective_token}\r\n' if token else ''
+        headers = (f'{method} {path} HTTP/1.1\r\nHost: {host_header}\r\n{origin_header}'
+                   f'{sfs_header}{auth}Content-Length: {len(raw)}\r\n'
                    'Connection: close\r\n\r\n')
         handler = discovery_fixtures._MemoryHandler(
             headers.encode() + raw, ('127.0.0.1', 41234), SimpleNamespace(app=self.app),
@@ -444,3 +454,563 @@ class WebPlanningApiTests(unittest.TestCase):
         query = '&'.join(f'{key}={value}' for key, value in body.items() if key != 'plan_sha256')
         linked = self.request('GET', base + '/integration-run?' + query, schema='PlanIntegrationRunResponse')
         self.assertEqual(linked['integration']['integration_run_id'], final['integration_run_id'])
+
+    def _prepare_managed_two_ticket_plan(self, change_id='change-6-orch', *, spec_version='1',
+                                         spec_sha256=None, at_suite=None):
+        sha = spec_sha256 or ('1' * 64)
+        spec = {**orchestrator_fixtures._two_ticket_spec(spec_version=spec_version, spec_sha256=sha), 'change_id': change_id}
+        ref = identity(spec)
+        fields = {key: value for key, value in ref.items() if key != 'change_id'}
+        base = '/api/plans/' + change_id
+        self.core.approve_ticket_input(spec)
+        plan = self.request('POST', base + '/materialize', {**fields, 'expected_revision': 1},
+                            schema='TicketPlanResponse')
+        digest = plan['plan_sha256']
+        self.request('POST', base + '/reconcile', {**fields, 'expected_revision': 1, 'plan_sha256': digest})
+        body = {**fields, 'approval_revision': 1, 'plan_sha256': digest}
+
+        if at_suite is None:
+            at, manifest = orchestrator_fixtures._seal_suite(
+                self.trust, self.root, f'plan_http_{change_id.replace("-", "_")}',
+                'import unittest\nclass TicketTests(unittest.TestCase):\n    def test_ok(self): pass\n',
+            )
+            test_id = f'test_plan_http_{change_id.replace("-", "_")}.TicketTests.test_ok'
+        else:
+            at, manifest, test_id = at_suite
+        runs = {}
+        for ticket, criteria in spec['tasks'].items():
+            run = self.request('POST', f'{base}/tickets/{ticket}/runs', {
+                **body, 'request_id': f'run-{change_id}-{ticket}', 'mode': 'STANDARD',
+            }, status=201, schema='CreateRunResponse')['run']
+            runs[ticket] = '/api/runs/' + run['run_id']
+            contexts = ['summary'] if ticket == 'T2' else []
+            self.request('POST', runs[ticket] + '/contract', {
+                'expected_revision': 0, 'contract': {
+                    'approval_ref': f'approved-{change_id}-{ticket}', 'at_version': at['at_version'],
+                    'at_manifest_sha256': manifest, 'context_ids': contexts, 'allowed_context_ids': contexts,
+                    'unresolved_gaps': [],
+                    'coverage': [{'task_id': ticket, 'criterion_id': criteria[0], 'test_ids': [test_id]}],
+                },
+            }, schema='ManagedTicketContractResponse')
+        generation = (change_id, ref['spec_version'], ref['spec_sha256'], 1, digest)
+        contexts = {'T2': {'summary': {'kind': 'spec-summary', 'ref_sha256': 'f' * 64, 'summary': f'Notas {change_id}.'}}}
+        return base, body, runs, at, manifest, test_id, generation, contexts
+
+    def _approve_ticket_via_http(self, run_url, ticket, result):
+        review_body = {
+            'expected_revision': result['run_revision'], 'request_id': f'review-{result["change_id"]}-{ticket}',
+            'at_evidence_id': result['at_evidence_id'], 'independent_context': True,
+            'review_context_ref': 'independent', 'confirmation_ref': 'human', 'findings': [],
+        }
+        review = self.request('POST', run_url + '/reviews', review_body, schema='ManagedTicketReviewResponse')['review']
+        accept_body = {
+            'expected_revision': result['run_revision'], 'request_id': f'accept-{result["change_id"]}-{ticket}',
+            'at_evidence_id': result['at_evidence_id'], 'review_evidence_id': review['evidence_id'],
+        }
+        self.request('POST', run_url + '/accept', accept_body, schema='ManagedTicketAcceptResponse')
+
+    def _configure_managed_server(self, ws, git_dir, runtime, at, manifest, refs, *,
+                                  managed_local_git=True, session_token=None):
+        smoke = (SmokeCheck(name='home', method='GET', path='/', expected_status=200),)
+        kwargs = {}
+        if session_token is not None:
+            kwargs['session_token'] = session_token
+        self.app = self.server(
+            workspace_dir=ws, git_dir=git_dir, runtime_manager=runtime,
+            doctor_env_probes=orchestrator_fixtures._ready_probes(),
+            plan_gateway_config_factory=_stub_gateway, plan_context_refs=refs,
+            integrated_at_version=at['at_version'], integrated_at_manifest_sha256=manifest,
+            trusted_smoke_checks=smoke, managed_local_git=managed_local_git, **kwargs,
+        )
+        self.app.smoke_runner = orchestrator_fixtures._RecordingSmokeRunner(
+            core_service=self.core, trust_store=self.trust,
+        )
+
+    def test_managed_local_git_startup_validation_and_disabled_mode(self):
+        self.assertIs(self.app.managed_local_git, False)
+        ws, git_dir = self.planning_server()
+        self.assertIs(self.app.managed_local_git, False)
+
+        for bad_flag in (None, 1, 0, 'true', []):
+            with self.subTest(bad_flag=repr(bad_flag)), self.assertRaises(CoreError):
+                self.server(workspace_dir=ws, git_dir=git_dir, managed_local_git=bad_flag)
+        for missing_paths in (
+            {'managed_local_git': True},
+            {'workspace_dir': ws, 'managed_local_git': True},
+            {'git_dir': git_dir, 'managed_local_git': True},
+        ):
+            with self.subTest(missing_paths=missing_paths), self.assertRaises(CoreError):
+                self.server(**missing_paths)
+
+        ref, plan = self.init_plan()
+        body = {**ref, 'approval_revision': 1, 'plan_sha256': plan['plan_sha256']}
+        query = '&'.join(f'{k}={v}' for k, v in body.items())
+        self.assertTrue(self.app.workspace_operation_lock.acquire(blocking=False))
+        try:
+            self.assertEqual(
+                self.request('GET', f'/api/plans/A.legacy/git?{query}', status=409)['reason_code'],
+                'MANAGED_LOCAL_GIT_DISABLED',
+            )
+            for action in ('promote', 'abandon'):
+                self.assertEqual(
+                    self.request('POST', f'/api/plans/A.legacy/git/{action}', body, status=409)['reason_code'],
+                    'MANAGED_LOCAL_GIT_DISABLED',
+                )
+        finally:
+            self.app.workspace_operation_lock.release()
+
+        # Checagens defensivas caso atributos fiquem ausentes após o startup
+        self.app = self.server(workspace_dir=ws, git_dir=git_dir, managed_local_git=True)
+        self.app.workspace_dir = None
+        self.assertEqual(
+            self.request('GET', f'/api/plans/A.legacy/git?{query}', status=409)['reason_code'],
+            'WORKSPACE_UNCONFIGURED',
+        )
+        self.app.workspace_dir = ws
+        self.app.git_dir = None
+        self.assertEqual(
+            self.request('POST', '/api/plans/A.legacy/git/promote', body, status=409)['reason_code'],
+            'GIT_DIR_UNCONFIGURED',
+        )
+
+        # Modo desligado preserva PLAN_RUN_NEXT não gerenciado (recusa branch gerenciada ativa)
+        base_url, step_body, _, at, manifest, test_id, gen, ctxs = self._prepare_managed_two_ticket_plan('P-off')
+        runtime = orchestrator_fixtures._ArtifactStubRuntimeManager(
+            orchestrator_fixtures.PlanOrchestratorUnitTests._passing_runtime([test_id]),
+        )
+        self._configure_managed_server(ws, git_dir, runtime, at, manifest, {gen: ctxs}, managed_local_git=True)
+
+        def agent_edit(**_):
+            (ws / 'app.py').write_text('# active branch\n', encoding='utf-8')
+            return AgentExecutionResult(
+                'pi', '1.0', 'developer_python_stdlib', True, 'AGENT_RUN_OK', 'ok', 'stop', 1, True,
+                ContainerResult('c', 'developer', 'img', 0, '', '', None, 0.01, {}, True), {},
+            )
+
+        with (patch('udh.planning.plan_orchestrator.InferenceGateway.start'),
+              patch('udh.planning.plan_orchestrator.InferenceGateway.stop'),
+              patch('udh.planning.plan_orchestrator.PiAdapter.run', side_effect=agent_edit)):
+            j1 = self.request('POST', f'{base_url}/run-next', {**step_body, 'request_id': 'off-1'}, status=202)['job']
+            self.assertEqual(self.terminal(j1)['status'], 'SUCCEEDED')
+        self.app.stop()
+
+        self._configure_managed_server(ws, git_dir, runtime, at, manifest, {gen: ctxs}, managed_local_git=False)
+        j2 = self.request('POST', f'{base_url}/run-next', {**step_body, 'request_id': 'off-2'}, status=202)['job']
+        term2 = self.terminal(j2)
+        self.assertEqual(term2['status'], 'FAILED')
+        self.assertEqual(term2['error']['reason_code'], 'HANDOFF_INTEGRITY_VIOLATION')
+        serialized = json.dumps(term2)
+        self.assertNotIn(str(git_dir), serialized)
+        self.assertNotIn(str(ws), serialized)
+        self.assertNotIn(self.app.session_token, serialized)
+
+    def test_managed_local_git_http_lifecycle_promote_and_idempotency(self):
+        ws, git_dir = self.planning_server()
+        base, body, runs, at, manifest, test_id, gen, ctxs = self._prepare_managed_two_ticket_plan('P-promo')
+        query = '&'.join(f'{k}={v}' for k, v in body.items())
+        runtime = orchestrator_fixtures._ArtifactStubRuntimeManager(
+            orchestrator_fixtures.PlanOrchestratorUnitTests._passing_runtime([test_id]),
+        )
+        self._configure_managed_server(ws, git_dir, runtime, at, manifest, {gen: ctxs}, managed_local_git=True)
+
+        not_started = self.request('GET', f'{base}/git?{query}', schema='PlanGitStatusResponse')['git_status']
+        self.assertEqual(not_started['state'], 'NOT_STARTED')
+
+        def agent(name):
+            def run(**_):
+                (ws / 'app.py').write_text(f'# {name}\n', encoding='utf-8')
+                (ws / 'README.txt').write_text('Notas\n', encoding='utf-8')
+                (ws / 'udh_app.json').write_text(json.dumps({
+                    'schema_version': 1, 'app_type': 'web', 'entrypoint': 'app.py',
+                    'ready_path': '/health', 'docs_files': ['README.txt'],
+                }), encoding='utf-8')
+                return AgentExecutionResult(
+                    name, '1.0', 'developer_python_stdlib', True, 'AGENT_RUN_OK', 'ok', 'stop', 1, True,
+                    ContainerResult('c', 'developer', 'img', 0, '', '', None, 0.01, {}, True), {},
+                )
+            return run
+
+        def next_step(req_id):
+            job = self.request('POST', f'{base}/run-next', {**body, 'request_id': req_id},
+                               status=202, schema='JobResponse')['job']
+            term = self.terminal(job)
+            self.assertEqual(term['status'], 'SUCCEEDED', term['error'])
+            return term['result']
+
+        with (patch('udh.planning.plan_orchestrator.InferenceGateway.start'),
+              patch('udh.planning.plan_orchestrator.InferenceGateway.stop'),
+              patch('udh.planning.plan_orchestrator.PiAdapter.run', side_effect=agent('pi')),
+              patch('udh.planning.plan_orchestrator.OpenCodeAdapter.run', side_effect=agent('opencode'))):
+            r1 = next_step('p-t1')
+            self._approve_ticket_via_http(runs['T1'], 'T1', r1)
+
+            active = self.request('GET', f'{base}/git?{query}', schema='PlanGitStatusResponse')['git_status']
+            self.assertEqual(active['state'], 'ACTIVE')
+            self.assertTrue(active['commits'])
+            self.assertTrue(active['changed_files'])
+            self.assertIs(active['worktree_clean'], True)
+            origin_sha = _run_git_core(git_dir, ws, ['rev-parse', active['origin_ref']]).stdout.strip()
+            self.assertEqual(origin_sha, active['base_commit_sha'])
+
+            r2 = next_step('p-t2')
+            self._approve_ticket_via_http(runs['T2'], 'T2', r2)
+            final = next_step('p-int')
+        self.assertEqual(final['status'], 'READY_FOR_DELIVERY')
+
+        # Recusa promover antes de deliver
+        self.assertEqual(
+            self.request('POST', f'{base}/git/promote', body, status=409)['reason_code'],
+            'STATE_CONFLICT',
+        )
+
+        self.request('POST', f"/api/runs/{final['integration_run_id']}/deliver", {
+            'expected_revision': final['integration_run_revision'], 'request_id': 'deliver-p-promo',
+        }, schema='DeliverResponse')
+
+        promo1 = self.request('POST', f'{base}/git/promote', body, schema='PlanGitPromotionResponse')['promotion']
+        self.assertEqual(promo1['status'], 'PROMOTED')
+        self.assertEqual(promo1['reason_code'], 'PLAN_BRANCH_PROMOTED')
+        self.assertIs(promo1['already_promoted'], False)
+        self.assertEqual(
+            _run_git_core(git_dir, ws, ['symbolic-ref', '-q', 'HEAD']).stdout.strip(),
+            promo1['origin_ref'],
+        )
+        self.assertEqual(
+            _run_git_core(git_dir, ws, ['rev-parse', promo1['origin_ref']]).stdout.strip(),
+            promo1['promoted_commit_sha'],
+        )
+
+        promo2 = self.request('POST', f'{base}/git/promote', body, schema='PlanGitPromotionResponse')['promotion']
+        self.assertEqual(promo2['status'], 'ALREADY_PROMOTED')
+        self.assertEqual(promo2['reason_code'], 'PLAN_BRANCH_ALREADY_PROMOTED')
+        self.assertIs(promo2['already_promoted'], True)
+
+        promoted_status = self.request('GET', f'{base}/git?{query}', schema='PlanGitStatusResponse')['git_status']
+        self.assertEqual(promoted_status['state'], 'PROMOTED')
+        self.assertEqual(promoted_status['record_ref'], promo1['promoted_ref'])
+
+        # Recusa reexecução de PLAN_RUN_NEXT no plano promovido
+        re_job = self.request('POST', f'{base}/run-next', {**body, 'request_id': 'p-after-promo'}, status=202)['job']
+        re_term = self.terminal(re_job)
+        self.assertEqual(re_term['status'], 'FAILED')
+        self.assertEqual(re_term['error']['reason_code'], 'HANDOFF_INTEGRITY_VIOLATION')
+
+    def test_managed_local_git_http_abandon_blocks_other_and_unblocks_next_plan(self):
+        ws, git_dir = self.planning_server()
+        base1, body1, runs1, at, manifest, test1, gen1, ctxs1 = self._prepare_managed_two_ticket_plan('P1')
+        base2, body2, _, _, _, _, gen2, ctxs2 = self._prepare_managed_two_ticket_plan(
+            'P2', spec_version='2', spec_sha256='2' * 64, at_suite=(at, manifest, test1),
+        )
+        q1 = '&'.join(f'{k}={v}' for k, v in body1.items())
+        q2 = '&'.join(f'{k}={v}' for k, v in body2.items())
+        runtime = orchestrator_fixtures._ArtifactStubRuntimeManager(
+            orchestrator_fixtures.PlanOrchestratorUnitTests._passing_runtime([test1]),
+        )
+        self._configure_managed_server(
+            ws, git_dir, runtime, at, manifest, {gen1: ctxs1, gen2: ctxs2}, managed_local_git=True,
+        )
+
+        def agent_edit(tag):
+            def run(**_):
+                (ws / 'app.py').write_text(f'# {tag}\n', encoding='utf-8')
+                (ws / 'README.txt').write_text('Notas\n', encoding='utf-8')
+                (ws / 'udh_app.json').write_text(json.dumps({
+                    'schema_version': 1, 'app_type': 'web', 'entrypoint': 'app.py',
+                    'ready_path': '/health', 'docs_files': ['README.txt'],
+                }), encoding='utf-8')
+                return AgentExecutionResult(
+                    'pi', '1.0', 'developer_python_stdlib', True, 'AGENT_RUN_OK', 'ok', 'stop', 1, True,
+                    ContainerResult('c', 'developer', 'img', 0, '', '', None, 0.01, {}, True), {},
+                )
+            return run
+
+        with (patch('udh.planning.plan_orchestrator.InferenceGateway.start'),
+              patch('udh.planning.plan_orchestrator.InferenceGateway.stop'),
+              patch('udh.planning.plan_orchestrator.PiAdapter.run', side_effect=agent_edit('p1'))):
+            j1 = self.request('POST', f'{base1}/run-next', {**body1, 'request_id': 'ab-p1'}, status=202)['job']
+            self.assertEqual(self.terminal(j1)['status'], 'SUCCEEDED')
+
+        st1 = self.request('GET', f'{base1}/git?{q1}', schema='PlanGitStatusResponse')['git_status']
+        self.assertEqual(st1['state'], 'ACTIVE')
+        st2 = self.request('GET', f'{base2}/git?{q2}', schema='PlanGitStatusResponse')['git_status']
+        self.assertEqual(st2['state'], 'OTHER_PLAN_ACTIVE')
+
+        ab1 = self.request('POST', f'{base1}/git/abandon', body1, schema='PlanGitAbandonmentResponse')['abandonment']
+        self.assertEqual(ab1['status'], 'ABANDONED')
+        self.assertEqual(ab1['reason_code'], 'PLAN_BRANCH_ABANDONED')
+        self.assertIs(ab1['already_abandoned'], False)
+        self.assertEqual(_run_git_core(git_dir, ws, ['symbolic-ref', '-q', 'HEAD']).stdout.strip(), ab1['origin_ref'])
+        self.assertEqual(_run_git_core(git_dir, ws, ['rev-parse', 'HEAD']).stdout.strip(), ab1['base_commit_sha'])
+        self.assertEqual(
+            _run_git_core(git_dir, ws, ['rev-parse', ab1['abandoned_ref']]).stdout.strip(),
+            ab1['abandoned_commit_sha'],
+        )
+        # SQLite de P1 permanece intacto
+        self.assertEqual(self.core.show(runs1['T1'].rsplit('/', 1)[1]).state, 'DONE')
+
+        ab2 = self.request('POST', f'{base1}/git/abandon', body1, schema='PlanGitAbandonmentResponse')['abandonment']
+        self.assertEqual(ab2['status'], 'ALREADY_ABANDONED')
+        self.assertEqual(ab2['reason_code'], 'PLAN_BRANCH_ALREADY_ABANDONED')
+        self.assertIs(ab2['already_abandoned'], True)
+
+        st1_ab = self.request('GET', f'{base1}/git?{q1}', schema='PlanGitStatusResponse')['git_status']
+        self.assertEqual(st1_ab['state'], 'ABANDONED')
+        self.assertEqual(st1_ab['record_ref'], ab1['abandoned_ref'])
+
+        # Recusa promoção ou reabertura de P1
+        self.assertEqual(self.request('POST', f'{base1}/git/promote', body1, status=409)['reason_code'], 'STATE_CONFLICT')
+        re_p1 = self.request('POST', f'{base1}/run-next', {**body1, 'request_id': 'ab-p1-again'}, status=202)['job']
+        self.assertEqual(self.terminal(re_p1)['error']['reason_code'], 'HANDOFF_INTEGRITY_VIOLATION')
+
+        # P2 agora está desbloqueado para iniciar no mesmo workspace
+        st2_free = self.request('GET', f'{base2}/git?{q2}', schema='PlanGitStatusResponse')['git_status']
+        self.assertEqual(st2_free['state'], 'NOT_STARTED')
+        with (patch('udh.planning.plan_orchestrator.InferenceGateway.start'),
+              patch('udh.planning.plan_orchestrator.InferenceGateway.stop'),
+              patch('udh.planning.plan_orchestrator.PiAdapter.run', side_effect=agent_edit('p2'))):
+            j2 = self.request('POST', f'{base2}/run-next', {**body2, 'request_id': 'ab-p2'}, status=202)['job']
+            self.assertEqual(self.terminal(j2)['status'], 'SUCCEEDED')
+        st2_act = self.request('GET', f'{base2}/git?{q2}', schema='PlanGitStatusResponse')['git_status']
+        self.assertEqual(st2_act['state'], 'ACTIVE')
+
+    def test_managed_local_git_busy_in_process_and_cross_process_flock(self):
+        ws, git_dir = self.planning_server()
+        self.app = self.server(workspace_dir=ws, git_dir=git_dir, managed_local_git=True)
+        base, body, _, at, manifest, test_id, gen, ctxs = self._prepare_managed_two_ticket_plan('P-busy')
+        query = '&'.join(f'{k}={v}' for k, v in body.items())
+        runtime = orchestrator_fixtures._ArtifactStubRuntimeManager(
+            orchestrator_fixtures.PlanOrchestratorUnitTests._passing_runtime([test_id]),
+        )
+        self._configure_managed_server(ws, git_dir, runtime, at, manifest, {gen: ctxs}, managed_local_git=True)
+
+        entered, release = Event(), Event()
+        self.addCleanup(release.set)
+
+        def hold_run_next(*_, **__):
+            entered.set()
+            self.assertTrue(release.wait(8))
+            return SimpleNamespace(to_dict=lambda: {
+                'status': 'PLAN_BLOCKED', 'change_id': 'P-busy', 'spec_version': body['spec_version'],
+                'spec_sha256': body['spec_sha256'], 'approval_revision': 1, 'plan_sha256': body['plan_sha256'],
+                'reason_code': 'STATE_CONFLICT', 'requires_independent_review': False,
+                'ticket_id': None, 'run_id': None, 'run_revision': None, 'adapter': None, 'attempts': [],
+                'at_evidence_id': None, 'at_evidence_sha256': None, 'integration_run_id': None,
+                'integration_run_revision': None, 'artifact_digest': None, 'commit_sha': None,
+                'f05_evidence_id': None, 'smoke_evidence_id': None, 'delivery': None, 'explanation': None,
+            })
+
+        with patch('udh.web.routes_planning.PlanOrchestrator.run_next', side_effect=hold_run_next):
+            active = self.request('POST', f'{base}/run-next', {**body, 'request_id': 'busy-lock'}, status=202)['job']
+            self.assertTrue(entered.wait(8))
+            self.assertEqual(self.request('GET', f'{base}/git?{query}', status=409)['reason_code'], 'WORKSPACE_BUSY')
+            self.assertEqual(self.request('POST', f'{base}/git/promote', body, status=409)['reason_code'], 'WORKSPACE_BUSY')
+            self.assertEqual(self.request('POST', f'{base}/git/abandon', body, status=409)['reason_code'], 'WORKSPACE_BUSY')
+            release.set()
+            self.assertEqual(self.terminal(active)['status'], 'SUCCEEDED')
+
+        # Disputa de flock com processo externo sobre git_dir
+        with subprocess.Popen(
+            [
+                sys.executable, '-c',
+                'import fcntl, os, sys; '
+                'fd = os.open(sys.argv[1], os.O_RDONLY | os.O_DIRECTORY); '
+                'fcntl.flock(fd, fcntl.LOCK_EX); '
+                'print("LOCKED", flush=True); '
+                'sys.stdin.readline()',
+                str(git_dir),
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        ) as proc:
+            try:
+                self.assertEqual(proc.stdout.readline().strip(), 'LOCKED')
+                for method, route, payload in (
+                    ('GET', f'{base}/git?{query}', None),
+                    ('POST', f'{base}/git/promote', body),
+                    ('POST', f'{base}/git/abandon', body),
+                ):
+                    err = self.request(method, route, payload, status=409)
+                    self.assertEqual(err['reason_code'], 'WORKSPACE_BUSY')
+                    serialized = json.dumps(err)
+                    self.assertNotIn(str(git_dir), serialized)
+                    self.assertNotIn(str(ws), serialized)
+                    self.assertNotIn(self.app.session_token, serialized)
+
+                job_flock = self.request('POST', f'{base}/run-next', {**body, 'request_id': 'busy-flock'}, status=202)['job']
+                term_flock = self.terminal(job_flock)
+                self.assertEqual(term_flock['status'], 'FAILED')
+                self.assertEqual(term_flock['error']['reason_code'], 'WORKSPACE_BUSY')
+                self.assertNotIn(str(git_dir), json.dumps(term_flock))
+            finally:
+                if proc.stdin is not None:
+                    proc.stdin.close()
+                proc.wait(timeout=5)
+
+    def test_managed_local_git_security_b17_validation_legacy_id_schema_and_def04(self):
+        ws, git_dir = self.planning_server()
+        self.app = self.server(workspace_dir=ws, git_dir=git_dir, managed_local_git=True)
+        fields, plan = self.init_plan('approve-input')
+        body = {**fields, 'approval_revision': 1, 'plan_sha256': plan['plan_sha256']}
+        at_leg, manifest_leg = orchestrator_fixtures._seal_suite(
+            self.trust, self.root, 'legacy_approve_input',
+            'import unittest\nclass TicketTests(unittest.TestCase):\n    def test_ok(self): pass\n',
+        )
+        test_leg = 'test_legacy_approve_input.TicketTests.test_ok'
+        for ticket_id, criteria in approved()['tasks'].items():
+            leg_run = self.request('POST', f'/api/plans/approve-input/tickets/{ticket_id}/runs', {
+                **body, 'request_id': f'legacy-run-{ticket_id}', 'mode': 'STANDARD',
+            }, status=201)['run']
+            self.request('POST', f'/api/runs/{leg_run["run_id"]}/contract', {
+                'expected_revision': 0, 'contract': {
+                    'approval_ref': f'approved-legacy-{ticket_id}', 'at_version': at_leg['at_version'],
+                    'at_manifest_sha256': manifest_leg, 'context_ids': [], 'allowed_context_ids': [],
+                    'unresolved_gaps': [],
+                    'coverage': [
+                        {'task_id': ticket_id, 'criterion_id': crit, 'test_ids': [test_leg]}
+                        for crit in criteria
+                    ],
+                },
+            })
+        query = '&'.join(f'{k}={v}' for k, v in body.items())
+
+        # Compatibilidade com change_id literal approve-input
+        self.assertEqual(
+            self.request('GET', f'/api/plans/approve-input/git?{query}', schema='PlanGitStatusResponse')['git_status']['state'],
+            'NOT_STARTED',
+        )
+        self.assertEqual(self.request('POST', '/api/plans/approve-input/git/promote', body, status=409)['reason_code'], 'STATE_CONFLICT')
+        self.assertEqual(self.request('POST', '/api/plans/approve-input/git/abandon', body, status=409)['reason_code'], 'STATE_CONFLICT')
+
+        # B1.7 e 405 nas 3 rotas
+        routes = (
+            ('GET', f'/api/plans/approve-input/git?{query}', None, ('POST', 'DELETE')),
+            ('POST', '/api/plans/approve-input/git/promote', body, ('GET', 'PUT')),
+            ('POST', '/api/plans/approve-input/git/abandon', body, ('GET', 'DELETE')),
+        )
+        for method, route, payload, wrong_methods in routes:
+            self.request(method, route, payload, status=401, token=False)
+            self.request(method, route, payload, status=403, token_value='wrong-token-123456')
+            self.request(method, route, payload, status=403, origin='http://evil.example')
+            self.request(method, route, payload, status=403, sec_fetch_site='cross-site')
+            self.request(method, route, payload, status=421, host='evil.example:8000', origin='http://evil.example:8000')
+            for wrong in wrong_methods:
+                self.assertEqual(
+                    self.request(wrong, route, payload, status=405)['reason_code'],
+                    'METHOD_NOT_ALLOWED',
+                )
+
+        # Validação fechada GET /git
+        for bad_q in (
+            '/api/plans/approve-input/git',
+            '/api/plans/approve-input/git?spec_version=1',
+            f'/api/plans/approve-input/git?{query}&extra=1',
+            f'/api/plans/approve-input/git?{query}&spec_version=1',
+            '/api/plans/approve-input/git?spec_version=%20&spec_sha256=' + ('a' * 64) + '&approval_revision=1&plan_sha256=' + ('b' * 64),
+            f'/api/plans/approve-input/git?spec_version=../bad&spec_sha256={fields["spec_sha256"]}&approval_revision=1&plan_sha256={plan["plan_sha256"]}',
+            f'/api/plans/approve-input/git?spec_version=1&spec_sha256=bad&approval_revision=1&plan_sha256={plan["plan_sha256"]}',
+            f'/api/plans/approve-input/git?spec_version=1&spec_sha256={fields["spec_sha256"]}&approval_revision=0&plan_sha256={plan["plan_sha256"]}',
+            f'/api/plans/approve-input/git?spec_version=1&spec_sha256={fields["spec_sha256"]}&approval_revision=true&plan_sha256={plan["plan_sha256"]}',
+            f'/api/plans/approve-input/git?spec_version=1&spec_sha256={fields["spec_sha256"]}&approval_revision={1 << 63}&plan_sha256={plan["plan_sha256"]}',
+        ):
+            self.assertEqual(self.request('GET', bad_q, status=400)['reason_code'], 'INVALID_QUERY', bad_q)
+
+        # Validação fechada POST /git/promote e POST /git/abandon
+        for action in ('promote', 'abandon'):
+            route = f'/api/plans/approve-input/git/{action}'
+            self.assertEqual(self.request('POST', f'{route}?extra=1', body, status=400)['reason_code'], 'INVALID_QUERY')
+            self.assertEqual(
+                self.request('POST', route, raw_body=b'{"spec_version":"1","spec_version":"2"}', status=400)['reason_code'],
+                'INVALID_JSON',
+            )
+            self.assertEqual(self.request('POST', route, {**body, 'extra': 1}, status=400)['reason_code'], 'CORE_CONTRACT_ERROR')
+            self.assertEqual(self.request('POST', route, {'spec_version': '1'}, status=400)['reason_code'], 'CORE_CONTRACT_ERROR')
+            self.assertEqual(self.request('POST', route, {**body, 'approval_revision': True}, status=400)['reason_code'], 'CORE_CONTRACT_ERROR')
+            self.assertEqual(self.request('POST', route, {**body, 'approval_revision': 0}, status=400)['reason_code'], 'CORE_CONTRACT_ERROR')
+            self.assertEqual(self.request('POST', route, {**body, 'approval_revision': 1 << 63}, status=400)['reason_code'], 'CORE_CONTRACT_ERROR')
+            self.assertEqual(self.request('POST', route, {**body, 'spec_sha256': 'bad'}, status=400)['reason_code'], 'INVALID_TICKET_PLAN')
+            self.assertEqual(
+                self.request('POST', route, raw_body=(b'{' + b' ' * MAX_UI_BODY_BYTES + b'}'), status=413)['reason_code'],
+                'PAYLOAD_TOO_LARGE',
+            )
+
+        # Integridade: validate_plan_paths falho sob lock, HandoffError com razão inválida/caminhos e worktree sujo
+        redirect = git_dir / 'commondir'
+        redirect.write_text(str(self.trust.root) + '\n', encoding='utf-8')
+        try:
+            err = self.request('GET', f'/api/plans/approve-input/git?{query}', status=409)
+            self.assertEqual(err['reason_code'], 'HANDOFF_INTEGRITY_VIOLATION')
+            self.assertNotIn(str(git_dir), json.dumps(err))
+            self.assertNotIn(str(ws), json.dumps(err))
+        finally:
+            redirect.unlink()
+
+        with patch('udh.web.routes_planning.PlanOrchestrator.abandon_plan',
+                   side_effect=HandoffError(f'stderr em {git_dir} {self.app.session_token}', reason_code='bad code')):
+            err_h = self.request('POST', '/api/plans/approve-input/git/abandon', body, status=409)
+            self.assertEqual(err_h['reason_code'], 'HANDOFF_INTEGRITY_VIOLATION')
+            serialized = json.dumps(err_h)
+            self.assertNotIn(str(git_dir), serialized)
+            self.assertNotIn(self.app.session_token, serialized)
+            self.assertNotIn('stderr', serialized)
+
+        # Worktree sujo + DEF-04 em resposta de status
+        base2, body2, _, at, manifest, test2, gen2, ctxs2 = self._prepare_managed_two_ticket_plan('P-sec')
+        q2 = '&'.join(f'{k}={v}' for k, v in body2.items())
+        runtime = orchestrator_fixtures._ArtifactStubRuntimeManager(
+            orchestrator_fixtures.PlanOrchestratorUnitTests._passing_runtime([test2]),
+        )
+        secret_tok = 'mlg-secret-session-token-0123456789'
+        self._configure_managed_server(
+            ws, git_dir, runtime, at, manifest, {gen2: ctxs2},
+            managed_local_git=True, session_token=secret_tok,
+        )
+
+        def agent_secret_file(**_):
+            (ws / 'app.py').write_text('# secret\n', encoding='utf-8')
+            (ws / 'README.txt').write_text('Notas\n', encoding='utf-8')
+            (ws / 'udh_app.json').write_text(json.dumps({
+                'schema_version': 1, 'app_type': 'web', 'entrypoint': 'app.py',
+                'ready_path': '/health', 'docs_files': ['README.txt'],
+            }), encoding='utf-8')
+            (ws / f'leak-{secret_tok}.txt').write_text('ok\n', encoding='utf-8')
+            return AgentExecutionResult(
+                'pi', '1.0', 'developer_python_stdlib', True, 'AGENT_RUN_OK', 'ok', 'stop', 1, True,
+                ContainerResult('c', 'developer', 'img', 0, '', '', None, 0.01, {}, True), {},
+            )
+
+        with (patch('udh.planning.plan_orchestrator.InferenceGateway.start'),
+              patch('udh.planning.plan_orchestrator.InferenceGateway.stop'),
+              patch('udh.planning.plan_orchestrator.PiAdapter.run', side_effect=agent_secret_file)):
+            j = self.request('POST', f'{base2}/run-next', {**body2, 'request_id': 'sec-step'}, status=202)['job']
+            self.assertEqual(self.terminal(j)['status'], 'SUCCEEDED')
+
+        # DEF-04 bloqueia resposta quando filename contém session_token
+        def04 = self.request('GET', f'{base2}/git?{q2}', status=400)
+        self.assertEqual(def04['reason_code'], 'PLAN_PRIVATE_TEXT')
+        self.assertNotIn(secret_tok, json.dumps(def04))
+
+        # Worktree sujo em plano ativo: GET /git mostra worktree_clean=False (após trocar token) e abandon falha 409
+        self._configure_managed_server(
+            ws, git_dir, runtime, at, manifest, {gen2: ctxs2},
+            managed_local_git=True, session_token='different-session-token-0123456789',
+        )
+        (ws / 'dirty.txt').write_text('dirty\n', encoding='utf-8')
+        try:
+            dirty_status = self.request('GET', f'{base2}/git?{q2}', schema='PlanGitStatusResponse')['git_status']
+            self.assertIs(dirty_status['worktree_clean'], False)
+            dirty_ab = self.request('POST', f'{base2}/git/abandon', body2, status=409)
+            self.assertEqual(dirty_ab['reason_code'], 'HANDOFF_INTEGRITY_VIOLATION')
+            self.assertNotIn(str(git_dir), json.dumps(dirty_ab))
+            self.assertNotIn(str(ws), json.dumps(dirty_ab))
+        finally:
+            (ws / 'dirty.txt').unlink()
+
+        # Banco SQLite v4 -> 409 PLAN_SCHEMA_REQUIRED nas 3 rotas
+        self.core = CoreService(SQLiteStore(self.root / 'v4-mlg.db'))
+        self.core.initialize(schema_version=4)
+        self.app = self.server(workspace_dir=ws, git_dir=git_dir, managed_local_git=True)
+        self.assertEqual(self.request('GET', f'{base2}/git?{q2}', status=409)['reason_code'], 'PLAN_SCHEMA_REQUIRED')
+        self.assertEqual(self.request('POST', f'{base2}/git/promote', body2, status=409)['reason_code'], 'PLAN_SCHEMA_REQUIRED')
+        self.assertEqual(self.request('POST', f'{base2}/git/abandon', body2, status=409)['reason_code'], 'PLAN_SCHEMA_REQUIRED')

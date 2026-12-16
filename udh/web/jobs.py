@@ -10,6 +10,7 @@ import copy
 from datetime import datetime, timezone
 import hashlib
 import json
+import re
 import threading
 import time
 from uuid import uuid4
@@ -26,6 +27,7 @@ from ..discovery.discovery_flow import DiscoveryFlowError, DiscoverySchemaRequir
 from ..discovery.discovery_session import DiscoverySessionError
 from ..discovery.spec_handoff import SnapshotError
 from ..execution.execution_loop import ExecutionLoopError
+from ..execution.handoff import HandoffError
 from ..execution.providers import ProviderVaultError
 from ..execution.runtime import RuntimeIsolationError
 from ..planning.plan_orchestrator import PlanOrchestrationError
@@ -70,6 +72,20 @@ MAX_REQUEST_ID_CHARS = 256
 MAX_ERROR_TEXT_CHARS = 500
 GENERIC_JOB_FAILURE_MESSAGE = 'Falha interna ao executar o job no Core.'
 MAX_INT64 = (1 << 63) - 1
+_HANDOFF_REASON_CODE_RE = re.compile(r'^[A-Z][A-Z0-9_]{0,95}$')
+
+
+def handoff_error_details(exc: HandoffError) -> tuple[str, str]:
+    """Classifica HandoffError com razão pública fechada e sem vazar caminhos ou stderr."""
+    if isinstance(exc.__cause__, BlockingIOError):
+        return 'WORKSPACE_BUSY', 'O workspace ou o diretório Git está ocupado por outra operação.'
+    raw_code = getattr(exc, 'reason_code', None)
+    code = (
+        raw_code
+        if type(raw_code) is str and _HANDOFF_REASON_CODE_RE.fullmatch(raw_code)
+        else 'HANDOFF_INTEGRITY_VIOLATION'
+    )
+    return code, 'A operação Git local gerenciada falhou na verificação de integridade.'
 
 
 def discovery_error_details(exc):
@@ -266,6 +282,9 @@ class JobManager:
         for error_type, (_, reason, message) in PLANNING_ERRORS.items():
             if isinstance(exc, error_type):
                 return self._error_envelope(reason, message, 'FUNCTIONAL_FAILURE')
+        if isinstance(exc, HandoffError):
+            reason, message = handoff_error_details(exc)
+            return self._error_envelope(reason, message, 'FUNCTIONAL_FAILURE')
         if isinstance(exc, PreviewError):
             return self._error_envelope(str(exc.reason_code), detail, 'POLICY_VIOLATION')
         if isinstance(exc, ProviderVaultError):

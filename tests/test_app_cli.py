@@ -12,11 +12,13 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import urllib.error
 import urllib.request
 
 from udh import app as app_cli
 from udh.core.service import CoreService
 from udh.core.store import SQLiteStore
+from udh.execution.handoff import init_core_worktree
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BIN_UDH = REPO_ROOT / 'bin' / 'udh'
@@ -457,6 +459,85 @@ class AppCliTests(unittest.TestCase):
                 ], cwd=REPO_ROOT, text=True, capture_output=True, timeout=5)
                 self.assertEqual(invalid.returncode, 1, invalid.stderr)
                 self.assertIn('Hash do manifesto integrado', invalid.stderr)
+
+    def test_both_web_entrypoints_document_and_enforce_managed_local_git_flag(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            db_path = root / 'mlg.sqlite'
+            store_dir = root / 'trust'
+            ws_dir = root / 'workspace'
+            ws_dir.mkdir()
+            (ws_dir / 'app.py').write_text('print("ok")\n', encoding='utf-8')
+            git_dir = root / 'git'
+            init_core_worktree(git_dir, ws_dir, initial_message='udh: cli mlg base')
+            core = CoreService(SQLiteStore(db_path))
+            core.initialize(schema_version=13)
+
+            for module in ('udh.app', 'udh.web.server'):
+                with self.subTest(module=module):
+                    command = [sys.executable, '-m', module]
+                    if module == 'udh.app':
+                        command.append('web')
+                    help_result = subprocess.run([*command, '--help'], cwd=REPO_ROOT, text=True, capture_output=True)
+                    self.assertEqual(help_result.returncode, 0, help_result.stderr)
+                    self.assertIn('--managed-local-git', help_result.stdout)
+
+                    for extra in (
+                        [],
+                        ['--workspace', str(ws_dir)],
+                        ['--git-dir', str(git_dir)],
+                    ):
+                        fail_res = subprocess.run(
+                            [*command, '--db', str(db_path), '--store', str(store_dir), '--managed-local-git', *extra],
+                            cwd=REPO_ROOT,
+                            text=True,
+                            capture_output=True,
+                            timeout=5,
+                        )
+                        self.assertEqual(fail_res.returncode, 1, fail_res.stderr)
+
+            query = f'spec_version=1&spec_sha256={"a" * 64}&approval_revision=1&plan_sha256={"b" * 64}'
+            for enabled, expected_code in ((False, 'MANAGED_LOCAL_GIT_DISABLED'), (True, 'STATE_CONFLICT')):
+                cmd = [
+                    str(BIN_UDH), 'web',
+                    '--db', str(db_path),
+                    '--store', str(store_dir),
+                    '--port', '0',
+                    '--workspace', str(ws_dir),
+                    '--git-dir', str(git_dir),
+                ]
+                if enabled:
+                    cmd.append('--managed-local-git')
+                proc = subprocess.Popen(
+                    cmd,
+                    cwd=REPO_ROOT,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                try:
+                    line = proc.stdout.readline()
+                    match = _READY_URL_RE.search(line)
+                    self.assertIsNotNone(match, f'URL não emitida: {line!r}')
+                    port = int(match.group(1))
+                    token = match.group(2)
+                    req = urllib.request.Request(
+                        f'http://127.0.0.1:{port}/api/plans/p1/git?{query}',
+                        headers={'X-UDH-Token': token},
+                    )
+                    with self.assertRaises(urllib.error.HTTPError) as http_err:
+                        urllib.request.urlopen(req, timeout=5)
+                    self.assertEqual(http_err.exception.code, 409)
+                    payload = json.loads(http_err.exception.read().decode('utf-8'))
+                    self.assertEqual(payload['reason_code'], expected_code)
+                    http_err.exception.close()
+                    proc.send_signal(signal.SIGTERM)
+                    _, err = proc.communicate(timeout=10)
+                    self.assertEqual(proc.returncode, 0, f'stderr inesperado: {err}')
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+                        proc.communicate(timeout=5)
 
 
 if __name__ == '__main__':
