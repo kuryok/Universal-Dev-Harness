@@ -1,6 +1,6 @@
 # T3 — Abandono explícito de plano não promovido e leitura estruturada de estado/diff local
 
-**Estado:** Aprovada pelo usuário em 16/12/2026 (`c2e5560`), implementada no candidato isolado `b7f17b0` na branch `feat/managed-local-git-t3`, verificada com gates completos + R2/F-02 `PASS` (`0/0/0`) e **aguardando autorização humana explícita para integrar em `main`**. Depende de T1 (`4f38deb`) e T2 (`f66d0f0`) integradas em `main` (`725e823`). Próximo incremento planejado: T4 (exposição HTTP/OpenAPI).
+**Estado:** Aprovada pelo usuário em 16/12/2026 (`c2e5560`), implementada no candidato isolado `b7f17b0` na branch `feat/managed-local-git-t3`, verificada com gates completos + R2/F-02 `PASS` (`0/0/0`) e **integrada em `main` via fast-forward em 16/12/2026** (`0f45477`). Depende de T1 (`4f38deb`) e T2 (`f66d0f0`) integradas em `main` (`725e823`). Próximo incremento planejado: T4 (exposição HTTP/OpenAPI).
 
 ## Decisões fechadas
 

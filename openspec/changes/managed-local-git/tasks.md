@@ -52,7 +52,7 @@ TMPDIR=/tmp PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py test -- tests.test_
 - [x] Implementar `PlanBranch.abandon`/`refs/udh/abandoned/` e leitura de estado/diff em `udh/execution/handoff.py`, e `PlanOrchestrator.abandon_plan`/`PlanAbandonResult` e `plan_git_status`/`PlanGitStatus` em `udh/planning/plan_orchestrator.py`.
 - [x] Gerar candidato isolado aos 4 arquivos permitidos (`b7f17b0`) e rodar testes focados (`50/50`) e gates completos (`21/21` estrutura, conformances `READY`, POCs `4/4`, complementar `583/583` `0` skips na ordem do `README.md`, `50/50` ATs selados `v1/v2/v5/v6` / `714` chamadas / `0` falhas de infraestrutura).
 - [x] Obter revisão independente R2/F-02 em subagente/sessão limpa (`PASS` `0/0/0`), atualizar `verification-summary.json` (`<= 32 KiB`) e sincronizar documentação ativa (`STATE.md`, `MEMORY.md`, `README.md`, `openspec/project.md`).
-- [ ] Solicitar autorização humana explícita antes de integrar em `main` ou executar `git push`.
+- [x] Solicitar autorização humana explícita antes de integrar em `main` ou executar `git push` (autorizada em 16/12/2026 e integrada em `main` via fast-forward local `0f45477`, com publicação autorizada).
 
 Para repetir a seleção focada (T1 + T2 + T3):
 
