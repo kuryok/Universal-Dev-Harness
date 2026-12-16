@@ -59,3 +59,19 @@ Para repetir a seleção focada (T1 + T2 + T3):
 ```sh
 TMPDIR=/tmp PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py test -- tests.test_managed_local_git tests.test_plan_orchestrator.PlanOrchestratorUnitTests tests.test_managed_ticket_handoff.ManagedTicketHandoffUnitTests tests.test_opencode_and_handoff.TestAdapterSelectorAndHandoffUnit
 ```
+
+## T4 — Exposição HTTP e contrato OpenAPI
+
+- [x] Especificar [delta T4](t4-http-openapi-exposure.md), atualizar [proposta](proposal.md) e lista fechada de arquivos na branch `feat/managed-local-git-t4` (decisões do usuário em 16/12/2026: opt-in no servidor/CLI `--managed-local-git` com `False` padrão, rotas síncronas `200` com `409 WORKSPACE_BUSY`, sub-recurso `/api/plans/{change_id}/git{,/promote,/abandon}` e OpenAPI `1.1.0` `88/95` preservando `GET /api/overview`).
+- [ ] Registrar aprovação humana explícita da T4 (incluindo alteração mínima no arquivo protegido `udh/web/server.py`) antes de alterar código.
+- [ ] Adicionar testes complementares em `tests/test_web_planning_api.py`, `tests/test_openapi_contract.py`, `tests/test_app_cli.py` e `tests/test_web_jobs.py` (opt-in/startup, modo desligado, ciclo completo até promoção/idempotência, abandono/bloqueio/próximo plano, `409 WORKSPACE_BUSY` in-process e `flock` externo, B1.7/`405`/validação fechada/DEF-04 e paridade OpenAPI `1.1.0` `88/95`).
+- [ ] Implementar `managed_local_git: bool = False` em `udh/web/server.py`, flag `--managed-local-git`, propagação em `PLAN_RUN_NEXT` e rotas `/api/plans/{change_id}/git{,/promote,/abandon}` em `udh/web/routes_planning.py`, classificação de `HandoffError` em `udh/web/jobs.py` e contrato OpenAPI `1.1.0` em `contracts/udh-api.openapi.json`.
+- [ ] Gerar candidato isolado aos arquivos permitidos e rodar testes focados e gates completos (`21/21` estrutura, conformances `READY`, POCs `4/4`, suíte complementar completa `0` skips na ordem do `README.md`, `50/50` ATs selados `v1/v2/v5/v6` / `0` falhas de infraestrutura).
+- [ ] Obter revisão independente R2/F-02 em subagente/sessão limpa (`PASS`), atualizar `verification-summary.json` (`<= 32 KiB`) e sincronizar documentação ativa (`STATE.md`, `MEMORY.md`, `README.md`, `openspec/project.md`).
+- [ ] Solicitar autorização humana explícita antes de integrar em `main` ou executar `git push`.
+
+Para repetir a seleção focada (T4):
+
+```sh
+TMPDIR=/tmp PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py test -- tests.test_web_planning_api tests.test_openapi_contract tests.test_app_cli tests.test_web_jobs tests.test_managed_local_git
+```
