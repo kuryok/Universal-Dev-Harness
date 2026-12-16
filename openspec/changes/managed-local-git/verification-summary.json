@@ -1,25 +1,17 @@
 {
   "change": "managed-local-git",
-  "increment": "T2",
+  "increment": "T3",
   "date": "2026-12-16",
-  "status": "INTEGRATED_TO_MAIN",
-  "merge_readiness": "INTEGRATED",
-  "integrated_to_main": true,
-  "pushed": true,
-  "branch": "feat/managed-local-git-t2",
-  "base": "8f5fb8537afa934ca4db05ca904ecd0e488721d2",
-  "proposal_commit": "9175f807c37c273d45e08f3089fcb5e1fc618954",
-  "approval_commit": "5201ea0f4ceb0f164b17a0674375581674cc5bd5",
-  "candidate": "f66d0f0115274d892a31cf71e87a77464849975c",
-  "authorization": "T2 aprovada pelo usuário em 15/12/2026 sobre 9175f80 (registro 5201ea0) e autorizada para integração em main e git push em 16/12/2026.",
-  "integration": {
-    "authorized": true,
-    "authorized_date": "2026-12-16",
-    "method": "fast-forward",
-    "main_before": "8f5fb8537afa934ca4db05ca904ecd0e488721d2",
-    "verified_commit": "c8f10b92a18b385537a7c45513c3b30a4d586984",
-    "push_authorized": true
-  },
+  "status": "VERIFIED_PENDING_INTEGRATION_APPROVAL",
+  "merge_readiness": "READY_PENDING_HUMAN_AUTHORIZATION",
+  "integrated_to_main": false,
+  "pushed": false,
+  "branch": "feat/managed-local-git-t3",
+  "base": "725e82362bd672f8aded820b9a7848bd23306066",
+  "proposal_commit": "21a4f38f7ef53e26029cec54e757c93b6d246e22",
+  "approval_commit": "c2e55602af06664feee14b67e90eebd1db86ca25",
+  "candidate": "b7f17b09893899f8b2026d093e3a63e319f092c4",
+  "authorization": "T3 aprovada pelo usuário em 16/12/2026 sobre 21a4f38 (registro c2e5560). Integração em main e git push aguardam autorização humana explícita.",
   "allowed_files": [
     "udh/execution/handoff.py",
     "udh/planning/plan_orchestrator.py",
@@ -40,16 +32,16 @@
     "status": "PASS",
     "run": 21,
     "passed": 21,
-    "elapsed_seconds": 4.931,
-    "raw_sha256": "905b0db4ae376e35d5de936d5074e61e1609a670939f18cd255f4992cfcb6d6d"
+    "elapsed_seconds": 4.773,
+    "raw_sha256": "749e208ea5cf1813d8268937d880a7b7d4fac1061cf9048c3b6444f0c9560bc7"
   },
   "focused": {
     "status": "PASS",
-    "run": 40,
-    "passed": 40,
-    "new_or_expanded": 9,
-    "elapsed_seconds": 33.312,
-    "raw_sha256": "f127ef6a90f3f692b214bef2e4beb2d4850843327f95a840b083f2d9a426ddec"
+    "run": 50,
+    "passed": 50,
+    "new_or_expanded": 10,
+    "elapsed_seconds": 59.752,
+    "raw_sha256": "f18841d4a2a3b45be524f078084e2b1a8d729fa4323fd19f645a7c21694428cb"
   },
   "conformance": {
     "status": "READY",
@@ -76,22 +68,22 @@
       "POC-03": "PASS",
       "POC-04": "PASS"
     },
-    "elapsed_seconds": 70.246,
+    "elapsed_seconds": 71.223,
     "oom_marker_removed": true,
-    "raw_sha256": "d627af38ad780958ad31eda55aef7ed43197985d6f93d914f423aae287a605c0"
+    "raw_sha256": "05088398a6441a2d2f657e4d9437cde82f2e5af902cbae1d25e28b9a4c378044"
   },
   "complementary": {
     "status": "PASS",
-    "run": 573,
-    "passed": 573,
+    "run": 583,
+    "passed": 583,
     "failures": 0,
     "errors": 0,
     "skipped": 0,
-    "elapsed_seconds": 784.026,
-    "order": "Módulos tests.test_repo_structure e tests.test_app_cli executados antes de tests.test_pocs_change2 conforme README.md, preservando exatamente os 573 casos.",
-    "case_set_sha256": "8b0a2ce14f9bbdae9e53e4777c7421b092c6cee33eb5d262eaee0317db0d4905",
+    "elapsed_seconds": 783.256,
+    "order": "Módulos tests.test_repo_structure e tests.test_app_cli executados antes de tests.test_pocs_change2 conforme README.md, preservando exatamente os 583 casos.",
+    "case_set_sha256": "8326f1b8382b186e19648f5688831ed3721325eca6d412d5b166dda31e5f4d87",
     "oom_marker_removed": true,
-    "raw_sha256": "fa7ce42841988f79fc4d046ae6700a91bdd6a03a7e83554e7ef908193a5b8d4c"
+    "raw_sha256": "88610fcc61ab258538fe9c6cc6f8c5bb99c41b68d2845c954fe9acf290c4c4ca"
   },
   "sealed_acceptance": {
     "status": "PASS",
@@ -113,8 +105,8 @@
         "audit_calls": 49,
         "infra_violations": 0,
         "temporary_removed": true,
-        "elapsed_seconds": 143.071,
-        "raw_sha256": "7e2ea71f291bfb44c7353e30d389a1737e297750bc9f7c20eb47c4796484866b"
+        "elapsed_seconds": 156.701,
+        "raw_sha256": "595c9c6adef59a899165aacd237a6f7ce1a38909f0f9fe07c121ee87cce05dee"
       },
       "v2": {
         "status": "PASS",
@@ -127,8 +119,8 @@
         "audit_calls": 55,
         "infra_violations": 0,
         "temporary_removed": true,
-        "elapsed_seconds": 158.865,
-        "raw_sha256": "6a6ce58951e16639b687a694455425a776c0ce3236e435884ed7fcac1924d08d"
+        "elapsed_seconds": 152.821,
+        "raw_sha256": "5b9445e99dab1cf4c308139bf4b1ac3612affc5347add8af067c61bc6f42a3a1"
       },
       "v5": {
         "status": "PASS",
@@ -141,8 +133,8 @@
         "audit_calls": 171,
         "infra_violations": 0,
         "temporary_removed": true,
-        "elapsed_seconds": 488.594,
-        "raw_sha256": "e78c7f011634def8e8e8859ec0b258ea7327f81bc345f6bbbca5147685761606"
+        "elapsed_seconds": 470.053,
+        "raw_sha256": "96d6129cf5d5d55d985fe50717a3e4d20e86eef9ce41f0f215227398d9b7aff7"
       },
       "v6": {
         "status": "PASS",
@@ -155,28 +147,36 @@
         "audit_calls": 439,
         "infra_violations": 0,
         "temporary_removed": true,
-        "elapsed_seconds": 1334.249,
-        "raw_sha256": "93747fa272fe2b22bf5d8221cad1d9eb855b6a6cf7cc910d42679c7ef6c59e0d"
+        "elapsed_seconds": 1236.922,
+        "raw_sha256": "316d168412121b886a8ccdb21c12d3145cf7ae691262fd331ebdfb82edfbcdfd"
       }
     }
   },
   "independent_review": {
     "review": "R2/F-02",
     "verdict": "PASS",
-    "candidate": "f66d0f0115274d892a31cf71e87a77464849975c",
+    "candidate": "b7f17b09893899f8b2026d093e3a63e319f092c4",
     "blocker": 0,
     "major": 0,
-    "minor": 1,
-    "minor_notes": [
-      "Etapa 1 em PlanBranch.promote envia verify marker, verify ref e update origin tip base (update no Git já verifica base atomicamente; redação de t2-plan-promotion.md sincronizada no fechamento)."
-    ],
+    "minor": 0,
     "independent_checks": [
-      "structure 21/21 PASS (4.759s)",
-      "tests.test_managed_local_git 10/10 PASS (5.263s)",
-      "tests.test_plan_orchestrator 24/24 PASS (1 skip condicional sem Podman no subagente read-only, 24.561s)",
+      "structure 21/21 PASS (4.866s)",
+      "tests.test_managed_local_git 16/16 PASS (15.312s)",
+      "tests.test_plan_orchestrator 28/28 PASS com XDG_RUNTIME_DIR=\"$TMPDIR\" (1 skip condicional sem Podman no subagente read-only, 44.567s)",
       "diff fechado em 4 arquivos permitidos sem tocar congelados/protegidos/OpenAPI/SQLite/CLI/frontend",
-      "sha256 de udh/execution/handoff.py (2bf8e673a0e4775de605c502eb5e458c5e8b27a6179293b9ecc3d3c9102c9494) e udh/planning/plan_orchestrator.py (b14072eff8e2476f0a37a8b3a6200378c64ba844e3c4a90b3f195fe10245097a) conferidos com sealed_summary.json"
+      "sha256 de udh/execution/handoff.py (5d93557671cea8addffeac7a3d67adf78ea08bab3d0edc5fe94178df8d353f9f) e udh/planning/plan_orchestrator.py (931daa76de64ff336567dc860be6cce41994b35c0c527aeb6b19959f1b778f8c)"
     ]
+  },
+  "t2_history": {
+    "date": "2026-12-16",
+    "status": "INTEGRATED_TO_MAIN_AND_PUSHED",
+    "base": "8f5fb8537afa934ca4db05ca904ecd0e488721d2",
+    "candidate": "f66d0f0115274d892a31cf71e87a77464849975c",
+    "verified_commit": "c8f10b92a18b385537a7c45513c3b30a4d586984",
+    "main_commit": "725e82362bd672f8aded820b9a7848bd23306066",
+    "complementary": "573/573 (0 skips)",
+    "sealed_acceptance": "50/50 (714 audit calls, 0 infra)",
+    "independent_review": "R2/F-02 PASS (0/0/1)"
   },
   "t1_history": {
     "date": "2026-12-15",
