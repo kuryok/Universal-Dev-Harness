@@ -1,6 +1,6 @@
 # T4 — Exposição HTTP local e contrato OpenAPI do Git local gerenciado
 
-**Estado:** Proposta aberta para aprovação humana explícita em 16/12/2026 na branch `feat/managed-local-git-t4`. Depende de T1 (`4f38deb`), T2 (`f66d0f0`) e T3 (`b7f17b0`) integradas em `main` (`e58da12`). Nenhuma alteração de código ou contrato antes da aprovação explícita, inclusive para o arquivo protegido `udh/web/server.py`.
+**Estado:** Aprovada pelo usuário em 16/12/2026 (sobre `c24b14b`, incluindo alteração mínima no arquivo protegido `udh/web/server.py`) na branch `feat/managed-local-git-t4`. Depende de T1 (`4f38deb`), T2 (`f66d0f0`) e T3 (`b7f17b0`) integradas em `main` (`e58da12`).
 
 ## Decisões fechadas (escolhas do usuário em 16/12/2026)
 
