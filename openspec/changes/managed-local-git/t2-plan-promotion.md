@@ -1,6 +1,6 @@
 # T2 — Promoção explícita da branch do plano verificado e abertura de próximo plano
 
-**Estado:** Aprovada pelo usuário em 15/12/2026 (base `9175f80`). Branch `feat/managed-local-git-t2`.
+**Estado:** Aprovada pelo usuário em 15/12/2026 (`5201ea0`), implementada em candidato isolado `f66d0f0` na branch `feat/managed-local-git-t2` e verificada com gates completos + R2/F-02 `PASS`; aguardando autorização humana de integração em `main`.
 
 ## Decisões fechadas
 
@@ -14,7 +14,7 @@
 2. **Prova autoritativa de entrega (`DELIVERED`) na `TrustStore` e no SQLite:** exigir `plan_integration_runs` existente em `DONE`, `delivery_summary(..., trust_store=...)` com `delivery_stage == 'DELIVERED'`, `artifact_intact=True`, `at_passed=True` e `smoke_passed=True`; revalidar `trust_store.verify_artifact(current_artifact_digest)` conferindo `promo_manifest['commit_sha'] == tip`; confirmar que `latest_at` (F-05 `AT_RESULT`), `latest_smoke` (B3.4 `SMOKE_RESULT`) e a evidência vinculada ao `COMPLETE_RUN` possuem `collector_route == 'TRUSTED_EXECUTOR'`, `verdict == 'PASS'`, `artifact_digest == current_artifact_digest` e `commit_sha == tip`; confirmar `_workspace_artifact_digest(workspace) == current_artifact_digest`. Nunca inferir elegibilidade de nomes de branch, mensagens ou conteúdo do Git.
 3. **Integridade Git e fast-forward estrito:** exigir `PlanBranch` ativo vinculado a `(plan_id, runs_id)`, `HEAD` simbólico direto (`--no-recurse`) apontando para `refs/heads/udh/plan/<plan_id>`, `origin` branch local direta em `refs/heads/` (fora do prefixo reservado `refs/heads/udh/plan/`) ainda em `base`, marcador ativo único `refs/udh/plan/<plan_id>/<runs_id>/<base>/<origin>` em `base`, ausência de `refs/udh/promoted/<plan_id>/`, árvore limpa 1:1 com `tip` e `git merge-base --is-ancestor <base> <tip>` bem-sucedido (incluindo o caso no-op `tip == base`; sem merge commit, sem squash, sem force-update e sem editar arquivos ou índice).
 4. **Transição atômica e segura contra interrupção (3 etapas):**
-   - Etapa 1 (`git update-ref --no-deref --stdin`): `verify <origin> <base>`, `verify <marker> <base>`, `verify <ref> <tip>`, `update <origin> <tip> <base>`.
+   - Etapa 1 (`git update-ref --no-deref --stdin`): `verify <marker> <base>`, `verify <ref> <tip>`, `update <origin> <tip> <base>` (`update` valida atomicamente `<base>` em `<origin>`).
    - Etapa 2: conferir `HEAD == <ref>` e `<origin> == <ref> == <tip>` e executar `git symbolic-ref HEAD <origin>` (sem tocar arquivos ou índice).
    - Etapa 3 (`git update-ref --no-deref --stdin`): conferir `HEAD == <origin>`, então `verify <origin> <tip>`, `create refs/udh/promoted/<plan_id>/<runs_id>/<base>/<origin> <tip>`, `delete <marker> <base>`, `delete <ref> <tip>`.
    - Revalidar ao final: `HEAD == <origin>`, `<origin> == <tip>`, `<promoted> == <tip>`, `refs/udh/plan/` vazio, `refs/heads/udh/plan/` vazio e `verify_worktree_clean` retornando `head_commit_sha == tip` e o mesmo snapshot físico. Qualquer interrupção entre etapas deixa estado parcial que `PlanBranch` e `require_unmanaged_head` recusam em fail-closed sem reparo silencioso.
