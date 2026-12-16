@@ -47,7 +47,7 @@ TMPDIR=/tmp PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py test -- tests.test_
 ## T3 — Abandono explícito e leitura de estado/diff
 
 - [x] Especificar [delta T3](t3-plan-abandonment.md), atualizar [proposta](proposal.md) e lista fechada de arquivos na branch `feat/managed-local-git-t3` (decisões do usuário em 16/12/2026: ref Git privada sem SQLite, árvore limpa obrigatória, somente plano vigente).
-- [ ] Registrar aprovação humana explícita da T3 antes de alterar código.
+- [x] Registrar aprovação humana explícita da T3 antes de alterar código (aprovada em 16/12/2026 sobre `21a4f38`).
 - [ ] Adicionar testes complementares em `tests/test_managed_local_git.py` e `tests/test_plan_orchestrator.py` (abandono de plano `BLOCKED`/`DELIVERED`/no-op, idempotência, bloqueio de reabertura, próximo plano, recusas sem mutação, interrupção após etapas 1/2/3, concorrência e leitura `plan_git_status` em todos os estados com limites e sem mutação).
 - [ ] Implementar `PlanBranch.abandon`/`refs/udh/abandoned/` e leitura de estado/diff em `udh/execution/handoff.py`, e `PlanOrchestrator.abandon_plan`/`PlanAbandonResult` e `plan_git_status`/`PlanGitStatus` em `udh/planning/plan_orchestrator.py`.
 - [ ] Gerar candidato isolado aos 4 arquivos permitidos e rodar testes focados e gates completos (estrutura, conformances, POCs, complementar `0` skips na ordem do `README.md`, `50/50` ATs selados com `0` falhas de infraestrutura).
