@@ -1,6 +1,6 @@
 # T2 — Promoção explícita da branch do plano verificado e abertura de próximo plano
 
-**Estado:** Aprovada pelo usuário em 15/12/2026 (`5201ea0`), implementada em candidato isolado `f66d0f0` na branch `feat/managed-local-git-t2` e verificada com gates completos + R2/F-02 `PASS`; aguardando autorização humana de integração em `main`.
+**Estado:** Aprovada pelo usuário em 15/12/2026 (`5201ea0`), implementada em candidato isolado `f66d0f0` na branch `feat/managed-local-git-t2`, verificada com gates completos + R2/F-02 `PASS` e **integrada em `main` via fast-forward em 16/12/2026** (`c8f10b9`). Próximo incremento planejado: T3 (abandono/descarte explícito de plano não promovido e leitura de estado/diff local).
 
 ## Decisões fechadas
 

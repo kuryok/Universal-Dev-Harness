@@ -36,7 +36,7 @@ TMPDIR=/tmp PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py test -- tests.test_
 - [x] Implementar `PlanBranch.promote` / `refs/udh/promoted/` em `udh/execution/handoff.py` e `PlanOrchestrator.promote_plan` / `PlanPromotionResult` em `udh/planning/plan_orchestrator.py`.
 - [x] Gerar candidato isolado aos 4 arquivos permitidos (`f66d0f0`) e rodar testes focados (`40/40`) e gates completos (`21/21` estrutura, conformances `READY`, POCs `4/4`, complementar `573/573` `0` skips na ordem do `README.md`, `50/50` ATs selados `v1/v2/v5/v6` / `714` chamadas / `0` falhas de infraestrutura).
 - [x] Obter revisão independente R2/F-02 em subagente/sessão limpa (`PASS` `0/0/1`), atualizar `verification-summary.json` (`<= 32 KiB`) e sincronizar documentação ativa.
-- [ ] Solicitar autorização humana explícita antes de integrar em `main` ou executar `git push`.
+- [x] Solicitar autorização humana explícita antes de integrar em `main` ou executar `git push` (autorizada em 16/12/2026 e integrada em `main` via fast-forward local `c8f10b9`, com publicação autorizada).
 
 Para repetir a seleção focada (T1 + T2):
 
