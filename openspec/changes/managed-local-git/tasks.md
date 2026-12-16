@@ -27,3 +27,13 @@ A [verificação completa](verification-summary.json) em Debian 13 nativo regist
 ```sh
 TMPDIR=/tmp PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py test -- tests.test_managed_local_git tests.test_plan_orchestrator.PlanOrchestratorUnitTests tests.test_managed_ticket_handoff.ManagedTicketHandoffUnitTests tests.test_opencode_and_handoff.TestAdapterSelectorAndHandoffUnit
 ```
+
+## T2 — Promoção explícita e próximo plano
+
+- [x] Especificar [delta T2](t2-plan-promotion.md), atualizar [proposta](proposal.md) e lista fechada de arquivos na branch `feat/managed-local-git-t2`.
+- [ ] Registrar aprovação humana explícita da T2 antes de alterar código.
+- [ ] Adicionar testes complementares em `tests/test_managed_local_git.py` e `tests/test_plan_orchestrator.py` (promoção pós-`DELIVERED`, idempotência, próximo plano com novo `change_id` e nova revisão, recusas fail-closed, interrupções entre etapas, concorrência entre processos e no-op `tip == base`).
+- [ ] Implementar `PlanBranch.promote` / `refs/udh/promoted/` em `udh/execution/handoff.py` e `PlanOrchestrator.promote_plan` / `PlanPromotionResult` em `udh/planning/plan_orchestrator.py`.
+- [ ] Gerar candidato isolado aos 4 arquivos permitidos e rodar testes focados e gates completos (`structure`, `conformance`, `pocs`, complementar `0` skips na ordem do `README.md`, `50/50` ATs selados `v1/v2/v5/v6` com `0` falhas de infraestrutura).
+- [ ] Obter revisão independente R2/F-02 em subagente/sessão limpa (`PASS`), atualizar `verification-summary.json` (`<= 32 KiB`) e sincronizar documentação ativa.
+- [ ] Solicitar autorização humana explícita antes de integrar em `main` ou executar `git push`.
