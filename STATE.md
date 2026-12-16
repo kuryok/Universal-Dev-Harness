@@ -1,20 +1,14 @@
 # Estado do projeto
 
-14/12/2026. **Change 11 e alinhamento de engenharia integrados/publicados em main após aprovação humana, gates atuais e R2/F-02 PASS.**
+15/12/2026. **T1 de `managed-local-git` integrada em `main` via fast-forward local após autorização humana, gates completos e R2/F-02 PASS; pronto para especificar T2 em sessão limpa.**
 
-Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). Requisitos no [OpenSpec](openspec/project.md); [entrega e evidências](openspec/changes/frontend-engineering-environment/verification-summary.json).
+Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). Requisitos no [OpenSpec](openspec/project.md); evidências em [managed-local-git](openspec/changes/managed-local-git/verification-summary.json) e [engenharia frontend](openspec/changes/frontend-engineering-environment/verification-summary.json).
 
 ## Confirmado
 
-- Main e branches feat/frontend-guided-shell-v1 / feat/frontend-engineering-environment sincronizadas localmente e no GitHub no checkpoint a7904ad; fechamento documental posterior da mesma entrega. Ambos os históricos da divergência documental foram preservados, sem rebase/force.
-- T1 integrada: overview, lista paginada e detalhe de execuções, com emenda de provisionamento preservada. Produto idêntico à entrega 83b1c9d/f2010c2; OpenAPI 1.0.0, 85 rotas / 92 operações; SQLite v1–v13.
-- Gates atuais: estrutura 21/21, frontend 22/22 e lint/formato/tipos/build, full 552/552, 0 skips, ambas conformances READY, POCs 4/4, selados 50/50, 714 chamadas, 0 infra; R2/F-02 PASS, zero achados.
-- Full aceita em clone tmpfs com Podman padrão e CLI real em layout suportado. Selados em overlay tmpfs com imagens originais somente leitura. Clone/storages descartáveis e contêiner residual da rodada rejeitada removidos; logs/hashes preservados fora do Git.
-- Tentativas rejeitadas e correção do observador v5 registradas. Causas únicas de oscilações de I/O/conformance/PLAN_BLOCKED não comprovadas; não alegar estabilidade estatística do overlay. Ensaio de navegador continua histórico; UI inalterada neste alinhamento.
-- AGENTS/OpenSpec orientam ferramentas sob demanda; kit externo/ZIP e starter são históricos. Context7 API key autorizado e consultas funcionais, shadcn PASS no Codex, sem ler credenciais; AGY não revalidado.
+- **T1 de Git local gerenciado integrada em `main`:** candidato `4f38deb` (`managed_local_git=False` padrão, sem alterações de API/CLI/frontend) verificado em Debian 13 nativo (Podman 5.4.2 rootless, Python 3.13.5, OpenSpec 2.1.1): estrutura `21/21`, focados `31/31`, conformances `READY` (`pi` e `opencode`), POCs `4/4` PASS, complementar `564/564` com `0` skips (estrutura/CLI antes das POCs conforme [README](README.md); marcador `oom` removido), `50/50` ATs selados `v1/v2/v5/v6` (`714` chamadas, `0` infra, zero contêineres residuais) e R2/F-02 `PASS` (`0` Blocker, `0` Major, `2` Minor). Integrada em `main` por fast-forward local; `main` local à frente de `origin/main` (sem `git push` automático).
+- **Base de produto e frontend preservada:** Changes 1–11 e alinhamento de engenharia continuam íntegros em `main` (OpenAPI `1.0.0`, 85 rotas / 92 operações; SQLite `v1–v13`; T1 frontend cobre três GETs; worktree `Universal Dev Harness-frontend` separada e intocada). Ferramentas pessoais (skills, Context7/shadcn/Playwright) permanecem sob demanda via AGENTS.
 
 ## Próximo passo
 
-Definir e aprovar novo incremento frontend no OpenSpec, a partir de main e em branch/worktree dedicada. A preparação não aprova novas telas, componentes, dependências ou mutações. UX-04, FE-23–FE-27, terceiro agente no produto, Memorix, Judge, instalador e Windows/interop continuam fora do recorte. Ainda não é MVP completo.
-
-Na branch `feat/managed-local-git`, T1 de Git local (`4f38deb`, optativo e desligado por padrão) concluiu todos os gates em Debian 13 (estrutura 21/21, focados 31/31, conformances READY, POCs 4/4, complementar 564/564 sem skips, selados 50/50 com 714 chamadas e 0 infra) e R2/F-02 PASS (0 blocker/major). [Resumo](openspec/changes/managed-local-git/verification-summary.json). Aguardando autorização humana para integrar em `main` ou especificar T2.
+Abrir **nova sessão com contexto limpo** a partir de `main` em branch dedicada para especificar e aprovar no OpenSpec a **T2 de `managed-local-git`** (promoção explícita da branch do plano verificado para a referência de origem e abertura de próximo plano no mesmo workspace), sem mexer em `frontend/`. Publicação de `main` no GitHub (`git push`) permanece pendente de confirmação explícita. Incrementos futuros de frontend seguem em sua worktree dedicada. Terceiro agente no produto, Memorix, Judge, instalador e Windows/interop seguem fora do recorte.

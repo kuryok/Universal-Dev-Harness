@@ -1,6 +1,6 @@
 # Git local gerenciado para planos do UDH
 
-**Estado** T1 aprovada pelo usuário para implementação local (proposta 360f63e, registro b688c31). Candidato `4f38deb` verificado com gates completos (estrutura `21/21`, complementar `564/564` `0` skips, conformances `READY`, POCs `4/4`, `50/50` ATs selados `0` infra) e R2/F-02 `PASS`; aguardando autorização humana explícita para integração em `main` (sem push ou T2). Base `26af493`. Branch do UDH `feat/managed-local-git`.
+**Estado** T1 aprovada para implementação local (proposta 360f63e, registro b688c31), verificada com gates completos (`21/21` estrutura, `31/31` focados, `564/564` `0` skips, conformances `READY`, POCs `4/4`, `50/50` ATs selados `0` infra), R2/F-02 `PASS` e **integrada em `main` via fast-forward local em 15/12/2026** após autorização humana (sem `push` automático). A T2 será especificada em uma nova sessão com contexto limpo. Base `26af493`. Branch de origem `feat/managed-local-git`.
 
 ## Objetivo
 

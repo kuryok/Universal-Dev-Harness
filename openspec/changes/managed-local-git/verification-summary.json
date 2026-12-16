@@ -1,14 +1,22 @@
 {
   "change": "managed-local-git",
   "date": "2026-12-15",
-  "status": "VERIFIED_R2_PASS_AWAITING_INTEGRATION_AUTHORIZATION",
-  "merge_readiness": "READY_FOR_INTEGRATION_AUTHORIZATION",
-  "integrated_to_main": false,
+  "status": "INTEGRATED_TO_MAIN_LOCAL",
+  "merge_readiness": "INTEGRATED",
+  "integrated_to_main": true,
   "pushed": false,
   "base": "26af493ee08c0326a78508d8aff0622b7cfa5b80",
   "candidate": "4f38deb540a347487a2bb25d27fe1aba12607a55",
   "previous_docs_commit": "c1deb7df2af777ecac5e2fafc3b2e38f75616645",
-  "authorization": "T1 aprovada para implementação local em b688c31. Aguardando autorização humana explícita para integração em main e publicação; T2 não especificada nem aprovada.",
+  "authorization": "T1 aprovada para implementação local em b688c31 e autorizada pelo usuário para integração em main em 15/12/2026 (fast-forward local, sem push automático). T2 será especificada em nova sessão limpa.",
+  "integration": {
+    "authorized": true,
+    "authorized_date": "2026-12-15",
+    "method": "fast-forward",
+    "main_before": "26af493ee08c0326a78508d8aff0622b7cfa5b80",
+    "verified_commit": "6059264edecb8194e1462675640fb2c2b9dc469f",
+    "push_performed": false
+  },
   "environment": {
     "platform": "Debian 13 Linux native (6.12.113+deb13-amd64)",
     "python": "3.13.5",

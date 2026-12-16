@@ -8,7 +8,7 @@
 - [x] Revisão técnica independente do diff. Dois bloqueios de `e02e54f` reproduzidos e corrigidos. Reavaliação estática sem bloqueios restantes.
 - [x] Repetir os gates completos em ambiente compatível, zero skips e 50 aceites selados sem falha de infraestrutura.
 - [x] Obter revisão independente R2/F-02, registrar resumo de verificação e sincronizar documentação.
-- [ ] Solicitar autorização de integração. Não publicar ou integrar por aprovação implícita.
+- [x] Solicitar autorização de integração. Autorizada pelo usuário em 15/12/2026 e integrada em `main` via fast-forward local (sem `git push` automático).
 
 ## Linha de base anterior à implementação
 
@@ -22,7 +22,7 @@ Esse resultado não verifica T1. Podman e OpenSpec CLI indisponíveis neste ambi
 
 ## Candidato local
 
-A [verificação completa](verification-summary.json) em Debian 13 nativo registrou estrutura `21/21`, focados `31/31`, ambas conformances `READY`, POCs `4/4` PASS, complementar `564/564` (`0` skips, ordem `README.md`), `50/50` ATs selados `v1/v2/v5/v6` (`714` chamadas, `0` infra) e parecer R2/F-02 `PASS` (`0` Blocker, `0` Major, `2` Minor). Integração em `main` e publicação aguardam autorização humana explícita. Para repetir a seleção focada:
+A [verificação completa](verification-summary.json) em Debian 13 nativo registrou estrutura `21/21`, focados `31/31`, ambas conformances `READY`, POCs `4/4` PASS, complementar `564/564` (`0` skips, ordem `README.md`), `50/50` ATs selados `v1/v2/v5/v6` (`714` chamadas, `0` infra) e parecer R2/F-02 `PASS` (`0` Blocker, `0` Major, `2` Minor). T1 integrada em `main` via fast-forward local em 15/12/2026 após autorização humana (sem `push` remoto). A T2 será especificada em uma nova sessão com contexto limpo. Para repetir a seleção focada:
 
 ```sh
 TMPDIR=/tmp PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py test -- tests.test_managed_local_git tests.test_plan_orchestrator.PlanOrchestratorUnitTests tests.test_managed_ticket_handoff.ManagedTicketHandoffUnitTests tests.test_opencode_and_handoff.TestAdapterSelectorAndHandoffUnit
