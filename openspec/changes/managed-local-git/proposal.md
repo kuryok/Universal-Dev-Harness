@@ -1,6 +1,6 @@
 # Git local gerenciado para planos do UDH
 
-**Estado** T1 aprovada pelo usuário para implementação local (proposta 360f63e, registro b688c31). Candidato 4f38deb sem aceite de entrega, push ou integração. Base `26af493`. Branch do UDH `feat/managed-local-git`.
+**Estado** T1 aprovada pelo usuário para implementação local (proposta 360f63e, registro b688c31). Candidato `4f38deb` verificado com gates completos (estrutura `21/21`, complementar `564/564` `0` skips, conformances `READY`, POCs `4/4`, `50/50` ATs selados `0` infra) e R2/F-02 `PASS`; aguardando autorização humana explícita para integração em `main` (sem push ou T2). Base `26af493`. Branch do UDH `feat/managed-local-git`.
 
 ## Objetivo
 

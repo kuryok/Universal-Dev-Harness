@@ -15,7 +15,7 @@ O uso de OpenSpec neste repositório é **documental adaptado**: requisitos e pl
 
 Antes de implementar: confirmar escopo/arquivos/critério de pronto no change, registrar aprovação humana e verificar o incremento. Mudança de requisito exige delta explícito. Não duplicar requisitos em README, STATE, MEMORY ou diagnósticos externos.
 
-Na branch experimental `feat/managed-local-git`, a [T1 de Git local](changes/managed-local-git/proposal.md) foi autorizada para implementação local em `b688c31`. Candidato `4f38deb` com [verificação parcial](changes/managed-local-git/verification-summary.json). Integração e publicação não autorizadas.
+Na branch `feat/managed-local-git`, a [T1 de Git local](changes/managed-local-git/proposal.md) (autorizada em `b688c31`, candidato `4f38deb`) concluiu os gates completos (`21/21` estrutura, `31/31` focados, `564/564` complementares `0` skips, conformances `READY`, `4/4` POCs, `50/50` ATs selados `0` infra) e revisão R2/F-02 `PASS` ([resumo](changes/managed-local-git/verification-summary.json)). Integração em `main` e publicação aguardam autorização humana explícita.
 
 O [delta T2 do Change 8 (`DOC-02`)](changes/docs-and-authorized-skills/t2-pdf-offline-extraction.md) revisado em `382c484` recebeu R2/F-02 documental `PASS` e aprovação humana. O candidato `40b1073` passou nos 35 testes focados no Windows e no WSL2. A revisão independente de código R2/F-02 deu `PASS` sem achados. [Tarefas do change](changes/docs-and-authorized-skills/tasks.md)
 

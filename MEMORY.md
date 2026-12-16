@@ -12,4 +12,4 @@
 ## Próximo item
 - Novo incremento frontend: especificar e obter aprovação no OpenSpec antes de implementar, em branch dedicada a partir de main. UX-04/FE-23–FE-27 e demais capacidades fora da T1 continuam pendentes; preparação não aprova novas dependências ou componentes.
 
-Na branch `feat/managed-local-git`, retomar pelos [gates pendentes da T1](openspec/changes/managed-local-git/tasks.md) em ambiente compatível. Candidato `4f38deb` aprovado apenas para desenvolvimento local. Usar workspace descartável dedicado e Git externo. Não há promoção automática nem publicação.
+- Branch `feat/managed-local-git` (`4f38deb`): T1 verificada (estrutura 21/21, focados 31/31, conformances READY, POCs 4/4, full 564/564 `0` skips, selados 50/50 `0` infra, R2/F-02 PASS). [Resumo](openspec/changes/managed-local-git/verification-summary.json). Aguardando autorização para integrar em `main` e decisão sobre T2; sem push.

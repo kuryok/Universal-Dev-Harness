@@ -10,7 +10,7 @@ O [baseline normativo](docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NOR
 
 ### Experimento de Git local nesta branch
 
-O [candidato T1](openspec/changes/managed-local-git/proposal.md) acrescenta `managed_local_git=True` ao construtor Python de `PlanOrchestrator`. A opção padrão é `False`. Para experimentar, use um workspace dedicado descartável com Git externo inicializado pelo Core e um plano novo já aprovado. Nunca aponte a execução para uma pasta de uso pessoal. O mecanismo de recuperação pode remover arquivos não rastreados, inclusive ignorados, dentro do workspace. A cópia de trabalho acompanha as tentativas mesmo com a referência original preservada.
+O [candidato T1](openspec/changes/managed-local-git/proposal.md) (`4f38deb`, verificado em Debian 13 com gates completos e R2/F-02 `PASS`, aguardando autorização de integração) acrescenta `managed_local_git=True` ao construtor Python de `PlanOrchestrator`. A opção padrão é `False`. Para experimentar, use um workspace dedicado descartável com Git externo inicializado pelo Core e um plano novo já aprovado. Nunca aponte a execução para uma pasta de uso pessoal. O mecanismo de recuperação pode remover arquivos não rastreados, inclusive ignorados, dentro do workspace. A cópia de trabalho acompanha as tentativas mesmo com a referência original preservada.
 
 A interface, a API e a CLI permanecem inalteradas. Para repetir a verificação focada, veja as [tarefas](openspec/changes/managed-local-git/tasks.md).
 

@@ -1,18 +1,176 @@
 {
   "change": "managed-local-git",
-  "status": "LOCAL_CANDIDATE_PARTIAL_VERIFICATION",
+  "date": "2026-12-15",
+  "status": "VERIFIED_R2_PASS_AWAITING_INTEGRATION_AUTHORIZATION",
+  "merge_readiness": "READY_FOR_INTEGRATION_AUTHORIZATION",
+  "integrated_to_main": false,
+  "pushed": false,
   "base": "26af493ee08c0326a78508d8aff0622b7cfa5b80",
   "candidate": "4f38deb540a347487a2bb25d27fe1aba12607a55",
-  "authorization": "T1 local somente. Sem promoção, integração ou push.",
-  "environment": {"platform": "Linux", "git": "2.56.1", "TMPDIR": "/tmp", "PYTHONDONTWRITEBYTECODE": "1"},
-  "focused": {"run": 31, "passed": 31, "new": 12},
-  "structure": {"run": 21, "passed": 21},
-  "full": {"run": 564, "failures": 10, "errors": 20, "skipped": 18},
-  "base_full": {"run": 552, "failures": 10, "errors": 20, "skipped": 18},
-  "comparison": "Listas ordenadas de linhas FAIL e ERROR idênticas na base e no candidato. Mesma contagem de skips. Não comprova ausência de regressões nos caminhos não exercitados.",
-  "conformance": {"status": "NOT_READY", "reasons": ["USERNS_OR_SUBID_MISSING", "PODMAN_ROOTLESS_UNAVAILABLE", "AGENT_IMAGE_NOT_BUILT"]},
-  "pocs": "Interrompidas em IMAGE_DIGEST_UNAVAILABLE por ausência de podman.",
-  "sealed_regression": "NOT_RUN",
-  "technical_review": "Revisão independente de e02e54f encontrou base incorreta na retomada e falta de conferência da origem com SQLite. Ambas reproduzidas por testes e corrigidas em 4f38deb. Nova revisão estática sem bloqueios restantes.",
-  "release_gate": "Pendente de ambiente completo e revisão formal R2/F-02. Sem aceite oficial."
+  "previous_docs_commit": "c1deb7df2af777ecac5e2fafc3b2e38f75616645",
+  "authorization": "T1 aprovada para implementação local em b688c31. Aguardando autorização humana explícita para integração em main e publicação; T2 não especificada nem aprovada.",
+  "environment": {
+    "platform": "Debian 13 Linux native (6.12.113+deb13-amd64)",
+    "python": "3.13.5",
+    "git": "2.47.3",
+    "podman": "5.4.2 rootless (cgroup_v2)",
+    "openspec": "2.1.1",
+    "openspec_path": "/home/debian/.config/nvm/versions/node/v26.13.0/bin/openspec",
+    "TMPDIR": "/tmp",
+    "PYTHONDONTWRITEBYTECODE": "1"
+  },
+  "structure": {
+    "status": "PASS",
+    "run": 21,
+    "passed": 21,
+    "elapsed_seconds": 4.676,
+    "raw_sha256": "56ec3343931a9f82bf230e8f6331e3bfc5ebf99bf68889e9b3baffb76a381c96"
+  },
+  "focused": {
+    "status": "PASS",
+    "run": 31,
+    "passed": 31,
+    "new": 12,
+    "elapsed_seconds": 16.963,
+    "raw_sha256": "034da5d7e0542e1794e4a3ae937d34e49a59d7f20fd7c7aff379a7fa6dbef5fe"
+  },
+  "conformance": {
+    "status": "READY",
+    "conformant_adapters": ["pi", "opencode"],
+    "cold_start_note": "Primeiro probe antes do aquecimento teve timeout de 5s em podman info; execuções seguintes por scripts/dev.py e bin/udh retornaram READY.",
+    "entrypoints": {
+      "scripts/dev.py conformance": {
+        "exit": 0,
+        "status": "READY",
+        "raw_sha256": "6655480f0720b15b3bc97963668c43d9d59168d1ac84bca20726241d0485dc79"
+      },
+      "bin/udh doctor --conformance": {
+        "exit": 0,
+        "status": "READY",
+        "raw_sha256": "6655480f0720b15b3bc97963668c43d9d59168d1ac84bca20726241d0485dc79"
+      }
+    }
+  },
+  "pocs": {
+    "status": "PASS",
+    "passed": 4,
+    "verdicts": {
+      "POC-01": "PASS",
+      "POC-02": "PASS",
+      "POC-03": "PASS",
+      "POC-04": "PASS"
+    },
+    "elapsed_seconds": 69.529,
+    "oom_marker_removed": true,
+    "raw_sha256": "385f6e77d3351a20d12e661833038404815f5f66db16faf626d4cf991ed460e"
+  },
+  "complementary": {
+    "status": "PASS",
+    "run": 564,
+    "passed": 564,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "elapsed_seconds": 757.428,
+    "order": "Módulos tests.test_repo_structure e tests.test_app_cli executados antes de tests.test_pocs_change2 conforme README.md, preservando exatamente os 564 casos.",
+    "case_set_sha256": "d21ea87946608f2483e9e4453d15781523c34df38fe7758009f09b6db59eb240",
+    "oom_marker_removed": true,
+    "raw_sha256": "7ab766c237f4260cac68101b7f3233783aa5bb172cb1f2ef6160b78b05e66512",
+    "initial_discovery_attempt": {
+      "status": "FAIL",
+      "run": 564,
+      "passed": 563,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0,
+      "elapsed_seconds": 742.226,
+      "reason": "test_root_directory_allowlist falhou exclusivamente por marcador vazio oom gerado na raiz durante test_pocs_change2 em descoberta alfabética.",
+      "raw_sha256": "200fd1f67c12d43a283146388e086d32732e4c0fe0697da90befe5a5853ad05e"
+    }
+  },
+  "sealed_acceptance": {
+    "status": "PASS",
+    "total_tests": 50,
+    "passed": 50,
+    "total_audit_calls": 714,
+    "total_infra_violations": 0,
+    "temporary_removed": true,
+    "leftover_podman_containers": 0,
+    "seals": {
+      "v1": {
+        "status": "PASS",
+        "at_version": "sha256:e6056d5bec095d4023b1a30286dc978d000e3d0b3e8ab19f4642da8c84bab704",
+        "tests_run": 10,
+        "passed": 10,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "audit_calls": 49,
+        "infra_violations": 0,
+        "temporary_removed": true,
+        "elapsed_seconds": 142.098,
+        "raw_sha256": "382426e0243dc2ad4da14f6d236ccbb70d808f442b144e1b97f662b527834b85"
+      },
+      "v2": {
+        "status": "PASS",
+        "at_version": "sha256:438ce43f70e0137115f2c30920623eabf5bfd042035958951fdaafa151e41f3f",
+        "tests_run": 11,
+        "passed": 11,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "audit_calls": 55,
+        "infra_violations": 0,
+        "temporary_removed": true,
+        "elapsed_seconds": 159.447,
+        "raw_sha256": "7e3e85e31d3385baac093ed0e17f5f9cd30d63824b6f92fe64cc1ab30d172332"
+      },
+      "v5": {
+        "status": "PASS",
+        "at_version": "sha256:182d2ba72a7b5dfb5648e650577dcc3bbbbd67048c72a3bf959406ce7dd89ac6",
+        "tests_run": 13,
+        "passed": 13,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "audit_calls": 171,
+        "infra_violations": 0,
+        "temporary_removed": true,
+        "elapsed_seconds": 500.382,
+        "raw_sha256": "59697a9e5c0ed73a8ee2483c3c6b4271642d811af15cbf9aea79a9f2b0136286"
+      },
+      "v6": {
+        "status": "PASS",
+        "at_version": "sha256:7196e5f4eea1fc78806efcdbd2b1e231446b2632937d5aff69c4f2f8bf0d9b37",
+        "tests_run": 16,
+        "passed": 16,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "audit_calls": 439,
+        "infra_violations": 0,
+        "temporary_removed": true,
+        "elapsed_seconds": 1373.403,
+        "raw_sha256": "cc00c016fc9949af4cb655d2fde7b66f4e5dfc6bdd667ac9c1519cbf30aeea0b"
+      }
+    }
+  },
+  "independent_review": {
+    "review": "R2/F-02",
+    "verdict": "PASS",
+    "candidate": "4f38deb540a347487a2bb25d27fe1aba12607a55",
+    "blocker": 0,
+    "major": 0,
+    "minor": 2,
+    "minor_notes": [
+      "lock_plan_git usa importação tardia de fcntl com os.O_DIRECTORY e flock (POSIX/Linux, compatível com o Core suportado).",
+      "_plan_branch depende da invariante SQLite de revisões monotônicas em tentativas IN_PROGRESS antes de step_base."
+    ],
+    "independent_checks": [
+      "structure 21/21 PASS (4.590s)",
+      "diff fechado em 4 arquivos permitidos sem tocar congelados/protegidos/OpenAPI/frontend",
+      "sha256 de udh/execution/handoff.py (35eced43c223998f301b0d3f3fca329546bdfcc4c22ff497e0a4432031f07949) e udh/planning/plan_orchestrator.py (0e69f35614ac087d3521b30693df0284e5338787555c1cf2cf5bc71584e3c85c) conferidos com os logs selados"
+    ]
+  },
+  "historical_partial_reference": "c1deb7df2af777ecac5e2fafc3b2e38f75616645"
 }
