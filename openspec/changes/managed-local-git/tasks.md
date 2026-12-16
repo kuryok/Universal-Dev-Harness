@@ -68,7 +68,7 @@ TMPDIR=/tmp PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py test -- tests.test_
 - [x] Implementar `managed_local_git: bool = False` em `udh/web/server.py`, flag `--managed-local-git`, propagação em `PLAN_RUN_NEXT` e rotas `/api/plans/{change_id}/git{,/promote,/abandon}` em `udh/web/routes_planning.py`, classificação de `HandoffError` em `udh/web/jobs.py` e contrato OpenAPI `1.1.0` em `contracts/udh-api.openapi.json`.
 - [x] Gerar candidato isolado aos arquivos permitidos (`d8f3e66`) e rodar testes focados (`64/64`) e gates completos (`22/22` estrutura, conformances `READY`, POCs `4/4`, suíte complementar completa `591/591` `0` skips na ordem do `README.md`, `50/50` ATs selados `v1/v2/v5/v6` / `714` chamadas / `0` falhas de infraestrutura).
 - [x] Obter revisão independente R2/F-02 em subagente/sessão limpa (`PASS` `0/0/0`), atualizar `verification-summary.json` (`<= 32 KiB`) e sincronizar documentação ativa (`STATE.md`, `MEMORY.md`, `README.md`, `openspec/project.md`).
-- [ ] Solicitar autorização humana explícita antes de integrar em `main` ou publicar `origin/main` (push da branch `feat/managed-local-git-t4` autorizado pelo usuário).
+- [x] Solicitar autorização humana explícita antes de integrar em `main` ou publicar `origin/main` (autorizada em 16/12/2026 e integrada em `main` via fast-forward com publicação em `origin/main` autorizada).
 
 Para repetir a seleção focada (T4):
 
