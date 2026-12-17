@@ -1483,6 +1483,14 @@ function PlanDetail({
   }
 
   const lastJob = jobs.jobs.at(-1) ?? null
+  const hasRefusalAlert =
+    refused(readError) ||
+    refused(actionError) ||
+    refused(jobs.error) ||
+    refused(deliveryError) ||
+    refused(deliverError) ||
+    refused(gitError) ||
+    refused(gitActionError)
 
   return (
     <section className="min-w-0" aria-labelledby="plan-detail-title">
@@ -1536,6 +1544,11 @@ function PlanDetail({
         <p role="status" className="mt-4">
           {loading ? "Consultando plano…" : "Consultando operações do plano…"}
         </p>
+      )}
+      {accessDenied && !hasRefusalAlert && (
+        <div className="mt-4">
+          <Failure error={new ApiError(401)} />
+        </div>
       )}
       {readError && (
         <div className="mt-4">

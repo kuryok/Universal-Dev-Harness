@@ -26,11 +26,18 @@ export function usePlanJob(
   const lastGenKey = useRef<string | null>(null)
   const [cycle, setCycle] = useState(0)
   const [state, setState] = useState<{
+    genKey: string | null
     jobs: PlanJob[]
     checking: boolean
     error: ApiError | null
     unknownOutcome: boolean
-  }>({ jobs: [], checking: false, error: null, unknownOutcome: false })
+  }>({
+    genKey: null,
+    jobs: [],
+    checking: false,
+    error: null,
+    unknownOutcome: false,
+  })
 
   const changeId = generation?.change_id ?? null
   const specVersion = generation?.spec_version ?? null
@@ -38,24 +45,25 @@ export function usePlanJob(
   const approvalRevision = generation?.approval_revision ?? null
   const planSha256 = generation?.plan_sha256 ?? null
   const activeGenKey = generationKeyOf(generation)
-  const activeRun =
-    enabled &&
+  const hasGeneration =
     changeId !== null &&
     specVersion !== null &&
     specSha256 !== null &&
     approvalRevision !== null &&
     planSha256 !== null
+  const activeRun = enabled && hasGeneration
 
   const refresh = useCallback(() => {
     if (!activeRun) return
     setState((prev) => ({
       ...prev,
+      genKey: activeGenKey,
       checking: true,
       error: null,
       unknownOutcome: false,
     }))
     setCycle((v) => v + 1)
-  }, [activeRun])
+  }, [activeRun, activeGenKey])
 
   const track = useCallback(
     (job: PlanJob) => {
@@ -66,6 +74,7 @@ export function usePlanJob(
       ]
       const stillActive = activePlanJob(job)
       setState({
+        genKey: activeGenKey,
         jobs: known.current,
         checking: stillActive,
         error: null,
@@ -77,12 +86,11 @@ export function usePlanJob(
         setCycle((v) => v + 1)
       }
     },
-    [activeRun, onSettled]
+    [activeRun, activeGenKey, onSettled]
   )
 
   useEffect(() => {
     if (
-      !enabled ||
       changeId === null ||
       specVersion === null ||
       specSha256 === null ||
@@ -91,6 +99,9 @@ export function usePlanJob(
     ) {
       known.current = []
       lastGenKey.current = null
+      return
+    }
+    if (!enabled) {
       return
     }
     if (lastGenKey.current !== activeGenKey) {
@@ -130,6 +141,7 @@ export function usePlanJob(
         first = false
         known.current = jobs
         setState({
+          genKey: activeGenKey,
           jobs,
           checking: false,
           error: null,
@@ -156,6 +168,7 @@ export function usePlanJob(
             !refused && (failure.status === 404 || failure.status === null)
           if (!refused) onSettled()
           setState({
+            genKey: activeGenKey,
             jobs: known.current,
             checking: false,
             error: failure,
@@ -197,7 +210,7 @@ export function usePlanJob(
     enabled,
   ])
 
-  if (!activeRun) {
+  if (!hasGeneration || state.genKey !== activeGenKey) {
     return {
       jobs: [] as PlanJob[],
       checking: false,
@@ -209,8 +222,23 @@ export function usePlanJob(
     }
   }
 
+  if (!enabled) {
+    return {
+      jobs: state.jobs,
+      checking: false,
+      error: state.error,
+      unknownOutcome: state.unknownOutcome,
+      active: false,
+      refresh,
+      track,
+    }
+  }
+
   return {
-    ...state,
+    jobs: state.jobs,
+    checking: state.checking,
+    error: state.error,
+    unknownOutcome: state.unknownOutcome,
     active: state.checking || state.jobs.some(activePlanJob),
     refresh,
     track,

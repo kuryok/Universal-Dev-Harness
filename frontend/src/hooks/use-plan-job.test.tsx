@@ -141,3 +141,40 @@ it("does not poll when generation is null", async () => {
   expect(result.current.active).toBe(false)
   expect(api.recover).not.toHaveBeenCalled()
 })
+
+it.each([401, 403])(
+  "preserves authorization error %i when caller disables polling on refusal",
+  async (status) => {
+    vi.useFakeTimers()
+    const api = {
+      recover: vi.fn().mockResolvedValue([job("RUNNING")]),
+      get: vi.fn().mockRejectedValue(new ApiError(status)),
+    } as unknown as PlanJobsClient
+    const settled = vi.fn()
+    const { result, rerender } = renderHook(
+      ({ enabled }) => usePlanJob(api, generation, settled, enabled),
+      { initialProps: { enabled: true } }
+    )
+
+    await flush()
+    expect(result.current.active).toBe(true)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+    })
+    await flush()
+    expect(result.current.error?.status).toBe(status)
+    expect(settled).not.toHaveBeenCalled()
+
+    rerender({ enabled: false })
+    expect(result.current.error?.status).toBe(status)
+    expect(result.current.active).toBe(false)
+    expect(result.current.checking).toBe(false)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000)
+    })
+    expect(api.recover).toHaveBeenCalledTimes(1)
+    expect(api.get).toHaveBeenCalledTimes(1)
+  }
+)

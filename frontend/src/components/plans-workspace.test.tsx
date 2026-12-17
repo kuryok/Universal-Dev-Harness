@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -1253,3 +1254,102 @@ it("sends exactly one GET /git per plan load or refresh without self-collision",
   await new Promise((r) => setTimeout(r, 30))
   expect(gitCalls).toBe(2)
 })
+
+it.each([401, 403])(
+  "renders refusal alert and halts polling when PLAN_RUN_NEXT job polling fails with %i",
+  async (status) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      vi.stubGlobal("fetch", request)
+      let pollCalls = 0
+      const activeJob = planJob(
+        "RUNNING",
+        `plan:A.legacy:1:${planSha}:${runId2}`
+      )
+
+      request.mockImplementation(async (input) => {
+        const url = String(input)
+        if (url === "/api/plans?limit=10") {
+          return json({
+            plans: [head("A.legacy")],
+            next_after_change_id: null,
+          })
+        }
+        if (url === "/api/plans/A.legacy/head") {
+          return json({ head: head("A.legacy") })
+        }
+        if (url.startsWith("/api/plans/A.legacy/snapshot")) {
+          return json({
+            snapshot: {
+              head: head("A.legacy"),
+              plan: {
+                change_id: "A.legacy",
+                spec_version: "1.0.0",
+                spec_sha256: specSha,
+                tickets: [ticket("T1")],
+              },
+              plan_sha256: planSha,
+              tickets: [
+                {
+                  ticket: ticket("T1"),
+                  run: runObj(runId1, "IN_PROGRESS", 1),
+                  contract: { ticket_id: "T1" },
+                  contract_sha256: specSha,
+                  acceptance: null,
+                  attempts: [],
+                },
+              ],
+              integration: null,
+            },
+          })
+        }
+        if (url.startsWith("/api/plans/A.legacy/git")) {
+          return json({
+            git_status: gitStatusObj("ACTIVE", { worktree_clean: true }),
+          })
+        }
+        if (url.startsWith("/api/jobs?kind=PLAN_RUN_NEXT")) {
+          return json({
+            jobs: [activeJob],
+            total: 1,
+            limit: 50,
+            offset: 0,
+            has_more: false,
+          })
+        }
+        if (url === `/api/jobs/${activeJob.job_id}`) {
+          pollCalls += 1
+          return json({ error: { message: "Refused" } }, status)
+        }
+        return json({}, 404)
+      })
+
+      render(<PlansWorkspace token={token} />)
+      fireEvent.click(await screen.findByRole("button", { name: /A\.legacy/i }))
+      expect(
+        await screen.findByText(/Operação de execução: Em andamento/i)
+      ).toBeInTheDocument()
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000)
+      })
+
+      const refusalAlert = await screen.findByText(/A sessão foi recusada/i)
+      expect(refusalAlert.closest('[role="alert"]')).toBeInTheDocument()
+      expect(pollCalls).toBe(1)
+      expect(
+        screen.getByRole("button", { name: /executar próximo passo/i })
+      ).toBeDisabled()
+      expect(
+        screen.getByRole("button", { name: /atualizar plano/i })
+      ).toBeDisabled()
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000)
+      })
+      expect(pollCalls).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+)
