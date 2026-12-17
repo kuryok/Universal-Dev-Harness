@@ -1,6 +1,6 @@
 # Planos, execução e Git local gerenciado no frontend
 
-- **Status:** PROPOSED_FOR_GATE_1 — preparação documental para revisão; aguarda aprovação humana explícita (Portão 1) antes de qualquer alteração de código de produto.
+- **Status:** APPROVED_FOR_IMPLEMENTATION — Portão 1 aprovado explicitamente pelo usuário em 16/12/2026: “aprovado a proxim a task.”.
 - **Branch:** `feat/frontend-guided-plans-v1`
 - **Base:** `main` em `c2be5c1ad47477b8d2f0476341ae5a352205088e` (Changes 1–11, T1–T4 de `managed-local-git` e `frontend-guided-discovery-v1`).
 - **Contrato:** OpenAPI `1.1.0`, `88` rotas / `95` operações, sem alteração de backend ou contrato proposta.

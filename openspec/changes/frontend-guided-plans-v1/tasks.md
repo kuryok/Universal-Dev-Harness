@@ -7,7 +7,7 @@
 - [x] Conferir estado, `main` (`c2be5c1`) e OpenAPI `1.1.0` (`88` rotas / `95` operações) e mapear leitura FE-15, FE-16, FE-22 (`PLAN_RUN_NEXT`) e `/api/plans/{change_id}/git*`.
 - [x] Criar branch dedicada `feat/frontend-guided-plans-v1` a partir de `main` (`c2be5c1`).
 - [x] Escrever proposta, delta, allowlist fechada de arquivos e critérios verificáveis `P01`–`P10` sem alterar código de produto.
-- [ ] Portão 1: aprovação humana explícita da [proposta](proposal.md), do [delta](t1-guided-plans-and-git.md) e da lista fechada de arquivos antes de implementar.
+- [x] Portão 1: aprovação humana explícita da [proposta](proposal.md), do [delta](t1-guided-plans-and-git.md) e da lista fechada de arquivos antes de implementar (aprovado em 16/12/2026: “aprovado a proxim a task.”).
 
 ## Implementação após aprovação
 
@@ -30,7 +30,7 @@ Lotes estimados de 30–60 minutos, sem ampliar arquivos ou escopo. Cada lote re
 
 ## Retomada
 
-Branch `feat/frontend-guided-plans-v1`; próximo item: revisão e aprovação humana do **Portão 1** antes de iniciar `T1.1`.
+Branch `feat/frontend-guided-plans-v1`; próximo item: `T1.1` (Portão 1 aprovado em 16/12/2026).
 
 ## Verificação da preparação documental
 
