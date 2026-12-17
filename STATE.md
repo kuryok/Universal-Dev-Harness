@@ -1,20 +1,18 @@
 # Estado do projeto
 
-14/12/2026. **Change 11 e alinhamento de engenharia integrados/publicados em main após aprovação humana, gates atuais e R2/F-02 PASS.**
+14/12/2026. **Descoberta guiada implementada como candidata; fechamento global bloqueado.**
 
-Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). Requisitos no [OpenSpec](openspec/project.md); [entrega e evidências](openspec/changes/frontend-engineering-environment/verification-summary.json).
+Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). Requisitos no [change aprovado](openspec/changes/frontend-guided-discovery-v1/proposal.md).
 
 ## Confirmado
 
-- Main e branches feat/frontend-guided-shell-v1 / feat/frontend-engineering-environment sincronizadas localmente e no GitHub no checkpoint a7904ad; fechamento documental posterior da mesma entrega. Ambos os históricos da divergência documental foram preservados, sem rebase/force.
-- T1 integrada: overview, lista paginada e detalhe de execuções, com emenda de provisionamento preservada. Produto idêntico à entrega 83b1c9d/f2010c2; OpenAPI 1.0.0, 85 rotas / 92 operações; SQLite v1–v13.
-- Gates atuais: estrutura 21/21, frontend 22/22 e lint/formato/tipos/build, full 552/552, 0 skips, ambas conformances READY, POCs 4/4, selados 50/50, 714 chamadas, 0 infra; R2/F-02 PASS, zero achados.
-- Full aceita em clone tmpfs com Podman padrão e CLI real em layout suportado. Selados em overlay tmpfs com imagens originais somente leitura. Clone/storages descartáveis e contêiner residual da rodada rejeitada removidos; logs/hashes preservados fora do Git.
-- Tentativas rejeitadas e correção do observador v5 registradas. Causas únicas de oscilações de I/O/conformance/PLAN_BLOCKED não comprovadas; não alegar estabilidade estatística do overlay. Ensaio de navegador continua histórico; UI inalterada neste alinhamento.
-- AGENTS raiz/frontend orientam consulta dos quatro mapas de docs/frontend por demanda e ferramentas sob demanda; kit externo/ZIP e starter são históricos. Context7 API key autorizado e consultas funcionais, shadcn PASS no Codex, sem ler credenciais; AGY não revalidado.
+- Changes 1–11 e alinhamento de engenharia integrados em main `26af493`. Evidências históricas: [engenharia](openspec/changes/frontend-engineering-environment/verification-summary.json); não são gates desta sessão.
+- Branch atual `feat/frontend-guided-discovery-v1`, base main `26af493`; Portão 1 aprovado explicitamente em 14/12/2026. Candidato `c9a9c04`: ideia, descoberta, respostas/confirmações separadas, rascunho, aprovação de snapshot e encaminhamento SPEC_READY. T1 de consulta preservada. Sem novas dependências ou mudanças em Core/OpenAPI/runtime/aceites.
+- Frontend atual: lint/formato/tipos/build PASS, 60/60 testes; estrutura/CLI 21/21 em cópia tmpfs limpa. Firefox contra Core real + Pi/Gateway local + OpenSpec 2.1.1: ciclo completo, lacuna bloqueada até confirmação, reabertura/retomada, conflito preservando texto e job com falha. Screenshots 360/1280 inspecionadas; sem overflow, erro JS ou token em storage/fragmento no ciclo completo.
+- Firefox revelou Origin:null no POST com no-referrer; cliente corrigido para same-origin com regressão, mantendo B1.7 intacto. Lista lateral agora reconsulta estado e indica seleção; foco segue para detalhe.
+- Full: primeira rodada 552/0 skips com 4 problemas; repetição sem navegador/fixture 551/552, 0 skips, mesma falha inspecting.wait(10) do provisionamento. Quatro casos iniciais passaram isoladamente; não aceitam a full. Causa não comprovada. Conformance READY Pi/OpenCode; POCs3/4 (POC-01 conformance_ok:false); selados50/50,714chamadas,0infra. R2 RELEASE_BLOCKED, sem achados de código abertos.
+- AGENTS raiz/frontend indexam os quatro mapas de docs/frontend por demanda. Nenhuma leitura integral adicional por sessão. Kit/starter externos históricos; não acessar credenciais.
 
 ## Próximo passo
 
-Proposta [frontend-guided-discovery-v1](openspec/changes/frontend-guided-discovery-v1/proposal.md) preparada na branch `feat/frontend-guided-discovery-v1`, baseada em main `26af493`: FE-13 e jobs FE-22 limitados à descoberta até SPEC_READY. Aguardar Portão 1 humano antes de implementar. A preparação não aprova novas telas, componentes, dependências ou mutações. UX-04, FE-23–FE-27, terceiro agente no produto, Memorix, Judge, instalador e Windows/interop continuam fora do recorte. Ainda não é MVP completo.
-
-Preparação documental atual: estrutura/CLI 21/21 em cópia tmpfs limpa; rodadas rejeitadas e limites em [tarefas](openspec/changes/frontend-guided-discovery-v1/tasks.md). Demais gates não executados nesta preparação; resultados acima são históricos da entrega integrada.
+Investigar o bloqueio de provisionamento em recorte autorizado e obter full verde; revisão independente concluída sem PASS global. [Resumo atual](openspec/changes/frontend-guided-discovery-v1/verification-summary.json) registra falhas, correções e limpeza; logs preservados fora do Git. Clones/storages/fixture encerrados e removidos, sem contêiner residual. Portão 2 humano ainda obrigatório antes de integrar/publicar. Não é MVP completo; planejamento/execução/entrega na nova UI, UX-04 e FE-23–FE-27 seguem fora deste recorte.

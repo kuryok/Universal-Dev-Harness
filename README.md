@@ -21,7 +21,7 @@ Core Python 3 stdlib, sem instalação de pacotes Python:
 
 A T1 React/TypeScript fica em [frontend/](frontend/), separada de `udh/`, com versões fixadas no lockfile aprovado. O build pode ser servido pelo Core com `--frontend-dist frontend/dist`, junto das demais opções exigidas pelo ambiente; sem a flag, permanece a UI mínima. Consulte `./bin/udh web --help` e [frontend/AGENTS.md](frontend/AGENTS.md).
 
-O recorte entregue consulta saúde do ambiente, lista paginada e detalhe de execuções pelos três GETs aprovados. Não implementa o restante da matriz: descoberta, mutações, planos, entregas, chat ou Modo Engenharia exigem próximos incrementos. UX-04 e FE-23–FE-27 seguem pendentes; não é ainda MVP liberável completo.
+O recorte integrado em main consulta saúde do ambiente, lista paginada e detalhe de execuções pelos três GETs aprovados. Não implementa o restante da matriz: descoberta, mutações, planos, entregas, chat ou Modo Engenharia exigem próximos incrementos. UX-04 e FE-23–FE-27 seguem pendentes; não é ainda MVP liberável completo.
 
 ## Engenharia do frontend
 
@@ -55,4 +55,4 @@ No frontend, executar em `frontend/`: `npm run lint`, `npm run format:check`, `n
 - [openspec/changes/](openspec/changes/): requisitos, aprovações e evidências dos incrementos.
 - [docs/architecture/](docs/architecture/), [docs/frontend/](docs/frontend/) e [docs/legacy/](docs/legacy/README.md): arquitetura, referências e legado.
 
-O próximo incremento está proposto em [frontend-guided-discovery-v1](openspec/changes/frontend-guided-discovery-v1/proposal.md): descoberta guiada FE-13 e acompanhamento de seus jobs FE-22 até SPEC_READY. Aguarda aprovação humana do Portão 1; nenhuma implementação ou dependência nova aprovada.
+O próximo incremento está proposto em [frontend-guided-discovery-v1](openspec/changes/frontend-guided-discovery-v1/proposal.md): descoberta guiada FE-13 e acompanhamento de seus jobs FE-22 até SPEC_READY. Portão 1 aprovado; implementação candidata na branch dedicada, com fechamento bloqueado pelo teste de recibo do provisionamento e pela POC-01; Portão 2 pendente. Sem dependências novas.

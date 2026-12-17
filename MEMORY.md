@@ -3,13 +3,11 @@
 14/12/2026. Ler AGENTS/STATE e conferir Git; memória não aprova requisitos.
 
 ## Confirmado
-- Change 11 e alinhamento de engenharia integrados/publicados em main; checkpoint comprovado a7904ad, seguido deste fechamento documental. Main e duas branches de entrega sincronizadas local/GitHub; históricos preservados sem force/rebase.
-- Worktree frontend: Universal Dev Harness-frontend; branch de engenharia fechada feat/frontend-engineering-environment. Original em main. Produto preservado 83b1c9d/f2010c2; T1 cobre três GETs.
-- Gates atuais: estrutura 21/21, frontend 22/22/build, full 552/552, 0 skips, duas conformances READY, POCs 4/4, selados 50/50, 714 chamadas, 0 infra, R2/F-02 PASS sem achados. [Resumo](openspec/changes/frontend-engineering-environment/verification-summary.json).
-- Full em clone tmpfs/Podman padrão; selados em overlay tmpfs/imagens originais readonly. Clone/storages e resíduo da rodada rejeitada removidos. Rodadas rejeitadas, observador v5 corrigido e limitações preservados; não alegar estabilidade estatística do overlay.
-- Skills/MCPs pessoais sob demanda conforme AGENTS; kit/ZIP/starter históricos. Context7 API key e consultas PASS, shadcn PASS no Codex, sem ler chaves; AGY não revalidado. Alteração local preexistente preservada/identificada.
+- Main integrado em `26af493`; trabalho atual na branch `feat/frontend-guided-discovery-v1`. [Change](openspec/changes/frontend-guided-discovery-v1/proposal.md) aprovado no Portão 1: “aprovado! faça”. Candidato de produto `c9a9c04`; correções e testes em commits isolados.
+- Fluxo frontend de descoberta até SPEC_READY implementado; consulta anterior preservada. Zero dependências novas e zero alterações no Core/OpenAPI/runtime/testes protegidos. AGENTS mantém índice documental sob demanda.
+- Gates atuais frontend: 60/60 + lint/formato/tipos/build; estrutura/CLI 21/21 em cópia tmpfs limpa. Firefox + Core real/Pi/Gateway local/OpenSpec real: ciclo completo, confirmação separada, retomada, conflito e falha de job; visual 360/1280 inspecionado. Origin:null do Firefox corrigido no cliente com regressão.
+- Full rejeitada duas vezes: primeira 4 problemas, segunda 551/552, 0 skips, mesma falha inspecting.wait(10) do provisionamento. Casos isolados PASS não aceitam full. Conformance READY Pi/OpenCode; POCs3/4 (POC-01 conformance_ok:false); selados50/50,714chamadas,0infra. Não alegar causa única nem mudar limites/testes.
 
 ## Próximo item
-- Branch atual `feat/frontend-guided-discovery-v1`, base main `26af493`. [Proposta](openspec/changes/frontend-guided-discovery-v1/proposal.md) e delta preparados: FE-13 + jobs FE-22 limitados à descoberta até SPEC_READY. Próximo item: Portão 1 humano; nada implementado/aprovado. Sem dependências novas; AGENTS raiz/frontend com índice dos mapas por demanda, autorizado pelo usuário. UX-04/FE-23–FE-27 e restante do MVP continuam pendentes.
-
-Preparação atual: estrutura/CLI 21/21 em cópia limpa tmpfs; falhas anteriores e demais gates não executados registrados nas tarefas. Não atribuir os gates históricos à proposta.
+- Diagnosticar gates full/POC-01 em recorte autorizado; R2 independente RELEASE_BLOCKED,60/60frontend e zeroachados abertos, sem PASS global. [Resumo](openspec/changes/frontend-guided-discovery-v1/verification-summary.json). Evidências em /tmp/udh-discovery-evidence;12diretórios descartáveis removidos, navegadores/fixture encerrados, zero contêiner residual.
+- Atualizar resumo compacto e documentos; Portão 2 humano antes de integrar/publicar. Planejamento/execução/entrega, UX-04 e FE-23–FE-27 fora de escopo. Não ler credenciais nem alterar testes/limites para passar.

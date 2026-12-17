@@ -1,5 +1,7 @@
 # UDH — Matriz de Rastreabilidade e Integração do Frontend (`FRONTEND-INTEGRATION-MATRIX.md`)
 
+> **Candidato em verificação — 14/12/2026:** [frontend-guided-discovery-v1](../../openspec/changes/frontend-guided-discovery-v1/proposal.md), Portão 1 aprovado, implementa FE-13 e acompanhamento dos seus jobs FE-22 em `c9a9c04`. Frontend 60/60 e ensaio no Core real PASS; fechamento bloqueado por full551/552 e POCs3/4. Ainda não integrado e sem Portão 2. As demais linhas abaixo não passam a representar interface entregue.
+
 > **Atualização de governança — 14/12/2026:** o [Change 11](../../openspec/changes/frontend-guided-shell-v1/proposal.md) implementou a T1: saúde do ambiente, lista paginada e detalhe de execuções, por três GETs aprovados. Stack e versões da T1 estão aprovadas no seu delta; bibliotecas e superfícies adicionais desta análise continuam propostas. Portão 2 aprovado e integração/publicação em main comprovadas em 14/12/2026 após gates atuais e revisão independente PASS. Estado operacional em [STATE](../../STATE.md); evidências atuais e ferramentas no [change de engenharia](../../openspec/changes/frontend-engineering-environment/proposal.md). As análises e contagens históricas abaixo não são inventário atual nem requisitos adicionais.
 
 

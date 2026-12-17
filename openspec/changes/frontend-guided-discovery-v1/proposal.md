@@ -1,6 +1,6 @@
 # Descoberta guiada no frontend — primeiro incremento funcional após T1
 
-- **Status:** APPROVED — Portão 1 aprovado explicitamente pelo usuário em 14/12/2026: “aprovado! faça”. Implementação autorizada no recorte; Portão 2 pendente.
+- **Status:** RELEASE_BLOCKED — Portão 1 aprovado explicitamente pelo usuário em 14/12/2026: “aprovado! faça”. Candidato `c9a9c04`; frontend60/60 e ensaio real verificados, mas full reprovada no recibo de provisionamento e POC-01 reprovada em conformance_ok. Sem aceite global ou Portão 2.
 - **Branch:** `feat/frontend-guided-discovery-v1`
 - **Base:** `main` em `26af493ee08c0326a78508d8aff0622b7cfa5b80`.
 - **Contrato:** OpenAPI `1.0.0`, 85 rotas / 92 operações, sem alteração proposta.
@@ -22,7 +22,7 @@ O resultado termina em `SPEC_READY` confirmado pelo servidor. Isso não signific
 
 Os documentos de frontend contêm análises históricas. Por exemplo, os estados históricos de FE-13 não substituem `DISCOVERY`, `DRAFT` e `SPEC_READY` do contrato vigente. As dependências propostas na arquitetura não estão automaticamente aprovadas.
 
-## Decisões propostas para aprovação
+## Decisões aprovadas
 
 1. Priorizar a entrada da jornada do iniciante, reutilizando a consulta de execuções já entregue. O usuário alterna entre “Execuções” e “Minha ideia” no mesmo caminho `/`; não adicionar roteador ou rotas de SPA.
 2. Entregar todo o ciclo de descoberta existente, em lotes verificáveis, sem construir planejamento, execução ou entrega neste change. Próximos incrementos terão deltas e aprovação próprios; esta proposta não aprova o MVP inteiro.

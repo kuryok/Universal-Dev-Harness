@@ -23,16 +23,16 @@ Lotes estimados de 30–60 minutos; dividir novamente se necessário, sem amplia
 
 ## Fechamento de implementação
 
-- [ ] Build + ensaio funcional/visual no Core real, offline, com cenários e tamanhos do delta; remover temporários.
+- [x] Build + ensaio funcional/visual no Core real, offline, com cenários e tamanhos do delta; remover temporários.
 - [ ] Commit candidato isolado, estrutura, frontend completo, suíte complementar 0 skips, conformances, POCs e 50 selados com 0 infraestrutura; não reutilizar evidência histórica.
 - [ ] R2/F-02 independente em sessão limpa PASS, após verificação.
-- [ ] Resumo compacto de evidências e sincronização documental; atualizar somente FE-13/recorte FE-22 realmente entregue na matriz.
+- [x] Resumo compacto de evidências e sincronização documental; atualizar somente FE-13/recorte FE-22 realmente entregue na matriz.
 - [ ] Portão 2: aprovação humana explícita de integração/publicação.
 - [ ] Integrar/publicar apenas após Portão 2 e comprovar estado do Git.
 
 ## Retomada
 
-Branch `feat/frontend-guided-discovery-v1`; próximo item: gates globais atuais, revisão independente de fechamento e Portão 2 humano. Portão 1 e implementação autorizados; não integrar/publicar sem Portão 2.
+Branch `feat/frontend-guided-discovery-v1`; próximo item: diagnóstico autorizado dos gates de provisionamento/POC-01; gates reprovados impedem R2 PASS e Portão 2. Portão 1 e implementação autorizados; não integrar/publicar sem Portão 2.
 
 ## Verificação da preparação documental — 14/12/2026
 
@@ -59,3 +59,13 @@ Diagnóstico da primeira full: três casos de integração com BRIDGE_START_FAIL
 Critérios D01/D05 reforçados com testes de paginação da lista e reset da confirmação/referência quando409 devolve outro snapshot; nenhuma lógica de produto alterada. Frontend consolidado59/59 + lint/formato/tipos/build PASS.
 
 D03 alinhado ao guard atual do Core: após consumir a tentativa única de rascunho, não oferecer novas rodadas; exibir motivo do bloqueio. Regressão inicialmente vermelha, frontend60/60 + lint/formato/tipos/build PASS; revisor independente confirmou condição e60/60. Estrutura/CLI21/21 PASS na cópia limpa correspondente.
+
+## Fechamento da sessão — RELEASE_BLOCKED
+
+Candidato `c9a9c04`, frontend60/60/lint/formato/tipos/build e estrutura21/21 PASS. Ensaio final real em Firefox162 confirmou explicação de erro e bloqueio após tentativa de rascunho consumida; render360/1280 inspecionado, sem overflow.
+
+Full repetida sem browser/fixture:551/552,0erros/skips, mesma falha inspecting.wait(10); primeira rodada552 com4problemas preservada. Conformance separada READY Pi/OpenCode. POCs3/4:POC-01 pi_adapter_and_e4.conformance_ok:false; não compensada pela conformance separada. Nenhum teste/limite/Core alterado.
+
+Selados50/50,714auditorias,0falhas/erros/skips/infra. Coletor inicial rejeitou indevidamente18observações legítimas no v5; registros iniciais preservados. Correção externa revisada contra controladores congelados, com prova/hash/limpeza exigidos: v1/v2/v5 reanalisados a partir dos raws originais, v6 executado integralmente; nenhum AT/controlador modificado.
+
+Revisão independente em sessão limpa:zeroachados de código abertos; major job.error corrigido e D03 conferido. Veredito RELEASE_BLOCKED, sem R2/F-02 PASS global. [Resumo](verification-summary.json) <=32KiB; evidências fora do Git em /tmp/udh-discovery-evidence.12clones/storages/tools/fixture descartáveis removidos, navegadores/servidor encerrados e inventário de contêineres vazio. Main/push não alterados; Portão2 não solicitado com gates reprovados. Diagnóstico/correção fora do frontend exige recorte próprio autorizado.
