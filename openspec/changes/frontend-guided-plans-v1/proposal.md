@@ -1,6 +1,6 @@
 # Planos, execução e Git local gerenciado no frontend
 
-- **Status:** READY_FOR_GATE_2 — Portão 1 aprovado em 16/12/2026; candidato `d858787fde823163724232de64ccbf2367680f64` (após `15b72f8`) verificado nos gates completos e R2/F-02 `PASS`, aguardando Portão 2 humano antes de integrar em `main`.
+- **Status:** MERGED_TO_MAIN — Portão 1 aprovado em 16/12/2026; candidato `d858787fde823163724232de64ccbf2367680f64` (após `15b72f8`) verificado nos gates completos e R2/F-02 `PASS`, Portão 2 aprovado em 17/12/2026 (“integre a main e faça github para web”), integrado em `main` via fast-forward (`f31dfc3`) e publicado em `origin/main`.
 - **Branch:** `feat/frontend-guided-plans-v1`
 - **Base:** `main` em `c2be5c1ad47477b8d2f0476341ae5a352205088e` (Changes 1–11, T1–T4 de `managed-local-git` e `frontend-guided-discovery-v1`).
 - **Contrato:** OpenAPI `1.1.0`, `88` rotas / `95` operações, sem alteração de backend ou contrato proposta.

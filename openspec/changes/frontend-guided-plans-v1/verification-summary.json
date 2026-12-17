@@ -3,18 +3,19 @@
   "change": "frontend-guided-plans-v1",
   "increment": "T1",
   "date": "2026-12-17",
-  "status": "READY_FOR_GATE_2",
-  "merge_readiness": "AWAITING_GATE_2_HUMAN_APPROVAL",
-  "integrated_to_main": false,
-  "pushed_to_main": false,
+  "status": "INTEGRATED_TO_MAIN_AND_PUSHED",
+  "merge_readiness": "MERGED_TO_MAIN",
+  "integrated_to_main": true,
+  "pushed_to_main": true,
   "branch": "feat/frontend-guided-plans-v1",
   "base": "c2be5c1ad47477b8d2f0476341ae5a352205088e",
   "approval_commit": "928cc84",
   "prior_candidate": "15b72f82b9c5b782a8362c03f7c14b45c7a68abc",
   "candidate": "d858787fde823163724232de64ccbf2367680f64",
+  "integrated_ff_commit": "f31dfc362ab43f21878cf7c04def72dcb8812a29",
   "approval": {
     "gate1": "APPROVED (2026-12-16: 'aprovado a proxim a task.')",
-    "gate2": "PENDING"
+    "gate2": "APPROVED (2026-12-17: 'integre a main e faça github para web')"
   },
   "openapi": {
     "version": "1.1.0",

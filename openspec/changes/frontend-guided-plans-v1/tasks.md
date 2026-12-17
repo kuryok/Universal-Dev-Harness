@@ -25,12 +25,12 @@ Lotes estimados de 30–60 minutos, sem ampliar arquivos ou escopo. Cada lote re
 - [x] Commit candidato isolado aos arquivos permitidos (`d858787` após `15b72f8`) + `frontend` completo (`13` arquivos / `93/93`, build `305ms`), `structure` `22/22` (`11.648s`), `conformance` `READY` nas duas entradas (`pi`, `opencode`), `pocs` `4/4` `PASS` (`64.985s`), suíte complementar `591/591` `0` skips (`721.491s`, ordem `README.md`) e `50/50` ATs selados `v1/v2/v5/v6` (`714` auditorias, `0` infra, `temporary_removed: true`, executados em clone descartável em `/tmp` por `README.md`). Ver [resumo](verification-summary.json).
 - [x] Revisão independente R2/F-02 em sessão/subagente limpo `PASS` após os gates (Rodada 1 `FAIL` `0/1/0` em `b0e246af-a932-4c0c-80e4-954d28cdd18b` corrigida em `d858787`; Rodada 2 `PASS` `0/0/1` em `71ff9563-3e76-4bee-8c42-09128204c3cf`, dívida `minor` preservada no resumo).
 - [x] Registrar `verification-summary.json` (`<= 32 KiB`) e sincronizar `STATE.md`, `MEMORY.md`, `README.md`, `openspec/project.md` e `docs/frontend/FRONTEND-INTEGRATION-MATRIX.md`.
-- [ ] Portão 2: aprovação humana explícita de integração/publicação.
-- [ ] Integrar em `main` após Portão 2 e comprovar estado do Git.
+- [x] Portão 2: aprovação humana explícita de integração/publicação (aprovado em 17/12/2026: “integre a main e faça github para web”).
+- [x] Integrar em `main` após Portão 2 e comprovar estado do Git (`f31dfc3` via fast-forward e `git push origin main`).
 
 ## Retomada
 
-Branch `feat/frontend-guided-plans-v1`; candidato verificado `d858787fde823163724232de64ccbf2367680f64` pronto (`READY_FOR_GATE_2`), aguardando aprovação humana do **Portão 2** antes de integrar em `main` ou publicar.
+`frontend-guided-plans-v1` (candidato `d858787`, fechamento `f31dfc3`) integrado em `main` e publicado em `origin/main`; encerrar ou iniciar próximo change com proposta OpenSpec e Portão 1 humano.
 
 ## Verificação da preparação documental e fechamento
 
