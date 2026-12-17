@@ -1651,6 +1651,7 @@ class GuidedWebServer:
         openspec_node_dir: str | Path | None = None,
         discovery_config=None,
         git_dir: str | Path | None = None,
+        managed_local_git: bool = False,
         plan_gateway_config_factory: Callable | None = None,
         integrated_at_version: str | None = None,
         integrated_at_manifest_sha256: str | None = None,
@@ -1735,10 +1736,15 @@ class GuidedWebServer:
         else:
             self.workspace_dir = None
 
+        if type(managed_local_git) is not bool:
+            raise CoreError('managed_local_git deve ser booleano estrito.')
         self.workspace_operation_lock = threading.Lock()
         self.git_dir = None if git_dir is None else _validate_absolute_real_dir(git_dir, 'git_dir')
+        if managed_local_git and (self.workspace_dir is None or self.git_dir is None):
+            raise CoreError('managed_local_git exige workspace_dir e git_dir configurados e válidos.')
         if self.git_dir is not None:
             self.validate_plan_paths()
+        self.managed_local_git = managed_local_git
         validate_plan_seal(integrated_at_version, integrated_at_manifest_sha256)
         if plan_gateway_config_factory is not None and not callable(plan_gateway_config_factory):
             raise CoreError('A fábrica de Gateway do plano deve ser chamável.')

@@ -1,18 +1,16 @@
 # Estado do projeto
 
-14/12/2026. **Descoberta guiada implementada como candidata; fechamento global bloqueado.**
+16/12/2026. **Descoberta guiada (`feat/frontend-guided-discovery-v1`) reconciliada com `main` (`eac1ee7`); revalidação em curso.**
 
 Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). Requisitos no [change aprovado](openspec/changes/frontend-guided-discovery-v1/proposal.md).
 
 ## Confirmado
 
-- Changes 1–11 e alinhamento de engenharia integrados em main `26af493`. Evidências históricas: [engenharia](openspec/changes/frontend-engineering-environment/verification-summary.json); não são gates desta sessão.
-- Branch atual `feat/frontend-guided-discovery-v1`, base main `26af493`; Portão 1 aprovado explicitamente em 14/12/2026. Candidato `c9a9c04`: ideia, descoberta, respostas/confirmações separadas, rascunho, aprovação de snapshot e encaminhamento SPEC_READY. T1 de consulta preservada. Sem novas dependências ou mudanças em Core/OpenAPI/runtime/aceites.
-- Frontend atual: lint/formato/tipos/build PASS, 60/60 testes; estrutura/CLI 21/21 em cópia tmpfs limpa. Firefox contra Core real + Pi/Gateway local + OpenSpec 2.1.1: ciclo completo, lacuna bloqueada até confirmação, reabertura/retomada, conflito preservando texto e job com falha. Screenshots 360/1280 inspecionadas; sem overflow, erro JS ou token em storage/fragmento no ciclo completo.
-- Firefox revelou Origin:null no POST com no-referrer; cliente corrigido para same-origin com regressão, mantendo B1.7 intacto. Lista lateral agora reconsulta estado e indica seleção; foco segue para detalhe.
-- Full: primeira rodada 552/0 skips com 4 problemas; repetição sem navegador/fixture 551/552, 0 skips, mesma falha inspecting.wait(10) do provisionamento. Quatro casos iniciais passaram isoladamente; não aceitam a full. Causa não comprovada. Conformance READY Pi/OpenCode; POCs3/4 (POC-01 conformance_ok:false); selados50/50,714chamadas,0infra. R2 RELEASE_BLOCKED, sem achados de código abertos.
-- AGENTS raiz/frontend indexam os quatro mapas de docs/frontend por demanda. Nenhuma leitura integral adicional por sessão. Kit/starter externos históricos; não acessar credenciais.
+- **Base `main` (`eac1ee7`):** Changes 1–11, alinhamento de engenharia e **T1–T4 de `managed-local-git`** (`d8f3e66`, `PlanBranch`, `promote_plan`, `abandon_plan`, `plan_git_status`, `--managed-local-git`, rotas `/api/plans/{change_id}/git*`, OpenAPI `1.1.0` com `88` rotas / `95` operações) integrados em `main` após Portão 2 e R2/F-02 `PASS` ([resumo T4](openspec/changes/managed-local-git/verification-summary.json)).
+- **Branch `feat/frontend-guided-discovery-v1`:** Portão 1 aprovado em 14/12/2026; candidato `c9a9c04` entrega ideia, descoberta, respostas/confirmações separadas, rascunho, aprovação de snapshot e encaminhamento `SPEC_READY`, preservando T1 de consulta, sem novas dependências ou alterações em Core/OpenAPI/runtime/aceites.
+- **Rodada anterior (`c9a9c04`, pré-merge):** frontend `60/60` + lint/formato/tipos/build PASS, estrutura `21/21` em cópia tmpfs limpa, Firefox contra Core real PASS; full (`551/552`) e `POC-01` (`conformance_ok:false`) reprovaram e R2 deu `RELEASE_BLOCKED` sem achados de código abertos ([resumo](openspec/changes/frontend-guided-discovery-v1/verification-summary.json)).
 
-## Próximo passo
+## Pendente
 
-Investigar o bloqueio de provisionamento em recorte autorizado e obter full verde; revisão independente concluída sem PASS global. [Resumo atual](openspec/changes/frontend-guided-discovery-v1/verification-summary.json) registra falhas, correções e limpeza; logs preservados fora do Git. Clones/storages/fixture encerrados e removidos, sem contêiner residual. Portão 2 humano ainda obrigatório antes de integrar/publicar. Não é MVP completo; planejamento/execução/entrega na nova UI, UX-04 e FE-23–FE-27 seguem fora deste recorte.
+- Revalidar frontend (`lint`, `format:check`, `typecheck`, `test`, `build`), gates completos do Core (`structure`, `test`, `conformance`, `pocs`, `50` ATs selados) e revisão independente R2/F-02 após o merge com `main` (`eac1ee7`), preparando o Portão 2.
+- Botões das rotas `/api/plans/{change_id}/git*`, planejamento/execução/entrega na nova UI, `UX-04` e `FE-23–FE-27` ficam para o próximo change OpenSpec após integração.

@@ -9,7 +9,7 @@ from ..execution.handoff import HandoffError
 from ..knowledge.reference_context import ReferenceContextError
 from ..planning.plan_orchestrator import PlanOrchestrationError, PlanOrchestrator
 from ..planning.ticket_plan import TicketPlanError
-from .jobs import JobCancelledError, _validate_request_id
+from .jobs import JobCancelledError, _validate_request_id, handoff_error_details
 from .routes_core import ServerContextUnconfiguredError
 from .routes_discovery import _require_flow, validate_body_text
 from .routes_knowledge import _parse_doc_query, _require_docs_root
@@ -25,6 +25,9 @@ PLANNING_ROUTE_SPECS = (
     ('/api/plans/{change_id}/tickets/{ticket_id}/runs', ('POST',)),
     ('/api/plans/{change_id}/run-next', ('POST',)),
     ('/api/plans/{change_id}/integration-run', ('GET',)),
+    ('/api/plans/{change_id}/git', ('GET',)),
+    ('/api/plans/{change_id}/git/promote', ('POST',)),
+    ('/api/plans/{change_id}/git/abandon', ('POST',)),
     ('/api/runs/{run_id}/contract', ('GET', 'POST')),
     ('/api/runs/{run_id}/handoff-context', ('GET',)),
     ('/api/runs/{run_id}/attempts', ('GET',)),
@@ -37,6 +40,7 @@ _IDENTIFIER = r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}'
 _PLAN = re.compile(
     rf'/api/plans/({_IDENTIFIER})(?:/(head|snapshot|materialize|reconcile|run-next|integration-run))?'
 )
+_PLAN_GIT = re.compile(rf'/api/plans/({_IDENTIFIER})/git(?:/(promote|abandon))?')
 _TICKET_RUNS = re.compile(rf'/api/plans/({_IDENTIFIER})/tickets/({_IDENTIFIER})/runs')
 _RUN = re.compile(r'/api/runs/([0-9a-f-]{36})/(contract|handoff-context|attempts|review-context|reviews|accept)')
 _MAX_REVISION = (1 << 63) - 1
@@ -64,6 +68,11 @@ class PlanningHttpError(CoreError):
 
 def add_planning_flags(parser):
     parser.add_argument('--git-dir', help='diretório Git externo do workspace')
+    parser.add_argument(
+        '--managed-local-git',
+        action='store_true',
+        help='ativar isolamento em branch local gerenciada pelo Core (opt-in)',
+    )
     parser.add_argument('--plan-gateway-backend', choices=('stub',), help='Gateway de execução offline do plano')
     parser.add_argument('--integrated-at-version', help='versão selada dos testes de integração F-05')
     parser.add_argument('--integrated-at-manifest-sha256', help='SHA-256 do manifesto dos testes F-05')
@@ -72,6 +81,7 @@ def add_planning_flags(parser):
 def planning_cli_options(args, normalize_dir):
     return {
         'git_dir': normalize_dir(args.git_dir) if args.git_dir is not None else None,
+        'managed_local_git': bool(args.managed_local_git),
         'plan_gateway_config_factory': _stub_gateway if args.plan_gateway_backend == 'stub' else None,
         'integrated_at_version': args.integrated_at_version,
         'integrated_at_manifest_sha256': args.integrated_at_manifest_sha256,
@@ -148,7 +158,7 @@ def _plan_not_found():
 
 
 def is_planning_path(route):
-    return route == '/api/plans' or any(pattern.fullmatch(route) for pattern in (_PLAN, _TICKET_RUNS, _RUN))
+    return route == '/api/plans' or any(pattern.fullmatch(route) for pattern in (_PLAN, _PLAN_GIT, _TICKET_RUNS, _RUN))
 
 
 def _method(handler, methods):
@@ -369,6 +379,7 @@ def _submit_plan_job(app, change_id, body):
                 core_service=app.core_service, trust_store=app.trust_store,
                 workspace=app.workspace_dir, git_dir=app.git_dir, runtime_manager=app.runtime_manager,
                 executor=app.executor, smoke_runner=app.smoke_runner, env_probes=app.doctor_env_probes,
+                managed_local_git=app.managed_local_git,
             )
             generation = (change_id, ref['spec_version'], ref['spec_sha256'], revision, digest)
             if cancel_event.is_set():
@@ -393,6 +404,98 @@ def _submit_plan_job(app, change_id, body):
     )
 
 
+def _run_plan_git_operation(app, operation):
+    if not app.managed_local_git:
+        raise ServerContextUnconfiguredError(
+            'O modo Git local gerenciado não está habilitado no servidor (--managed-local-git).',
+            reason_code='MANAGED_LOCAL_GIT_DISABLED',
+        )
+    if app.workspace_dir is None:
+        raise ServerContextUnconfiguredError(
+            'Workspace do projeto não configurado no servidor (--workspace).',
+            reason_code='WORKSPACE_UNCONFIGURED',
+        )
+    if app.git_dir is None:
+        raise ServerContextUnconfiguredError(
+            'Diretório Git externo não configurado no servidor (--git-dir).',
+            reason_code='GIT_DIR_UNCONFIGURED',
+        )
+    if not app.workspace_operation_lock.acquire(blocking=False):
+        raise PlanningHttpError(409, 'WORKSPACE_BUSY', 'O workspace ou o diretório Git está ocupado por outra operação.')
+    try:
+        try:
+            app.validate_plan_paths()
+        except (CoreError, OSError):
+            raise PlanningHttpError(
+                409,
+                'HANDOFF_INTEGRITY_VIOLATION',
+                'O workspace ou o diretório Git perdeu a integridade.',
+            ) from None
+        orchestrator = PlanOrchestrator(
+            core_service=app.core_service,
+            trust_store=app.trust_store,
+            workspace=app.workspace_dir,
+            git_dir=app.git_dir,
+            runtime_manager=app.runtime_manager,
+            executor=app.executor,
+            smoke_runner=app.smoke_runner,
+            env_probes=app.doctor_env_probes,
+            managed_local_git=True,
+        )
+        try:
+            return operation(orchestrator)
+        except HandoffError as error:
+            code, message = handoff_error_details(error)
+            raise PlanningHttpError(409, code, message) from None
+        except OSError:
+            raise PlanningHttpError(
+                409,
+                'HANDOFF_INTEGRITY_VIOLATION',
+                'A operação Git local gerenciada falhou na verificação de integridade.',
+            ) from None
+    finally:
+        app.workspace_operation_lock.release()
+
+
+def _plan_git_read(handler, change_id, query):
+    params = handler._parse_query(query, frozenset(_GENERATION))
+    _validate_query_text(handler, params)
+    if set(params) != set(_GENERATION):
+        handler._invalid_query('Informe spec_version, spec_sha256, approval_revision e plan_sha256.')
+    try:
+        ref = _reference(change_id, params)
+        digest = _plan_digest(params)
+    except TicketPlanError:
+        handler._invalid_query('A identidade de plano da consulta é inválida.')
+    revision = _query_revision(handler, params, 'approval_revision')
+    status = _run_plan_git_operation(
+        handler.app,
+        lambda orchestrator: orchestrator.plan_git_status(ref, approval_revision=revision, plan_sha256=digest),
+    )
+    return {'git_status': status.to_dict()}
+
+
+def _plan_git_write(handler, change_id, action):
+    body = _body(handler, _GENERATION)
+    if body is None:
+        return
+    ref = _reference(change_id, body)
+    revision = _revision(body['approval_revision'])
+    digest = _plan_digest(body)
+    if action == 'promote':
+        result = _run_plan_git_operation(
+            handler.app,
+            lambda orchestrator: orchestrator.promote_plan(ref, approval_revision=revision, plan_sha256=digest),
+        )
+        _send(handler, 200, {'promotion': result.to_dict()})
+    else:
+        result = _run_plan_git_operation(
+            handler.app,
+            lambda orchestrator: orchestrator.abandon_plan(ref, approval_revision=revision, plan_sha256=digest),
+        )
+        _send(handler, 200, {'abandonment': result.to_dict()})
+
+
 def route_planning_api(handler, route, query):
     app = handler.app
     if route == '/api/plans':
@@ -410,6 +513,18 @@ def route_planning_api(handler, route, query):
         body = _body(handler, ('session_id', 'tasks', 'task_details'), ('expected',))
         if body is not None:
             _send(handler, 200, _approve_input(app, body))
+        return True
+    match = _PLAN_GIT.fullmatch(route)
+    if match:
+        change_id, action = match.groups()
+        methods = ('GET',) if action is None else ('POST',)
+        if _method(handler, methods):
+            validate_planning_text(app, change_id)
+            if action is None:
+                _send(handler, 200, _plan_git_read(handler, change_id, query))
+            else:
+                handler._parse_query(query, frozenset())
+                _plan_git_write(handler, change_id, action)
         return True
     match = _PLAN.fullmatch(route)
     if match:

@@ -8,6 +8,12 @@ Changes 1–11 integrados em main. O [Change 11](openspec/changes/frontend-guide
 
 O [baseline normativo](docs/architecture/Universal-Dev-Harness-v2_5-BASELINE-NORMATIVO-CONSOLIDADO-FINAL.md) preserva invariantes; [OpenSpec](openspec/project.md) define os incrementos; [AGENTS](AGENTS.md) orienta o trabalho; [REPO-STRUCTURE](docs/architecture/REPO-STRUCTURE.md) define a organização. A [nota v2.5.1](docs/architecture/UDH-v2.5-ARQUITETURA-CONSOLIDADA-v2.5.1.md) é derivada.
 
+### Git local gerenciado (T1–T4)
+
+A [T1 de Git local gerenciado](openspec/changes/managed-local-git/proposal.md) (`4f38deb`, verificada em Debian 13 com gates completos e R2/F-02 `PASS`, integrada em `main` via fast-forward local em 15/12/2026) acrescenta `managed_local_git=True` ao construtor Python de `PlanOrchestrator`. A opção padrão é `False`. Para experimentar, use um workspace dedicado descartável com Git externo inicializado pelo Core e um plano novo já aprovado. Nunca aponte a execução para uma pasta de uso pessoal. O mecanismo de recuperação pode remover arquivos não rastreados, inclusive ignorados, dentro do workspace. A cópia de trabalho acompanha as tentativas mesmo com a referência original preservada.
+
+Na branch `main`, a [T2 (`promote_plan`)](openspec/changes/managed-local-git/t2-plan-promotion.md) (`f66d0f0`, verificada com `573/573` complementares `0` skips, `50/50` ATs selados e R2/F-02 `PASS`, integrada em `main` em 16/12/2026) acrescenta a promoção explícita pós-`DELIVERED` da branch do plano verificado para a referência de origem (`refs/udh/promoted/...`) e libera a abertura do próximo plano no mesmo workspace. Também na branch `main`, a [T3 (`abandon_plan` e `plan_git_status`)](openspec/changes/managed-local-git/t3-plan-abandonment.md) (`b7f17b0`, verificada com `583/583` complementares `0` skips, `50/50` ATs selados e R2/F-02 `PASS` `0/0/0`, integrada em `main` em 16/12/2026) acrescenta o abandono explícito de plano vigente não promovido com registro privado em `refs/udh/abandoned/...` e a leitura determinística somente leitura de estado/diff local. Igualmente integrada em `main` em 16/12/2026 após aprovação do Portão 2, a [T4](openspec/changes/managed-local-git/t4-http-openapi-exposure.md) (`d8f3e66`, verificada com `22/22` estrutura, `64/64` focados, conformances `READY`, POCs `4/4`, `591/591` complementares `0` skips, `50/50` ATs selados `0` infra e R2/F-02 `PASS` `0/0/0`) adiciona opt-in `--managed-local-git` (`False` padrão), propagação em `PLAN_RUN_NEXT`, rotas `/api/plans/{change_id}/git{,/promote,/abandon}` e OpenAPI `1.1.0` (`88` rotas / `95` operações). Para repetir a verificação focada, veja as [tarefas](openspec/changes/managed-local-git/tasks.md).
+
 ## Executar
 
 Core Python 3 stdlib, sem instalação de pacotes Python:
@@ -31,7 +37,7 @@ Context7 com API key pessoal foi autorizado pelo usuário; busca e consulta docu
 
 O [Engineering Kit v0.3.1](docs/frontend/UDH-Engineering-Kit-v0.3.1.zip), extraído em `UDH/engineering-kit/`, e o starter externo são referências históricas; seus AGENTS não governam automaticamente o repositório. As orientações ativas são AGENTS e OpenSpec. AI Elements é referência de composição, sem autorização adicional de SDK ou dependências.
 
-[Arquitetura de frontend](docs/frontend/FRONTEND-ARCHITECTURE.md), [matriz de integração](docs/frontend/FRONTEND-INTEGRATION-MATRIX.md), [contrato comentado](docs/frontend/FRONTEND-API-CONTRACT.md) e [mapa do backend](docs/frontend/BACKEND-CAPABILITY-MAP.md) preservam análises e propostas com enquadramento atual. O contrato de transporte vigente é [OpenAPI 1.0.0](contracts/udh-api.openapi.json), com 85 rotas/92 operações.
+[Arquitetura de frontend](docs/frontend/FRONTEND-ARCHITECTURE.md), [matriz de integração](docs/frontend/FRONTEND-INTEGRATION-MATRIX.md), [contrato comentado](docs/frontend/FRONTEND-API-CONTRACT.md) e [mapa do backend](docs/frontend/BACKEND-CAPABILITY-MAP.md) preservam análises e propostas com enquadramento atual. O contrato vigente em `main` é [OpenAPI 1.1.0](contracts/udh-api.openapi.json) (`88` rotas / `95` operações).
 
 ## Verificar
 

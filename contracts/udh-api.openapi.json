@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Universal Dev Harness Core HTTP API",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (Change 10). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
   },
   "servers": [
@@ -2510,6 +2510,162 @@
           "403": { "$ref": "#/components/responses/Forbidden" },
           "405": { "$ref": "#/components/responses/MethodNotAllowed" },
           "409": { "$ref": "#/components/responses/Conflict" },
+          "421": { "$ref": "#/components/responses/Misdirected" }
+        }
+      }
+    },
+    "/api/plans/{change_id}/git": {
+      "parameters": [
+        {
+          "name": "change_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getPlanGitStatus",
+        "summary": "Consulta somente leitura do estado e resumo de diff local do plano no Git externo.",
+        "parameters": [
+          {
+            "name": "spec_version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+            }
+          },
+          {
+            "name": "spec_sha256",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "name": "approval_revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9223372036854775807
+            }
+          },
+          {
+            "name": "plan_sha256",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estado e resumo de diff local do plano retornados com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PlanGitStatusResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "421": { "$ref": "#/components/responses/Misdirected" }
+        }
+      }
+    },
+    "/api/plans/{change_id}/git/promote": {
+      "parameters": [
+        {
+          "name": "change_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "promotePlanGitBranch",
+        "summary": "Promove explicitamente a branch local do plano DELIVERED para a referência de origem.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PlanGitActionRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Promoção executada ou confirmada de forma idempotente.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PlanGitPromotionResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" }
+        }
+      }
+    },
+    "/api/plans/{change_id}/git/abandon": {
+      "parameters": [
+        {
+          "name": "change_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "abandonPlanGitBranch",
+        "summary": "Abandona explicitamente a branch local do plano vigente não promovido preservando a ponta.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PlanGitActionRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Abandono executado ou confirmado de forma idempotente.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PlanGitAbandonmentResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
           "421": { "$ref": "#/components/responses/Misdirected" }
         }
       }
@@ -10801,6 +10957,398 @@
           "operation",
           "decision"
         ],
+        "additionalProperties": false
+      },
+      "PlanGitActionRequest": {
+        "type": "object",
+        "required": [
+          "spec_version",
+          "spec_sha256",
+          "approval_revision",
+          "plan_sha256"
+        ],
+        "properties": {
+          "spec_version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "approval_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "plan_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PlanGitChangedFile": {
+        "type": "object",
+        "required": [
+          "path",
+          "status",
+          "additions",
+          "deletions"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": ["A", "M", "D", "T"]
+          },
+          "additions": {
+            "type": ["integer", "null"],
+            "minimum": 0
+          },
+          "deletions": {
+            "type": ["integer", "null"],
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "PlanGitStatus": {
+        "type": "object",
+        "required": [
+          "state",
+          "change_id",
+          "spec_version",
+          "spec_sha256",
+          "approval_revision",
+          "plan_sha256",
+          "plan_id",
+          "runs_id",
+          "origin_ref",
+          "plan_ref",
+          "record_ref",
+          "base_commit_sha",
+          "tip_commit_sha",
+          "head_ref",
+          "head_commit_sha",
+          "worktree_clean",
+          "commits",
+          "commits_truncated",
+          "changed_files",
+          "files_truncated",
+          "files_changed",
+          "total_additions",
+          "total_deletions"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["NOT_STARTED", "ACTIVE", "PROMOTED", "ABANDONED", "OTHER_PLAN_ACTIVE"]
+          },
+          "change_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "approval_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "plan_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "plan_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "runs_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "origin_ref": {
+            "type": ["string", "null"]
+          },
+          "plan_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "record_ref": {
+            "type": ["string", "null"]
+          },
+          "base_commit_sha": {
+            "type": ["string", "null"],
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "tip_commit_sha": {
+            "type": ["string", "null"],
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "head_ref": {
+            "type": ["string", "null"]
+          },
+          "head_commit_sha": {
+            "type": ["string", "null"],
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "worktree_clean": {
+            "type": ["boolean", "null"]
+          },
+          "commits": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            }
+          },
+          "commits_truncated": {
+            "type": "boolean"
+          },
+          "changed_files": {
+            "type": "array",
+            "maxItems": 500,
+            "items": { "$ref": "#/components/schemas/PlanGitChangedFile" }
+          },
+          "files_truncated": {
+            "type": "boolean"
+          },
+          "files_changed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total_additions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total_deletions": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "PlanGitStatusResponse": {
+        "type": "object",
+        "required": ["git_status"],
+        "properties": {
+          "git_status": { "$ref": "#/components/schemas/PlanGitStatus" }
+        },
+        "additionalProperties": false
+      },
+      "PlanGitPromotion": {
+        "type": "object",
+        "required": [
+          "status",
+          "reason_code",
+          "already_promoted",
+          "change_id",
+          "spec_version",
+          "spec_sha256",
+          "approval_revision",
+          "plan_sha256",
+          "origin_ref",
+          "plan_ref",
+          "promoted_ref",
+          "base_commit_sha",
+          "promoted_commit_sha",
+          "integration_run_id",
+          "integration_run_revision",
+          "artifact_digest",
+          "f05_evidence_id",
+          "smoke_evidence_id",
+          "delivery"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["PROMOTED", "ALREADY_PROMOTED"]
+          },
+          "reason_code": {
+            "type": "string",
+            "enum": ["PLAN_BRANCH_PROMOTED", "PLAN_BRANCH_ALREADY_PROMOTED"]
+          },
+          "already_promoted": {
+            "type": "boolean"
+          },
+          "change_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "approval_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "plan_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "origin_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "plan_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "promoted_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "base_commit_sha": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "promoted_commit_sha": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "integration_run_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "integration_run_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "artifact_digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "f05_evidence_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "smoke_evidence_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "delivery": { "$ref": "#/components/schemas/DeliverySummary" }
+        },
+        "additionalProperties": false
+      },
+      "PlanGitPromotionResponse": {
+        "type": "object",
+        "required": ["promotion"],
+        "properties": {
+          "promotion": { "$ref": "#/components/schemas/PlanGitPromotion" }
+        },
+        "additionalProperties": false
+      },
+      "PlanGitAbandonment": {
+        "type": "object",
+        "required": [
+          "status",
+          "reason_code",
+          "already_abandoned",
+          "change_id",
+          "spec_version",
+          "spec_sha256",
+          "approval_revision",
+          "plan_sha256",
+          "origin_ref",
+          "plan_ref",
+          "abandoned_ref",
+          "base_commit_sha",
+          "abandoned_commit_sha",
+          "ticket_states",
+          "integration_state"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["ABANDONED", "ALREADY_ABANDONED"]
+          },
+          "reason_code": {
+            "type": "string",
+            "enum": ["PLAN_BRANCH_ABANDONED", "PLAN_BRANCH_ALREADY_ABANDONED"]
+          },
+          "already_abandoned": {
+            "type": "boolean"
+          },
+          "change_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "spec_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "approval_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "plan_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "origin_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "plan_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "abandoned_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "base_commit_sha": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "abandoned_commit_sha": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "ticket_states": {
+            "type": "object",
+            "additionalProperties": { "$ref": "#/components/schemas/RunState" }
+          },
+          "integration_state": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/RunState" },
+              { "type": "null" }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PlanGitAbandonmentResponse": {
+        "type": "object",
+        "required": ["abandonment"],
+        "properties": {
+          "abandonment": { "$ref": "#/components/schemas/PlanGitAbandonment" }
+        },
         "additionalProperties": false
       }
     }

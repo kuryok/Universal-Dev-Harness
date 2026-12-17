@@ -9,6 +9,8 @@ from pathlib import Path
 import shutil
 import socket
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -20,7 +22,9 @@ from udh.core.domain import CoreError
 from udh.execution.execution_loop import ExecutionBudget
 from udh.execution.executor import TrustedExecutor
 from udh.execution.gateway import DEFAULT_STUB_MODEL, GatewayConfig
-from udh.execution.handoff import _run_git_core, commit_handoff_snapshot, init_core_worktree, verify_worktree_clean
+from udh.execution.handoff import (
+    HandoffError, _run_git_core, commit_handoff_snapshot, init_core_worktree, verify_worktree_clean,
+)
 from udh.planning.plan_orchestrator import PlanOrchestrationError, PlanOrchestrator
 from udh.core.policy import policy_v2_sha256
 from udh.execution.runtime import ArtifactImageManifest, ContainerResult, RuntimeIsolationError, RuntimeManager
@@ -720,6 +724,995 @@ class PlanOrchestratorUnitTests(unittest.TestCase):
             at_evidence_id=at_evidence_id, review_evidence_id=rev['evidence_id'],
             trust_store=self.trust,
         )
+
+    def _managed_step(self, *, second=False, fail=False, managed=True, retry=False, **options):
+        writes = []
+
+        def runner(adapter):
+            def run(**kwargs):
+                writes.append(adapter)
+                (self.ws / 'app.py').write_text(f'# {adapter} {len(writes)}\n')
+                return AgentExecutionResult(
+                    adapter, '1.0', 'developer_python_stdlib', True, 'AGENT_RUN_OK', 'ok', 'stop', 1, True,
+                    ContainerResult('c', 'developer', 'img', 0, '', '', None, 0.01, {}, True), {},
+                )
+            return run
+        tests = ['test_u_t2.TestU2.test_t2' if second else 'test_u_t1.TestU1.test_t1']
+        def runtime(kwargs):
+            if fail or (retry and len(writes) == 1):
+                return self._failing_runtime(tests)(kwargs)
+            return self._passing_runtime(tests)(kwargs)
+
+        return PlanOrchestrator(
+            core_service=self.core, trust_store=self.trust, git_dir=self.git_dir, workspace=self.ws,
+            runtime_manager=_ArtifactStubRuntimeManager(runtime), managed_local_git=managed,
+            env_probes=_ready_probes(), adapter_runners={name: runner(name) for name in ('pi', 'opencode')},
+        ).run_next(self.ref, approval_revision=1, plan_sha256=self.plan_sha, **options)
+
+    def _git(self, *args):
+        return _run_git_core(self.git_dir, self.ws, args).stdout.strip()
+
+    def test_managed_plan_two_tickets_restart_and_rollback(self):
+        self._git('branch', '-m', 'release/local')
+        base = self._git('rev-parse', 'HEAD')
+        first = self._managed_step()
+        self.assertEqual(first.status, 'AWAITING_INDEPENDENT_REVIEW')
+        branch = self._git('symbolic-ref', 'HEAD')
+        self.assertRegex(branch, r'^refs/heads/udh/plan/[a-f0-9]{64}$')
+        self.assertEqual(self._git('rev-parse', 'HEAD'), first.commit_sha)
+        self.assertEqual(self._managed_step().commit_sha, first.commit_sha)
+        with self.assertRaisesRegex(CoreError, 'reservado'):
+            self._managed_step(managed=False)
+        self._external_accept(self.run1.run_id, first.at_evidence_id, 'plan-t1')
+        blocked = self._managed_step(second=True, fail=True, budget=ExecutionBudget(max_attempts=1))
+        self.assertEqual(blocked.reason_code, 'EXECUTION_BUDGET_EXHAUSTED')
+        self.assertTrue(blocked.attempts[-1]['evidence_sha256'])
+        self.assertEqual(verify_worktree_clean(self.git_dir, self.ws)['head_commit_sha'], first.commit_sha)
+        self.assertEqual(self._git('rev-parse', 'release/local'), base)
+        self.core.unblock_v4(self.run2.run_id, blocked.run_revision, 'retry-plan-t2', 'Corrigir teste')
+        second = self._managed_step(second=True)
+        self.assertEqual(second.status, 'AWAITING_INDEPENDENT_REVIEW')
+        self.assertEqual(self._git('symbolic-ref', 'HEAD'), branch)
+        self.assertEqual(self._git('rev-parse', 'HEAD^'), first.commit_sha)
+        self.assertEqual(self._git('rev-parse', 'release/local'), base)
+        self.assertEqual(self._git('rev-list', '--count', 'HEAD'), '3')
+        for run, result in ((self.run1, first), (self.run2, second)):
+            done = self.core.show(run.run_id)
+            at = next(e for e in done.evidence_refs if e.evidence_id == result.at_evidence_id)
+            self.assertEqual(result.commit_sha, at.commit_sha)
+            self.assertEqual(done.checkpoints[-1].head_commit_sha, at.commit_sha)
+
+    def test_managed_plan_recovers_persisted_pass_without_new_commit(self):
+        base = self._git('rev-parse', 'HEAD')
+        with patch.object(TrustedExecutor, 'complete_verified_run', side_effect=InterruptedError):
+            with self.assertRaises(InterruptedError):
+                self._managed_step()
+        refs = self._git('show-ref', '--head')
+        with patch.object(PlanOrchestrator, '_run_adapter_once', side_effect=AssertionError):
+            recovered = self._managed_step()
+        self.assertEqual(recovered.status, 'AWAITING_INDEPENDENT_REVIEW')
+        self.assertEqual(self._git('show-ref', '--head'), refs)
+        self.assertEqual(self.core.show(self.run1.run_id).checkpoints[-1].base_commit_sha, base)
+
+    def test_managed_recovery_after_retry_keeps_original_step_base(self):
+        base = self._git('rev-parse', 'HEAD')
+        with patch.object(TrustedExecutor, 'complete_verified_run', side_effect=InterruptedError):
+            with self.assertRaises(InterruptedError):
+                self._managed_step(retry=True)
+        self.assertEqual(self._git('rev-parse', 'HEAD^^'), base)
+        self.assertEqual(self._managed_step().status, 'AWAITING_INDEPENDENT_REVIEW')
+        self.assertEqual(self.core.show(self.run1.run_id).checkpoints[-1].base_commit_sha, base)
+        self.assertEqual(self._managed_step().status, 'AWAITING_INDEPENDENT_REVIEW')
+
+    def test_managed_rejects_moved_origin_even_when_marker_also_moved(self):
+        origin = self._git('symbolic-ref', 'HEAD')
+        first = self._managed_step()
+        self._external_accept(self.run1.run_id, first.at_evidence_id, 'moved-t1')
+        marker = self._git('for-each-ref', '--format=%(refname)', 'refs/udh/plan/')
+        base = self._git('rev-parse', origin)
+        self._git('update-ref', origin, first.commit_sha)
+        self._git('update-ref', '-d', marker)
+        self._git('update-ref', marker.replace('/' + base + '/', '/' + first.commit_sha + '/'), first.commit_sha)
+        refs = self._git('show-ref', '--head')
+        with self.assertRaises(CoreError):
+            self._managed_step(second=True)
+        self.assertEqual(self._git('show-ref', '--head'), refs)
+        self.assertEqual(self.core.show(self.run2.run_id).state, 'PENDING')
+
+    def test_managed_plan_refuses_unrecorded_tip(self):
+        first = self._managed_step()
+        self._external_accept(self.run1.run_id, first.at_evidence_id, 'plan-diverge')
+        self._git('commit', '--allow-empty', '-m', 'outside')
+        refs = self._git('show-ref', '--head')
+        with self.assertRaisesRegex(CoreError, 'histórico persistido'):
+            self._managed_step(second=True)
+        self.assertEqual(self._git('show-ref', '--head'), refs)
+        self.assertEqual(self.core.show(self.run2.run_id).state, 'PENDING')
+
+    def test_managed_plan_cannot_adopt_started_plan(self):
+        self._managed_step(managed=False)
+        refs = self._git('show-ref', '--head')
+        with self.assertRaisesRegex(CoreError, 'Adoção recusada'):
+            self._managed_step()
+        self.assertEqual(self._git('show-ref', '--head'), refs)
+
+    def test_managed_plan_dirty_or_invalid_context_no_branch(self):
+        refs = self._git('show-ref', '--head')
+        (self.ws / 'extra').write_text('keep')
+        self.assertEqual(self._managed_step().status, 'PLAN_BLOCKED')
+        self.assertEqual(self._git('show-ref', '--head'), refs)
+        self.assertEqual((self.ws / 'extra').read_text(), 'keep')
+        (self.ws / 'extra').unlink()
+        result = self._managed_step(context_refs_by_ticket={'T1': {'messages': ['unsafe']}})
+        self.assertEqual(result.status, 'PLAN_BLOCKED')
+        self.assertEqual(self._git('show-ref', '--head'), refs)
+
+    def _setup_new_plan(self, *, change_id: str, spec_version: str = '1', spec_sha256: str = '1' * 64, expected=None):
+        spec = _two_ticket_spec(spec_version=spec_version, spec_sha256=spec_sha256)
+        spec['change_id'] = change_id
+        ref = _ref(spec)
+        self.core.approve_ticket_input(spec, expected=expected)
+        rev = 1 if expected is None else expected[1] + 1
+        plan = self.core.materialize_ticket_plan(ref, expected_revision=rev)
+        plan_sha = plan['plan_sha256']
+        self.core.reconcile_ticket_plan(ref, expected_revision=rev, plan_sha256=plan_sha)
+        r1 = self.core.create_managed_ticket_run(
+            ref, approval_revision=rev, plan_sha256=plan_sha,
+            ticket_id='T1', request_id=f'req-{change_id}-r{rev}-t1', mode='STANDARD',
+        )
+        r2 = self.core.create_managed_ticket_run(
+            ref, approval_revision=rev, plan_sha256=plan_sha,
+            ticket_id='T2', request_id=f'req-{change_id}-r{rev}-t2', mode='STANDARD',
+        )
+        for tid, run_obj, at_info, msha, test_name in (
+            ('T1', r1, self.at1, self.at1_msha, 'test_u_t1.TestU1.test_t1'),
+            ('T2', r2, self.at2, self.at2_msha, 'test_u_t2.TestU2.test_t2'),
+        ):
+            self.core.register_managed_ticket_contract(
+                run_obj.run_id, expected_revision=0, trust_store=self.trust,
+                contract={
+                    'approval_ref': f'app-{change_id}-r{rev}-{tid}',
+                    'at_version': at_info['at_version'],
+                    'at_manifest_sha256': msha,
+                    'coverage': [{'task_id': tid, 'criterion_id': spec['tasks'][tid][0], 'test_ids': [test_name]}],
+                    'context_ids': [], 'allowed_context_ids': [], 'unresolved_gaps': [],
+                },
+            )
+        return ref, rev, plan_sha, r1, r2
+
+    def _run_plan_through_delivery(
+        self, ref, approval_revision: int, plan_sha: str, run1, run2, *,
+        label: str, managed: bool = True, deliver: bool = True, noop: bool = False,
+    ):
+        phase = {'step': 't1'}
+        smoke = _RecordingSmokeRunner(core_service=self.core, trust_store=self.trust)
+
+        def make_runner(adapter):
+            def run(**kwargs):
+                if not noop:
+                    (self.ws / 'app.py').write_text(f'# {label} {adapter}\n', encoding='utf-8')
+                return AgentExecutionResult(
+                    adapter, '1.0', 'developer_python_stdlib', True, 'AGENT_RUN_OK', 'ok', 'stop', 1, True,
+                    ContainerResult('c', 'developer', 'img', 0, '', '', None, 0.01, {}, True), {},
+                )
+            return run
+
+        def runtime(kwargs):
+            if phase['step'] == 't1':
+                tests = ['test_u_t1.TestU1.test_t1']
+            elif phase['step'] == 't2':
+                tests = ['test_u_t2.TestU2.test_t2']
+            else:
+                tests = ['test_u_f05.TestF05.test_int']
+            return self._passing_runtime(tests)(kwargs)
+
+        def make_orch():
+            return PlanOrchestrator(
+                core_service=self.core, trust_store=self.trust, git_dir=self.git_dir, workspace=self.ws,
+                runtime_manager=_ArtifactStubRuntimeManager(runtime),
+                smoke_runner=smoke,  # type: ignore[arg-type]
+                managed_local_git=managed,
+                env_probes=_ready_probes(),
+                adapter_runners={'pi': make_runner('pi'), 'opencode': make_runner('opencode')},
+            )
+
+        r1 = make_orch().run_next(ref, approval_revision=approval_revision, plan_sha256=plan_sha)
+        self.assertEqual(r1.status, 'AWAITING_INDEPENDENT_REVIEW')
+        self._external_accept(run1.run_id, r1.at_evidence_id, f'{label}-t1')
+
+        phase['step'] = 't2'
+        r2 = make_orch().run_next(ref, approval_revision=approval_revision, plan_sha256=plan_sha)
+        self.assertEqual(r2.status, 'AWAITING_INDEPENDENT_REVIEW')
+        self._external_accept(run2.run_id, r2.at_evidence_id, f'{label}-t2')
+
+        phase['step'] = 'f05'
+        final = make_orch().run_next(
+            ref, approval_revision=approval_revision, plan_sha256=plan_sha,
+            integrated_at_version=self.at_int['at_version'],
+            integrated_at_manifest_sha256=self.at_int_msha,
+            smoke_checks=self.smoke_checks,
+            deliver=deliver,
+        )
+        return make_orch(), r1, r2, final
+
+    def test_managed_plan_explicit_promotion_idempotency_and_reopen_blocked(self):
+        self._git('branch', '-m', 'release/local')
+        base = self._git('rev-parse', 'HEAD')
+
+        # 1. Executar até READY_FOR_DELIVERY sem entrega: promote_plan recusa com ConflictError
+        orch, _r1, _r2, ready = self._run_plan_through_delivery(
+            self.ref, 1, self.plan_sha, self.run1, self.run2, label='p1', deliver=False,
+        )
+        self.assertEqual(ready.status, 'READY_FOR_DELIVERY')
+        self.assertEqual(self._git('rev-parse', 'release/local'), base)
+        refs_before = self._git('show-ref', '--head')
+        with self.assertRaises(ConflictError):
+            orch.promote_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        self.assertEqual(self._git('show-ref', '--head'), refs_before)
+
+        # 2. Entregar (deliver=True -> DELIVERED) ainda NÃO move a origem
+        delivered = orch.run_next(
+            self.ref, approval_revision=1, plan_sha256=self.plan_sha,
+            integrated_at_version=self.at_int['at_version'],
+            integrated_at_manifest_sha256=self.at_int_msha,
+            smoke_checks=self.smoke_checks,
+            deliver=True,
+        )
+        self.assertEqual(delivered.status, 'DELIVERED')
+        self.assertEqual(self._git('rev-parse', 'release/local'), base)
+
+        # Enquanto P1 não for promovido, abrir outro plano no workspace falha fechado
+        ref2, rev2, sha2, r2_1, _r2_2 = self._setup_new_plan(change_id='change-6-orch-blocked-p2', spec_sha256='2' * 64)
+        refs_before_p2 = self._git('show-ref', '--head')
+        with self.assertRaises(HandoffError):
+            orch.run_next(ref2, approval_revision=rev2, plan_sha256=sha2)
+        self.assertEqual(self._git('show-ref', '--head'), refs_before_p2)
+        self.assertEqual(self.core.show(r2_1.run_id).state, 'PENDING')
+
+        # 3. Promoção explícita pós-DELIVERED
+        promo = orch.promote_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        self.assertEqual(promo.status, 'PROMOTED')
+        self.assertEqual(promo.reason_code, 'PLAN_BRANCH_PROMOTED')
+        self.assertFalse(promo.already_promoted)
+        self.assertEqual(promo.origin_ref, 'refs/heads/release/local')
+        self.assertEqual(promo.base_commit_sha, base)
+        self.assertEqual(promo.promoted_commit_sha, delivered.commit_sha)
+        self.assertEqual(promo.artifact_digest, delivered.artifact_digest)
+        self.assertEqual(promo.f05_evidence_id, delivered.f05_evidence_id)
+        self.assertEqual(promo.smoke_evidence_id, delivered.smoke_evidence_id)
+        self.assertEqual(json.loads(json.dumps(promo.to_dict())), promo.to_dict())
+        with self.assertRaises(TypeError):
+            promo.delivery['delivery_stage'] = 'OTHER'  # type: ignore[index]
+
+        self.assertEqual(self._git('symbolic-ref', 'HEAD'), 'refs/heads/release/local')
+        self.assertEqual(self._git('rev-parse', 'release/local'), delivered.commit_sha)
+        self.assertEqual(self._git('rev-parse', promo.promoted_ref), delivered.commit_sha)
+        self.assertEqual(self._git('for-each-ref', 'refs/udh/plan/'), '')
+        self.assertEqual(self._git('for-each-ref', 'refs/heads/udh/plan/'), '')
+        clean = verify_worktree_clean(self.git_dir, self.ws)
+        self.assertEqual(clean['head_commit_sha'], delivered.commit_sha)
+
+        # 4. Replay idempotente retorna ALREADY_PROMOTED sem escrita Git; run_next para o plano promovido é bloqueado
+        refs_after = self._git('show-ref', '--head')
+        replay = orch.promote_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        self.assertEqual(replay.status, 'ALREADY_PROMOTED')
+        self.assertEqual(replay.reason_code, 'PLAN_BRANCH_ALREADY_PROMOTED')
+        self.assertTrue(replay.already_promoted)
+        self.assertEqual(replay.promoted_commit_sha, delivered.commit_sha)
+        self.assertEqual(self._git('show-ref', '--head'), refs_after)
+
+        with self.assertRaises(HandoffError):
+            orch.run_next(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        self.assertEqual(self._git('show-ref', '--head'), refs_after)
+
+    def test_managed_plan_next_plan_new_change_and_new_revision_and_unmanaged_resume(self):
+        self._git('branch', '-m', 'release/local')
+        base = self._git('rev-parse', 'HEAD')
+
+        orch1, _r1, _r2, d1 = self._run_plan_through_delivery(
+            self.ref, 1, self.plan_sha, self.run1, self.run2, label='p1', deliver=True,
+        )
+        p1 = orch1.promote_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        c1 = p1.promoted_commit_sha
+        self.assertNotEqual(c1, base)
+
+        # Novo change_id no mesmo workspace parte de c1, preserva c1 em falha/rollback e promove c1 -> c2
+        ref2, rev2, sha2, r2_1, r2_2 = self._setup_new_plan(change_id='change-6-orch-next', spec_sha256='2' * 64)
+        blocked_p2 = PlanOrchestrator(
+            core_service=self.core, trust_store=self.trust, git_dir=self.git_dir, workspace=self.ws,
+            runtime_manager=_ArtifactStubRuntimeManager(self._failing_runtime(['test_u_t1.TestU1.test_t1'])),
+            managed_local_git=True, env_probes=_ready_probes(),
+            adapter_runners={
+                name: (lambda **k: (
+                    (self.ws / 'app.py').write_text('# p2 fail\n', encoding='utf-8'),
+                    AgentExecutionResult(
+                        name, '1.0', 'developer_python_stdlib', True, 'AGENT_RUN_OK', 'ok', 'stop', 1, True,
+                        ContainerResult('c', 'developer', 'img', 0, '', '', None, 0.01, {}, True), {},
+                    ),
+                )[1])
+                for name in ('pi', 'opencode')
+            },
+        ).run_next(ref2, approval_revision=rev2, plan_sha256=sha2, budget=ExecutionBudget(max_attempts=1))
+        self.assertEqual(blocked_p2.status, 'PLAN_BLOCKED')
+        self.assertEqual(self._git('rev-parse', 'release/local'), c1)
+        self.assertEqual(verify_worktree_clean(self.git_dir, self.ws)['head_commit_sha'], c1)
+
+        self.core.unblock_v4(r2_1.run_id, blocked_p2.run_revision, 'unblock-p2-t1', 'Retomar P2')
+        orch2, _p2r1, _p2r2, _d2 = self._run_plan_through_delivery(
+            ref2, rev2, sha2, r2_1, r2_2, label='p2', deliver=True,
+        )
+        p2 = orch2.promote_plan(ref2, approval_revision=rev2, plan_sha256=sha2)
+        c2 = p2.promoted_commit_sha
+        self.assertEqual(p2.base_commit_sha, c1)
+        self.assertEqual(self._git('rev-parse', 'release/local'), c2)
+        self.assertEqual(self._git('rev-parse', p1.promoted_ref), c1)
+        self.assertEqual(self._git('rev-parse', p2.promoted_ref), c2)
+
+        # Replay de P1 após origin avançar para c2 falha fechado
+        with self.assertRaises(HandoffError):
+            orch1.promote_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+
+        # Nova revisão aprovada (approval_revision=2) do mesmo change_id (change-6-orch)
+        ref_r2, rev_r2, sha_r2, r3_1, r3_2 = self._setup_new_plan(
+            change_id='change-6-orch', spec_version='2', spec_sha256='3' * 64, expected=(self.ref, 1),
+        )
+        orch3, _p3r1, _p3r2, _d3 = self._run_plan_through_delivery(
+            ref_r2, rev_r2, sha_r2, r3_1, r3_2, label='p3', deliver=True,
+        )
+        p3 = orch3.promote_plan(ref_r2, approval_revision=rev_r2, plan_sha256=sha_r2)
+        c3 = p3.promoted_commit_sha
+        self.assertEqual(p3.base_commit_sha, c2)
+        self.assertEqual(self._git('rev-parse', 'release/local'), c3)
+
+        # Revisão 1 substituída recusa promoção com ConflictError
+        with self.assertRaises(ConflictError):
+            orch1.promote_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+
+        # Retorno ao modo não gerenciado (managed_local_git=False) funciona normalmente
+        ref_r3, rev_r3, sha_r3, r4_1, r4_2 = self._setup_new_plan(
+            change_id='change-6-orch', spec_version='3', spec_sha256='4' * 64, expected=(ref_r2, 2),
+        )
+        _orch4, _p4r1, _p4r2, d4 = self._run_plan_through_delivery(
+            ref_r3, rev_r3, sha_r3, r4_1, r4_2, label='p4-unmanaged', managed=False, deliver=True,
+        )
+        self.assertEqual(d4.status, 'DELIVERED')
+        self.assertEqual(self._git('symbolic-ref', 'HEAD'), 'refs/heads/release/local')
+
+    def test_managed_plan_promote_refuses_preconditions_and_tampering_fail_closed(self):
+        # 1. managed_local_git=False -> PlanOrchestrationError
+        orch_off = PlanOrchestrator(
+            core_service=self.core, trust_store=self.trust, git_dir=self.git_dir, workspace=self.ws,
+            runtime_manager=_ArtifactStubRuntimeManager(self._passing_runtime(['test_u_t1.TestU1.test_t1'])),
+            managed_local_git=False, env_probes=_ready_probes(),
+        )
+        with self.assertRaises(PlanOrchestrationError):
+            orch_off.promote_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+
+        # 2. Plano ainda não concluído (tickets PENDING) -> ConflictError
+        orch_on = PlanOrchestrator(
+            core_service=self.core, trust_store=self.trust, git_dir=self.git_dir, workspace=self.ws,
+            runtime_manager=_ArtifactStubRuntimeManager(self._passing_runtime(['test_u_t1.TestU1.test_t1'])),
+            managed_local_git=True, env_probes=_ready_probes(),
+        )
+        with self.assertRaises(ConflictError):
+            orch_on.promote_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+
+        # 3. Plano entregue no modo não gerenciado não pode ser promovido
+        ref_unm, rev_unm, sha_unm, u1, u2 = self._setup_new_plan(change_id='change-6-unm', spec_sha256='5' * 64)
+        _o_u, _ur1, _ur2, d_unm = self._run_plan_through_delivery(
+            ref_unm, rev_unm, sha_unm, u1, u2, label='unm', managed=False, deliver=True,
+        )
+        self.assertEqual(d_unm.status, 'DELIVERED')
+        refs_unm = self._git('show-ref', '--head')
+        with self.assertRaises(HandoffError):
+            orch_on.promote_plan(ref_unm, approval_revision=rev_unm, plan_sha256=sha_unm)
+        self.assertEqual(self._git('show-ref', '--head'), refs_unm)
+
+        # 4. Plano gerenciado DELIVERED para testes de adulteração e lock
+        orch_m, _mr1, _mr2, d_m = self._run_plan_through_delivery(
+            self.ref, 1, self.plan_sha, self.run1, self.run2, label='tamper', managed=True, deliver=True,
+        )
+        refs_before = self._git('show-ref', '--head')
+
+        # Worktree sujo
+        (self.ws / 'dirty.tmp').write_text('x', encoding='utf-8')
+        with self.assertRaises(HandoffError):
+            orch_m.promote_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        (self.ws / 'dirty.tmp').unlink()
+        self.assertEqual(self._git('show-ref', '--head'), refs_before)
+
+        # Lock concorrente em outro processo
+        script = """
+import sys, time
+from pathlib import Path
+from udh.execution.handoff import lock_plan_git
+with lock_plan_git(Path(sys.argv[1]), Path(sys.argv[2])):
+    sys.stdout.write('locked\\n')
+    sys.stdout.flush()
+    time.sleep(float(sys.argv[3]))
+"""
+        proc = subprocess.Popen(
+            [sys.executable, '-B', '-c', script, str(self.git_dir), str(self.ws), '2.0'],
+            cwd=Path(__file__).resolve().parents[1],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        try:
+            self.assertEqual(proc.stdout.readline().strip(), 'locked')  # type: ignore[union-attr]
+            with self.assertRaises(HandoffError):
+                orch_m.promote_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+            self.assertEqual(self._git('show-ref', '--head'), refs_before)
+        finally:
+            proc.terminate()
+            proc.wait(timeout=5)
+            if proc.stdout is not None:
+                proc.stdout.close()
+            if proc.stderr is not None:
+                proc.stderr.close()
+
+        # Artefato adulterado na TrustStore -> HandoffError
+        art_file = self.trust.root / 'artifacts' / d_m.artifact_digest / 'tree' / 'app.py'
+        art_orig = art_file.read_bytes()
+        os.chmod(art_file, 0o644)
+        art_file.write_bytes(b'# tampered\n')
+        try:
+            with self.assertRaises(HandoffError):
+                orch_m.promote_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+            self.assertEqual(self._git('show-ref', '--head'), refs_before)
+        finally:
+            art_file.write_bytes(art_orig)
+            os.chmod(art_file, 0o444)
+
+        # Contrato B4.2 selado adulterado (selo de AT do ticket 1 removido temporariamente) -> HandoffError
+        at1_dir, _ = self.trust.verify_sealed_at(self.at1['at_version'])
+        at1_test = at1_dir / 'test_u_t1.py'
+        at1_orig = at1_test.read_bytes()
+        os.chmod(at1_test, 0o644)
+        at1_test.write_bytes(b'# tampered at\n')
+        try:
+            with self.assertRaises(HandoffError):
+                orch_m.promote_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+            self.assertEqual(self._git('show-ref', '--head'), refs_before)
+        finally:
+            at1_test.write_bytes(at1_orig)
+            os.chmod(at1_test, 0o444)
+
+        # Evidência F-05 adulterada na TrustStore -> HandoffError
+        int_run = self.core.show(d_m.integration_run_id)
+        f05_ev = next(e for e in int_run.evidence_refs if e.evidence_id == d_m.f05_evidence_id)
+        ev_file = self.trust.root / f05_ev.summary_ref
+        orig_bytes = ev_file.read_bytes()
+        os.chmod(ev_file, 0o644)
+        ev_file.write_bytes(b'{"tampered": true}\n')
+        try:
+            with self.assertRaises(HandoffError):
+                orch_m.promote_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+            self.assertEqual(self._git('show-ref', '--head'), refs_before)
+        finally:
+            ev_file.write_bytes(orig_bytes)
+            os.chmod(ev_file, 0o444)
+
+        # Pendência UNKNOWN ativa na integração -> ConflictError (sem alterar Git nem arquivos)
+        ws_before = {p.name: p.read_bytes() for p in self.ws.iterdir()}
+        self.core.record_checkpoint(
+            int_run.run_id, expected_revision=int_run.revision, request_id='int-unk-1',
+            last_confirmed_step='before-promo', unknown_pendencies=('reconcile',),
+        )
+        rev_after_unk = self.core.show(int_run.run_id).revision
+        with self.assertRaises(ConflictError):
+            orch_m.promote_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        self.assertEqual(self._git('show-ref', '--head'), refs_before)
+        self.assertEqual({p.name: p.read_bytes() for p in self.ws.iterdir()}, ws_before)
+        self.assertEqual(self.core.show(int_run.run_id).revision, rev_after_unk)
+
+    def test_managed_plan_promote_noop_plan(self):
+        self._git('branch', '-m', 'release/local')
+        base = self._git('rev-parse', 'HEAD')
+        orch, _r1, _r2, delivered = self._run_plan_through_delivery(
+            self.ref, 1, self.plan_sha, self.run1, self.run2, label='noop', managed=True, deliver=True, noop=True,
+        )
+        self.assertEqual(delivered.status, 'DELIVERED')
+        self.assertEqual(delivered.commit_sha, base)
+        promo = orch.promote_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        self.assertEqual(promo.status, 'PROMOTED')
+        self.assertEqual(promo.base_commit_sha, base)
+        self.assertEqual(promo.promoted_commit_sha, base)
+        self.assertEqual(self._git('symbolic-ref', 'HEAD'), 'refs/heads/release/local')
+        self.assertEqual(self._git('rev-parse', 'release/local'), base)
+        replay = orch.promote_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        self.assertEqual(replay.status, 'ALREADY_PROMOTED')
+
+    def _sqlite_dump(self) -> list[str]:
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            return list(conn.iterdump())
+
+    def test_managed_plan_abandon_blocked_preserves_sqlite_and_allows_next_plan(self):
+        self._git('branch', '-m', 'release/local')
+        base = self._git('rev-parse', 'HEAD')
+
+        first = self._managed_step()
+        self.assertEqual(first.status, 'AWAITING_INDEPENDENT_REVIEW')
+        self._external_accept(self.run1.run_id, first.at_evidence_id, 'ab-p1-t1')
+
+        blocked = self._managed_step(second=True, fail=True, budget=ExecutionBudget(max_attempts=1))
+        self.assertEqual(blocked.status, 'PLAN_BLOCKED')
+        self.assertEqual(self.core.show(self.run2.run_id).state, 'BLOCKED')
+        c1 = first.commit_sha
+        self.assertEqual(verify_worktree_clean(self.git_dir, self.ws)['head_commit_sha'], c1)
+
+        orch = PlanOrchestrator(
+            core_service=self.core, trust_store=self.trust, git_dir=self.git_dir, workspace=self.ws,
+            runtime_manager=_ArtifactStubRuntimeManager(self._passing_runtime(['test_u_t1.TestU1.test_t1'])),
+            managed_local_git=True, env_probes=_ready_probes(),
+        )
+        status_active = orch.plan_git_status(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        self.assertEqual(status_active.state, 'ACTIVE')
+        self.assertTrue(status_active.worktree_clean)
+        self.assertEqual(status_active.commits, (c1,))
+        self.assertEqual([f['path'] for f in status_active.changed_files], ['app.py'])
+
+        sql_before = self._sqlite_dump()
+        ab = orch.abandon_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        self.assertEqual(self._sqlite_dump(), sql_before)
+        self.assertEqual(ab.status, 'ABANDONED')
+        self.assertEqual(ab.reason_code, 'PLAN_BRANCH_ABANDONED')
+        self.assertFalse(ab.already_abandoned)
+        self.assertEqual(ab.origin_ref, 'refs/heads/release/local')
+        self.assertEqual(ab.base_commit_sha, base)
+        self.assertEqual(ab.abandoned_commit_sha, c1)
+        self.assertEqual(dict(ab.ticket_states), {'T1': 'DONE', 'T2': 'BLOCKED'})
+        self.assertIsNone(ab.integration_state)
+        self.assertEqual(json.loads(json.dumps(ab.to_dict())), ab.to_dict())
+        with self.assertRaises(TypeError):
+            ab.ticket_states['T1'] = 'PENDING'  # type: ignore[index]
+
+        self.assertEqual(self._git('symbolic-ref', 'HEAD'), 'refs/heads/release/local')
+        self.assertEqual(self._git('rev-parse', 'release/local'), base)
+        self.assertEqual(self._git('rev-parse', ab.abandoned_ref), c1)
+        self.assertEqual(self._git('merge-base', '--is-ancestor', base, c1), '')
+        self.assertEqual(self._git('for-each-ref', 'refs/udh/plan/'), '')
+        self.assertEqual(self._git('for-each-ref', 'refs/heads/udh/plan/'), '')
+        self.assertEqual(verify_worktree_clean(self.git_dir, self.ws)['head_commit_sha'], base)
+        self.assertEqual((self.ws / 'app.py').read_text(encoding='utf-8'), '# base\n')
+
+        # Replay idempotente, bloqueio de reabertura/promoção e leitura ABANDONED
+        refs_after = self._git('show-ref', '--head')
+        replay = orch.abandon_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        self.assertEqual(replay.status, 'ALREADY_ABANDONED')
+        self.assertEqual(replay.reason_code, 'PLAN_BRANCH_ALREADY_ABANDONED')
+        self.assertTrue(replay.already_abandoned)
+        self.assertEqual(replay.abandoned_commit_sha, c1)
+        self.assertEqual(self._git('show-ref', '--head'), refs_after)
+        self.assertEqual(self._sqlite_dump(), sql_before)
+
+        with self.assertRaises(HandoffError):
+            orch.run_next(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        with self.assertRaises(ConflictError):
+            orch.promote_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        self.assertEqual(self._git('show-ref', '--head'), refs_after)
+
+        st_ab = orch.plan_git_status(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        self.assertEqual(st_ab.state, 'ABANDONED')
+        self.assertEqual(st_ab.commits, (c1,))
+        self.assertIsNone(st_ab.worktree_clean)
+
+        # P2 (novo change_id) parte de base, preserva origin em falha/rollback e promove preservando refs de P1
+        ref2, rev2, sha2, r2_1, r2_2 = self._setup_new_plan(change_id='change-6-orch-after-ab', spec_sha256='2' * 64)
+        blocked_p2 = PlanOrchestrator(
+            core_service=self.core, trust_store=self.trust, git_dir=self.git_dir, workspace=self.ws,
+            runtime_manager=_ArtifactStubRuntimeManager(self._failing_runtime(['test_u_t1.TestU1.test_t1'])),
+            managed_local_git=True, env_probes=_ready_probes(),
+            adapter_runners={
+                name: (lambda **k: (
+                    (self.ws / 'app.py').write_text('# p2 fail\n', encoding='utf-8'),
+                    AgentExecutionResult(
+                        name, '1.0', 'developer_python_stdlib', True, 'AGENT_RUN_OK', 'ok', 'stop', 1, True,
+                        ContainerResult('c', 'developer', 'img', 0, '', '', None, 0.01, {}, True), {},
+                    ),
+                )[1])
+                for name in ('pi', 'opencode')
+            },
+        ).run_next(ref2, approval_revision=rev2, plan_sha256=sha2, budget=ExecutionBudget(max_attempts=1))
+        self.assertEqual(blocked_p2.status, 'PLAN_BLOCKED')
+        self.assertEqual(self._git('rev-parse', 'release/local'), base)
+        self.assertEqual(orch.abandon_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha).status, 'ALREADY_ABANDONED')
+
+        self.core.unblock_v4(r2_1.run_id, blocked_p2.run_revision, 'unblock-p2-ab', 'Retomar P2')
+        orch2, _p2r1, _p2r2, _d2 = self._run_plan_through_delivery(
+            ref2, rev2, sha2, r2_1, r2_2, label='p2-ab', deliver=True,
+        )
+        p2 = orch2.promote_plan(ref2, approval_revision=rev2, plan_sha256=sha2)
+        c2 = p2.promoted_commit_sha
+        self.assertEqual(p2.base_commit_sha, base)
+        self.assertEqual(self._git('rev-parse', 'release/local'), c2)
+        self.assertEqual(self._git('rev-parse', ab.abandoned_ref), c1)
+        self.assertEqual(orch.abandon_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha).status, 'ALREADY_ABANDONED')
+
+        # P3 (nova approval_revision do change_id de P1): revisão 1 substituída recusa com ConflictError; P3 roda e promove
+        ref_r2, rev_r2, sha_r2, r3_1, r3_2 = self._setup_new_plan(
+            change_id='change-6-orch', spec_version='2', spec_sha256='3' * 64, expected=(self.ref, 1),
+        )
+        with self.assertRaises(ConflictError):
+            orch.abandon_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        orch3, _p3r1, _p3r2, _d3 = self._run_plan_through_delivery(
+            ref_r2, rev_r2, sha_r2, r3_1, r3_2, label='p3-rev2', deliver=True,
+        )
+        p3 = orch3.promote_plan(ref_r2, approval_revision=rev_r2, plan_sha256=sha_r2)
+        self.assertEqual(p3.base_commit_sha, c2)
+
+        # Retorno ao modo não gerenciado funciona normalmente
+        ref_r3, rev_r3, sha_r3, r4_1, r4_2 = self._setup_new_plan(
+            change_id='change-6-orch', spec_version='3', spec_sha256='4' * 64, expected=(ref_r2, 2),
+        )
+        _o4, _r41, _r42, d4 = self._run_plan_through_delivery(
+            ref_r3, rev_r3, sha_r3, r4_1, r4_2, label='p4-unm', managed=False, deliver=True,
+        )
+        self.assertEqual(d4.status, 'DELIVERED')
+
+    def test_managed_plan_abandon_delivered_unpromoted_interrupted_and_noop(self):
+        self._git('branch', '-m', 'release/local')
+        base = self._git('rev-parse', 'HEAD')
+
+        # Caso A: DELIVERED não promovido pode ser abandonado e depois bloqueia promote_plan
+        orch1, _r1, _r2, delivered = self._run_plan_through_delivery(
+            self.ref, 1, self.plan_sha, self.run1, self.run2, label='deliv-ab', deliver=True,
+        )
+        self.assertEqual(delivered.status, 'DELIVERED')
+        ab_del = orch1.abandon_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        self.assertEqual(ab_del.status, 'ABANDONED')
+        self.assertEqual(ab_del.integration_state, 'DONE')
+        self.assertEqual(ab_del.abandoned_commit_sha, delivered.commit_sha)
+        self.assertEqual(self._git('rev-parse', 'release/local'), base)
+        self.assertEqual(self._git('rev-parse', ab_del.abandoned_ref), delivered.commit_sha)
+        with self.assertRaises(HandoffError):
+            orch1.promote_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+
+        # Caso B: IN_PROGRESS interrompido após VERIFIED_PASS
+        ref2, rev2, sha2, r2_1, r2_2 = self._setup_new_plan(change_id='change-6-ab-int', spec_sha256='2' * 64)
+
+        def ok_runner(**kwargs):
+            (self.ws / 'app.py').write_text('# interrupted pass\n', encoding='utf-8')
+            return AgentExecutionResult(
+                'pi', '1.0', 'developer_python_stdlib', True, 'AGENT_RUN_OK', 'ok', 'stop', 1, True,
+                ContainerResult('c', 'developer', 'img', 0, '', '', None, 0.01, {}, True), {},
+            )
+
+        orch2 = PlanOrchestrator(
+            core_service=self.core, trust_store=self.trust, git_dir=self.git_dir, workspace=self.ws,
+            runtime_manager=_ArtifactStubRuntimeManager(self._passing_runtime(['test_u_t1.TestU1.test_t1'])),
+            managed_local_git=True, env_probes=_ready_probes(),
+            adapter_runners={'pi': ok_runner, 'opencode': ok_runner},
+        )
+        with patch.object(TrustedExecutor, 'complete_verified_run', side_effect=InterruptedError):
+            with self.assertRaises(InterruptedError):
+                orch2.run_next(ref2, approval_revision=rev2, plan_sha256=sha2)
+        tip_int = self._git('rev-parse', 'HEAD')
+        self.assertNotEqual(tip_int, base)
+        ab_int = orch2.abandon_plan(ref2, approval_revision=rev2, plan_sha256=sha2)
+        self.assertEqual(ab_int.status, 'ABANDONED')
+        self.assertEqual(dict(ab_int.ticket_states), {'T1': 'IN_PROGRESS', 'T2': 'PENDING'})
+        self.assertEqual(ab_int.abandoned_commit_sha, tip_int)
+        self.assertEqual(self._git('rev-parse', 'release/local'), base)
+
+        # Caso C: no-op ativo (tip == base)
+        ref3, rev3, sha3, r3_1, r3_2 = self._setup_new_plan(change_id='change-6-ab-noop', spec_sha256='3' * 64)
+        orch3, _n1, _n2, d_noop = self._run_plan_through_delivery(
+            ref3, rev3, sha3, r3_1, r3_2, label='noop-ab', deliver=False, noop=True,
+        )
+        self.assertEqual(d_noop.commit_sha, base)
+        ab_noop = orch3.abandon_plan(ref3, approval_revision=rev3, plan_sha256=sha3)
+        self.assertEqual(ab_noop.status, 'ABANDONED')
+        self.assertEqual(ab_noop.base_commit_sha, base)
+        self.assertEqual(ab_noop.abandoned_commit_sha, base)
+
+    def test_managed_plan_abandon_refuses_preconditions_and_tampering_fail_closed(self):
+        # 1. managed_local_git=False -> PlanOrchestrationError
+        orch_off = PlanOrchestrator(
+            core_service=self.core, trust_store=self.trust, git_dir=self.git_dir, workspace=self.ws,
+            runtime_manager=_ArtifactStubRuntimeManager(self._passing_runtime(['test_u_t1.TestU1.test_t1'])),
+            managed_local_git=False, env_probes=_ready_probes(),
+        )
+        with self.assertRaises(PlanOrchestrationError):
+            orch_off.abandon_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+
+        # 2. Plano não iniciado (PENDING) -> ConflictError
+        orch_on = PlanOrchestrator(
+            core_service=self.core, trust_store=self.trust, git_dir=self.git_dir, workspace=self.ws,
+            runtime_manager=_ArtifactStubRuntimeManager(self._passing_runtime(['test_u_t1.TestU1.test_t1'])),
+            managed_local_git=True, env_probes=_ready_probes(),
+        )
+        refs0 = self._git('show-ref', '--head')
+        sql0 = self._sqlite_dump()
+        with self.assertRaises(ConflictError):
+            orch_on.abandon_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        self.assertEqual(self._git('show-ref', '--head'), refs0)
+        self.assertEqual(self._sqlite_dump(), sql0)
+
+        # 3. Plano iniciado em modo não gerenciado -> HandoffError
+        ref_unm, rev_unm, sha_unm, u1, u2 = self._setup_new_plan(change_id='change-6-ab-unm', spec_sha256='5' * 64)
+        self._run_plan_through_delivery(ref_unm, rev_unm, sha_unm, u1, u2, label='unm', managed=False, deliver=False)
+        refs_unm = self._git('show-ref', '--head')
+        with self.assertRaises(HandoffError):
+            orch_on.abandon_plan(ref_unm, approval_revision=rev_unm, plan_sha256=sha_unm)
+        self.assertEqual(self._git('show-ref', '--head'), refs_unm)
+
+        # 4. Ativa P1 com .gitignore e commit T1 aceito
+        (self.ws / '.gitignore').write_text('*.ign\n', encoding='utf-8')
+        commit_handoff_snapshot(self.git_dir, self.ws, message='gitignore base')
+        first = self._managed_step()
+        self._external_accept(self.run1.run_id, first.at_evidence_id, 'ab-tamper-t1')
+        refs_active = self._git('show-ref', '--head')
+        sql_active = self._sqlite_dump()
+
+        # Worktree sujo + arquivo ignorado
+        for fname, content in (('dirty.tmp', 'x'), ('ignored.ign', 'y')):
+            (self.ws / fname).write_text(content, encoding='utf-8')
+            with self.assertRaises(HandoffError):
+                orch_on.abandon_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+            (self.ws / fname).unlink()
+            self.assertEqual(self._git('show-ref', '--head'), refs_active)
+
+        # Outro plano ativo no workspace -> HandoffError
+        ref_other, rev_other, sha_other, _o1, _o2 = self._setup_new_plan(change_id='change-6-ab-other', spec_sha256='6' * 64)
+        with self.assertRaises(HandoffError):
+            orch_on.abandon_plan(ref_other, approval_revision=rev_other, plan_sha256=sha_other)
+        self.assertEqual(self._git('show-ref', '--head'), refs_active)
+
+        # Pendência UNKNOWN ativa em ticket -> ConflictError
+        r2_now = self.core.show(self.run2.run_id)
+        self.core.record_checkpoint(
+            self.run2.run_id, expected_revision=r2_now.revision, request_id='ab-unk-t2',
+            last_confirmed_step='pending-unk', unknown_pendencies=('pending-rec',),
+        )
+        with self.assertRaises(ConflictError):
+            orch_on.abandon_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        self.assertEqual(self._git('show-ref', '--head'), refs_active)
+        self.core.record_checkpoint(
+            self.run2.run_id, expected_revision=self.core.show(self.run2.run_id).revision, request_id='ab-unk-clear',
+            last_confirmed_step='reconciled', unknown_pendencies=(),
+        )
+
+        # Contrato B4.2 adulterado na TrustStore -> HandoffError
+        at1_dir, _ = self.trust.verify_sealed_at(self.at1['at_version'])
+        at1_test = at1_dir / 'test_u_t1.py'
+        at1_orig = at1_test.read_bytes()
+        os.chmod(at1_test, 0o644)
+        at1_test.write_bytes(b'# tampered\n')
+        try:
+            with self.assertRaises(HandoffError):
+                orch_on.abandon_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+            self.assertEqual(self._git('show-ref', '--head'), refs_active)
+        finally:
+            at1_test.write_bytes(at1_orig)
+            os.chmod(at1_test, 0o444)
+
+        # Lock concorrente em outro processo -> HandoffError
+        script = """
+import sys, time
+from pathlib import Path
+from udh.execution.handoff import lock_plan_git
+with lock_plan_git(Path(sys.argv[1]), Path(sys.argv[2])):
+    sys.stdout.write('locked\\n')
+    sys.stdout.flush()
+    time.sleep(float(sys.argv[3]))
+"""
+        proc = subprocess.Popen(
+            [sys.executable, '-B', '-c', script, str(self.git_dir), str(self.ws), '2.0'],
+            cwd=Path(__file__).resolve().parents[1],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        try:
+            self.assertEqual(proc.stdout.readline().strip(), 'locked')  # type: ignore[union-attr]
+            with self.assertRaises(HandoffError):
+                orch_on.abandon_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+            self.assertEqual(self._git('show-ref', '--head'), refs_active)
+        finally:
+            proc.terminate()
+            proc.wait(timeout=5)
+            if proc.stdout is not None:
+                proc.stdout.close()
+            if proc.stderr is not None:
+                proc.stderr.close()
+
+        # Ponta divergente dos checkpoints -> HandoffError
+        self._git('commit', '--allow-empty', '-m', 'outside-tip')
+        refs_div = self._git('show-ref', '--head')
+        with self.assertRaises(HandoffError):
+            orch_on.abandon_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        self.assertEqual(self._git('show-ref', '--head'), refs_div)
+
+        # Limpa para validar plano promovido e pendência UNKNOWN na integração
+        self._git('update-ref', self._git('symbolic-ref', 'HEAD'), first.commit_sha)
+        self._git('read-tree', '--reset', '-u', first.commit_sha)
+        self._external_accept(self.run2.run_id, self._managed_step(second=True).at_evidence_id, 'ab-tamper-t2')
+        orch_fin = PlanOrchestrator(
+            core_service=self.core, trust_store=self.trust, git_dir=self.git_dir, workspace=self.ws,
+            runtime_manager=_ArtifactStubRuntimeManager(self._passing_runtime(['test_u_f05.TestF05.test_int'])),
+            smoke_runner=_RecordingSmokeRunner(core_service=self.core, trust_store=self.trust),  # type: ignore[arg-type]
+            managed_local_git=True, env_probes=_ready_probes(),
+        )
+        deliv = orch_fin.run_next(
+            self.ref, approval_revision=1, plan_sha256=self.plan_sha,
+            integrated_at_version=self.at_int['at_version'],
+            integrated_at_manifest_sha256=self.at_int_msha,
+            smoke_checks=self.smoke_checks,
+            deliver=True,
+        )
+        int_run = self.core.show(deliv.integration_run_id)
+        self.core.record_checkpoint(
+            int_run.run_id, expected_revision=int_run.revision, request_id='ab-int-unk',
+            last_confirmed_step='int-done', unknown_pendencies=('reconcile-int',),
+        )
+        with self.assertRaises(ConflictError):
+            orch_fin.abandon_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        self.core.record_checkpoint(
+            int_run.run_id, expected_revision=self.core.show(int_run.run_id).revision, request_id='ab-int-clr',
+            last_confirmed_step='int-clr', unknown_pendencies=(),
+        )
+        orch_fin.promote_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        with self.assertRaises(HandoffError):
+            orch_fin.abandon_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        self.assertEqual(len(sql_active) > 0, True)
+
+    def test_managed_plan_git_status_lifecycle_readonly_and_errors(self):
+        self._git('branch', '-m', 'release/local')
+        base = self._git('rev-parse', 'HEAD')
+        orch_off = PlanOrchestrator(
+            core_service=self.core, trust_store=self.trust, git_dir=self.git_dir, workspace=self.ws,
+            runtime_manager=_ArtifactStubRuntimeManager(self._passing_runtime(['test_u_t1.TestU1.test_t1'])),
+            managed_local_git=False, env_probes=_ready_probes(),
+        )
+        with self.assertRaises(PlanOrchestrationError):
+            orch_off.plan_git_status(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+
+        orch = PlanOrchestrator(
+            core_service=self.core, trust_store=self.trust, git_dir=self.git_dir, workspace=self.ws,
+            runtime_manager=_ArtifactStubRuntimeManager(self._passing_runtime(['test_u_t1.TestU1.test_t1'])),
+            managed_local_git=True, env_probes=_ready_probes(),
+        )
+        ref2, rev2, sha2, r2_1, _r2_2 = self._setup_new_plan(change_id='change-6-st-p2', spec_sha256='2' * 64)
+
+        def check_readonly(target_ref, target_rev, target_sha):
+            refs_b = self._git('show-ref', '--head')
+            idx_bytes = (self.git_dir / 'index').read_bytes()
+            idx_mtime = (self.git_dir / 'index').stat().st_mtime_ns
+            sql_b = self._sqlite_dump()
+            s1 = orch.plan_git_status(target_ref, approval_revision=target_rev, plan_sha256=target_sha)
+            s2 = orch.plan_git_status(target_ref, approval_revision=target_rev, plan_sha256=target_sha)
+            self.assertEqual(s1, s2)
+            self.assertEqual(s1.to_dict(), json.loads(json.dumps(s1.to_dict())))
+            self.assertEqual(self._git('show-ref', '--head'), refs_b)
+            self.assertEqual((self.git_dir / 'index').read_bytes(), idx_bytes)
+            self.assertEqual((self.git_dir / 'index').stat().st_mtime_ns, idx_mtime)
+            self.assertEqual(self._sqlite_dump(), sql_b)
+            return s1
+
+        st_ns = check_readonly(self.ref, 1, self.plan_sha)
+        self.assertEqual(st_ns.state, 'NOT_STARTED')
+        self.assertEqual(st_ns.base_commit_sha, base)
+        self.assertIsNone(st_ns.tip_commit_sha)
+
+        first = self._managed_step()
+        st_act = check_readonly(self.ref, 1, self.plan_sha)
+        self.assertEqual(st_act.state, 'ACTIVE')
+        self.assertTrue(st_act.worktree_clean)
+        self.assertEqual(st_act.commits, (first.commit_sha,))
+        self.assertEqual(st_act.files_changed, 1)
+        with self.assertRaises(TypeError):
+            st_act.changed_files[0]['path'] = 'x'  # type: ignore[index]
+
+        (self.ws / 'dirty.tmp').write_text('d', encoding='utf-8')
+        st_dirty = check_readonly(self.ref, 1, self.plan_sha)
+        self.assertEqual(st_dirty.state, 'ACTIVE')
+        self.assertFalse(st_dirty.worktree_clean)
+        (self.ws / 'dirty.tmp').unlink()
+
+        # OTHER_PLAN_ACTIVE não vaza dados de P1
+        st_other = check_readonly(ref2, rev2, sha2)
+        self.assertEqual(st_other.state, 'OTHER_PLAN_ACTIVE')
+        self.assertIsNone(st_other.origin_ref)
+        self.assertIsNone(st_other.base_commit_sha)
+        self.assertIsNone(st_other.tip_commit_sha)
+        self.assertIsNone(st_other.head_ref)
+        self.assertIsNone(st_other.head_commit_sha)
+        self.assertEqual(st_other.commits, ())
+
+        # Conclui e promove P1 -> PROMOTED
+        self._external_accept(self.run1.run_id, first.at_evidence_id, 'st-t1')
+        second = self._managed_step(second=True)
+        self._external_accept(self.run2.run_id, second.at_evidence_id, 'st-t2')
+        orch_del = PlanOrchestrator(
+            core_service=self.core, trust_store=self.trust, git_dir=self.git_dir, workspace=self.ws,
+            runtime_manager=_ArtifactStubRuntimeManager(self._passing_runtime(['test_u_f05.TestF05.test_int'])),
+            smoke_runner=_RecordingSmokeRunner(core_service=self.core, trust_store=self.trust),  # type: ignore[arg-type]
+            managed_local_git=True, env_probes=_ready_probes(),
+        )
+        orch_del.run_next(
+            self.ref, approval_revision=1, plan_sha256=self.plan_sha,
+            integrated_at_version=self.at_int['at_version'],
+            integrated_at_manifest_sha256=self.at_int_msha,
+            smoke_checks=self.smoke_checks,
+            deliver=True,
+        )
+        p1 = orch_del.promote_plan(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+        st_prom = check_readonly(self.ref, 1, self.plan_sha)
+        self.assertEqual(st_prom.state, 'PROMOTED')
+        self.assertEqual(st_prom.record_ref, p1.promoted_ref)
+        self.assertEqual(st_prom.commits, (first.commit_sha, second.commit_sha))
+
+        # Inicia P2 e abandona -> ABANDONED
+        PlanOrchestrator(
+            core_service=self.core, trust_store=self.trust, git_dir=self.git_dir, workspace=self.ws,
+            runtime_manager=_ArtifactStubRuntimeManager(self._failing_runtime(['test_u_t1.TestU1.test_t1'])),
+            managed_local_git=True, env_probes=_ready_probes(),
+            adapter_runners={
+                'pi': lambda **k: (
+                    (self.ws / 'app.py').write_text('# st p2\n', encoding='utf-8'),
+                    AgentExecutionResult(
+                        'pi', '1.0', 'developer_python_stdlib', True, 'AGENT_RUN_OK', 'ok', 'stop', 1, True,
+                        ContainerResult('c', 'developer', 'img', 0, '', '', None, 0.01, {}, True), {},
+                    ),
+                )[1],
+            },
+        ).run_next(ref2, approval_revision=rev2, plan_sha256=sha2, budget=ExecutionBudget(max_attempts=1))
+        self.assertEqual(self.core.show(r2_1.run_id).state, 'BLOCKED')
+        ab2 = orch.abandon_plan(ref2, approval_revision=rev2, plan_sha256=sha2)
+        st_ab2 = check_readonly(ref2, rev2, sha2)
+        self.assertEqual(st_ab2.state, 'ABANDONED')
+        self.assertEqual(st_ab2.record_ref, ab2.abandoned_ref)
+        self.assertEqual(st_ab2.commits, ())
+
+        # Revisão substituída -> ConflictError
+        ref_r2, rev_r2, sha_r2, _r3_1, _r3_2 = self._setup_new_plan(
+            change_id='change-6-orch', spec_version='2', spec_sha256='9' * 64, expected=(self.ref, 1),
+        )
+        with self.assertRaises(ConflictError):
+            orch.plan_git_status(self.ref, approval_revision=1, plan_sha256=self.plan_sha)
+
+        # Ponta divergente dos checkpoints -> HandoffError
+        PlanOrchestrator(
+            core_service=self.core, trust_store=self.trust, git_dir=self.git_dir, workspace=self.ws,
+            runtime_manager=_ArtifactStubRuntimeManager(self._passing_runtime(['test_u_t1.TestU1.test_t1'])),
+            managed_local_git=True, env_probes=_ready_probes(),
+            adapter_runners={
+                'pi': lambda **k: (
+                    (self.ws / 'app.py').write_text('# div status\n', encoding='utf-8'),
+                    AgentExecutionResult(
+                        'pi', '1.0', 'developer_python_stdlib', True, 'AGENT_RUN_OK', 'ok', 'stop', 1, True,
+                        ContainerResult('c', 'developer', 'img', 0, '', '', None, 0.01, {}, True), {},
+                    ),
+                )[1],
+            },
+        ).run_next(ref_r2, approval_revision=rev_r2, plan_sha256=sha_r2)
+        self._git('commit', '--allow-empty', '-m', 'outside-status-div')
+        with self.assertRaises(HandoffError):
+            orch.plan_git_status(ref_r2, approval_revision=rev_r2, plan_sha256=sha_r2)
+
+        # Lock concorrente -> HandoffError
+        script = """
+import sys, time
+from pathlib import Path
+from udh.execution.handoff import lock_plan_git
+with lock_plan_git(Path(sys.argv[1]), Path(sys.argv[2])):
+    sys.stdout.write('locked\\n')
+    sys.stdout.flush()
+    time.sleep(float(sys.argv[3]))
+"""
+        proc = subprocess.Popen(
+            [sys.executable, '-B', '-c', script, str(self.git_dir), str(self.ws), '2.0'],
+            cwd=Path(__file__).resolve().parents[1],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        try:
+            self.assertEqual(proc.stdout.readline().strip(), 'locked')  # type: ignore[union-attr]
+            with self.assertRaises(HandoffError):
+                orch.plan_git_status(ref2, approval_revision=rev2, plan_sha256=sha2)
+        finally:
+            proc.terminate()
+            proc.wait(timeout=5)
+            if proc.stdout is not None:
+                proc.stdout.close()
+            if proc.stderr is not None:
+                proc.stderr.close()
 
     def test_retry_persistence_unblock_second_round_and_reopen_survival(self):
         # Rodada 1: tentativa 1 falha funcional (TEST_FAILED) e tentativa 2 passa (VERIFIED_PASS) em T1,
