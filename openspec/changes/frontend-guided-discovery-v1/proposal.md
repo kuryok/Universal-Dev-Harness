@@ -1,6 +1,6 @@
 # Descoberta guiada no frontend — primeiro incremento funcional após T1
 
-- **Status:** RELEASE_BLOCKED — Portão 1 aprovado explicitamente pelo usuário em 14/12/2026: “aprovado! faça”. Candidato `c9a9c04`; frontend60/60 e ensaio real verificados, mas full reprovada no recibo de provisionamento e POC-01 reprovada em conformance_ok. Sem aceite global ou Portão 2.
+- **Status:** READY_FOR_GATE_2 — Portão 1 aprovado explicitamente pelo usuário em 14/12/2026: “aprovado! faça”. Candidato `c9a9c04` reconciliado com `main` (`eac1ee7`) em `a23d872`; frontend `60/60`, estrutura `22/22`, conformance `READY`, POCs `4/4`, suíte complementar `591/591` (`0` skips), `50/50` ATs selados (`0` infra) e revisão independente R2/F-02 `PASS` (`0/0/0`). Aguarda Portão 2 humano para integrar em `main`.
 - **Branch:** `feat/frontend-guided-discovery-v1`
 - **Base:** `main` em `26af493ee08c0326a78508d8aff0622b7cfa5b80`.
 - **Contrato:** OpenAPI `1.0.0`, 85 rotas / 92 operações, sem alteração proposta.

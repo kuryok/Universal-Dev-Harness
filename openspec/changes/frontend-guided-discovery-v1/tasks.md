@@ -24,15 +24,15 @@ Lotes estimados de 30–60 minutos; dividir novamente se necessário, sem amplia
 ## Fechamento de implementação
 
 - [x] Build + ensaio funcional/visual no Core real, offline, com cenários e tamanhos do delta; remover temporários.
-- [ ] Commit candidato isolado, estrutura, frontend completo, suíte complementar 0 skips, conformances, POCs e 50 selados com 0 infraestrutura; não reutilizar evidência histórica.
-- [ ] R2/F-02 independente em sessão limpa PASS, após verificação.
+- [x] Commit candidato isolado, estrutura, frontend completo, suíte complementar 0 skips, conformances, POCs e 50 selados com 0 infraestrutura; não reutilizar evidência histórica.
+- [x] R2/F-02 independente em sessão limpa PASS, após verificação.
 - [x] Resumo compacto de evidências e sincronização documental; atualizar somente FE-13/recorte FE-22 realmente entregue na matriz.
 - [ ] Portão 2: aprovação humana explícita de integração/publicação.
 - [ ] Integrar/publicar apenas após Portão 2 e comprovar estado do Git.
 
 ## Retomada
 
-Branch `feat/frontend-guided-discovery-v1`; próximo item: diagnóstico autorizado dos gates de provisionamento/POC-01; gates reprovados impedem R2 PASS e Portão 2. Portão 1 e implementação autorizados; não integrar/publicar sem Portão 2.
+Branch `feat/frontend-guided-discovery-v1` (reconciliada com `main` `eac1ee7` em `a23d872`); próximo item: aprovação humana do Portão 2 antes de integrar em `main` e abrir o próximo change OpenSpec para planos/execução na UI consumindo `/api/plans/{change_id}/git*`.
 
 ## Verificação da preparação documental — 14/12/2026
 

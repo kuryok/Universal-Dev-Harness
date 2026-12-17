@@ -1,9 +1,10 @@
 {
-  "status": "RELEASE_BLOCKED",
-  "date": "2026-12-14",
+  "status": "READY_FOR_GATE_2",
+  "date": "2026-12-17",
   "branch": "feat/frontend-guided-discovery-v1",
-  "candidate": "c9a9c04658cfc924d5eafb767c0b236bbe13b3a7",
-  "base": "26af493ee08c0326a78508d8aff0622b7cfa5b80",
+  "candidate": "a23d872",
+  "product_candidate": "c9a9c04658cfc924d5eafb767c0b236bbe13b3a7",
+  "merged_main": "eac1ee7",
   "approval": {
     "gate1": "APPROVED",
     "quote": "aprovado! faça",
@@ -15,378 +16,118 @@
       "FE-22 discovery jobs only"
     ],
     "core_api_runtime_acceptance_changes": false,
-    "new_dependencies": false
+    "new_dependencies": false,
+    "managed_local_git_ui_buttons": false
   },
   "frontend": {
     "status": "PASS",
     "tests": 60,
     "files": 9,
+    "node_version": "v26.13.0",
+    "test_env_note": "NODE_OPTIONS=--no-experimental-webstorage (Node 26 vs .node-version 24)",
     "commands": {
-      "lint": {
-        "exit": 0,
-        "seconds": 3.613,
-        "log_sha256": "832de577238ecec58efc78f83dd8f66647e8202684f327f1a73107d1734c556c"
-      },
-      "format:check": {
-        "exit": 0,
-        "seconds": 1.281,
-        "log_sha256": "2f9d93936517c39833c54e3f94746477b8035a938006da1ae6ee4fe158317c27"
-      },
-      "typecheck": {
-        "exit": 0,
-        "seconds": 1.98,
-        "log_sha256": "5bf585ef29eef193b0ca922b4994aa98ed65a73d4a8b1e28cd150d4563b64b99"
-      },
-      "test": {
-        "exit": 0,
-        "seconds": 2.451,
-        "log_sha256": "81359a3038d72b5af9da1ed5c0dc751f1b28c68119cf006b2210e6b3147b8206"
-      },
-      "build": {
-        "exit": 0,
-        "seconds": 2.56,
-        "log_sha256": "adc596aeac3d5d91e0c9105ff57edf1cddc56908724165e78d6c7cf21c46dbbb"
-      }
+      "lint": { "exit": 0 },
+      "format:check": { "exit": 0 },
+      "typecheck": { "exit": 0 },
+      "test": { "exit": 0, "passed": 60, "failed": 0, "seconds": 2.80 },
+      "build": { "exit": 0, "seconds": 2.38 }
     }
   },
   "structure": {
     "status": "PASS",
-    "tests": 21,
-    "environment": "cópia limpa tmpfs",
-    "seconds": 5.34
-  },
-  "browser": {
-    "status": "PASS",
-    "engine": "Playwright Firefox",
-    "core": "real",
-    "sqlite_schema": 13,
-    "inference": "Pi real e Gateway real com fixture HTTP loopback",
-    "openspec": "2.1.1 real; CLI e Node lado a lado em layout suportado",
-    "scenarios": [
-      "sem lacunas até SPEC_READY",
-      "lacuna pendente impede rascunho",
-      "salvar não confirma resposta",
-      "SHA-256 de resposta salva",
-      "reabertura e retomada",
-      "conflito entre abas preserva texto e bloqueia confirmação obsoleta",
-      "job com saída inválida exibe falha"
-    ],
-    "viewports": [
-      360,
-      1280
-    ],
-    "overflow": false,
-    "js_errors": [],
-    "storage": {
-      "local": [],
-      "session": [],
-      "fragment": ""
-    },
-    "flow_log_sha256": "7c5c93a3761559f9a9ac0a4587be96748f3af5cec20e6dfeb03f0aee7afb74df",
-    "screenshots": {
-      "desktop.png": "bc503744341b0c834f53fa84873763c0ae4e37991c419533b6a7dd786ce9e5fc",
-      "mobile.png": "a53f0e888c88c5b830860dc0490d1f0562674fc74f04fa06751f756bf897ca06",
-      "mobile-ready.png": "711f7ccac4c3fd301680e83999be91b0536767cd60f18a0c572381ff93c40345",
-      "conflict.png": "46edaa430a2b3d829cf3350c3a65dd3e68013a43b23add67acbf77742e05ca72",
-      "failed-job.png": "2316b01150097c614f4a2770c03b7040e679b0e074d66e172c7ea47e7e250842",
-      "final-negative-mobile.png": "22e9c010726fbe330f6a308d4fbb9252c96ff2752e09d19cba7f0166b1010429",
-      "final-negative-desktop.png": "b9c15f789a9a4b5349a43d255578fd118c4748ab48724ff1e5c75d0bd8b44c20"
-    },
-    "limits": [
-      "não comprova qualidade semântica do modelo, UX-04 ou outros navegadores",
-      "Core do ensaio registrou BrokenPipe em GET/overview cancelado por navegação; sem alteração backend neste change.",
-      "Ciclo principal e lacunas no candidato662bd9a; ajustes finais de erro/limite ensaiados emc9a9c04 com Core/Pi/Gateway reais e render final inspecionado."
-    ],
-    "final_negative": {
-      "newQuestionsDisabled": true,
-      "draftDisabled": true,
-      "coreExplanation": "A operação falhou. Confira a orientação do Core antes de tentar uma nova ação.\n\nO fluxo de descoberta não concluiu a operação.\n\nA operação foi interrompida pelo Core determinístico para preservar o contrato de segurança e integridade.\n\nValidação determinística no Core retornou código DISCOVERY_FLOW_ERROR.\n\nVerifique os pré-requisitos informados acima e tente novamente pela ação guiada segura.",
-      "mobileOverflow": false,
-      "desktopOverflow": false,
-      "fragment": "",
-      "candidate": "c9a9c04658cfc924d5eafb767c0b236bbe13b3a7"
-    },
-    "final_negative_log_sha256": "f4e0551f71dce1df9a456ee4d27fa8c551fb0ed757a2e75711e451dc5585bc03",
-    "render_final_inspected": true
-  },
-  "rejected_runs": [
-    {
-      "check": "full",
-      "run": 552,
-      "failures": 3,
-      "errors": 1,
-      "skipped": 0,
-      "seconds": 876.58,
-      "log_sha256": "8e024dceb343971e95f34aef3a73c40bc64f2a31a9639011b6bb51ba362dd49e",
-      "issues": [
-        "BRIDGE_START_FAILED em discovery Pi",
-        "BRIDGE_START_FAILED em managed_ticket_handoff",
-        "BRIDGE_START_FAILED em corte Gateway OpenCode",
-        "provision inspecting.wait(10) excedido"
-      ],
-      "core_tree_identity": "139 arquivos Core/runtime/contracts/tests/bin/scripts/pyproject idênticos ao candidato",
-      "cause": "não comprovada; navegador/fixture estavam concorrentes em parte da rodada"
-    },
-    {
-      "check": "isolated_recheck",
-      "status": "INVOCATION_ERROR",
-      "cause": "provision não importado por falta de tests/ no PYTHONPATH; caso não executado; três casos restantes PASS",
-      "log_sha256": "9d9c86de93e75da57d2c70b45a023e3c7a6217c397ec933d68fb403cd62b8940"
-    }
-  ],
-  "diagnostics": {
-    "rejected_full_cases": "4/4 PASS isolados após correção da invocação; não substitui full",
-    "provision_recheck_log_sha256": "1f8a5ead11fa706c6b79add38512f119f1036ae30f818a98ba3e9acabdfe6035",
-    "browser_origin": "Firefox enviou Origin:null com no-referrer em POST; same-origin corrigiu201, sem alterar B1.7; regressão incluída"
-  },
-  "full": {
-    "status": "FAIL",
-    "run": 552,
-    "passed": 551,
-    "failures": 1,
-    "errors": 0,
-    "skipped": 0,
-    "seconds": 722.885,
-    "log_sha256": "12b43c3e081bb7742ec2b7c43337d736971a48e5df9a3470553c3d5ada5f5648",
-    "environment": "clone limpo tmpfs; Podman rootless padrão; sem navegador/fixture OCI concorrentes",
-    "failed_case": "tests.test_provision.ProvisionResolutionTests.test_ingestion_waits_for_last_receipt",
-    "failure": "inspecting.wait(10) retornou False; segunda ocorrência em full; caso isolado PASS não aceita a full",
-    "cause": "não comprovada; nenhum teste/limite/Core alterado"
+    "passed": 22,
+    "run": 22,
+    "elapsed_seconds": 7.838,
+    "environment": "clean /tmp copy of HEAD (worktree root has .agents/.aws/.codex)"
   },
   "conformance": {
     "status": "READY",
-    "exit": 0,
-    "seconds": 9.789,
-    "log_sha256": "6655480f0720b15b3bc97963668c43d9d59168d1ac84bca20726241d0485dc79",
-    "overall_status": "READY",
-    "overall_verdict": null,
-    "adapters": [
-      "pi",
-      "opencode"
-    ]
+    "adapters": {
+      "pi": "PASS",
+      "opencode": "PASS"
+    }
   },
   "pocs": {
-    "status": "FAIL",
-    "passed": 3,
-    "total": 4,
-    "exit": 1,
-    "seconds": 70.79,
-    "log_sha256": "df240343c8916f9460819b45c8b2839f6ac79a053c8048e162e32e2789fc8aa0",
-    "overall_status": null,
-    "overall_verdict": "FAIL",
+    "status": "PASS",
+    "overall_verdict": "PASS",
+    "elapsed_seconds": 70.103,
     "verdicts": {
-      "POC-01": "FAIL",
+      "POC-01": "PASS",
       "POC-02": "PASS",
       "POC-03": "PASS",
       "POC-04": "PASS"
-    },
-    "failed_check": {
-      "ok": false,
-      "conformance_ok": false,
-      "e4_protected": true,
-      "cut_detected_as_error": true,
-      "cut_container_returncode": 0,
-      "cut_stop_reason": "error"
     }
   },
-  "sealed": {
-    "candidate": "c9a9c04658cfc924d5eafb767c0b236bbe13b3a7",
-    "reports": [
-      {
-        "seal": "v1",
-        "seconds": 16.637,
-        "tests": 10,
-        "errors": 0,
-        "failures": 0,
-        "skips": 0,
-        "infra": 0,
-        "audit_calls": 49,
-        "temporary_removed": true,
-        "reanalysis_only": true,
-        "raw_sha256": "f0909082fd02a01cd8dabd94b03b200a703f6640de3a4443c2887f07a5db3ef8"
-      },
-      {
-        "seal": "v2",
-        "seconds": 19.868,
-        "tests": 11,
-        "errors": 0,
-        "failures": 0,
-        "skips": 0,
-        "infra": 0,
-        "audit_calls": 55,
-        "temporary_removed": true,
-        "reanalysis_only": true,
-        "raw_sha256": "94b67cbaf191998f587cbf4f380b531fe6269f5b5b6c6eb7f3558e05ed14ef4e"
-      },
-      {
-        "seal": "v5",
-        "seconds": 66.882,
-        "tests": 13,
-        "errors": 0,
-        "failures": 0,
-        "skips": 0,
-        "infra": 0,
-        "audit_calls": 171,
-        "temporary_removed": true,
-        "reanalysis_only": true,
-        "raw_sha256": "927f400416c47ca3b330cb75dde12d53b43da1c74da275d68848a53b336ef998"
-      },
-      {
-        "seal": "v6",
-        "seconds": 179.288,
-        "tests": 16,
-        "errors": 0,
-        "failures": 0,
-        "skips": 0,
-        "infra": 0,
-        "audit_calls": 439,
-        "temporary_removed": true,
-        "reanalysis_only": false,
-        "raw_sha256": "7d39b6f4c83df959ef7eda0ce03a852f6303e3a9d4f1ca471bb399a6b1525a4c"
-      }
-    ],
+  "complementary": {
     "status": "PASS",
-    "tests": 50,
-    "audit_calls": 714,
-    "infra": 0,
-    "collector_initial_error_preserved": true,
-    "collector_initial_error": {
-      "initial_log_sha256": "62cb9677e9038f4ab2e29cb0caac6ad4d5a44340471a3f6f3c14266b27370f1b",
-      "cause": "FUNCTIONAL_EXIT foi exigido indevidamente para OBSERVATION/ADVERSARY_CHECK legítimos;34 testes originais PASS sem infra; nenhum AT reexecutado na reanálise",
-      "fix": "validação de classes, limpeza e provas do controlador congelado;7checksADVv5/10v6, instrumentaçãohashes e interrupção; revisão independente confirmou",
-      "corrected_collector_sha256": "5d16635a9ded167be9a26355de0216a68f7a0c3e56298126ea81dac13c09037c"
-    },
-    "environment": {
-      "driver": "overlay",
-      "graphroot": "/tmp/udh-discovery-oci/graphroot",
-      "runroot": "/tmp/udh-discovery-oci/runroot",
-      "readonly_image_store": "/home/debian/.local/share/containers/storage",
-      "engine_prefix": [
-        "/usr/bin/podman",
-        "--root",
-        "/tmp/udh-discovery-oci/graphroot",
-        "--runroot",
-        "/tmp/udh-discovery-oci/runroot",
-        "--storage-driver",
-        "overlay",
-        "--storage-opt",
-        "additionalimagestore=/home/debian/.local/share/containers/storage"
-      ],
-      "wrapper_sha256": "4f5aceff709939fde8e342baa2d07823cbedff2baebf28d241efbb6989a64e0a",
-      "runner_sha256": "24512eac0300fdc5800d71f2c7cb573a5adcebbbfdd03befe0f469b20c1fa2ff",
-      "analysis_and_v6_runner_sha256": "5d16635a9ded167be9a26355de0216a68f7a0c3e56298126ea81dac13c09037c"
+    "run": 591,
+    "passed": 591,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "elapsed_seconds": 719.454,
+    "environment": "clean /tmp copy of HEAD; TMPDIR=/tmp; UDH_TEST_DISCOVERY_PI=1; UDH_TEST_OPENSPEC=/home/debian/.config/nvm/versions/node/v26.13.0/bin/openspec",
+    "order": "tests.test_repo_structure and tests.test_app_cli executed before POC tests per README.md"
+  },
+  "sealed_acceptance": {
+    "status": "PASS",
+    "total_tests": 50,
+    "passed": 50,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "total_audit_calls": 714,
+    "total_infra_violations": 0,
+    "seals": {
+      "v1": {
+        "tests_run": 10,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "audit_calls": 49,
+        "infra": 0,
+        "elapsed_seconds": 123.33
+      },
+      "v2": {
+        "tests_run": 11,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "audit_calls": 55,
+        "infra": 0,
+        "elapsed_seconds": 148.687
+      },
+      "v5": {
+        "tests_run": 13,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "audit_calls": 171,
+        "infra": 0,
+        "elapsed_seconds": 489.289
+      },
+      "v6": {
+        "tests_run": 16,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "audit_calls": 439,
+        "infra": 0,
+        "elapsed_seconds": 1292.836
+      }
     }
   },
-  "review": {
-    "status": "RELEASE_BLOCKED",
-    "independent_session": "review_discovery",
-    "major_found": 1,
-    "major_resolved": 1,
-    "resolution": "decoder preserva orientação ADR-025 redigida do job; duas regressões e57/57 independentes PASS",
-    "final_verdict": "RELEASE_BLOCKED",
-    "independent_frontend_tests": 60,
-    "additional_D03_fix": "Após draft_attempts>0, não oferecer rodada nova; condição conferida no Core, regressão60/60, sem mudança backend.",
-    "global_pass": false,
-    "open_code_findings": 0,
+  "independent_review_r2_f02": {
+    "verdict": "PASS",
+    "critical": 0,
+    "major": 0,
+    "minor": 0,
+    "conversation_id": "1befb46a-300a-461c-b183-1ad1ac03cf2f"
+  },
+  "historical_pre_merge": {
     "candidate": "c9a9c04658cfc924d5eafb767c0b236bbe13b3a7",
-    "report_sha256": "6d10807dd4d8146bbdf25ed94c30934d606c9db85022e99d829f16993cbca8b7",
-    "report_path": "/tmp/udh-discovery-evidence/udh-discovery-independent-review.txt"
-  },
-  "integration": {
-    "merged_to_main": false,
-    "pushed": false
-  },
-  "evidence_directory": "/tmp/udh-discovery-evidence",
-  "cleanup": {
-    "removed": [
-      "/tmp/udh-discovery-check-5gfcnxbc",
-      "/tmp/udh-discovery-check-qq9vlubm",
-      "/tmp/udh-discovery-check-whcajfpn",
-      "/tmp/udh-discovery-check-cd1va3yw",
-      "/tmp/udh-discovery-check-sedewby2",
-      "/tmp/udh-discovery-check-69_3sona",
-      "/tmp/udh-discovery-check-ibxh25ia",
-      "/tmp/udh-discovery-check-eghh0wp9",
-      "/tmp/udh-discovery-sealed-repo",
-      "/tmp/udh-discovery-oci",
-      "/tmp/udh-openspec-tools-vs80zqra",
-      "/tmp/udh-discovery-browser"
-    ],
-    "browser_stopped": true,
-    "container_inventory_default": [],
-    "container_inventory_isolated": [],
-    "evidence_preserved": "/tmp/udh-discovery-evidence",
-    "remaining": null
-  },
-  "tool_versions": {
-    "node": "24.22.1",
-    "npm": "11.19.1",
-    "playwright_cli": "0.1.26",
-    "playwright_firefox": "162.0",
-    "openspec": "2.1.1"
-  },
-  "criteria": {
-    "D01": [
-      "App.test.tsx: opens discovery on demand",
-      "discovery-workspace.test.tsx: creates an idea",
-      "discovery-workspace.test.tsx: paginates ideas"
-    ],
-    "D02": [
-      "discovery.test.ts: hashes exact UTF-8",
-      "discovery-workspace.test.tsx: saves without confirming",
-      "browser gaps.js: pending/unconfirmed blocked"
-    ],
-    "D03": [
-      "discovery-workspace.test.tsx: respects phase limit",
-      "browser gaps.js: confirmed allows draft"
-    ],
-    "D04": [
-      "discovery-workspace.test.tsx: inert draft text",
-      "browser flow.js: all documents visible"
-    ],
-    "D05": [
-      "discovery.test.ts: approval binds hash/revision",
-      "discovery-workspace.test.tsx: new confirmation after409"
-    ],
-    "D06": [
-      "jobs.test.ts: states/complete success",
-      "use-discovery-job.test.tsx: no overlap/visibility/auth stop"
-    ],
-    "D07": [
-      "use-discovery-job.test.tsx: missing job requery",
-      "discovery-workspace.test.tsx: matching receipt",
-      "browser gaps.js: reload needs entry/resume"
-    ],
-    "D08": [
-      "discovery.test.ts:400/401/403/404/409/413/503",
-      "discovery-workspace.test.tsx: failed job explanation",
-      "browser errors.js: conflict/invalid output"
-    ],
-    "D09": [
-      "client.test.ts: safe transport/redaction",
-      "discovery-workspace.test.tsx: no echoed token",
-      "browser flow.js: storage empty/hash removed"
-    ],
-    "D10": [
-      "browser screenshots:360/1280 inspected/nooverflow",
-      "native labels/keyboard forms and focus",
-      "App.test.tsx: keyboard pagination"
-    ]
-  },
-  "blockers": [
-    "Full monolítica oficial reprovada duas vezes em inspecting.wait(10) do provisionamento; caso isolado PASS não aceita o gate.",
-    "POC-01 não comprovou conformance_ok; conformance separada READY não aceita a POC.",
-    "Sem R2/F-02 PASS global e sem Portão2; não integrar/publicar."
-  ],
-  "verification_scope": "Frontend/estrutura/selados e ensaios reais verificados. Full e POCs reprovadas; nenhuma aceitação global, Portão2, merge ou push.",
-  "unchanged_trees": {
-    "udh": "75278a53aaf446091ec68f3c2c33ad9b78c44e6a",
-    "runtime": "96d84fca4d3358c5c3a513afeab8a05dc46a243f",
-    "contracts": "850a11a084c5ee5b65f324d9b8cd90e448fede21",
-    "tests": "f03f6944925264f101c9edd78be926cf55217308",
-    "bootstrap": "542b088e27e561a645c8459be7a18579f0fa0957",
-    "bin": "263a037ee7c7d1b0a92fe1d70723403a22e4dd10",
-    "scripts": "6890a0ab589900c6a14eb9cd903d07c54dde1251",
-    "pyproject.toml": "eb08ddd3a7d8b8329540168072e2b356825ede51"
+    "base": "26af493ee08c0326a78508d8aff0622b7cfa5b80",
+    "status": "RELEASE_BLOCKED",
+    "reason": "Pre-merge full suite 551/552 (inspecting.wait(10)) and POC-01 conformance_ok:false; Firefox real browser E2E PASS"
   }
 }
