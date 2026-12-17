@@ -1,0 +1,219 @@
+{
+  "schema_version": 1,
+  "change": "frontend-guided-plans-v1",
+  "increment": "T1",
+  "date": "2026-12-17",
+  "status": "READY_FOR_GATE_2",
+  "merge_readiness": "AWAITING_GATE_2_HUMAN_APPROVAL",
+  "integrated_to_main": false,
+  "pushed_to_main": false,
+  "branch": "feat/frontend-guided-plans-v1",
+  "base": "c2be5c1ad47477b8d2f0476341ae5a352205088e",
+  "approval_commit": "928cc84",
+  "prior_candidate": "15b72f82b9c5b782a8362c03f7c14b45c7a68abc",
+  "candidate": "d858787fde823163724232de64ccbf2367680f64",
+  "approval": {
+    "gate1": "APPROVED (2026-12-16: 'aprovado a proxim a task.')",
+    "gate2": "PENDING"
+  },
+  "openapi": {
+    "version": "1.1.0",
+    "paths": 88,
+    "operations": 95,
+    "changed": false
+  },
+  "allowed_product_files": [
+    "frontend/src/App.tsx",
+    "frontend/src/App.test.tsx",
+    "frontend/src/index.css",
+    "frontend/src/api/client.ts",
+    "frontend/src/api/client.test.ts",
+    "frontend/src/api/plans.ts",
+    "frontend/src/api/plans.test.ts",
+    "frontend/src/api/plan-jobs.ts",
+    "frontend/src/api/plan-jobs.test.ts",
+    "frontend/src/hooks/use-plan-job.ts",
+    "frontend/src/hooks/use-plan-job.test.tsx",
+    "frontend/src/components/plans-workspace.tsx",
+    "frontend/src/components/plans-workspace.test.tsx"
+  ],
+  "lockfiles_unchanged": true,
+  "new_dependencies": false,
+  "frontend": {
+    "status": "PASS",
+    "lint": "PASS",
+    "format_check": "PASS",
+    "typecheck": "PASS",
+    "test_files": 13,
+    "tests_run": 93,
+    "tests_passed": 93,
+    "tests_skipped": 0,
+    "test_duration_seconds": 4.64,
+    "node_options": "--no-experimental-webstorage",
+    "build": "PASS",
+    "build_seconds": 0.305,
+    "bundle": {
+      "css_kb": 31.93,
+      "css_gzip_kb": 6.78,
+      "js_kb": 349.17,
+      "js_gzip_kb": 105.51
+    }
+  },
+  "structure": {
+    "status": "PASS",
+    "run": 22,
+    "passed": 22,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "elapsed_seconds": 11.648,
+    "environment": "clean git archive of d858787fde823163724232de64ccbf2367680f64 in /tmp/udh-plans-v2"
+  },
+  "conformance": {
+    "status": "READY",
+    "conformant_adapters": ["pi", "opencode"],
+    "policy_sha256": "d06d749702fccfa89015fdb807b15667a46e0770188b1259e210c92db7645478",
+    "entrypoints": {
+      "scripts/dev.py conformance": "READY",
+      "bin/udh doctor --conformance": "READY"
+    }
+  },
+  "pocs": {
+    "status": "PASS",
+    "overall_verdict": "PASS",
+    "elapsed_seconds": 64.985,
+    "verdicts": {
+      "POC-01": "PASS",
+      "POC-02": "PASS",
+      "POC-03": "PASS",
+      "POC-04": "PASS"
+    }
+  },
+  "complementary": {
+    "status": "PASS",
+    "run": 591,
+    "passed": 591,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "elapsed_seconds": 721.491,
+    "environment": "clean git archive of d858787fde823163724232de64ccbf2367680f64 in /tmp/udh-plans-v2; TMPDIR=/tmp; UDH_TEST_DISCOVERY_PI=1; UDH_TEST_OPENSPEC=/home/debian/.config/nvm/versions/node/v26.13.0/bin/openspec",
+    "order": "tests.test_repo_structure and tests.test_app_cli executed before remaining sorted tests.test_* modules per README.md"
+  },
+  "sealed_acceptance": {
+    "status": "PASS",
+    "total_tests": 50,
+    "passed": 50,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "total_audit_calls": 714,
+    "total_infra_violations": 0,
+    "all_temporary_removed": true,
+    "leftover_podman_containers": 0,
+    "environment": "disposable git clone /tmp/udh-sealed-clone (tmpfs) checked out at d858787fde823163724232de64ccbf2367680f64 per README.md; does not prove original ext4 disk storage stability under Podman contention",
+    "seals": {
+      "v1": {
+        "at_version": "sha256:e6056d5bec095d4023b1a30286dc978d000e3d0b3e8ab19f4642da8c84bab704",
+        "tests_run": 10,
+        "passed": 10,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "audit_calls": 49,
+        "infra": 0,
+        "temporary_removed": true,
+        "elapsed_seconds": 130.71
+      },
+      "v2": {
+        "at_version": "sha256:438ce43f70e0137115f2c30920623eabf5bfd042035958951fdaafa151e41f3f",
+        "tests_run": 11,
+        "passed": 11,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "audit_calls": 55,
+        "infra": 0,
+        "temporary_removed": true,
+        "elapsed_seconds": 147.92
+      },
+      "v5": {
+        "at_version": "sha256:182d2ba72a7b5dfb5648e650577dcc3bbbbd67048c72a3bf959406ce7dd89ac6",
+        "tests_run": 13,
+        "passed": 13,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "audit_calls": 171,
+        "infra": 0,
+        "temporary_removed": true,
+        "elapsed_seconds": 489.41
+      },
+      "v6": {
+        "at_version": "sha256:7196e5f4eea1fc78806efcdbd2b1e231446b2632937d5aff69c4f2f8bf0d9b37",
+        "tests_run": 16,
+        "passed": 16,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "audit_calls": 439,
+        "infra": 0,
+        "temporary_removed": true,
+        "elapsed_seconds": 1227.59
+      }
+    }
+  },
+  "browser_e2e": {
+    "status": "PASS",
+    "candidate_smoke": {
+      "candidate": "d858787fde823163724232de64ccbf2367680f64",
+      "browser": "Firefox (playwright-cli)",
+      "server": "GuidedWebServer serving frontend/dist with --managed-local-git on disposable /tmp workspace",
+      "checks": [
+        "3 tabs rendered (Execuções, Minha ideia, Planos)",
+        "A.legacy fallback on 409 STATE_CONFLICT displaying Ticket A objective",
+        "approve-input unmaterialized active_plan_sha256 === null state",
+        "1280x900 (scrollWidth 1280) and 360x800 (scrollWidth 360) zero horizontal overflow",
+        "0 pre-rotate console errors/warnings; location.hash empty; storage/cookies without token",
+        "Token rotation triggers 401 role=alert 'A sessão foi recusada' and disables Executar próximo passo / Atualizar plano"
+      ]
+    },
+    "prior_candidate_full_lifecycle": {
+      "candidate": "15b72f82b9c5b782a8362c03f7c14b45c7a68abc",
+      "browser": "Firefox (playwright-cli)",
+      "scenarios": "Scenario A (managed_local_git=False: pagination across 12 plans, non-blocking MANAGED_LOCAL_GIT_DISABLED) and Scenario B (managed_local_git=True: CSP headers, P.promote DELIVERED->PROMOTED, P.abandon OTHER_PLAN_ACTIVE, dirty worktree_clean=false guard, clean abandon ABANDONED, reload recovery, 0 console errors, 0 token leakage)"
+    }
+  },
+  "independent_review_r2_f02": {
+    "verdict": "PASS",
+    "critical": 0,
+    "major": 0,
+    "minor": 1,
+    "conversation_id": "71ff9563-3e76-4bee-8c42-09128204c3cf",
+    "minor_notes": [
+      "frontend/src/components/plans-workspace.tsx:1364,1413,1478 calls refresh() unconditionally in catch even when refused(failure) is true (non-blocking extra GET after accessDenied; all actions remain disabled)"
+    ],
+    "round_1_history": {
+      "candidate": "15b72f82b9c5b782a8362c03f7c14b45c7a68abc",
+      "verdict": "FAIL",
+      "critical": 0,
+      "major": 1,
+      "minor": 0,
+      "conversation_id": "b0e246af-a932-4c0c-80e4-954d28cdd18b",
+      "resolution": "Resolved in d858787fde823163724232de64ccbf2367680f64 (preserved 401/403 refusal error when usePlanJob polling disables on accessDenied, plus PlanDetail refusal fallback alert and regression tests)"
+    }
+  },
+  "incidents": [
+    {
+      "candidate": "d858787fde823163724232de64ccbf2367680f64",
+      "gate": "sealed_v1_attempt_1",
+      "status": "INFRASTRUCTURE_FAILURE",
+      "details": "47/48 calls succeeded; 1 container udh-boundary-ad68f914607c4ea79ab797a2f8136437 returned outcome=INFRA_ERROR, returncode=null, removed=true before completion. Individual sequential retry passed 10/10 (49 audit calls, 0 infra)."
+    },
+    {
+      "candidate": "15b72f82b9c5b782a8362c03f7c14b45c7a68abc",
+      "gate": "complementary_attempt_1_and_sealed_v1_pre_retry",
+      "details": "Prior candidate hit 1 transient pi AGENT_STREAM_INTERRUPTED in complementary run (passed isolated and 591/591 full rerun), and 3s podman rm timeout under disk/concurrency before passing 50/50 sequentially in /tmp clone."
+    }
+  ]
+}

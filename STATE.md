@@ -1,15 +1,16 @@
 # Estado do projeto
 
-17/12/2026. **`frontend-guided-discovery-v1` integrado em `main` (`b9be58d`); preparação documental de `frontend-guided-plans-v1` aberta em `feat/frontend-guided-plans-v1` para Portão 1.**
+17/12/2026. **Candidato `d858787` de `frontend-guided-plans-v1` verificado e aprovado em R2/F-02 na branch `feat/frontend-guided-plans-v1`; aguarda Portão 2 humano antes de integrar em `main` (`c2be5c1`).**
 
-Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). Requisitos do próximo incremento na [proposta](openspec/changes/frontend-guided-plans-v1/proposal.md).
+Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). Critérios e resumo em [proposta](openspec/changes/frontend-guided-plans-v1/proposal.md) e [resumo de verificação](openspec/changes/frontend-guided-plans-v1/verification-summary.json).
 
 ## Confirmado
 
-- **Base `main` (`c2be5c1` / `b9be58d`):** Changes 1–11, alinhamento de engenharia, **T1–T4 de `managed-local-git`** (OpenAPI `1.1.0`, `88` rotas / `95` operações, `--managed-local-git`, `/api/plans/{change_id}/git*`) e **`frontend-guided-discovery-v1`** (FE-13 e jobs FE-22 até `SPEC_READY`, preservando T1 de consulta, sem novas dependências) integrados em `main` local (`origin/main` ainda em `eac1ee7` até push explícito).
-- **Gates da base (`a23d872`):** frontend `lint`, `format:check`, `typecheck`, `60/60` testes (`NODE_OPTIONS=--no-experimental-webstorage` sob Node `v26.13.0`), `build`; `22/22` estrutura (cópia limpa); `conformance` `READY` (`pi`, `opencode`); POCs `4/4` `PASS` (`70.103s`); `591/591` complementares `0` skips (ordem `README.md`); `50/50` ATs selados `v1/v2/v5/v6` (`714` auditorias, `0` infra) e R2/F-02 `PASS` (`0/0/0`, [resumo](openspec/changes/frontend-guided-discovery-v1/verification-summary.json)).
+- **Base `main` (`c2be5c1` / `b9be58d`):** Changes 1–11, alinhamento de engenharia, T1–T4 de `managed-local-git` (OpenAPI `1.1.0`, `88` rotas / `95` operações) e `frontend-guided-discovery-v1` integrados em `main` local (`origin/main` ainda em `eac1ee7`).
+- **Candidato `feat/frontend-guided-plans-v1` (`d858787`, após `15b72f8`):** aba `"Planos"`, leitura FE-15, execução FE-16 `PLAN_RUN_NEXT`/`deliver` e `/api/plans/{change_id}/git*` em `13` arquivos de `frontend/src/`, sem dependências novas nem mudanças no backend/contrato.
+- **Gates de `d858787`:** frontend `lint`, `format:check`, `typecheck`, `13` arquivos / `93/93` testes (`NODE_OPTIONS=--no-experimental-webstorage`), `build` (`305ms`); `22/22` estrutura (`11.648s`, `/tmp` limpo); `conformance` `READY` nas duas entradas (`pi`, `opencode`); `pocs` `4/4` `PASS` (`64.985s`); `591/591` complementares `0` skips (`721.491s`, ordem `README.md`); `50/50` ATs selados `v1/v2/v5/v6` (`714` auditorias, `0` infra, clone descartável `/tmp`); E2E Firefox real no Core (`1280/360 px`, alerta `401`); R2/F-02 `PASS` (`0/0/1`, Rodada 2 em `71ff9563-3e76-4bee-8c42-09128204c3cf`, dívida `minor` preservada).
 
 ## Pendente
 
-- **Portão 1 (`feat/frontend-guided-plans-v1`):** revisão e aprovação humana explícita de [proposta](openspec/changes/frontend-guided-plans-v1/proposal.md), [delta](openspec/changes/frontend-guided-plans-v1/t1-guided-plans-and-git.md) e [tarefas](openspec/changes/frontend-guided-plans-v1/tasks.md) (aba `"Planos"`, leitura FE-15, execução FE-16 `PLAN_RUN_NEXT`/`deliver` e `/api/plans/{change_id}/git*`, sem novas dependências) antes de implementar `T1.1`.
-- `FE-14`, `FE-17`–`FE-21`, `FE-23`–`FE-27`, `UX-04`, terceiro agente no produto, Memorix, Judge e instalador seguem fora do recorte.
+- **Portão 2 (`feat/frontend-guided-plans-v1`):** aprovação humana explícita para integrar `d858787` + fechamento em `main` (sem push automático).
+- `FE-14`, `FE-17`–`FE-21`, `FE-23`–`FE-27`, `UX-04`, terceiro agente, Memorix, Judge e instalador seguem fora do recorte.

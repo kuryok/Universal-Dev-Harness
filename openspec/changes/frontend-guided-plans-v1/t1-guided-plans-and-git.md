@@ -1,6 +1,6 @@
 # Delta T1 — Planos, execução e Git local gerenciado (leitura FE-15 + FE-16 + `/git*`)
 
-**Estado:** APPROVED_FOR_IMPLEMENTATION — Portão 1 aprovado explicitamente pelo usuário em 16/12/2026; ver [proposta](proposal.md). Requisitos ADR-014, F-05, B3.4, T1–T4 de Git local gerenciado, B1.7 e DEF-04 preservados. Sem mudança no Core ou contrato OpenAPI `1.1.0`.
+**Estado:** READY_FOR_GATE_2 — Portão 1 aprovado em 16/12/2026; implementação `T1.1`–`T1.5` verificada em `d858787fde823163724232de64ccbf2367680f64` com R2/F-02 `PASS` (aguardando Portão 2 humano; ver [proposta](proposal.md) e [resumo](verification-summary.json)). Requisitos ADR-014, F-05, B3.4, T1–T4 de Git local gerenciado, B1.7 e DEF-04 preservados. Sem mudança no Core ou contrato OpenAPI `1.1.0`.
 
 ## 1. Jornada e UX
 
