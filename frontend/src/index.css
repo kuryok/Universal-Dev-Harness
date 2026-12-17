@@ -252,7 +252,22 @@
 }
 .discovery-form input:focus-visible,
 .discovery-form textarea:focus-visible,
+.plans-confirm input[type="checkbox"]:focus-visible,
 summary:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 3px;
+}
+
+.plans-confirm {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.plans-confirm input[type="checkbox"] {
+  accent-color: var(--primary);
+  margin-top: 0.25rem;
+  flex-shrink: 0;
+}
+.tabular-data {
+  font-variant-numeric: tabular-nums;
 }

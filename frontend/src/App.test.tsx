@@ -204,3 +204,42 @@ it("opens discovery on demand and returns to the existing executions", async () 
     await screen.findByText(/nenhuma execução encontrada/i)
   ).toBeInTheDocument()
 })
+
+it("opens Planos on demand and preserves Execuções and Minha ideia", async () => {
+  request.mockImplementation(async (path) => {
+    const url = String(path)
+    if (url.startsWith("/api/plans")) {
+      return response({ plans: [], next_after_change_id: null })
+    }
+    if (url.startsWith("/api/discovery/")) {
+      return response({
+        sessions: [],
+        total: 0,
+        limit: 10,
+        offset: 0,
+        has_more: false,
+      })
+    }
+    return url === "/api/overview" ? overview() : page([])
+  })
+  start()
+  await screen.findByText(/nenhuma execução encontrada/i)
+  expect(
+    request.mock.calls.some(([path]) => String(path).startsWith("/api/plans"))
+  ).toBe(false)
+
+  fireEvent.click(screen.getByRole("button", { name: "Planos" }))
+  expect(
+    await screen.findByText(/nenhum plano aprovado encontrado/i)
+  ).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole("button", { name: "Minha ideia" }))
+  expect(
+    await screen.findByText(/nenhuma ideia encontrada/i)
+  ).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole("button", { name: "Execuções" }))
+  expect(
+    await screen.findByText(/nenhuma execução encontrada/i)
+  ).toBeInTheDocument()
+})

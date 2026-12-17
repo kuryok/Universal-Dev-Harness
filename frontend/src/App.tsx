@@ -12,6 +12,7 @@ import {
 import { AccentThemeToggle } from "@/components/accent-theme-toggle"
 import { ModeToggle } from "@/components/mode-toggle"
 import { DiscoveryWorkspace } from "@/components/discovery-workspace"
+import { PlansWorkspace } from "@/components/plans-workspace"
 import { Button } from "@/components/ui/button"
 
 const PAGE_SIZE = 10
@@ -315,7 +316,7 @@ function GuidedView({ client }: { client: Client }) {
 }
 
 export default function App({ token }: { token: string | null }) {
-  const [area, setArea] = useState<"runs" | "discovery">("runs")
+  const [area, setArea] = useState<"runs" | "discovery" | "plans">("runs")
   const client = useMemo(() => (token ? createClient(token) : null), [token])
   return (
     <main className="mx-auto grid max-w-5xl gap-4 px-4 py-8 sm:px-6">
@@ -330,7 +331,10 @@ export default function App({ token }: { token: string | null }) {
       </header>
       {client ? (
         <>
-          <nav aria-label="Áreas do UDH" className="flex gap-2 border-b pb-3">
+          <nav
+            aria-label="Áreas do UDH"
+            className="flex flex-wrap gap-2 border-b pb-3"
+          >
             <Button
               variant={area === "runs" ? "default" : "ghost"}
               aria-pressed={area === "runs"}
@@ -345,11 +349,20 @@ export default function App({ token }: { token: string | null }) {
             >
               Minha ideia
             </Button>
+            <Button
+              variant={area === "plans" ? "default" : "ghost"}
+              aria-pressed={area === "plans"}
+              onClick={() => setArea("plans")}
+            >
+              Planos
+            </Button>
           </nav>
           {area === "runs" ? (
             <GuidedView client={client} />
-          ) : (
+          ) : area === "discovery" ? (
             <DiscoveryWorkspace token={token!} />
+          ) : (
+            <PlansWorkspace token={token!} />
           )}
         </>
       ) : (

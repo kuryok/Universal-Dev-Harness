@@ -1,10 +1,14 @@
-const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-const EXPLANATION_FIELDS = [
+export const RUN_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+export const EXPLANATION_FIELDS = [
   "what_happened",
   "why_it_matters",
   "what_was_verified",
   "safe_next_action",
 ] as const
+export const REASON_CODE = /^[A-Z][A-Z0-9_]{0,95}$/
+const PATH_SEGMENT = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/
+const QUERY_STRING = /^[a-zA-Z0-9._=&-]+$/
 
 export type Explanation = Partial<
   Record<(typeof EXPLANATION_FIELDS)[number], string>
@@ -44,12 +48,59 @@ export type Detail = {
 export class ApiError extends Error {
   readonly status: number | null
   readonly explanation: Explanation
+  readonly reasonCode: string | null
 
-  constructor(status: number | null, explanation: Explanation = {}) {
+  constructor(
+    status: number | null,
+    explanation: Explanation = {},
+    reasonCode: string | null = null
+  ) {
     super("Falha na consulta ao UDH.")
     this.status = status
     this.explanation = explanation
+    this.reasonCode =
+      reasonCode !== null && REASON_CODE.test(reasonCode) ? reasonCode : null
   }
+}
+
+export function isSafeApiPath(path: string): boolean {
+  if (!path.startsWith("/api/") || path.includes("//")) return false
+  const parts = path.split("?")
+  if (parts.length > 2) return false
+  const [pathname, query] = parts
+  if (
+    query !== undefined &&
+    (!QUERY_STRING.test(query) || query.includes(".."))
+  ) {
+    return false
+  }
+  const rest = pathname.slice("/api/".length)
+  if (!rest) return false
+  const segments = rest.split("/")
+  return segments.every(
+    (segment) => PATH_SEGMENT.test(segment) && !segment.includes("..")
+  )
+}
+
+export function parseExplanation(
+  value: unknown,
+  redact: (text: string) => string
+): Explanation {
+  const result: Explanation = {}
+  if (!record(value)) return result
+  for (const field of EXPLANATION_FIELDS) {
+    const text = value[field]
+    if (typeof text === "string" && text.trim()) {
+      result[field] = redact(text)
+    }
+  }
+  return result
+}
+
+export function parseReasonCode(value: unknown, token = ""): string | null {
+  if (typeof value !== "string" || !REASON_CODE.test(value)) return null
+  if (token && value.includes(token)) return null
+  return value
 }
 
 export function record(value: unknown): value is Record<string, unknown> {
@@ -76,24 +127,15 @@ function isRun(value: unknown): value is RunSummary {
 }
 
 export function createTransport(token: string, onRefused?: () => void) {
-  function explanation(value: unknown): Explanation {
-    const result: Explanation = {}
-    if (!record(value)) return result
-    for (const field of EXPLANATION_FIELDS) {
-      const text = value[field]
-      if (typeof text === "string" && text.trim()) {
-        result[field] = text.replaceAll(token, "[oculto]")
-      }
-    }
-    return result
-  }
+  const redact = (value: string) =>
+    token ? value.replaceAll(token, "[oculto]") : value
 
   async function request(
     path: string,
     signal: AbortSignal,
     body?: object
   ): Promise<unknown> {
-    if (!/^\/api\/[a-zA-Z0-9/?=&_-]+$/.test(path)) throw new ApiError(null)
+    if (!isSafeApiPath(path)) throw new ApiError(null)
     let response: Response
     try {
       response = await fetch(path, {
@@ -120,7 +162,8 @@ export function createTransport(token: string, onRefused?: () => void) {
       if (response.status === 401 || response.status === 403) onRefused?.()
       throw new ApiError(
         response.status,
-        explanation(record(data) ? data.explanation : null)
+        parseExplanation(record(data) ? data.explanation : null, redact),
+        parseReasonCode(record(data) ? data.reason_code : null, token)
       )
     }
     if (data === null) throw new ApiError(null)
@@ -128,7 +171,7 @@ export function createTransport(token: string, onRefused?: () => void) {
   }
   return {
     request,
-    redact: (value: string) => value.replaceAll(token, "[oculto]"),
+    redact,
   }
 }
 

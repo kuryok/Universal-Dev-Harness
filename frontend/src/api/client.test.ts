@@ -70,7 +70,7 @@ it("sends only same-origin GET requests with the UDH header", async () => {
   expect(request).toHaveBeenCalledTimes(3)
 })
 
-it("preserves the status and safe ADR-025 fields without echoing the token", async () => {
+it("preserves the status, reasonCode, and safe ADR-025 fields without echoing the token", async () => {
   vi.stubGlobal("fetch", request)
   request.mockResolvedValueOnce(
     Response.json(
@@ -89,10 +89,103 @@ it("preserves the status and safe ADR-025 fields without echoing the token", asy
     createClient(fixture).detail(id, new AbortController().signal)
   ).rejects.toMatchObject({
     status: 404,
+    reasonCode: "RUN_NOT_FOUND",
     explanation: {
       what_happened: "A execução sumiu",
       safe_next_action: "[oculto]",
     },
+  })
+})
+
+it("allows dot inside valid path segments and blocks traversal, empty segments, and encoded paths", async () => {
+  const { createTransport } = await import("./client")
+  vi.stubGlobal("fetch", request)
+  request.mockImplementation(() => Promise.resolve(Response.json({ ok: true })))
+  const transport = createTransport(fixture)
+  const signal = new AbortController().signal
+
+  await transport.request("/api/plans/A.legacy/head", signal)
+  await transport.request(
+    "/api/plans/plan.v1/snapshot?spec_version=1.0.0&spec_sha256=" +
+      "b".repeat(64),
+    signal
+  )
+  await transport.request("/api/plans/approve-input", signal)
+  expect(request).toHaveBeenCalledTimes(3)
+
+  for (const invalidPath of [
+    "/api/plans/..",
+    "/api/plans/.",
+    "/api/plans/a..b/head",
+    "/api/plans//head",
+    "/api/plans/A.legacy/",
+    "/api/plans/%2e%2e/head",
+    "/api/plans/a\\b",
+    "/api/plans/a\nb",
+    "/api/plans?",
+    "/api/plans?a=1?b=2",
+    "https://example.invalid/api/plans",
+  ]) {
+    await expect(transport.request(invalidPath, signal)).rejects.toMatchObject({
+      status: null,
+    })
+  }
+  expect(request).toHaveBeenCalledTimes(3)
+})
+
+it("sanitizes invalid or token-leaking reason_code values on ApiError", async () => {
+  const { createTransport } = await import("./client")
+  const secretToken = "SECRET_TOKEN_XYZ"
+  vi.stubGlobal("fetch", request)
+  request
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          reason_code: "MANAGED_LOCAL_GIT_DISABLED",
+          explanation: { what_happened: "Desabilitado" },
+        },
+        { status: 409 }
+      )
+    )
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          reason_code: secretToken,
+          explanation: { what_happened: "Erro" },
+        },
+        { status: 409 }
+      )
+    )
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          reason_code: "invalid lowercase code",
+          explanation: { what_happened: "Erro" },
+        },
+        { status: 400 }
+      )
+    )
+
+  const transport = createTransport(secretToken)
+  const signal = new AbortController().signal
+
+  await expect(
+    transport.request("/api/plans/alpha/git", signal)
+  ).rejects.toMatchObject({
+    status: 409,
+    reasonCode: "MANAGED_LOCAL_GIT_DISABLED",
+  })
+  await expect(
+    transport.request("/api/plans/alpha/git", signal)
+  ).rejects.toMatchObject({
+    status: 409,
+    reasonCode: null,
+  })
+  await expect(
+    transport.request("/api/plans/alpha/git", signal)
+  ).rejects.toMatchObject({
+    status: 400,
+    reasonCode: null,
   })
 })
 
