@@ -11,7 +11,6 @@ Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). Critérios e e
 
 ## Pendente
 
-- **Change 2** — [provedores LLM externos, OAuth PKCE e sintonia remota](openspec/changes/external-llm-providers-oauth-and-remote-tuning/proposal.md): Portão 1 aprovado e candidato `d9a8e1a` em `feat/external-llm-providers-oauth-and-remote-tuning`, com OpenAPI `1.2.0` (`91/98`), 22 arquivos de produto e zero novas dependências.
-- `d9a8e1a`: estrutura `24/24`, OpenAPI `5/5`, conformance `READY` (`pi`, `opencode`), POCs `4/4`, complementares `606/606` sem skips e ATs selados `50/50` (`714` auditorias, `0` infra, clone temporário removido).
-- **Portão 2 bloqueado:** R2/F-02 `CHANGES_REQUESTED` (1 bloqueante, 6 maiores, 2 menores). Resolver a redação SSE, o orçamento por execução, a revogação e as divergências de especificação/contrato antes de apresentar novo candidato. [Resumo de verificação](openspec/changes/external-llm-providers-oauth-and-remote-tuning/verification-summary.json)
+- **Change 2** — [provedores LLM externos, OAuth PKCE e sintonia remota](openspec/changes/external-llm-providers-oauth-and-remote-tuning/proposal.md): candidato `758135d` aguarda aprovação humana do Portão 2 na branch `feat/external-llm-providers-oauth-and-remote-tuning`. OpenAPI `1.2.0` (`91/98`) e zero novas dependências.
+- `758135d`: estrutura `24/24`, `615/615` complementares sem skips, conformance `READY`, POCs `4/4`, ATs selados `50/50` (`714` auditorias, zero infra, clone removido). R2/F-02 `PASS` (`0` bloqueantes, `0` maiores, `2` menores OAuth), com focados independentes `32/32`. [Resumo de verificação](openspec/changes/external-llm-providers-oauth-and-remote-tuning/verification-summary.json)
 - Publicação de `main` em `origin/main` aguarda comando explícito do usuário; `UX-04`, terceiro agente, Memorix, Judge e instalador seguem fora do recorte entregue.

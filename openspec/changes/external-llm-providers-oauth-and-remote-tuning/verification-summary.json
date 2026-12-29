@@ -2,15 +2,17 @@
   "schema_version": 1,
   "change": "external-llm-providers-oauth-and-remote-tuning",
   "date": "2026-12-29",
-  "status": "CHANGES_REQUESTED",
+  "status": "AWAITING_GATE2",
   "branch": "feat/external-llm-providers-oauth-and-remote-tuning",
   "base": "30d99c66ffc37936beac5e320d62d49b6fd81544",
   "approval_commit": "78fb4ea",
   "previous_candidate": "159d484",
-  "candidate": "d9a8e1af69ad67077e86ae1dda4c0f25de8faf0a",
+  "candidate": "758135da09d44f948bf4da3619dcacc87341d29f",
+  "initial_verification_candidate": "d9a8e1af69ad67077e86ae1dda4c0f25de8faf0a",
+  "evidence_note": "Os gates e o parecer antes de retests pertencem à verificação inicial. A evidência final de 758135d está em retests.revocation_order.",
   "approval": {
     "gate1": "APPROVED",
-    "gate2": "BLOCKED_BY_R2_F02"
+    "gate2": "AWAITING_HUMAN_APPROVAL"
   },
   "scope": {
     "product_files": 22,
@@ -189,6 +191,122 @@
         "Argumentos de ferramentas separados por índice nos exemplos testados; ainda falta cobrir escolhas e limites.",
         "Comportamento legado de Zen restaurado, em desacordo com o critério atual de T1."
       ]
+    }
+  },
+  "retests": {
+    "sse": {
+      "candidate": "2cb54c59140359882040f91f9925321d5042f83e",
+      "structure": "24/24 PASS",
+      "complementary": {"passed": 609, "skipped": 0},
+      "conformance": "READY nas duas entradas para Pi e OpenCode",
+      "pocs": "4/4 PASS",
+      "sealed_acceptance": {"passed": 50, "audit_calls": 714, "infra": 0, "all_temporary_removed": true}
+    },
+    "six_major_findings": {
+      "candidate": "95a715a8ce83ca29de8fccd43fe31871c258a45e",
+      "focused": {"passed": 114, "skipped": 0},
+      "independent_focused": {
+        "session_id": "ses_d3d860ceaffekYkYLRMgBjYker",
+        "modules": ["tests.test_runtime_and_gateway", "tests.test_providers_and_credentials", "tests.test_openapi_contract"],
+        "passed": 31,
+        "skipped": 0,
+        "elapsed_seconds": 8.17
+      },
+      "full_verification": {
+        "status": "PASS",
+        "environment": "Clone descartável em /tmp do SHA exato; Linux com Podman rootless, CLI OpenSpec existente e prova Pi de descoberta habilitada.",
+        "structure": {"passed": 24, "skipped": 0, "elapsed_seconds": 16.655},
+        "complementary": {"passed": 614, "skipped": 0, "elapsed_seconds": 250.306},
+        "conformance": "READY nas duas entradas para Pi e OpenCode",
+        "pocs": {"passed": 4, "elapsed_seconds": 26.198},
+        "sealed_acceptance": {
+          "passed": 50,
+          "audit_calls": 714,
+          "infra": 0,
+          "all_temporary_removed": true,
+          "passed_by_seal": {"v1": 10, "v2": 11, "v5": 13, "v6": 16}
+        }
+      },
+      "independent_review_r2_f02": {
+        "session_id": "ses_d3d7bffc4ffevHjoPive2LGDzr",
+        "verdict": "CHANGES_REQUESTED",
+        "blocker": 0,
+        "major": 2,
+        "minor": 2,
+        "nit": 0,
+        "major_findings": [
+          "A medição de um evento SSE intermediário podia ser usada depois de novos eventos de geração.",
+          "O teto legado de geração do Gateway Zen deixou de limitar requisições explícitas."
+        ],
+        "minor_findings": [
+          "Formato e tamanho de code OAuth ainda são validados depois do consumo de state.",
+          "OpenAPI ainda admite entradas de início e consulta OAuth que divergem do validador HTTP."
+        ]
+      }
+    },
+    "follow_up_adjustments": {
+      "candidate": "3640f0d67b6fd67477aa2590036cc176a6484c08",
+      "focused": {"passed": 114, "skipped": 0},
+      "full_verification": {
+        "status": "PASS",
+        "environment": "Clone descartável em /tmp do SHA exato; Linux com Podman rootless, CLI OpenSpec existente e prova Pi de descoberta habilitada.",
+        "structure": {"passed": 24, "skipped": 0, "elapsed_seconds": 16.58},
+        "complementary": {"passed": 614, "skipped": 0, "elapsed_seconds": 246.977},
+        "conformance": "READY nas duas entradas para Pi e OpenCode",
+        "pocs": {"passed": 4, "elapsed_seconds": 23.749},
+        "sealed_acceptance": {
+          "passed": 50,
+          "audit_calls": 714,
+          "infra": 0,
+          "all_temporary_removed": true,
+          "passed_by_seal": {"v1": 10, "v2": 11, "v5": 13, "v6": 16}
+        }
+      },
+      "independent_review_r2_f02": {
+        "session_id": "ses_d3d6a94f7ffexgiqc4V5AI4psQ",
+        "verdict": "CHANGES_REQUESTED",
+        "blocker": 0,
+        "major": 1,
+        "minor": 2,
+        "nit": 0,
+        "independent_focused": {"passed": 31, "skipped": 0, "elapsed_seconds": 8.129},
+        "major_findings": [
+          "Na revogação depois da reserva e antes do envio, o Gateway podia responder ao cliente antes de liberar a cota e registrar a recusa."
+        ]
+      }
+    },
+    "revocation_order": {
+      "candidate": "758135da09d44f948bf4da3619dcacc87341d29f",
+      "focused": {"passed": 115, "skipped": 0},
+      "full_verification": {
+        "status": "PASS",
+        "environment": "Clone descartável em /tmp do SHA exato; Linux com Podman rootless, CLI OpenSpec existente e prova Pi de descoberta habilitada.",
+        "structure": {"passed": 24, "skipped": 0, "elapsed_seconds": 17.332},
+        "complementary": {"passed": 615, "skipped": 0, "elapsed_seconds": 254.515},
+        "conformance": "READY nas duas entradas para Pi e OpenCode",
+        "pocs": {"passed": 4, "elapsed_seconds": 24.773},
+        "sealed_acceptance": {
+          "passed": 50,
+          "audit_calls": 714,
+          "infra": 0,
+          "all_temporary_removed": true,
+          "passed_by_seal": {"v1": 10, "v2": 11, "v5": 13, "v6": 16}
+        }
+      },
+      "independent_review_r2_f02": {
+        "session_id": "ses_d3d5b3efaffeRZkh0YLwbnxiou",
+        "verdict": "PASS",
+        "blocker": 0,
+        "major": 0,
+        "minor": 2,
+        "nit": 0,
+        "independent_focused": {"passed": 32, "skipped": 0, "elapsed_seconds": 8.185},
+        "confirmed": "A recusa antes do envio é auditada depois de liberar a reserva, sem envio ao provedor; o mesmo run_id pode reutilizar a cota devolvida.",
+        "minor_findings": [
+          "O callback valida o formato e o tamanho de code após o consumo de state.",
+          "OpenAPI aceita entradas de início e consulta OAuth que o handler rejeita."
+        ]
+      }
     }
   }
 }
