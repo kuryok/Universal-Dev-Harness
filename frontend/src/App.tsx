@@ -1,375 +1,555 @@
-import { ChevronLeft, ChevronRight } from "lucide-react"
-import { useEffect, useMemo, useRef, useState } from "react"
-
 import {
-  ApiError,
-  createClient,
-  type Client,
-  type Explanation,
-  type Health,
-  type Page,
-} from "@/api/client"
+  Component,
+  type ErrorInfo,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react"
+import {
+  Activity,
+  BookOpen,
+  Compass,
+  Cpu,
+  Layers,
+  ListChecks,
+  PackageCheck,
+  Palette,
+  PlayCircle,
+  Search,
+  Sparkles,
+  Wrench,
+} from "lucide-react"
+
+import { createClient } from "@/api/client"
+import { createUdhApi } from "@/api/endpoints"
+import type { JobRecord } from "@/api/types"
 import { AccentThemeToggle } from "@/components/accent-theme-toggle"
 import { ModeToggle } from "@/components/mode-toggle"
-import { DiscoveryWorkspace } from "@/components/discovery-workspace"
-import { PlansWorkspace } from "@/components/plans-workspace"
 import { Button } from "@/components/ui/button"
+import {
+  AppearancePanel,
+  ModalDialog,
+  StateBadge,
+} from "@/components/udh/shared"
+import { RunsWorkspace } from "@/features/runs/RunsWorkspace"
+import { useJobTracker } from "@/hooks/use-job-tracker"
+import { cn } from "@/lib/utils"
 
-const PAGE_SIZE = 10
-const STATES: Record<string, string> = {
-  PENDING: "Pendente",
-  IN_PROGRESS: "Em andamento",
-  BLOCKED: "Bloqueada",
-  DONE: "Concluída",
+const DiscoveryView = lazy(() =>
+  import("@/features/discovery/DiscoveryView").then((m) => ({
+    default: m.DiscoveryView,
+  }))
+)
+const PlansView = lazy(() =>
+  import("@/features/plans/PlansView").then((m) => ({ default: m.PlansView }))
+)
+const DeliveryView = lazy(() =>
+  import("@/features/delivery/DeliveryView").then((m) => ({
+    default: m.DeliveryView,
+  }))
+)
+const KnowledgeView = lazy(() =>
+  import("@/features/knowledge/KnowledgeView").then((m) => ({
+    default: m.KnowledgeView,
+  }))
+)
+const RuntimeView = lazy(() =>
+  import("@/features/runtime/RuntimeView").then((m) => ({
+    default: m.RuntimeView,
+  }))
+)
+
+type SectionId =
+  "runs" | "discovery" | "plans" | "delivery" | "knowledge" | "runtime"
+
+const NAV_ITEMS: ReadonlyArray<{
+  id: SectionId
+  label: string
+  shortLabel: string
+  icon: typeof PlayCircle
+}> = [
+  {
+    id: "runs",
+    label: "Visão Geral & Execuções",
+    shortLabel: "Execuções",
+    icon: PlayCircle,
+  },
+  {
+    id: "discovery",
+    label: "Descoberta Guiada",
+    shortLabel: "Descoberta",
+    icon: Compass,
+  },
+  {
+    id: "plans",
+    label: "Planos & Tickets",
+    shortLabel: "Planos",
+    icon: ListChecks,
+  },
+  {
+    id: "delivery",
+    label: "Entregas & Apps",
+    shortLabel: "Entregas",
+    icon: PackageCheck,
+  },
+  {
+    id: "knowledge",
+    label: "Docs & Skills",
+    shortLabel: "Docs",
+    icon: BookOpen,
+  },
+  {
+    id: "runtime",
+    label: "Ambiente & Jobs",
+    shortLabel: "Ambiente",
+    icon: Cpu,
+  },
+]
+
+function readUiMode(): "guided" | "engineering" {
+  try {
+    return localStorage.getItem("udh.uiMode") === "engineering"
+      ? "engineering"
+      : "guided"
+  } catch {
+    return "guided"
+  }
 }
-const STAGES: Record<string, string> = {
-  PENDING: "Pendente",
-  IMPLEMENTED: "Implementada",
-  TESTED: "Testada",
-  ACCEPTED: "Aceita",
-  DELIVERED: "Entregue",
-}
-const EXPLANATION_LABELS = {
-  what_happened: "O que aconteceu",
-  why_it_matters: "Por que importa",
-  what_was_verified: "O que foi verificado",
-  safe_next_action: "Próxima ação",
-} satisfies Record<keyof Explanation, string>
 
-type Result<T> = { data: T } | { error: ApiError } | null
+class SectionErrorBoundary extends Component<
+  {
+    resetKey: string
+    onBack: () => void
+    children: ReactNode
+  },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null }
 
-function useRead<T>(read: (signal: AbortSignal) => Promise<T>) {
-  const [result, setResult] = useState<Result<T>>(null)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    void read(controller.signal).then(
-      (data) => {
-        if (!controller.signal.aborted) setResult({ data })
-      },
-      (error: unknown) => {
-        if (!controller.signal.aborted) {
-          setResult({
-            error: error instanceof ApiError ? error : new ApiError(null),
-          })
-        }
-      }
-    )
-    return () => controller.abort()
-  }, [read])
-
-  return result
-}
-
-function ExplanationFields({ explanation }: { explanation: Explanation }) {
-  const fields = Object.entries(EXPLANATION_LABELS) as [
-    keyof Explanation,
-    string,
-  ][]
-  if (!fields.some(([key]) => explanation[key])) return null
-
-  return (
-    <dl className="mt-2 grid gap-2 text-sm">
-      {fields.map(
-        ([key, label]) =>
-          explanation[key] && (
-            <div key={key}>
-              <dt className="font-medium">{label}</dt>
-              <dd className="wrap-break-word">{explanation[key]}</dd>
-            </div>
-          )
-      )}
-    </dl>
-  )
-}
-
-function ReadError({ error }: { error: ApiError }) {
-  let message =
-    "O UDH está indisponível. Verifique se ele está em execução e tente novamente."
-  if (error.status === 401 || error.status === 403) {
-    message =
-      "A sessão foi recusada. Reabra a interface pelo endereço fornecido pelo UDH."
-  } else if (error.status === 404) {
-    message = "A execução não foi encontrada."
+  static getDerivedStateFromError(error: Error) {
+    return { error }
   }
 
-  return (
-    <div role="alert" className="rounded-md border border-destructive/40 p-3">
-      <p>{message}</p>
-      <ExplanationFields explanation={error.explanation} />
-    </div>
-  )
-}
+  componentDidUpdate(prevProps: { resetKey: string }) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.error) {
+      this.setState({ error: null })
+    }
+  }
 
-function HealthPanel({ client }: { client: Client }) {
-  const result = useRead<Health>(client.overview)
-  return (
-    <section
-      aria-labelledby="health-title"
-      className="rounded-lg border bg-card p-5"
-    >
-      <h2 id="health-title" className="text-lg font-semibold">
-        Saúde do ambiente
-      </h2>
-      <div className="mt-2">
-        {!result && <p role="status">Consultando o ambiente…</p>}
-        {result &&
-          ("error" in result ? (
-            <ReadError error={result.error} />
-          ) : (
-            <>
-              <p className="font-medium">{result.data.status_label}</p>
-              <p className="text-sm text-muted-foreground">
-                {result.data.checks_ready} de {result.data.checks_total}{" "}
-                verificações prontas
-              </p>
-              {result.data.alerts.map((alert, index) => (
-                <ExplanationFields key={index} explanation={alert} />
-              ))}
-            </>
-          ))}
-      </div>
-    </section>
-  )
-}
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("Section render error:", error, info.componentStack)
+  }
 
-function RunPage({
-  client,
-  offset,
-  selected,
-  onPage,
-  onSelect,
-}: {
-  client: Client
-  offset: number
-  selected: string | null
-  onPage: (offset: number) => void
-  onSelect: (id: string) => void
-}) {
-  const read = useMemo(
-    () => (signal: AbortSignal) => client.runs(PAGE_SIZE, offset, signal),
-    [client, offset]
-  )
-  const result = useRead<Page>(read)
-  const page = result && "data" in result ? result.data : null
-
-  return (
-    <>
-      {!result && <p role="status">Carregando execuções…</p>}
-      {result && "error" in result && <ReadError error={result.error} />}
-      {page?.runs.length === 0 && (
-        <p>Nenhuma execução encontrada nesta página.</p>
-      )}
-      {page && page.runs.length > 0 && (
-        <ul className="grid gap-2">
-          {page.runs.map((run) => (
-            <li key={run.run_id}>
-              <Button
-                type="button"
-                variant="outline"
-                aria-pressed={selected === run.run_id}
-                className="h-auto w-full justify-between gap-3 px-3 py-2 text-left whitespace-normal aria-pressed:border-primary"
-                onClick={() => onSelect(run.run_id)}
-              >
-                <span className="min-w-0 wrap-break-word">{run.spec_id}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {STATES[run.state] ?? run.state}
-                </span>
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <nav
-        aria-label="Paginação de execuções"
-        className="mt-4 flex items-center justify-between gap-2"
-      >
-        <Button
-          type="button"
-          variant="outline"
-          disabled={offset === 0}
-          onClick={() => onPage(Math.max(0, offset - PAGE_SIZE))}
+  render() {
+    if (this.state.error) {
+      return (
+        <div
+          role="alert"
+          className="space-y-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-xs"
         >
-          <ChevronLeft aria-hidden="true" />
-          Anterior
-        </Button>
-        {page && (
-          <p
-            role="status"
-            className="text-center text-sm text-muted-foreground"
-          >
-            Página {Math.floor(page.offset / PAGE_SIZE) + 1} · {page.total} no
-            total
+          <p className="font-semibold text-destructive">
+            Erro inesperado ao renderizar este módulo.
           </p>
-        )}
-        <Button
-          type="button"
-          variant="outline"
-          disabled={!page?.has_more}
-          onClick={() => onPage(offset + PAGE_SIZE)}
-        >
-          Próxima
-          <ChevronRight aria-hidden="true" />
-        </Button>
-      </nav>
-    </>
-  )
-}
-
-function RunDetail({ client, id }: { client: Client; id: string }) {
-  const read = useMemo(
-    () => (signal: AbortSignal) => client.detail(id, signal),
-    [client, id]
-  )
-  const result = useRead(read)
-  if (!result) return <p role="status">Carregando detalhes…</p>
-  if ("error" in result) return <ReadError error={result.error} />
-
-  const { run, delivery_stage, block_explanation, delivery_explanation } =
-    result.data
-  return (
-    <>
-      <p className="font-medium wrap-break-word">{run.spec_id}</p>
-      <dl className="mt-3 grid gap-2 text-sm">
-        <div>
-          <dt className="text-muted-foreground">Estado</dt>
-          <dd>{STATES[run.state] ?? run.state}</dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Etapa da entrega</dt>
-          <dd>{STAGES[delivery_stage] ?? delivery_stage}</dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Versão da especificação</dt>
-          <dd>{run.spec_version}</dd>
-        </div>
-        {run.ticket_id && (
-          <div>
-            <dt className="text-muted-foreground">Ticket</dt>
-            <dd>{run.ticket_id}</dd>
+          <p className="text-muted-foreground">{this.state.error.message}</p>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => this.setState({ error: null })}
+            >
+              Tentar novamente
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                this.setState({ error: null })
+                this.props.onBack()
+              }}
+            >
+              Voltar para Execuções
+            </Button>
           </div>
-        )}
-        <div>
-          <dt className="text-muted-foreground">Criada em</dt>
-          <dd>
-            <time dateTime={run.created_at}>{run.created_at}</time>
-          </dd>
         </div>
-      </dl>
-      <ExplanationFields explanation={block_explanation} />
-      <ExplanationFields explanation={delivery_explanation} />
-    </>
-  )
-}
-
-function GuidedView({ client }: { client: Client }) {
-  const runsTitle = useRef<HTMLHeadingElement>(null)
-  const [offset, setOffset] = useState(0)
-  const [selected, setSelected] = useState<string | null>(null)
-  return (
-    <>
-      <HealthPanel client={client} />
-      <div className="grid gap-4 md:grid-cols-2">
-        <section
-          aria-labelledby="runs-title"
-          className="min-w-0 rounded-lg border bg-card p-5"
-        >
-          <h2
-            ref={runsTitle}
-            tabIndex={-1}
-            id="runs-title"
-            className="mb-3 text-lg font-semibold focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            Execuções
-          </h2>
-          <RunPage
-            key={offset}
-            client={client}
-            offset={offset}
-            selected={selected}
-            onPage={(next) => {
-              setSelected(null)
-              setOffset(next)
-              runsTitle.current?.focus()
-            }}
-            onSelect={setSelected}
-          />
-        </section>
-        <section
-          aria-labelledby="detail-title"
-          className="min-w-0 rounded-lg border bg-card p-5"
-        >
-          <h2 id="detail-title" className="mb-3 text-lg font-semibold">
-            Detalhes da execução
-          </h2>
-          {selected ? (
-            <RunDetail key={selected} client={client} id={selected} />
-          ) : (
-            <p className="text-muted-foreground">
-              Selecione uma execução na lista.
-            </p>
-          )}
-        </section>
-      </div>
-    </>
-  )
+      )
+    }
+    return this.props.children
+  }
 }
 
 export default function App({ token }: { token: string | null }) {
-  const [area, setArea] = useState<"runs" | "discovery" | "plans">("runs")
-  const client = useMemo(() => (token ? createClient(token) : null), [token])
-  return (
-    <main className="mx-auto grid max-w-5xl gap-4 px-4 py-8 sm:px-6">
-      <header className="flex flex-wrap items-center justify-between gap-4 pb-2">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Universal Dev Harness
-        </h1>
-        <div className="flex flex-wrap gap-3">
-          <ModeToggle />
-          <AccentThemeToggle />
+  const [manualToken, setManualToken] = useState<string | null>(null)
+  const [tokenInput, setTokenInput] = useState("")
+  const activeToken = token ?? manualToken
+
+  const api = useMemo(() => {
+    if (!activeToken) return null
+    return createUdhApi(createClient(activeToken))
+  }, [activeToken])
+
+  const [section, setSection] = useState<SectionId>("runs")
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
+  const [uiMode, setUiMode] = useState<"guided" | "engineering">(readUiMode)
+  const [appearanceOpen, setAppearanceOpen] = useState(false)
+  const [commandsOpen, setCommandsOpen] = useState(false)
+  const [lastSettledJob, setLastSettledJob] = useState<JobRecord | null>(null)
+  const [settledTick, setSettledTick] = useState(0)
+
+  const handleSettled = useCallback((job: JobRecord) => {
+    setLastSettledJob(job)
+    setSettledTick((t) => t + 1)
+  }, [])
+
+  const { jobs, events, hasActive, trackJob, refreshJobs, cancelJob } =
+    useJobTracker(api, handleSettled)
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("udh.uiMode", uiMode)
+    } catch {
+      /* ignore restricted storage */
+    }
+  }, [uiMode])
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault()
+        setCommandsOpen((v) => !v)
+      }
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [])
+
+  const openRunFromPlan = useCallback((runId: string) => {
+    setSelectedRunId(runId)
+    setSection("runs")
+  }, [])
+
+  if (!api) {
+    return (
+      <main className="mx-auto grid max-w-5xl gap-4 px-4 py-8 sm:px-6">
+        <header className="flex flex-wrap items-center justify-between gap-4 pb-2">
+          <div className="flex items-center gap-2">
+            <Layers className="size-6 text-primary" aria-hidden="true" />
+            <h1 className="text-2xl font-semibold tracking-tight">
+              Universal Dev Harness
+            </h1>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <ModeToggle />
+            <AccentThemeToggle />
+          </div>
+        </header>
+        <div role="status" className="space-y-3 rounded-xl border bg-card p-5">
+          <p>
+            Sessão ausente. Reabra a interface pelo endereço fornecido pelo UDH.
+          </p>
+          <details className="text-xs text-muted-foreground">
+            <summary className="cursor-pointer font-medium">
+              Conectar token manualmente (somente em memória)
+            </summary>
+            <form
+              className="mt-3 flex flex-wrap gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                const clean = tokenInput.trim()
+                if (/^[A-Za-z0-9_-]{16,128}$/.test(clean)) {
+                  setManualToken(clean)
+                }
+              }}
+            >
+              <input
+                type="password"
+                autoComplete="off"
+                placeholder="Cole o token de sessão (#token=...)"
+                value={tokenInput}
+                onChange={(e) => setTokenInput(e.target.value)}
+                className="min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 py-1.5 text-base sm:text-xs"
+              />
+              <Button type="submit" size="sm">
+                Conectar
+              </Button>
+            </form>
+          </details>
         </div>
+      </main>
+    )
+  }
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+      <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur-xs">
+        <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-2 px-3 sm:px-5">
+          <div className="flex min-w-0 items-center gap-2">
+            <Layers
+              className="size-5 shrink-0 text-primary"
+              aria-hidden="true"
+            />
+            <h1 className="truncate text-base font-semibold tracking-tight sm:text-lg">
+              Universal Dev Harness
+            </h1>
+            <span className="hidden rounded-full border bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-muted-foreground sm:inline-flex">
+              {uiMode === "guided" ? "Modo Guiado" : "Modo Engenharia"}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {hasActive && (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => setSection("runtime")}
+              >
+                <Activity className="size-3.5 animate-pulse text-primary" />
+                <span className="hidden sm:inline">Jobs ativos</span>
+              </Button>
+            )}
+
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-label="Alternar modo"
+              onClick={() =>
+                setUiMode((m) => (m === "guided" ? "engineering" : "guided"))
+              }
+            >
+              {uiMode === "guided" ? <Sparkles /> : <Wrench />}
+              <span className="hidden md:inline">
+                {uiMode === "guided" ? "Guiado" : "Engenharia"}
+              </span>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              title="Comandos (Ctrl+K)"
+              onClick={() => setCommandsOpen(true)}
+            >
+              <Search />
+              <span className="hidden lg:inline">Comandos</span>
+              <kbd className="hidden rounded bg-muted px-1 text-[10px] lg:inline">
+                Ctrl K
+              </kbd>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              title="Aparência"
+              aria-label="Aparência"
+              onClick={() => setAppearanceOpen(true)}
+            >
+              <Palette />
+              <span className="hidden sm:inline">Aparência</span>
+            </Button>
+          </div>
+        </div>
+
+        {/* Tablet & Mobile horizontal nav */}
+        <nav
+          aria-label="Navegação principal"
+          className="flex gap-1 overflow-x-auto border-t px-3 py-1.5 lg:hidden"
+        >
+          {NAV_ITEMS.map(({ id, shortLabel, icon: Icon }) => (
+            <Button
+              key={id}
+              type="button"
+              size="xs"
+              variant={section === id ? "secondary" : "ghost"}
+              aria-current={section === id ? "page" : undefined}
+              className="shrink-0"
+              onClick={() => setSection(id)}
+            >
+              <Icon className="size-3.5" />
+              {shortLabel}
+            </Button>
+          ))}
+        </nav>
       </header>
-      {client ? (
-        <>
-          <nav
-            aria-label="Áreas do UDH"
-            className="flex flex-wrap gap-2 border-b pb-3"
-          >
-            <Button
-              variant={area === "runs" ? "default" : "ghost"}
-              aria-pressed={area === "runs"}
-              onClick={() => setArea("runs")}
-            >
-              Execuções
-            </Button>
-            <Button
-              variant={area === "discovery" ? "default" : "ghost"}
-              aria-pressed={area === "discovery"}
-              onClick={() => setArea("discovery")}
-            >
-              Minha ideia
-            </Button>
-            <Button
-              variant={area === "plans" ? "default" : "ghost"}
-              aria-pressed={area === "plans"}
-              onClick={() => setArea("plans")}
-            >
-              Planos
-            </Button>
+
+      <div className="mx-auto flex w-full max-w-[1440px] flex-1 gap-5 px-3 py-4 sm:px-5 sm:py-5">
+        {/* Desktop sidebar */}
+        <aside className="hidden w-56 shrink-0 flex-col gap-1 lg:flex">
+          <nav aria-label="Menu lateral" className="grid gap-1">
+            {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
+              <Button
+                key={id}
+                type="button"
+                variant={section === id ? "secondary" : "ghost"}
+                aria-current={section === id ? "page" : undefined}
+                className={cn(
+                  "justify-start gap-2.5 px-3",
+                  section === id && "font-semibold"
+                )}
+                onClick={() => setSection(id)}
+              >
+                <Icon className="size-4" />
+                <span className="truncate">{label}</span>
+              </Button>
+            ))}
           </nav>
-          {area === "runs" ? (
-            <GuidedView client={client} />
-          ) : area === "discovery" ? (
-            <DiscoveryWorkspace token={token!} />
-          ) : (
-            <PlansWorkspace token={token!} />
+
+          {lastSettledJob && (
+            <div className="mt-4 rounded-xl border bg-card p-3 text-xs">
+              <p className="font-medium">Último job</p>
+              <p className="truncate text-muted-foreground">
+                {lastSettledJob.kind}
+              </p>
+              <div className="mt-1">
+                <StateBadge value={lastSettledJob.status} />
+              </div>
+              {lastSettledJob.status === "FAILED" &&
+                (lastSettledJob.error?.reason_code ||
+                  lastSettledJob.error?.error) && (
+                  <p className="mt-1.5 text-[11px] wrap-break-word text-destructive">
+                    {lastSettledJob.error.reason_code
+                      ? `${lastSettledJob.error.reason_code}: `
+                      : ""}
+                    {lastSettledJob.error.error ??
+                      lastSettledJob.error.message ??
+                      ""}
+                  </p>
+                )}
+            </div>
           )}
-        </>
-      ) : (
-        <p role="status" className="rounded-lg border bg-card p-5">
-          Sessão ausente. Reabra a interface pelo endereço fornecido pelo UDH.
-        </p>
-      )}
-    </main>
+        </aside>
+
+        <main className="min-w-0 flex-1">
+          <SectionErrorBoundary
+            resetKey={section}
+            onBack={() => setSection("runs")}
+          >
+            {section === "runs" && (
+              <RunsWorkspace
+                api={api}
+                uiMode={uiMode}
+                selectedId={selectedRunId}
+                onSelectId={setSelectedRunId}
+                onTrackJob={trackJob}
+                settledTick={settledTick}
+              />
+            )}
+
+            {section !== "runs" && (
+              <Suspense
+                fallback={
+                  <p
+                    role="status"
+                    className="p-4 text-sm text-muted-foreground"
+                  >
+                    Carregando módulo…
+                  </p>
+                }
+              >
+                {section === "discovery" && (
+                  <DiscoveryView
+                    api={api}
+                    uiMode={uiMode}
+                    onTrackJob={trackJob}
+                    lastSettledJob={lastSettledJob}
+                    settledTick={settledTick}
+                  />
+                )}
+                {section === "plans" && (
+                  <PlansView
+                    api={api}
+                    uiMode={uiMode}
+                    onTrackJob={trackJob}
+                    onOpenRun={openRunFromPlan}
+                    settledTick={settledTick}
+                  />
+                )}
+                {section === "delivery" && (
+                  <DeliveryView
+                    api={api}
+                    onTrackJob={trackJob}
+                    settledTick={settledTick}
+                  />
+                )}
+                {section === "knowledge" && <KnowledgeView api={api} />}
+                {section === "runtime" && (
+                  <RuntimeView
+                    api={api}
+                    jobs={jobs}
+                    events={events}
+                    onTrackJob={trackJob}
+                    onRefreshJobs={refreshJobs}
+                    onCancelJob={cancelJob}
+                    settledTick={settledTick}
+                  />
+                )}
+              </Suspense>
+            )}
+          </SectionErrorBoundary>
+        </main>
+      </div>
+
+      <ModalDialog
+        open={appearanceOpen}
+        title="Aparência"
+        onClose={() => setAppearanceOpen(false)}
+      >
+        <AppearancePanel />
+      </ModalDialog>
+
+      <ModalDialog
+        open={commandsOpen}
+        title="Comandos rápidos"
+        onClose={() => setCommandsOpen(false)}
+      >
+        <div className="grid gap-1">
+          {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
+            <Button
+              key={id}
+              type="button"
+              variant="ghost"
+              className="justify-start gap-2"
+              onClick={() => {
+                setSection(id)
+                setCommandsOpen(false)
+              }}
+            >
+              <Icon className="size-4" />
+              {label}
+            </Button>
+          ))}
+          <Button
+            type="button"
+            variant="ghost"
+            className="justify-start gap-2"
+            onClick={() => {
+              setUiMode((m) => (m === "guided" ? "engineering" : "guided"))
+              setCommandsOpen(false)
+            }}
+          >
+            {uiMode === "guided" ? <Wrench /> : <Sparkles />}
+            Alternar para modo {uiMode === "guided" ? "Engenharia" : "Guiado"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            className="justify-start gap-2"
+            onClick={() => {
+              setCommandsOpen(false)
+              setAppearanceOpen(true)
+            }}
+          >
+            <Palette />
+            Configurar aparência
+          </Button>
+        </div>
+      </ModalDialog>
+    </div>
   )
 }

@@ -16,10 +16,50 @@ export function setPrefersDark(value: boolean) {
   }
 }
 
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>()
+  return {
+    get length() {
+      return store.size
+    },
+    clear() {
+      store.clear()
+    },
+    getItem(key: string) {
+      return store.get(String(key)) ?? null
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null
+    },
+    removeItem(key: string) {
+      store.delete(String(key))
+    },
+    setItem(key: string, value: string) {
+      store.set(String(key), String(value))
+    },
+  }
+}
+
 beforeEach(() => {
   prefersDark = false
   mediaListeners.clear()
+  if (typeof window === "undefined") return
+  if (typeof window.localStorage?.clear !== "function") {
+    Object.defineProperty(window, "localStorage", {
+      writable: true,
+      configurable: true,
+      value: createMemoryStorage(),
+    })
+  }
+  if (typeof window.sessionStorage?.clear !== "function") {
+    Object.defineProperty(window, "sessionStorage", {
+      writable: true,
+      configurable: true,
+      value: createMemoryStorage(),
+    })
+  }
   window.localStorage.clear()
+  window.sessionStorage.clear()
   document.documentElement.className = ""
   document.documentElement.style.colorScheme = ""
 
@@ -79,5 +119,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  cleanup()
+  if (typeof document !== "undefined") {
+    cleanup()
+  }
 })

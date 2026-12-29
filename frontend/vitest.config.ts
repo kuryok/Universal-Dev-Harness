@@ -13,6 +13,7 @@ export default mergeConfig(
       environment: "jsdom",
       setupFiles: "./src/test/setup.ts",
       css: false,
+      execArgv: ["--no-experimental-webstorage"],
     },
     resolve: {
       alias: {
