@@ -26,6 +26,7 @@ import {
   ModalDialog,
   ReadError,
   StateBadge,
+  UntrustedNotice,
 } from "@/components/udh/shared"
 
 function parsePlanRunNextResult(value: unknown): PlanRunNextResult | null {
@@ -38,14 +39,14 @@ export function PlansView({
   uiMode,
   onTrackJob,
   onOpenRun,
-  lastSettledJob,
+  settledPlanJobs,
   settledTick = 0,
 }: {
   api: UdhApi
   uiMode: "guided" | "engineering"
-  onTrackJob: (job: JobRecord) => void
+  onTrackJob: (job: JobRecord, changeId: string) => void
   onOpenRun: (runId: string) => void
-  lastSettledJob?: JobRecord | null
+  settledPlanJobs?: ReadonlyMap<string, JobRecord>
   settledTick?: number
 }) {
   const [plans, setPlans] = useState<PlanHead[]>([])
@@ -356,10 +357,10 @@ export function PlansView({
   const activeOrMaterializedSha =
     head?.active_plan_sha256 ?? planData?.plan_sha256 ?? null
 
-  const runNextResult =
-    lastSettledJob?.kind === "PLAN_RUN_NEXT"
-      ? parsePlanRunNextResult(lastSettledJob.result)
-      : null
+  const lastPlanJob = selectedChange
+    ? settledPlanJobs?.get(selectedChange)
+    : undefined
+  const runNextResult = parsePlanRunNextResult(lastPlanJob?.result)
 
   return (
     <div className="min-w-0 space-y-4">
@@ -374,15 +375,17 @@ export function PlansView({
               : "Materialização de planos, grafo de tickets, execução assistida F-05 e branch local gerenciada."}
           </p>
         </div>
-        <Button
-          type="button"
-          size="sm"
-          disabled={busy}
-          onClick={() => setApproveOpen(true)}
-        >
-          <Check />
-          Aprovar entrada de plano
-        </Button>
+        {uiMode === "engineering" && (
+          <Button
+            type="button"
+            size="sm"
+            disabled={busy}
+            onClick={() => setApproveOpen(true)}
+          >
+            <Check />
+            Aprovar entrada de plano
+          </Button>
+        )}
       </div>
 
       {statusMsg && (
@@ -394,16 +397,16 @@ export function PlansView({
         </div>
       )}
 
-      {lastSettledJob?.kind === "PLAN_RUN_NEXT" && (
+      {lastPlanJob && (
         <div className="min-w-0 space-y-2 rounded-xl border bg-card p-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold">
-              Resultado do último passo do plano (PLAN_RUN_NEXT)
+              Resultado do último passo do plano
+              {uiMode === "engineering" && " (PLAN_RUN_NEXT)"}
             </span>
-            <StateBadge
-              value={runNextResult?.status ?? lastSettledJob.status}
-            />
+            <StateBadge value={runNextResult?.status ?? lastPlanJob.status} />
           </div>
+          <UntrustedNotice label="Resultado da tarefa: conteúdo não confiável, somente para consulta." />
           {runNextResult && (
             <div className="space-y-1.5">
               <p className="wrap-break-word text-muted-foreground">
@@ -441,19 +444,17 @@ export function PlansView({
               <ExplanationFields explanation={runNextResult.explanation} />
             </div>
           )}
-          {lastSettledJob.status === "FAILED" && lastSettledJob.error && (
+          {lastPlanJob.status === "FAILED" && lastPlanJob.error && (
             <div className="space-y-1">
-              {lastSettledJob.error.error && (
+              {lastPlanJob.error.error && (
                 <p className="wrap-break-word text-destructive">
-                  {lastSettledJob.error.reason_code
-                    ? `${lastSettledJob.error.reason_code}: `
+                  {lastPlanJob.error.reason_code
+                    ? `${lastPlanJob.error.reason_code}: `
                     : ""}
-                  {lastSettledJob.error.error}
+                  {lastPlanJob.error.error}
                 </p>
               )}
-              <ExplanationFields
-                explanation={lastSettledJob.error.explanation}
-              />
+              <ExplanationFields explanation={lastPlanJob.error.explanation} />
             </div>
           )}
         </div>
@@ -644,7 +645,7 @@ export function PlansView({
                                 plan_sha256: head.active_plan_sha256!,
                               }
                             )
-                            onTrackJob(res.job)
+                            onTrackJob(res.job, head.change_id)
                           }
                         )
                       }
@@ -1043,7 +1044,7 @@ export function PlansView({
       </ModalDialog>
 
       <ModalDialog
-        open={approveOpen}
+        open={uiMode === "engineering" && approveOpen}
         title="Aprovar Entrada de Plano"
         onClose={() => setApproveOpen(false)}
       >

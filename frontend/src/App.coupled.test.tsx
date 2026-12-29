@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 
 import App from "./App"
+import type { JobRecord } from "@/api/types"
 import { AccentThemeProvider } from "@/components/accent-theme-provider"
 import { ThemeProvider } from "@/components/theme-provider"
 
@@ -33,6 +34,15 @@ afterEach(() => {
 })
 
 it("switches between coupled sections, toggles Guided/Engineering mode, and interacts with real OpenAPI shapes", async () => {
+  let jobs: JobRecord[] = []
+  const planJob: JobRecord = {
+    job_id: "00000000-0000-4000-8000-000000000098",
+    kind: "PLAN_RUN_NEXT",
+    status: "QUEUED",
+    request_id: "passo-do-plano",
+    run_id: null,
+    created_at: "2026-12-17T10:00:00Z",
+  }
   request.mockImplementation((input, init) => {
     const url = String(input)
     const method = init?.method ?? "GET"
@@ -386,9 +396,26 @@ it("switches between coupled sections, toggles Guided/Engineering mode, and inte
     if (url === "/api/settings/providers") {
       return Promise.resolve(ok({ providers: [], vault_status: "READY" }))
     }
+    if (url === "/api/plans/plano-demo/run-next" && method === "POST") {
+      jobs = [
+        {
+          ...planJob,
+          status: "SUCCEEDED",
+          result: {
+            change_id: "plano-demo",
+            status: "AWAITING_INDEPENDENT_REVIEW",
+            reason_code: "TICKET_AWAITING_REVIEW",
+            requires_independent_review: true,
+            ticket_id: "T1",
+            run_id: runId,
+          },
+        },
+      ]
+      return Promise.resolve(ok({ job: planJob }, 202))
+    }
     if (url.startsWith("/api/jobs?")) {
       return Promise.resolve(
-        ok({ jobs: [], total: 0, limit: 30, offset: 0, has_more: false })
+        ok({ jobs, total: jobs.length, limit: 30, offset: 0, has_more: false })
       )
     }
     if (url.startsWith("/api/events?")) {
@@ -442,6 +469,14 @@ it("switches between coupled sections, toggles Guided/Engineering mode, and inte
     await screen.findByText("Implementar rota inicial")
   ).toBeInTheDocument()
   expect(screen.getByRole("button", { name: /Promover branch/i })).toBeEnabled()
+  fireEvent.click(
+    screen.getByRole("button", { name: /Executar próximo passo/i })
+  )
+  await screen.findByText(/Passo PLAN_RUN_NEXT enfileirado/)
+  fireEvent(document, new Event("visibilitychange"))
+  expect(
+    await screen.findByRole("button", { name: /Abrir execução do ticket/i })
+  ).toBeInTheDocument()
 
   fireEvent.click(screen.getByRole("button", { name: /Ambiente & Jobs/i }))
   expect(
@@ -449,5 +484,27 @@ it("switches between coupled sections, toggles Guided/Engineering mode, and inte
   ).toBeInTheDocument()
   expect(
     screen.getByText(/#1 · DOCTOR_CONFORMANCE · SUCCEEDED/i)
+  ).toBeInTheDocument()
+
+  jobs = [
+    {
+      job_id: "00000000-0000-4000-8000-000000000099",
+      kind: "DOCTOR_CONFORMANCE",
+      status: "SUCCEEDED",
+      request_id: "diagnostico",
+      run_id: null,
+      created_at: "2026-12-17T10:01:00Z",
+    },
+    ...jobs,
+  ]
+  fireEvent.click(screen.getByRole("button", { name: "Atualizar fila" }))
+  expect(
+    await screen.findAllByText("DOCTOR_CONFORMANCE", { exact: true })
+  ).toHaveLength(3)
+
+  fireEvent.click(screen.getByRole("button", { name: /Planos & Tickets/i }))
+  fireEvent.click(await screen.findByRole("button", { name: /plano-demo/i }))
+  expect(
+    await screen.findByText(/requer revisão independente/i)
   ).toBeInTheDocument()
 })

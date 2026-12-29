@@ -267,8 +267,16 @@ it("DiscoveryView validates spec snapshot using canonical artifacts shape", asyn
 
   const api = makeApi()
   const onTrackJob = vi.fn()
-  render(<DiscoveryView api={api} uiMode="guided" onTrackJob={onTrackJob} />)
-
+  const { rerender } = render(
+    <DiscoveryView api={api} uiMode="guided" onTrackJob={onTrackJob} />
+  )
+  await screen.findByRole("button", { name: /sample/i })
+  expect(
+    screen.queryByRole("button", { name: /Validar OpenSpec/i })
+  ).not.toBeInTheDocument()
+  rerender(
+    <DiscoveryView api={api} uiMode="engineering" onTrackJob={onTrackJob} />
+  )
   fireEvent.click(
     await screen.findByRole("button", { name: /Validar OpenSpec/i })
   )
@@ -593,10 +601,22 @@ it("RunDetailPanel picks TRUSTED_EXECUTOR evidence for completeRun and renders K
                 request_id: "r2",
                 summary_ref: "s2",
                 evidence_sha256: digest,
+                artifact_digest: digest,
               },
             ],
           },
-          delivery: { delivery_stage: "TESTED", can_deliver: false },
+          delivery: {
+            delivery_stage: "TESTED",
+            can_deliver: false,
+            current_artifact_digest: digest,
+            at_passed: true,
+            latest_at: {
+              evidence_id: evExecutor,
+              artifact_digest: digest,
+              verified: true,
+              verdict: "PASS",
+            },
+          },
           block_explanation: null,
           delivery_explanation: null,
           previews: [],

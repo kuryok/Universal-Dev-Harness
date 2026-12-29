@@ -60,6 +60,64 @@ afterEach(() => {
 })
 
 describe("useJobTracker", () => {
+  it("aborta a consulta ainda pendente quando a sincronização falha", async () => {
+    const poll = vi.fn<typeof fetch>((input, init) => {
+      if (String(input).startsWith("/api/events?")) {
+        return new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"))
+          })
+        })
+      }
+      return Promise.resolve(ok({ error: "Serviço indisponível." }, 503))
+    })
+    vi.stubGlobal("fetch", poll)
+    const api = createUdhApi(createClient(token1))
+    const { result } = renderHook(() => useJobTracker(api))
+
+    await waitFor(() => expect(result.current.pollError?.status).toBe(503))
+    const eventsRequest = poll.mock.calls.find(([url]) =>
+      String(url).startsWith("/api/events?")
+    )
+    expect(eventsRequest?.[1]?.signal?.aborted).toBe(true)
+  })
+
+  it("preserva jobs iniciados durante a consulta e verifica por ID os ausentes da página", async () => {
+    const firstPage = deferred<Response>()
+    const onSettled = vi.fn()
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const url = String(input)
+      if (url.startsWith("/api/jobs?"))
+        return firstPage.promise.then((res) => res.clone())
+      if (url === `/api/jobs/${jobA}`) {
+        return Promise.resolve(ok({ job: makeJob(jobA, "SUCCEEDED") }))
+      }
+      return Promise.resolve(ok({ events: [] }))
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    const api = createUdhApi(createClient(token1))
+    const { result } = renderHook(() => useJobTracker(api, onSettled))
+
+    act(() => result.current.trackJob(makeJob(jobA, "QUEUED")))
+    await act(async () => {
+      firstPage.resolve(ok({ jobs: [], has_more: true }))
+      await result.current.refreshJobs()
+    })
+    expect(result.current.jobs).toEqual([makeJob(jobA, "QUEUED")])
+    expect(result.current.unknownJobIds).toEqual([])
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      `/api/jobs/${jobA}`,
+      expect.anything()
+    )
+
+    await act(async () => result.current.refreshJobs())
+    expect(result.current.jobs).toEqual([makeJob(jobA, "SUCCEEDED")])
+    expect(result.current.unknownJobIds).toEqual([])
+    expect(onSettled).toHaveBeenCalledExactlyOnceWith(
+      makeJob(jobA, "SUCCEEDED")
+    )
+  })
+
   it("syncs on mount, polls active jobs without overlapping in-flight requests, and re-syncs on visibilitychange", async () => {
     vi.useFakeTimers()
     setVisibilityState("visible")
@@ -266,6 +324,9 @@ describe("useJobTracker", () => {
     let callNum = 0
     const fetchMock = vi.fn<typeof fetch>((input) => {
       const url = String(input)
+      if (url === `/api/jobs/${jobA}`) {
+        return Promise.resolve(ok({ reason_code: "JOB_NOT_FOUND" }, 404))
+      }
       if (url.startsWith("/api/jobs?")) {
         callNum += 1
         if (callNum === 1) {

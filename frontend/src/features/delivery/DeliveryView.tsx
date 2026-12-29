@@ -78,7 +78,6 @@ export function DeliveryView({
   const [manualAccessLink, setManualAccessLink] = useState<{
     appId: string
     url: string
-    blocked: boolean
   } | null>(null)
 
   const [busy, setBusy] = useState(false)
@@ -236,17 +235,11 @@ export function DeliveryView({
         setAccessUrlError(validation.error)
         return
       }
-      const popup = window.open(validation.url, "_blank", "noopener,noreferrer")
+      window.open(validation.url, "_blank", "noopener,noreferrer")
       setManualAccessLink({
         appId: app.app_id,
         url: validation.url,
-        blocked: popup === null,
       })
-      setStatusMsg(
-        popup === null
-          ? "Grant de acesso emitido. O navegador bloqueou a nova aba — use o link manual abaixo."
-          : "Grant de acesso emitido e aberto em nova aba."
-      )
     } catch (err) {
       if (!(err instanceof ApiError && err.isAbort)) {
         setError(err instanceof ApiError ? err : new ApiError(null))
@@ -310,13 +303,12 @@ export function DeliveryView({
       )}
       {manualAccessLink && (
         <div
-          role={manualAccessLink.blocked ? "alert" : "status"}
+          role="status"
           className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 text-xs"
         >
           <span className="min-w-0 wrap-break-word">
-            {manualAccessLink.blocked
-              ? `Popup bloqueado para ${manualAccessLink.appId}. Use o link de uso único (expira em 60s):`
-              : `Link de acesso único para ${manualAccessLink.appId} (caso a aba não tenha aberto):`}
+            Se a aba do aplicativo não abriu, use o link de acesso único abaixo
+            (válido por até 60 segundos).
           </span>
           <a
             href={manualAccessLink.url}
@@ -346,15 +338,17 @@ export function DeliveryView({
                 <RefreshCw />
                 Atualizar
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                disabled={busy}
-                onClick={() => setInstallOpen(true)}
-              >
-                <Plus />
-                Instalar app protegido
-              </Button>
+              {uiMode === "engineering" && (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => setInstallOpen(true)}
+                >
+                  <Plus />
+                  Instalar app protegido
+                </Button>
+              )}
             </div>
           </div>
 
@@ -513,24 +507,27 @@ export function DeliveryView({
                       </Button>
                       {isInstalled && (
                         <>
-                          <Button
-                            type="button"
-                            size="xs"
-                            variant="outline"
-                            disabled={busy}
-                            onClick={() =>
-                              setAppMutation({
-                                mode: "update",
-                                app,
-                                run_id: app.run_id,
-                                artifact_digest: app.artifact_digest,
-                                stack_profile:
-                                  app.stack_profile ?? "python3-stdlib-web-v1",
-                              })
-                            }
-                          >
-                            Atualizar versão
-                          </Button>
+                          {uiMode === "engineering" && (
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="outline"
+                              disabled={busy}
+                              onClick={() =>
+                                setAppMutation({
+                                  mode: "update",
+                                  app,
+                                  run_id: app.run_id,
+                                  artifact_digest: app.artifact_digest,
+                                  stack_profile:
+                                    app.stack_profile ??
+                                    "python3-stdlib-web-v1",
+                                })
+                              }
+                            >
+                              Atualizar versão
+                            </Button>
+                          )}
                           <Button
                             type="button"
                             size="xs"
@@ -711,17 +708,17 @@ export function DeliveryView({
                 ? "Registros de entrega"
                 : "Registros de entrega (v12)"}
             </h3>
-            <Button
-              type="button"
-              size="sm"
-              disabled={busy}
-              onClick={() => setExportOpen(true)}
-            >
-              <Plus />
-              {uiMode === "guided"
-                ? "Exportar pacote"
-                : "Exportar bundle (202)"}
-            </Button>
+            {uiMode === "engineering" && (
+              <Button
+                type="button"
+                size="sm"
+                disabled={busy}
+                onClick={() => setExportOpen(true)}
+              >
+                <Plus />
+                Exportar bundle (202)
+              </Button>
+            )}
           </div>
 
           {deliveries.length === 0 ? (
@@ -940,7 +937,7 @@ export function DeliveryView({
       )}
 
       <ModalDialog
-        open={installOpen}
+        open={uiMode === "engineering" && installOpen}
         title="Instalar App Protegido"
         onClose={() => setInstallOpen(false)}
       >
@@ -1091,7 +1088,7 @@ export function DeliveryView({
       </ModalDialog>
 
       <ModalDialog
-        open={exportOpen}
+        open={uiMode === "engineering" && exportOpen}
         title="Exportar Bundle Verificado (202)"
         onClose={() => setExportOpen(false)}
       >
@@ -1178,7 +1175,10 @@ export function DeliveryView({
       </ModalDialog>
 
       <ModalDialog
-        open={appMutation !== null}
+        open={
+          appMutation !== null &&
+          (uiMode === "engineering" || appMutation.mode === "reinstall")
+        }
         title={
           appMutation?.mode === "reinstall"
             ? "Reinstalar App Protegido (preserva /data)"
@@ -1192,8 +1192,18 @@ export function DeliveryView({
             onSubmit={(e) => {
               e.preventDefault()
               const target = appMutation
-              const runId = target.run_id.trim()
-              const artifactDigest = target.artifact_digest.trim()
+              const runId =
+                uiMode === "engineering"
+                  ? target.run_id.trim()
+                  : target.app.run_id
+              const artifactDigest =
+                uiMode === "engineering"
+                  ? target.artifact_digest.trim()
+                  : target.app.artifact_digest
+              const stackProfile =
+                uiMode === "engineering"
+                  ? target.stack_profile.trim() || undefined
+                  : (target.app.stack_profile ?? undefined)
               if (!runId || !artifactDigest) {
                 setError(
                   new ApiError(
@@ -1213,7 +1223,7 @@ export function DeliveryView({
                     expected_revision: target.app.revision,
                     run_id: runId,
                     artifact_digest: artifactDigest,
-                    stack_profile: target.stack_profile.trim() || undefined,
+                    stack_profile: stackProfile,
                   }
                   if (target.mode === "reinstall") {
                     await api.delivery.reinstallProtectedApp(
@@ -1231,45 +1241,54 @@ export function DeliveryView({
               )
             }}
           >
-            <label className="grid gap-1">
-              Run ID (DONE)
-              <input
-                required
-                value={appMutation.run_id}
-                onChange={(e) =>
-                  setAppMutation({ ...appMutation, run_id: e.target.value })
-                }
-                className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
-              />
-            </label>
-            <label className="grid gap-1">
-              Artifact Digest (64 hex)
-              <input
-                required
-                value={appMutation.artifact_digest}
-                onChange={(e) =>
-                  setAppMutation({
-                    ...appMutation,
-                    artifact_digest: e.target.value,
-                  })
-                }
-                className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
-              />
-            </label>
-            <label className="grid gap-1">
-              Stack Profile
-              <input
-                required
-                value={appMutation.stack_profile}
-                onChange={(e) =>
-                  setAppMutation({
-                    ...appMutation,
-                    stack_profile: e.target.value,
-                  })
-                }
-                className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
-              />
-            </label>
+            {uiMode === "engineering" ? (
+              <>
+                <label className="grid gap-1">
+                  Run ID (DONE)
+                  <input
+                    required
+                    value={appMutation.run_id}
+                    onChange={(e) =>
+                      setAppMutation({ ...appMutation, run_id: e.target.value })
+                    }
+                    className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
+                  />
+                </label>
+                <label className="grid gap-1">
+                  Artifact Digest (64 hex)
+                  <input
+                    required
+                    value={appMutation.artifact_digest}
+                    onChange={(e) =>
+                      setAppMutation({
+                        ...appMutation,
+                        artifact_digest: e.target.value,
+                      })
+                    }
+                    className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
+                  />
+                </label>
+                <label className="grid gap-1">
+                  Stack Profile
+                  <input
+                    required
+                    value={appMutation.stack_profile}
+                    onChange={(e) =>
+                      setAppMutation({
+                        ...appMutation,
+                        stack_profile: e.target.value,
+                      })
+                    }
+                    className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
+                  />
+                </label>
+              </>
+            ) : (
+              <p>
+                Reinstalar a versão registrada deste aplicativo, preservando os
+                dados existentes?
+              </p>
+            )}
             <div className="flex justify-end gap-2">
               <Button
                 type="button"

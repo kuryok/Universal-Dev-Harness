@@ -7,6 +7,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react"
 import {
@@ -24,7 +25,7 @@ import {
   Wrench,
 } from "lucide-react"
 
-import { createClient, isSessionRefusalError } from "@/api/client"
+import { createClient, isSessionRefusalError, record } from "@/api/client"
 import { createUdhApi } from "@/api/endpoints"
 import type { JobRecord } from "@/api/types"
 import { AccentThemeToggle } from "@/components/accent-theme-toggle"
@@ -206,11 +207,38 @@ export default function App({ token }: { token: string | null }) {
   const [commandsOpen, setCommandsOpen] = useState(false)
   const [lastSettledJob, setLastSettledJob] = useState<JobRecord | null>(null)
   const [settledTick, setSettledTick] = useState(0)
+  const [planResults, setPlanResults] = useState<{
+    api: typeof api
+    jobs: ReadonlyMap<string, JobRecord>
+  } | null>(null)
+  const submittedPlanJobs = useRef(new Map<string, string>())
 
-  const handleSettled = useCallback((job: JobRecord) => {
-    setLastSettledJob(job)
-    setSettledTick((t) => t + 1)
-  }, [])
+  useEffect(() => {
+    submittedPlanJobs.current.clear()
+  }, [api])
+
+  const handleSettled = useCallback(
+    (job: JobRecord) => {
+      setLastSettledJob(job)
+      setSettledTick((t) => t + 1)
+      if (job.kind !== "PLAN_RUN_NEXT") return
+
+      const submittedChange = submittedPlanJobs.current.get(job.job_id)
+      submittedPlanJobs.current.delete(job.job_id)
+      const returnedChange = record(job.result) ? job.result.change_id : null
+      const changeId =
+        submittedChange ??
+        (typeof returnedChange === "string" ? returnedChange : null)
+      if (!changeId) return
+
+      setPlanResults((previous) => {
+        const jobs = new Map(previous?.api === api ? previous.jobs : undefined)
+        jobs.set(changeId, job)
+        return { api, jobs }
+      })
+    },
+    [api]
+  )
 
   const {
     jobs,
@@ -222,6 +250,14 @@ export default function App({ token }: { token: string | null }) {
     refreshJobs,
     cancelJob,
   } = useJobTracker(api, handleSettled)
+
+  const trackPlanJob = useCallback(
+    (job: JobRecord, changeId: string) => {
+      submittedPlanJobs.current.set(job.job_id, changeId)
+      trackJob(job)
+    },
+    [trackJob]
+  )
 
   useEffect(() => {
     try {
@@ -538,9 +574,11 @@ export default function App({ token }: { token: string | null }) {
                   <PlansView
                     api={api}
                     uiMode={uiMode}
-                    onTrackJob={trackJob}
+                    onTrackJob={trackPlanJob}
                     onOpenRun={openRunFromPlan}
-                    lastSettledJob={lastSettledJob}
+                    settledPlanJobs={
+                      planResults?.api === api ? planResults.jobs : undefined
+                    }
                     settledTick={settledTick}
                   />
                 )}

@@ -36,64 +36,33 @@ import { RUN_STATES, STAGE_LABELS } from "@/components/udh/constants"
 
 type DetailSubTab = "flow" | "preview" | "evidence" | "deps" | "ticket"
 
-function pickLatestPassingAtEvidence(
+function getVerifiedCurrentAtEvidence(
   evidences: EvidenceRef[],
   delivery: Detail["delivery"]
 ): EvidenceRef | null {
-  const trustedPassing = evidences.filter(
-    (e) => e.verdict === "PASS" && e.collector_route === "TRUSTED_EXECUTOR"
+  const latest = delivery?.latest_at
+  const digest = delivery?.current_artifact_digest
+  if (
+    !digest ||
+    delivery?.at_passed !== true ||
+    !latest ||
+    latest.artifact_digest !== digest ||
+    latest.verified !== true ||
+    latest.verdict !== "PASS" ||
+    typeof latest.evidence_id !== "string"
   )
-  if (trustedPassing.length === 0) return null
+    return null
 
-  const latestAtId =
-    delivery?.at_passed &&
-    delivery.latest_at &&
-    typeof delivery.latest_at.evidence_id === "string"
-      ? delivery.latest_at.evidence_id
-      : null
-  if (latestAtId) {
-    const exact = trustedPassing.find(
-      (e) => e.kind === "AT_RESULT" && e.evidence_id === latestAtId
-    )
-    if (exact) return exact
-  }
-
-  const pickLatest = (items: EvidenceRef[]): EvidenceRef | null => {
-    if (items.length === 0) return null
-    let best = items[0]
-    let bestIdx = 0
-    for (let i = 1; i < items.length; i += 1) {
-      const candidate = items[i]
-      if (candidate.created_at && best.created_at) {
-        if (
-          candidate.created_at > best.created_at ||
-          (candidate.created_at === best.created_at && i > bestIdx)
-        ) {
-          best = candidate
-          bestIdx = i
-        }
-      } else {
-        best = candidate
-        bestIdx = i
-      }
-    }
-    return best
-  }
-
-  const atResults = trustedPassing.filter((e) => e.kind === "AT_RESULT")
-  const currentDigest = delivery?.current_artifact_digest ?? null
-  if (currentDigest) {
-    const matchingDigest = atResults.filter(
-      (e) => e.artifact_digest === currentDigest
-    )
-    if (matchingDigest.length > 0) {
-      return pickLatest(matchingDigest)
-    }
-  }
-  if (atResults.length > 0) {
-    return pickLatest(atResults)
-  }
-  return pickLatest(trustedPassing)
+  return (
+    evidences.find(
+      (evidence) =>
+        evidence.evidence_id === latest.evidence_id &&
+        evidence.kind === "AT_RESULT" &&
+        evidence.collector_route === "TRUSTED_EXECUTOR" &&
+        evidence.artifact_digest === digest &&
+        evidence.verdict === "PASS"
+    ) ?? null
+  )
 }
 
 export function RunDetailPanel({
@@ -142,10 +111,7 @@ export function RunDetailPanel({
   const [iframeUrl, setIframeUrl] = useState<string | null>(null)
   const [previewUrlError, setPreviewUrlError] = useState<string | null>(null)
   const [manualPreviewLink, setManualPreviewLink] = useState<{
-    previewId: string
-    hostname: string
     url: string
-    blocked: boolean
   } | null>(null)
 
   // Evidence / Policy
@@ -427,7 +393,10 @@ export function RunDetailPanel({
   const checkpoints = run.checkpoints ?? []
   const events = run.events ?? []
 
-  const bestPassingAtEvidence = pickLatestPassingAtEvidence(evidences, delivery)
+  const bestPassingAtEvidence = getVerifiedCurrentAtEvidence(
+    evidences,
+    delivery
+  )
 
   const expectedOrigin =
     typeof window !== "undefined" ? window.location.origin : undefined
@@ -988,13 +957,12 @@ export function RunDetailPanel({
 
             {manualPreviewLink && (
               <div
-                role={manualPreviewLink.blocked ? "alert" : "status"}
+                role="status"
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 text-xs"
               >
                 <span className="min-w-0 wrap-break-word">
-                  {manualPreviewLink.blocked
-                    ? `Popup bloqueado para ${manualPreviewLink.hostname}. Use o link de uso único (expira em 60s):`
-                    : `Link de acesso único para ${manualPreviewLink.hostname} (caso a nova aba não tenha aberto):`}
+                  Se a aba da prévia não abriu, use o link de acesso único
+                  abaixo (válido por até 60 segundos).
                 </span>
                 <a
                   href={manualPreviewLink.url}
@@ -1106,16 +1074,9 @@ export function RunDetailPanel({
                           setPreviewUrlError(check.error)
                           return g
                         }
-                        const popup = window.open(
-                          check.url,
-                          "_blank",
-                          "noopener,noreferrer"
-                        )
+                        window.open(check.url, "_blank", "noopener,noreferrer")
                         setManualPreviewLink({
-                          previewId: p.preview_id,
-                          hostname: p.hostname,
                           url: check.url,
-                          blocked: popup === null,
                         })
                         return g
                       })

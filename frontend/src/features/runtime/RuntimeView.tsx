@@ -23,6 +23,7 @@ import {
   ModalDialog,
   ReadError,
   StateBadge,
+  UntrustedNotice,
 } from "@/components/udh/shared"
 import { ProviderSettings } from "@/features/runtime/ProviderSettings"
 
@@ -440,7 +441,12 @@ export function RuntimeView({
                   </div>
                 </div>
                 <p className="text-[11px] wrap-break-word text-muted-foreground">
-                  ID: <code>{job.job_id.slice(0, 8)}</code> · {job.created_at}
+                  {uiMode === "engineering" && (
+                    <>
+                      ID: <code>{job.job_id.slice(0, 8)}</code> ·{" "}
+                    </>
+                  )}
+                  {job.created_at}
                 </p>
                 {job.error?.explanation && (
                   <ExplanationFields explanation={job.error.explanation} />
@@ -452,6 +458,7 @@ export function RuntimeView({
                       <summary className="cursor-pointer text-[11px] font-medium">
                         Resultado
                       </summary>
+                      <UntrustedNotice label="Resultado da tarefa: conteúdo não confiável, somente para consulta." />
                       <pre className="mt-1 max-h-32 overflow-x-auto overflow-y-auto rounded bg-muted/40 p-2 text-[11px]">
                         {JSON.stringify(job.result, null, 2)}
                       </pre>
@@ -467,13 +474,14 @@ export function RuntimeView({
             <p className="mb-1 font-semibold break-all">
               Job inspecionado: <code>{inspectedJob.job_id}</code>
             </p>
+            <UntrustedNotice label="Dados da tarefa: conteúdo não confiável, somente para consulta." />
             <pre className="max-h-48 overflow-x-auto overflow-y-auto rounded bg-muted/40 p-2">
               {JSON.stringify(inspectedJob, null, 2)}
             </pre>
           </div>
         )}
 
-        {events.length > 0 && (
+        {uiMode === "engineering" && events.length > 0 && (
           <details className="rounded-lg border p-2.5">
             <summary className="cursor-pointer font-medium">
               Feed incremental de eventos ({events.length})
@@ -508,9 +516,15 @@ export function RuntimeView({
         {cancelTarget && (
           <div className="space-y-4 text-xs">
             <p>
-              Deseja solicitar o cancelamento do job{" "}
-              <strong>{cancelTarget.kind}</strong> (
-              <code>{cancelTarget.job_id.slice(0, 8)}</code>)?
+              Deseja solicitar o cancelamento desta tarefa
+              {uiMode === "engineering" && (
+                <>
+                  {" "}
+                  — <strong>{cancelTarget.kind}</strong> (
+                  <code>{cancelTarget.job_id.slice(0, 8)}</code>)
+                </>
+              )}
+              ?
             </p>
             <div className="flex justify-end gap-2">
               <Button
@@ -541,7 +555,7 @@ export function RuntimeView({
       </ModalDialog>
 
       <ModalDialog
-        open={createJobOpen}
+        open={uiMode === "engineering" && createJobOpen}
         title="Enfileirar Job Assíncrono (POST /api/jobs)"
         onClose={() => setCreateJobOpen(false)}
       >

@@ -121,6 +121,8 @@ export function DiscoveryView({
 }) {
   const [sessions, setSessions] = useState<DiscoverySessionRecord[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const selectedIdRef = useRef<string | null>(null)
+  const detailRequestRef = useRef<AbortController | null>(null)
   const [detail, setDetail] = useState<DiscoverySessionRecord | null>(null)
   const [loadingList, setLoadingList] = useState(true)
   const [loadingDetail, setLoadingDetail] = useState(false)
@@ -173,8 +175,13 @@ export function DiscoveryView({
   const activeChangeFilter = changeFilterValid ? debouncedChangeFilter : ""
 
   const selectSession = useCallback((sid: string | null) => {
+    if (sid === selectedIdRef.current) return
+    detailRequestRef.current?.abort()
+    selectedIdRef.current = sid
     setSelectedId(sid)
     setDetail(null)
+    setLoadingDetail(sid !== null)
+    setError(null)
     setApprovalDraft({ snapshotSha: null, ref: "", confirmed: false })
   }, [])
 
@@ -203,18 +210,27 @@ export function DiscoveryView({
   )
 
   const loadDetail = useCallback(
-    async (sid: string, signal?: AbortSignal) => {
-      setLoadingDetail(true)
-      setError(null)
-      try {
-        const res = await api.discovery.getSession(sid, signal)
-        if (!signal?.aborted) setDetail(res.session)
-      } catch (err) {
-        if (signal?.aborted || (err instanceof ApiError && err.isAbort)) return
-        setError(err instanceof ApiError ? err : new ApiError(null))
-      } finally {
-        if (!signal?.aborted) setLoadingDetail(false)
-      }
+    (sid: string) => {
+      if (selectedIdRef.current !== sid) return
+      detailRequestRef.current?.abort()
+      const controller = new AbortController()
+      detailRequestRef.current = controller
+      const isCurrent = () =>
+        !controller.signal.aborted && selectedIdRef.current === sid
+      return api.discovery
+        .getSession(sid, controller.signal)
+        .then(
+          (res) => {
+            if (isCurrent()) setDetail(res.session)
+          },
+          (err: unknown) => {
+            if (!isCurrent() || (err instanceof ApiError && err.isAbort)) return
+            setError(err instanceof ApiError ? err : new ApiError(null))
+          }
+        )
+        .finally(() => {
+          if (isCurrent()) setLoadingDetail(false)
+        })
     },
     [api]
   )
@@ -253,26 +269,9 @@ export function DiscoveryView({
 
   useEffect(() => {
     if (!selectedId) return
-    const controller = new AbortController()
-    void api.discovery.getSession(selectedId, controller.signal).then(
-      (res) => {
-        if (!controller.signal.aborted) {
-          setDetail(res.session)
-          setLoadingDetail(false)
-        }
-      },
-      (err: unknown) => {
-        if (
-          !controller.signal.aborted &&
-          !(err instanceof ApiError && err.isAbort)
-        ) {
-          setError(err instanceof ApiError ? err : new ApiError(null))
-          setLoadingDetail(false)
-        }
-      }
-    )
-    return () => controller.abort()
-  }, [api, selectedId, settledTick])
+    void loadDetail(selectedId)
+    return () => detailRequestRef.current?.abort()
+  }, [loadDetail, selectedId, settledTick])
 
   const detailSnapshotSha = detail?.snapshot_sha256 ?? null
   const approvalRef =
@@ -320,16 +319,18 @@ export function DiscoveryView({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            onClick={() => setSpecOpen(true)}
-          >
-            <FileCheck2 />
-            Validar OpenSpec
-          </Button>
+          {uiMode === "engineering" && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => setSpecOpen(true)}
+            >
+              <FileCheck2 />
+              Validar OpenSpec
+            </Button>
+          )}
           <Button
             type="button"
             size="sm"
@@ -512,7 +513,11 @@ export function DiscoveryView({
                     size="icon-sm"
                     variant="ghost"
                     aria-label="Atualizar sessão"
-                    onClick={() => void loadDetail(detail.session_id)}
+                    onClick={() => {
+                      setLoadingDetail(true)
+                      setError(null)
+                      void loadDetail(detail.session_id)
+                    }}
                   >
                     <RefreshCw className="size-3.5" />
                   </Button>
@@ -899,7 +904,7 @@ export function DiscoveryView({
       </ModalDialog>
 
       <ModalDialog
-        open={specOpen}
+        open={uiMode === "engineering" && specOpen}
         title="Validar Snapshot OpenSpec"
         wide
         onClose={() => setSpecOpen(false)}

@@ -4,6 +4,10 @@ import { ApiError } from "@/api/client"
 import type { UdhApi } from "@/api/endpoints"
 import type { JobEventRecord, JobRecord } from "@/api/types"
 
+function isTerminal(job: JobRecord) {
+  return ["SUCCEEDED", "FAILED", "CANCELLED"].includes(job.status)
+}
+
 export function useJobTracker(
   api: UdhApi | null,
   onJobSettled?: (job: JobRecord) => void
@@ -28,6 +32,7 @@ export function useJobTracker(
 
   const settledRef = useRef<Set<string>>(new Set())
   const activeSeenRef = useRef<Set<string>>(new Set())
+  const localUpdatesRef = useRef(new Map<string, JobRecord>())
   const syncedOnceRef = useRef(false)
   const seqRef = useRef(0)
   const inFlightRef = useRef<Promise<void> | null>(null)
@@ -48,12 +53,14 @@ export function useJobTracker(
     inFlightRef.current = null
     settledRef.current = new Set()
     activeSeenRef.current = new Set()
+    localUpdatesRef.current.clear()
     syncedOnceRef.current = false
     seqRef.current = 0
     pollStoppedRef.current = false
   }, [api])
 
   const trackJob = useCallback((job: JobRecord) => {
+    localUpdatesRef.current.set(job.job_id, { ...job })
     activeSeenRef.current.add(job.job_id)
     pollStoppedRef.current = false
     setPollStopped(false)
@@ -79,6 +86,10 @@ export function useJobTracker(
     const controller = new AbortController()
     abortRef.current = controller
     const currentApi = api
+    const activeAtStart = [...activeSeenRef.current]
+    const updatesAtStart = new Map(localUpdatesRef.current)
+    const isNewLocalUpdate = (id: string) =>
+      localUpdatesRef.current.get(id) !== updatesAtStart.get(id)
 
     let runPromise: Promise<void> | null = null
     const run = (async () => {
@@ -93,22 +104,52 @@ export function useJobTracker(
 
         if (controller.signal.aborted || apiRef.current !== currentApi) return
 
+        const pageIds = new Set(jobsRes.jobs.map((job) => job.job_id))
+        const missingFromPage = activeAtStart.filter(
+          (id) => !pageIds.has(id) && !isNewLocalUpdate(id)
+        )
+        const offPageJobs = await Promise.all(
+          missingFromPage.map(async (id) => {
+            try {
+              const { job } = await currentApi.jobs.getJob(
+                id,
+                controller.signal
+              )
+              return { id, job }
+            } catch (err) {
+              if (err instanceof ApiError && err.status === 404) {
+                return { id, job: null }
+              }
+              throw err
+            }
+          })
+        )
+        if (controller.signal.aborted || apiRef.current !== currentApi) return
+
         const firstSync = !syncedOnceRef.current
         syncedOnceRef.current = true
         pollStoppedRef.current = false
         setPollStopped(false)
         setPollError(null)
 
-        const returnedIds = new Set(jobsRes.jobs.map((j) => j.job_id))
+        const confirmedJobs = jobsRes.jobs.filter(
+          (job) => !isNewLocalUpdate(job.job_id) || isTerminal(job)
+        )
         const vanished: string[] = []
-        for (const trackedId of Array.from(activeSeenRef.current)) {
-          if (
-            !returnedIds.has(trackedId) &&
-            !settledRef.current.has(trackedId)
-          ) {
-            vanished.push(trackedId)
-            activeSeenRef.current.delete(trackedId)
+        for (const { id, job } of offPageJobs) {
+          if (isNewLocalUpdate(id)) continue
+          if (job) {
+            confirmedJobs.push(job)
+          } else {
+            vanished.push(id)
+            activeSeenRef.current.delete(id)
           }
+        }
+        for (const id of updatesAtStart.keys()) {
+          if (!isNewLocalUpdate(id)) localUpdatesRef.current.delete(id)
+        }
+        for (const job of confirmedJobs) {
+          if (isTerminal(job)) localUpdatesRef.current.delete(job.job_id)
         }
         if (vanished.length > 0) {
           setUnknownJobIds((prev) =>
@@ -119,22 +160,20 @@ export function useJobTracker(
           )
         }
 
-        setJobs(jobsRes.jobs)
+        setJobs(
+          [...localUpdatesRef.current.values()].reverse().concat(confirmedJobs)
+        )
 
-        // API returns newest jobs first; iterate oldest -> newest so the latest settled job wins
-        for (const job of [...jobsRes.jobs].reverse()) {
+        // A página vem dos jobs mais recentes para os mais antigos; os jobs fora da página vêm por último.
+        for (const job of [...confirmedJobs].reverse()) {
           if (job.status === "QUEUED" || job.status === "RUNNING") {
             activeSeenRef.current.add(job.job_id)
             continue
           }
-          if (
-            (job.status === "SUCCEEDED" ||
-              job.status === "FAILED" ||
-              job.status === "CANCELLED") &&
-            !settledRef.current.has(job.job_id)
-          ) {
-            settledRef.current.add(job.job_id)
+          if (isTerminal(job)) {
             const wasActive = activeSeenRef.current.delete(job.job_id)
+            if (settledRef.current.has(job.job_id)) continue
+            settledRef.current.add(job.job_id)
             if (!firstSync || wasActive) {
               onSettledRef.current?.(job)
             }
@@ -159,6 +198,7 @@ export function useJobTracker(
         ) {
           return
         }
+        controller.abort()
         const apiErr = err instanceof ApiError ? err : new ApiError(null)
         setPollError(apiErr)
         if (apiErr.status === 401 || apiErr.status === 403) {
@@ -224,7 +264,7 @@ export function useJobTracker(
     async (jobId: string) => {
       if (!api) return
       const res = await api.jobs.cancelJob(jobId)
-      trackJob(res.job)
+      if (apiRef.current === api) trackJob(res.job)
     },
     [api, trackJob]
   )

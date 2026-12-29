@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -53,6 +54,93 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   request.mockReset()
+})
+
+it("reserva os formulários com UUID, digest ou JSON para o Modo Engenharia", async () => {
+  request.mockImplementation((input) => {
+    const url = String(input)
+    return Promise.resolve(
+      ok({
+        ...(url.startsWith("/api/plans")
+          ? { plans: [], next_after_change_id: null }
+          : {}),
+        ...(url === "/api/protected-apps" ? { apps: [] } : {}),
+        ...(url === "/api/deliveries" ? { deliveries: [] } : {}),
+      })
+    )
+  })
+  const api = makeApi()
+  const renderViews = (uiMode: "guided" | "engineering") => (
+    <>
+      <PlansView
+        api={api}
+        uiMode={uiMode}
+        onTrackJob={vi.fn()}
+        onOpenRun={vi.fn()}
+      />
+      <DeliveryView api={api} uiMode={uiMode} onTrackJob={vi.fn()} />
+    </>
+  )
+  const { rerender } = render(renderViews("guided"))
+  expect(await screen.findByText(/Nenhum plano registrado/)).toBeInTheDocument()
+  expect(
+    screen.queryByRole("button", { name: /Aprovar entrada de plano/i })
+  ).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole("button", { name: /Instalar app protegido/i })
+  ).not.toBeInTheDocument()
+
+  rerender(renderViews("engineering"))
+  fireEvent.click(
+    screen.getByRole("button", { name: /Aprovar entrada de plano/i })
+  )
+  expect(
+    screen.getByRole("dialog", { name: /Aprovar entrada de plano/i })
+  ).toBeInTheDocument()
+  rerender(renderViews("guided"))
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+})
+
+it("descarta uma atualização manual da sessão anterior após mudar de seleção", async () => {
+  const session = (session_id: string, change_id: string) => ({
+    session_id,
+    change_id,
+    status: "DISCOVERY",
+    revision: 1,
+    open_gaps: [],
+  })
+  const old = session(sessionA, "sessao-anterior")
+  const other = session(sessionB, "sessao-selecionada")
+  const stale = deferred<Response>()
+  let oldReads = 0
+  request.mockImplementation((input) => {
+    const url = String(input)
+    if (url.endsWith(sessionA)) {
+      oldReads += 1
+      return oldReads === 1
+        ? Promise.resolve(ok({ session: old }))
+        : stale.promise
+    }
+    if (url.endsWith(sessionB)) return Promise.resolve(ok({ session: other }))
+    return Promise.resolve(ok({ sessions: [old, other] }))
+  })
+  render(<DiscoveryView api={makeApi()} uiMode="guided" onTrackJob={vi.fn()} />)
+  fireEvent.click(
+    await screen.findByRole("button", { name: /sessao-anterior/ })
+  )
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Atualizar sessão" })
+  )
+  await waitFor(() => expect(oldReads).toBe(2))
+  fireEvent.click(screen.getByRole("button", { name: /sessao-selecionada/ }))
+  await screen.findByRole("heading", { name: "sessao-selecionada" })
+  await act(async () => stale.resolve(ok({ session: old })))
+  expect(
+    screen.getByRole("heading", { name: "sessao-selecionada" })
+  ).toBeInTheDocument()
+  expect(
+    screen.queryByRole("heading", { name: "sessao-anterior" })
+  ).not.toBeInTheDocument()
 })
 
 describe("Preview B3.6 hardening (RunDetailPanel)", () => {
@@ -1037,25 +1125,33 @@ describe("PlansView Git confirmations, PlanRunNextResult, and 409 surfacing", ()
         uiMode="guided"
         onTrackJob={vi.fn()}
         onOpenRun={onOpenRun}
-        lastSettledJob={{
-          job_id: jobId,
-          kind: "PLAN_RUN_NEXT",
-          status: "SUCCEEDED",
-          request_id: "req-next",
-          run_id: runId,
-          created_at: "2026-12-29T12:00:00Z",
-          result: {
-            status: "AWAITING_INDEPENDENT_REVIEW",
-            reason_code: "TICKET_AWAITING_REVIEW",
-            requires_independent_review: true,
-            ticket_id: "T1",
-            run_id: runId,
-          },
-        }}
+        settledPlanJobs={
+          new Map([
+            [
+              "plano-git",
+              {
+                job_id: jobId,
+                kind: "PLAN_RUN_NEXT",
+                status: "SUCCEEDED",
+                request_id: "req-next",
+                run_id: runId,
+                created_at: "2026-12-29T12:00:00Z",
+                result: {
+                  status: "AWAITING_INDEPENDENT_REVIEW",
+                  reason_code: "TICKET_AWAITING_REVIEW",
+                  requires_independent_review: true,
+                  ticket_id: "T1",
+                  run_id: runId,
+                },
+              },
+            ],
+          ])
+        }
       />
     )
 
     // 1. PlanRunNextResult banner + F-02 notice + Open Run callback
+    fireEvent.click(await screen.findByRole("button", { name: /plano-git/i }))
     expect(
       await screen.findByText(/Resultado do último passo do plano/i)
     ).toBeInTheDocument()
@@ -1070,7 +1166,6 @@ describe("PlansView Git confirmations, PlanRunNextResult, and 409 surfacing", ()
     expect(onOpenRun).toHaveBeenCalledWith(runId)
 
     // 2. Open plan -> snapshot 409 notice is surfaced (not swallowed)
-    fireEvent.click(await screen.findByRole("button", { name: /plano-git/i }))
     expect(
       await screen.findByText("Snapshot indisponível antes das execuções.")
     ).toBeInTheDocument()
@@ -1120,6 +1215,68 @@ describe("PlansView Git confirmations, PlanRunNextResult, and 409 surfacing", ()
 })
 
 describe("B2.5 guided isolation, latest matching AT_RESULT, deps reload post-job, and F-02 attestation (RunDetailPanel)", () => {
+  it.each([
+    "outro artefato",
+    "resultado atual reprovado",
+    "resultado atual sem verificação",
+  ])("não permite concluir com evidência anterior: %s", async (condition) => {
+    const previousId = "00000000-0000-4000-8000-000000000801"
+    const currentId = "00000000-0000-4000-8000-000000000802"
+    const hasCurrent = condition !== "outro artefato"
+    const verdict = condition === "resultado atual reprovado" ? "FAIL" : "PASS"
+    const previous = {
+      evidence_id: previousId,
+      kind: "AT_RESULT",
+      verdict: "PASS",
+      collector_route: "TRUSTED_EXECUTOR",
+      artifact_digest: hasCurrent ? digestB : digestA,
+    }
+    const current = { ...previous, evidence_id: currentId, verdict }
+    request.mockResolvedValue(
+      ok({
+        run: {
+          run_id: runId,
+          spec_id: "hardened-run",
+          spec_version: "1",
+          state: "IN_PROGRESS",
+          revision: 4,
+          created_at: "2026-12-29T10:00:00Z",
+          events: [],
+          checkpoints: [],
+          evidence_refs: hasCurrent ? [previous, current] : [previous],
+        },
+        delivery: {
+          delivery_stage: "IMPLEMENTED",
+          current_artifact_digest: digestB,
+          at_passed: false,
+          latest_at: hasCurrent
+            ? {
+                evidence_id: currentId,
+                artifact_digest: digestB,
+                verdict,
+                verified: verdict === "FAIL",
+              }
+            : null,
+          can_deliver: false,
+        },
+        previews: [],
+      })
+    )
+    render(
+      <RunDetailPanel
+        api={makeApi()}
+        id={runId}
+        uiMode="guided"
+        onTrackJob={vi.fn()}
+        onMutated={vi.fn()}
+      />
+    )
+    await screen.findByRole("button", { name: "Teste rápido" })
+    expect(
+      screen.queryByRole("button", { name: "Concluir" })
+    ).not.toBeInTheDocument()
+  })
+
   it("hides advanced/script-approvals in Guided mode, selects latest matching AT_RESULT for completeRun, and reloads deps when settledTick advances", async () => {
     const evOld = "00000000-0000-4000-8000-000000000501"
     const evCurrentOlder = "00000000-0000-4000-8000-000000000502"
@@ -1206,7 +1363,12 @@ describe("B2.5 guided isolation, latest matching AT_RESULT, deps reload post-job
               delivery_stage: "TESTED",
               current_artifact_digest: digestB,
               at_passed: true,
-              latest_at: null,
+              latest_at: {
+                evidence_id: evCurrentNewest,
+                artifact_digest: digestB,
+                verdict: "PASS",
+                verified: true,
+              },
               can_deliver: false,
             },
             block_explanation: null,
