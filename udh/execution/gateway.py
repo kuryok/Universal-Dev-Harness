@@ -14,7 +14,9 @@ import secrets
 import shutil
 import socket
 import socketserver
+import sqlite3
 import ssl
+import stat
 import struct
 import tempfile
 import threading
@@ -51,6 +53,7 @@ GEMINI_HOST = 'generativelanguage.googleapis.com'
 GEMINI_MODELS_PATH = '/v1beta/openai/models'
 GEMINI_CHAT_PATH = '/v1beta/openai/chat/completions'
 PAID_BACKENDS = ('openrouter', 'openai', 'anthropic', 'gemini')
+COST_METERED_BACKENDS = ('openrouter',)
 VALID_GATEWAY_BACKENDS = ('stub', 'local_discovery', 'opencode_zen_free', 'openrouter_free', *PAID_BACKENDS)
 MAX_TOTAL_TOKENS_LIMIT = 1_000_000
 MAX_COST_USD_LIMIT = 25.0
@@ -175,15 +178,25 @@ def _parse_nonneg_decimal(raw_value) -> Decimal | None:
         dec = Decimal(str(raw_value))
     except (InvalidOperation, ValueError):
         return None
-    if not dec.is_finite() or dec < Decimal(0):
+    if not dec.is_finite() or dec < Decimal(0) or not math.isfinite(float(dec)):
         return None
     return dec
 
 
 def _parse_nonneg_int(raw_value) -> int | None:
-    if type(raw_value) is int and raw_value >= 0:
+    if type(raw_value) is int and 0 <= raw_value < 2**53:
         return raw_value
     return None
+
+
+def _confirmed_usage_tokens(usage: dict) -> int | None:
+    total = _parse_nonneg_int(usage.get('total_tokens'))
+    prompt = _parse_nonneg_int(usage.get('prompt_tokens'))
+    completion = _parse_nonneg_int(usage.get('completion_tokens'))
+    if prompt is None or completion is None:
+        return total
+    parts = prompt + completion
+    return parts if total is None else max(parts, total)
 
 
 def _abort_http_connection(conn: http.client.HTTPConnection) -> None:
@@ -491,6 +504,7 @@ class GatewayConfig:
     max_total_tokens: int | None = None
     max_cost_usd: float | None = None
     upstream_connection_factory: Callable[[], http.client.HTTPConnection] | None = None
+    budget_path: Path | None = None
 
     def __post_init__(self):
         if type(self.max_output_tokens) is not int or not 1 <= self.max_output_tokens <= MAX_OUTPUT_TOKENS_LIMIT:
@@ -508,6 +522,8 @@ class GatewayConfig:
                     or not math.isfinite(self.max_cost_usd)
                     or not (0.0 < float(self.max_cost_usd) <= MAX_COST_USD_LIMIT)):
                 raise GatewayError(f'max_cost_usd deve ser número finito positivo até {MAX_COST_USD_LIMIT}.')
+            if self.backend not in COST_METERED_BACKENDS:
+                raise GatewayError('Teto em USD exige um provedor com medição de custo verificável.')
         if self.upstream_connection_factory is not None and not callable(self.upstream_connection_factory):
             raise GatewayError('upstream_connection_factory deve ser chamável.')
         if not isinstance(self.allowed_tool_names, tuple):
@@ -515,6 +531,89 @@ class GatewayConfig:
         for tool_name in self.allowed_tool_names:
             if not isinstance(tool_name, str) or not tool_name or tool_name.strip() != tool_name:
                 raise GatewayError('Nome inválido em allowed_tool_names.')
+
+
+class _PaidRunBudget:
+    """Contabiliza uma execução paga; a reserva é persistida antes da chamada."""
+
+    def __init__(self, config: GatewayConfig):
+        self._lock = threading.Lock()
+        self._run_id = config.run_id
+        self._max_calls = config.max_calls
+        self._max_tokens = config.max_total_tokens
+        self._max_cost = None if config.max_cost_usd is None else Decimal(str(config.max_cost_usd))
+        path = config.budget_path
+        if path is not None:
+            flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
+            fd = os.open(path, flags, 0o600)
+            try:
+                info = os.fstat(fd)
+                if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                        or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600):
+                    raise GatewayError('Arquivo SQLite do orçamento deve ser privado e regular.')
+            finally:
+                os.close(fd)
+        self._db = sqlite3.connect(path if path is not None else ':memory:', check_same_thread=False)
+        try:
+            with self._db:
+                self._db.execute('''
+                    CREATE TABLE IF NOT EXISTS run_budget (
+                        run_id TEXT PRIMARY KEY, calls INTEGER NOT NULL, pending INTEGER NOT NULL,
+                        tokens TEXT NOT NULL, cost TEXT NOT NULL,
+                        tokens_unknown INTEGER NOT NULL, cost_unknown INTEGER NOT NULL
+                    )
+                ''')
+                self._db.execute('INSERT OR IGNORE INTO run_budget VALUES (?, 0, 0, ?, ?, 0, 0)',
+                                 (self._run_id, '0', '0'))
+        except BaseException:
+            self._db.close()
+            raise
+
+    def close(self) -> None:
+        with self._lock:
+            self._db.close()
+
+    def admit(self) -> tuple[str | None, int, Decimal]:
+        with self._lock, self._db:
+            self._db.execute('BEGIN IMMEDIATE')
+            state = self._db.execute(
+                'SELECT calls, pending, tokens, cost, tokens_unknown, cost_unknown FROM run_budget WHERE run_id = ?',
+                (self._run_id,),
+            ).fetchone()
+            if state is None:
+                raise sqlite3.DatabaseError('Orçamento da execução ausente.')
+            calls, pending, token_text, cost_text, tokens_unknown, cost_unknown = state
+            tokens, cost = int(token_text), Decimal(cost_text)
+            if calls >= self._max_calls or (
+                self._max_tokens is not None and tokens >= self._max_tokens
+            ) or (self._max_cost is not None and cost >= self._max_cost):
+                return 'run_budget_exceeded', tokens, cost
+            if pending:
+                return 'run_budget_in_flight', tokens, cost
+            if ((self._max_tokens is not None and tokens_unknown)
+                    or (self._max_cost is not None and cost_unknown)):
+                return 'run_budget_usage_unknown', tokens, cost
+            self._db.execute('UPDATE run_budget SET calls = calls + 1, pending = 1 WHERE run_id = ?',
+                             (self._run_id,))
+            return None, tokens, cost
+
+    def settle(self, tokens: int | None, cost: Decimal | None, *, dispatched: bool = True) -> tuple[int, Decimal]:
+        with self._lock, self._db:
+            self._db.execute('BEGIN IMMEDIATE')
+            balance = self._db.execute(
+                'SELECT tokens, cost FROM run_budget WHERE run_id = ? AND pending = 1', (self._run_id,),
+            ).fetchone()
+            if balance is None:
+                raise sqlite3.DatabaseError('Reserva do orçamento ausente.')
+            token_text, cost_text = balance
+            total_tokens = int(token_text) + (tokens if tokens is not None else 0)
+            total_cost = Decimal(cost_text) + (cost if cost is not None else Decimal('0'))
+            self._db.execute(
+                'UPDATE run_budget SET pending = 0, calls = calls - ?, tokens = ?, cost = ?, '
+                'tokens_unknown = tokens_unknown OR ?, cost_unknown = cost_unknown OR ? WHERE run_id = ?',
+                (not dispatched, str(total_tokens), str(total_cost), tokens is None, cost is None, self._run_id),
+            )
+            return total_tokens, total_cost
 
 
 def _send_json_response(conn: socket.socket, status: int, reason: str, payload: dict) -> None:
@@ -725,6 +824,7 @@ class InferenceGateway:
         self._calls = 0
         self._cumulative_total_tokens = 0
         self._cumulative_cost_usd: Decimal = Decimal('0')
+        self._paid_budget: _PaidRunBudget | None = None
         self._secret: str | None = None
         self.ipc_dir: Path | None = None
         self.socket_path: Path | None = None
@@ -793,24 +893,38 @@ class InferenceGateway:
                 raise GatewayError(
                     f'Backend pago {self.config.backend} recusado sem allow_paid_inference=True explícito.'
                 )
-            if self.config.secret_resolver is None:
-                raise GatewayError(f'Backend {self.config.backend} exige resolvedor explícito de credencial.')
-            secret = self.config.secret_resolver()
-            if not isinstance(secret, str) or not _SECRET_RE.fullmatch(secret):
-                raise GatewayError(f'Credencial para {self.config.backend} ausente ou inválida.')
-            self._secret = secret
+            self._resolve_paid_secret()
+            try:
+                self._paid_budget = _PaidRunBudget(self.config)
+            except (OSError, sqlite3.Error) as exc:
+                raise GatewayError('Não foi possível abrir o orçamento da execução paga.') from exc
 
-        self.ipc_dir = self._choose_ipc_dir()
-        self.socket_path = self.ipc_dir / 'gateway.sock'
-        self._server = _UDSGatewayServer(str(self.socket_path), self)
-        os.chmod(self.socket_path, 0o600)
+        try:
+            self.ipc_dir = self._choose_ipc_dir()
+            self.socket_path = self.ipc_dir / 'gateway.sock'
+            self._server = _UDSGatewayServer(str(self.socket_path), self)
+            os.chmod(self.socket_path, 0o600)
+        except (OSError, GatewayError):
+            self.stop()
+            raise
         self._thread = threading.Thread(target=self._server.serve_forever, kwargs={'poll_interval': 0.05}, daemon=True)
         self._thread.start()
         return self.socket_path
 
+    def _resolve_paid_secret(self) -> str:
+        resolver = self.config.secret_resolver
+        try:
+            secret = resolver() if resolver is not None else None
+        except (OSError, CoreError):
+            raise GatewayError('Credencial paga indisponível no cofre.') from None
+        if not isinstance(secret, str) or not _SECRET_RE.fullmatch(secret):
+            raise GatewayError('Credencial paga ausente, inválida ou revogada.')
+        return secret
+
     def stop(self) -> None:
         if self._server is not None:
-            self._server.shutdown()
+            if self._thread is not None:
+                self._server.shutdown()
             self._server.server_close()
             self._server = None
         if self._thread is not None:
@@ -820,6 +934,9 @@ class InferenceGateway:
             shutil.rmtree(self.ipc_dir, ignore_errors=True)
             self.ipc_dir = None
             self.socket_path = None
+        if self._paid_budget is not None:
+            self._paid_budget.close()
+            self._paid_budget = None
         self._secret = None
 
     def __enter__(self) -> 'InferenceGateway':
@@ -951,17 +1068,19 @@ class InferenceGateway:
             )
             return
 
-        max_cost_dec = Decimal(str(self.config.max_cost_usd)) if self.config.max_cost_usd is not None else None
+        if self.config.backend in PAID_BACKENDS:
+            self._serve_openai_compatible_stream(
+                conn, body=body, peer_uid=peer_uid, model=model, has_tools=has_tools,
+                tool_names=tool_names, req_bytes=req_bytes, started=started,
+            )
+            return
+
         with self._budget_lock:
             budget_exceeded = (
                 self._calls >= self.config.max_calls
                 or (
                     self.config.max_total_tokens is not None
                     and self._cumulative_total_tokens >= self.config.max_total_tokens
-                )
-                or (
-                    max_cost_dec is not None
-                    and self._cumulative_cost_usd >= max_cost_dec
                 )
             )
             snap_tokens = self._cumulative_total_tokens
@@ -1019,8 +1138,8 @@ class InferenceGateway:
         assert self._secret is not None
         status, verdict, resp_bytes, usage = 400, 'zen_messages_denied', 0, {}
         messages = self._sanitize_discovery_messages(body)
-        cap = self.config.local_discovery_max_tokens
-        requested = body.get('max_completion_tokens', body.get('max_tokens', cap))
+        cap = min(self.config.max_output_tokens, 16384)
+        requested = body.get('max_completion_tokens', body.get('max_tokens', self.config.local_discovery_max_tokens))
         if messages is None or type(requested) is not int or requested < 1:
             _send_json_response(conn, 400, 'Bad Request', {'error': verdict})
             self._audit(status=status, verdict=verdict, peer_uid=peer_uid, model=model,
@@ -1415,7 +1534,6 @@ class InferenceGateway:
         req_bytes: int,
         started: float,
     ) -> None:
-        assert self._secret is not None
         backend = self.config.backend
         spec = _OPENAI_COMPAT_SPECS[backend]
         upstream_payload = json.dumps(
@@ -1432,17 +1550,31 @@ class InferenceGateway:
         conn_factory = self.config.upstream_connection_factory
         if conn_factory is None and backend in ('openrouter_free', 'openrouter'):
             conn_factory = self.config.openrouter_connection_factory
-        upstream = (
-            conn_factory()
-            if conn_factory is not None
-            else http.client.HTTPSConnection(
-                spec['host'],
-                timeout=float(self.config.call_timeout_seconds),
-                context=ssl.create_default_context(),
-            )
-        )
+        budget = self._paid_budget
         secret = self._secret
-        raw_scanner = SecretWindowScanner(secret)
+        cum_tokens, cum_cost = 0, Decimal('0')
+        if backend in PAID_BACKENDS:
+            try:
+                secret = self._resolve_paid_secret()
+            except GatewayError:
+                denial, status = 'provider_authorization_revoked', 403
+            else:
+                try:
+                    if budget is None:
+                        raise GatewayError('Orçamento pago indisponível.')
+                    denial, cum_tokens, cum_cost = budget.admit()
+                    status = 429
+                except (GatewayError, sqlite3.Error, ValueError, InvalidOperation):
+                    denial, status = 'run_budget_unavailable', 503
+            if denial is not None:
+                _send_json_response(conn, status, 'Inference Refused', {'error': denial})
+                self._audit(
+                    status=status, verdict=denial, peer_uid=peer_uid, model=model, has_tools=has_tools,
+                    tool_names=tool_names, request_bytes=req_bytes, cumulative_total_tokens=cum_tokens,
+                    cumulative_cost_usd=cum_cost, elapsed_seconds=time.monotonic() - started,
+                )
+                return
+        assert secret is not None
         streams: dict[tuple[str | int, ...], SecretWindowScanner] = {}
         data_parts: list[bytes] = []
         event_type = b''
@@ -1451,18 +1583,37 @@ class InferenceGateway:
         resp_bytes = 0
         events = 0
         usage: dict = {}
+        last_usage: dict = {}
         call_cost_dec: Decimal | None = None
         verdict = 'upstream_incomplete'
         status_out = 502
+        upstream = None
+        timer = None
+        dispatched = False
+        settled = False
 
-        timer = threading.Timer(self.config.call_timeout_seconds, _abort_http_connection, args=(upstream,))
-        timer.daemon = True
-        timer.start()
         try:
+            upstream = (
+                conn_factory() if conn_factory is not None else http.client.HTTPSConnection(
+                    spec['host'], timeout=float(self.config.call_timeout_seconds), context=ssl.create_default_context(),
+                )
+            )
+            if budget is not None:
+                try:
+                    secret = self._resolve_paid_secret()
+                except GatewayError:
+                    verdict, status_out = 'provider_authorization_revoked', 403
+                    _send_json_response(conn, 403, 'Forbidden', {'error': verdict})
+                    return
+            raw_scanner = SecretWindowScanner(secret)
+            timer = threading.Timer(self.config.call_timeout_seconds, _abort_http_connection, args=(upstream,))
+            timer.daemon = True
+            timer.start()
+            dispatched = True
             upstream.request(
                 'POST', spec['chat_path'], body=upstream_payload,
                 headers={
-                    'Authorization': 'Bearer ' + self._secret,
+                    'Authorization': 'Bearer ' + secret,
                     'Content-Type': 'application/json',
                     'Accept': 'text/event-stream',
                     'Accept-Encoding': 'identity',
@@ -1527,6 +1678,16 @@ class InferenceGateway:
                 if completed_type == b'error':
                     raise _SSEInspectionError('provider_stream_error')
                 if value.strip() == b'[DONE]':
+                    if budget is not None:
+                        call_tokens = _confirmed_usage_tokens(last_usage)
+                        call_cost_dec = (
+                            _parse_nonneg_decimal(last_usage.get('cost')) if backend in COST_METERED_BACKENDS else None
+                        )
+                        cum_tokens, cum_cost = budget.settle(call_tokens, call_cost_dec)
+                        settled = True
+                        if ((self.config.max_total_tokens is not None and call_tokens is None)
+                                or (self.config.max_cost_usd is not None and call_cost_dec is None)):
+                            raise _SSEInspectionError('run_budget_usage_unknown')
                     self._write_chunk(conn, b'data: [DONE]\n\n')
                     conn.sendall(b'0\r\n\r\n')
                     verdict = 'real_stream_complete'
@@ -1546,6 +1707,7 @@ class InferenceGateway:
                     raise _SSEInspectionError('provider_stream_error')
                 cand_usage = parsed.get('usage')
                 if isinstance(cand_usage, dict):
+                    last_usage = cand_usage
                     if spec['enforce_zero_cost'] and 'cost' in cand_usage and cand_usage['cost'] is not None:
                         if not _is_zero_decimal(cand_usage['cost']):
                             raise _SSEInspectionError('nonzero_cost_blocked')
@@ -1554,8 +1716,8 @@ class InferenceGateway:
                         iv = _parse_nonneg_int(cand_usage.get(k))
                         if iv is not None:
                             extracted[k] = iv
-                    if 'cost' in cand_usage and cand_usage['cost'] is not None:
-                        cv = _parse_nonneg_decimal(cand_usage['cost'])
+                    if budget is None or backend in COST_METERED_BACKENDS:
+                        cv = _parse_nonneg_decimal(cand_usage.get('cost'))
                         if cv is not None:
                             call_cost_dec = cv
                             extracted['cost'] = round(float(cv), 8)
@@ -1565,21 +1727,40 @@ class InferenceGateway:
                 self._write_chunk(conn, frame)
         except _SSEInspectionError as exc:
             verdict = str(exc)
+        except (sqlite3.Error, InvalidOperation):
+            verdict = 'run_budget_unavailable'
+            status_out = 503
         except (OSError, ValueError, CoreError, http.client.HTTPException):
             verdict = 'upstream_or_client_error'
             status_out = 502
             if not sent_headers:
                 _send_json_response(conn, 502, 'Bad Gateway', {'error': 'upstream_unavailable'})
         finally:
+            if timer is not None:
+                timer.cancel()
+            if upstream is not None:
+                try:
+                    upstream.close()
+                except OSError:
+                    pass
+            if budget is None:
+                cum_tokens, cum_cost = self._record_usage_totals(usage, cost_decimal=call_cost_dec)
+            elif not settled:
+                try:
+                    cum_tokens, cum_cost = budget.settle(
+                        None if dispatched else 0, None if dispatched else Decimal('0'),
+                        dispatched=dispatched,
+                    )
+                except (sqlite3.Error, ValueError, InvalidOperation):
+                    verdict = 'run_budget_unavailable'
+                    status_out = 503
             if sent_headers and verdict != 'real_stream_complete':
-                status_out = 502
+                if status_out != 503:
+                    status_out = 502
                 try:
                     conn.shutdown(socket.SHUT_RDWR)
                 except OSError:
                     pass
-            timer.cancel()
-            upstream.close()
-            cum_tokens, cum_cost = self._record_usage_totals(usage, cost_decimal=call_cost_dec)
             self._audit(
                 status=status_out,
                 verdict=verdict,

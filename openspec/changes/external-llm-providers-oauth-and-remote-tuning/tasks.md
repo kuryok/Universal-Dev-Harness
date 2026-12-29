@@ -40,3 +40,14 @@
   - [ ] Resolver os achados do [resumo](verification-summary.json), definir no OpenSpec a cobertura verificável de custo por provedor e reapresentar o candidato aos gates e à revisão. O critério aprovado de orçamento continua sendo por execução, inclusive entre tentativas.
   - [x] Registrar os gates e o parecer de `d9a8e1a` em `verification-summary.json` (`<= 32 KiB`).
   - [ ] Após validação do novo candidato, obter aprovação humana do **Portão 2**, sincronizar a documentação ativa e integrar em `main` por fast-forward.
+
+## Reteste R2/F-02 — seis achados maiores autorizados pelo usuário
+
+1. **Uso confirmado:** aplicar teto em USD apenas ao OpenRouter, com custo reportado ao final. Configuração nova de teto para outros provedores é recusada; cofre existente continua legível e a execução com configuração incompatível falha fechada até a correção. Com teto ativo, uso incompleto ou não confirmado interrompe a execução e bloqueia chamadas posteriores. → Testes complementares de Gateway, cofre e configuração CLI.
+2. **Admissão concorrente:** Gateway pago reserva uma chamada antes de encaminhar e libera a reserva apenas ao finalizar a contabilização. Uma chamada simultânea recebe `429` sem uso upstream. → Teste complementar de concorrência com sincronização explícita.
+3. **Orçamento por execução:** `PLAN_RUN_NEXT` usa o mesmo registro SQLite privado, sem credenciais, por `run_id` em todas as tentativas. Uma reserva sem consumo confirmado após interrupção impede retomada paga no mesmo run. Limites são cumulativos; o Gateway não estima preço ou tokens do provedor antes da inferência. → Teste de duas tentativas e de reabertura com o mesmo `run_id`.
+4. **Revogação de uso pago:** resolver novamente a credencial/opt-in antes de cada nova admissão; recusa não acessa o provedor. → Teste complementar de alteração no cofre durante a vida do Gateway.
+5. **Revogação OAuth:** vincular a sessão à revisão da configuração do provedor; a gravação no cofre recusa revisão obsoleta mesmo se o provedor tiver sido removido e configurado de novo. → Teste complementar de mudança no cofre com troca em curso.
+6. **Pi e Zen:** aplicar a sintonia remota de T1 ao Zen em `developer_python_stdlib`, preservando a proibição de ferramentas desse backend. → Teste complementar de janela, teto de saída, timeout e recusa de ferramentas.
+
+O escopo usa apenas os arquivos já aprovados de Gateway, adaptador Pi, cofre, OAuth, orquestração, contrato HTTP e testes complementares correspondentes. Os dois achados menores não fazem parte desta autorização. O Portão 2 continua sujeito a gates e revisão independente sobre o candidato resultante.

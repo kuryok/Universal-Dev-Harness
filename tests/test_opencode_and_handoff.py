@@ -420,18 +420,24 @@ class TestOpenCodeManifestAndParser(unittest.TestCase):
             )
             self.assertNotIn('max_output_tokens', seen_kwargs[-1])
 
-            orch._run_adapter_once(
-                adapter_name='pi', run_id='r-paid', run_revision=1, ticket_id='T1', attempt=1,
-                prompt='p', effective_tools=('read',), step_limits=DEFAULT_OPENCODE_LIMITS,
-                previous_failure=None,
-                gateway_config_factory=lambda **kw: GatewayConfig(
-                    run_id=kw['run_id'], policy_sha256=kw['policy_sha256'], audit_path=kw['audit_path'],
-                    backend='openai', allowed_models=('gpt-4.1-mini',), allow_tools=True,
-                    allowed_tool_names=kw['allowed_tools'], allow_paid_inference=True,
-                    max_output_tokens=20000, secret_resolver=lambda: 'SK_ORCH_OPENAI_1234',
-                ),
-            )
-            self.assertEqual(seen_kwargs[-1].get('max_output_tokens'), 16384)
+            for revision in (1, 2):
+                orch._run_adapter_once(
+                    adapter_name='pi', run_id='r-paid', run_revision=revision, ticket_id='T1', attempt=revision,
+                    prompt='p', effective_tools=('read',), step_limits=DEFAULT_OPENCODE_LIMITS,
+                    previous_failure=None,
+                    gateway_config_factory=lambda **kw: GatewayConfig(
+                        run_id=kw['run_id'], policy_sha256=kw['policy_sha256'], audit_path=kw['audit_path'],
+                        backend='openai', allowed_models=('gpt-4.1-mini',), allow_tools=True,
+                        allowed_tool_names=kw['allowed_tools'], allow_paid_inference=True,
+                        max_output_tokens=20000, secret_resolver=lambda: 'SK_ORCH_OPENAI_1234',
+                    ),
+                )
+                self.assertEqual(seen_kwargs[-1].get('max_output_tokens'), 16384)
+            first = seen_kwargs[-2]['gateway'].config
+            retry = seen_kwargs[-1]['gateway'].config
+            self.assertNotEqual(first.audit_path, retry.audit_path)
+            self.assertEqual(first.budget_path, trust.audit_path_for('r-paid').with_suffix('.inference-budget.sqlite3'))
+            self.assertEqual(retry.budget_path, first.budget_path)
 
 
 class TestAdapterSelectorAndHandoffUnit(unittest.TestCase):

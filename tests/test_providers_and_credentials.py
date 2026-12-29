@@ -726,18 +726,21 @@ class WebProvidersHTTPEndpointsTests(unittest.TestCase):
             {'api_key': 'SK_PAID_12345678', 'max_cost_usd_per_run': float('inf')},
         ):
             with self.subTest(bad_cfg=bad_cfg), self.assertRaises(CoreError):
-                store.configure_provider('openai', bad_cfg)
+                pid = 'openrouter' if 'max_cost_usd_per_run' in bad_cfg else 'openai'
+                store.configure_provider(pid, bad_cfg)
 
         oa_sec = 'SK_OPENAI_SYNTH_123456'
+        with self.assertRaisesRegex(CoreError, 'medição de custo'):
+            store.configure_provider('openai', {'api_key': oa_sec, 'max_cost_usd_per_run': 2.5})
         oa = store.configure_provider('openai', {
             'api_key': oa_sec, 'default_model': 'gpt-4.1-mini',
             'max_calls_per_run': 10, 'max_output_tokens': 8192,
-            'max_total_tokens_per_run': 150000, 'max_cost_usd_per_run': 2.5,
+            'max_total_tokens_per_run': 150000,
         })
         self.assertFalse(oa['allow_paid_usage'])
         self.assertEqual(oa['budget'], {
             'max_calls_per_run': 10, 'max_output_tokens': 8192,
-            'max_total_tokens_per_run': 150000, 'max_cost_usd_per_run': 2.5,
+            'max_total_tokens_per_run': 150000, 'max_cost_usd_per_run': None,
         })
         self.assertEqual(store.runtime_budget('openai'), oa['budget'])
         # Enquanto allow_paid_usage=False, secret_resolver falha fechado (None)
@@ -1127,7 +1130,7 @@ class WebProvidersHTTPEndpointsTests(unittest.TestCase):
         now_t = [500.0]
         mgr_err = OpenRouterOAuthManager(provider_store=store, clock=lambda: now_t[0])
         with patch.object(
-            store, 'get_provider',
+            store, 'oauth_configuration',
             side_effect=ProviderVaultError('cofre corrompido', reason_code='PROVIDER_VAULT_CORRUPT', status_code=409),
         ):
             for _ in range(OAUTH_MAX_PENDING_SESSIONS + 2):
@@ -1203,6 +1206,68 @@ class WebProvidersHTTPEndpointsTests(unittest.TestCase):
                 after_poll = mgr.get_session('openrouter_free', first['session_id'])
                 self.assertEqual(after_poll['status'], expected_final_status)
                 self.assertFalse(mgr._sessions[first['session_id']]['in_flight'])
+
+
+    def test_legacy_unmetered_cost_can_be_read_revoked_and_cleared(self):
+        store = ProviderCredentialStore(self.root / 'legacy-unmetered-budget')
+        store.configure_provider('openai', {'api_key': 'MARCADOR_V1_123', 'allow_paid_usage': True})
+        vault_path = store.root / PROVIDER_VAULT_FILENAME
+        legacy = json.loads(vault_path.read_text(encoding='utf-8'))
+        legacy['providers']['openai']['max_cost_usd_per_run'] = 2.0
+        vault_path.write_text(json.dumps(legacy), encoding='utf-8')
+
+        self.assertEqual(store.get_provider('openai')['budget']['max_cost_usd_per_run'], 2.0)
+        with self.assertRaises(ProviderVaultError) as denial:
+            store.runtime_budget('openai')
+        self.assertEqual(denial.exception.reason_code, 'PROVIDER_COST_LIMIT_UNSUPPORTED')
+        store.configure_provider('openai', {'allow_paid_usage': False})
+        self.assertIsNone(store.secret_resolver('openai')())
+        store.configure_provider('openai', {'max_cost_usd_per_run': None})
+        self.assertIsNone(store.runtime_budget('openai')['max_cost_usd_per_run'])
+
+    def test_oauth_exchange_respects_newer_provider_configuration(self):
+        from urllib.parse import parse_qs, urlsplit
+        from udh.web.routes_providers import OpenRouterOAuthManager
+
+        store = ProviderCredentialStore(self.root / 'oauth-revocation-vault')
+        operator = ProviderCredentialStore(store.root)
+        for change in ('disable', 'delete', 'replace'):
+            with self.subTest(change=change):
+                store.configure_provider('openrouter', {
+                    'api_key': 'MARCADOR_ANTERIOR_123', 'enabled': True, 'allow_paid_usage': True,
+                })
+
+                class Exchange:
+                    sock = None
+
+                    def request(self, *args, **kwargs):
+                        if change == 'disable':
+                            operator.configure_provider('openrouter', {'allow_paid_usage': False})
+                        else:
+                            operator.delete_provider('openrouter')
+                            if change == 'replace':
+                                operator.configure_provider('openrouter', {
+                                    'api_key': 'MARCADOR_NOVO_123', 'allow_paid_usage': False,
+                                })
+
+                    def getresponse(self):
+                        return _FakeModelResponse(200, b'{"key":"MARCADOR_OAUTH_123"}')
+
+                    def close(self):
+                        pass
+
+                manager = OpenRouterOAuthManager(provider_store=store, connection_factory=Exchange)
+                started = manager.start_session('openrouter', callback_port=8000, confirm_paid_usage=True)
+                callback = parse_qs(urlsplit(started['authorize_url']).query)['callback_url'][0]
+                state = urlsplit(callback).path.rsplit('/', 1)[1]
+                status, reason, _ = manager.complete_callback(state, code='CODIGO_LOCAL_DE_TESTE')
+                self.assertEqual((status, reason), (409, 'OAUTH_PROVIDER_CHANGED'))
+                self.assertEqual(manager.get_session('openrouter', started['session_id'])['status'], 'FAILED')
+                self.assertIsNone(store.secret_resolver('openrouter')())
+                provider = store.get_provider('openrouter')
+                self.assertEqual(provider['configured'], change != 'delete')
+                if change != 'delete':
+                    self.assertEqual(provider['auth_mode'], 'api_key')
 
 
 if __name__ == '__main__':

@@ -173,7 +173,7 @@ class OpenRouterOAuthManager:
             raise CoreError('Porta de callback loopback inválida para OAuth PKCE.')
 
         # Valida integridade/acesso do cofre ANTES de reservar slot pendente em memória
-        provider_status = self._provider_store.get_provider(provider_id)
+        provider_status, provider_revision = self._provider_store.oauth_configuration(provider_id)
 
         now = self._clock()
         with self._lock:
@@ -206,6 +206,7 @@ class OpenRouterOAuthManager:
                 'reason_code': None,
                 'code_verifier': code_verifier,
                 'confirm_paid_usage': confirm_paid_usage,
+                'provider_revision': provider_revision,
                 'in_flight': False,
                 'created_at_mono': now,
                 'expires_at_mono': now + self._ttl_seconds,
@@ -389,6 +390,7 @@ class OpenRouterOAuthManager:
             sess['in_flight'] = True
             provider_id = sess['provider_id']
             confirm_paid = bool(sess['confirm_paid_usage'])
+            provider_revision = sess['provider_revision']
 
         final_status = 'FAILED'
         final_reason = 'OAUTH_EXCHANGE_FAILED'
@@ -403,6 +405,7 @@ class OpenRouterOAuthManager:
                     provider_id,
                     api_key,
                     confirm_paid_usage=confirm_paid,
+                    expected_revision=provider_revision,
                 )
             except ProviderVaultError as exc:
                 final_reason = exc.reason_code

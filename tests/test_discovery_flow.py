@@ -864,14 +864,14 @@ class DiscoveryFlowTests(unittest.TestCase):
             self.assertFalse(gw.config.allow_tools)
             self.assertTrue(gw.config.allow_paid_inference)
             self.assertEqual(gw.config.max_total_tokens, 50000)
-            self.assertAlmostEqual(gw.config.max_cost_usd, 1.5)
+            self.assertIsNone(gw.config.max_cost_usd)
             seen_models.append(kwargs['model'])
             return self.pi_boundary(**kwargs)
 
         cfg = DiscoveryConfig.for_paid_provider(
             backend='openai', skill_path=SKILL, model='gpt-4.1-mini', trust_store=self.trust,
             cli_path=cli, node_dir=cli.parent, secret_resolver=lambda: secret,
-            allow_paid_inference=True, max_output_tokens=1024, max_total_tokens=50000, max_cost_usd=1.5,
+            allow_paid_inference=True, max_output_tokens=1024, max_total_tokens=50000,
             model_resolver=lambda: current_model[0],
             connection_factory=lambda: _FakeHTTPSConnection([responses.pop(0)]),
         )

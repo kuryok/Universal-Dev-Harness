@@ -1215,7 +1215,6 @@ class WebPlanningApiTests(unittest.TestCase):
             'max_calls_per_run': 12,
             'max_output_tokens': 8192,
             'max_total_tokens_per_run': 120000,
-            'max_cost_usd_per_run': 3.0,
         })
 
         # 1. Sem --allow-paid-llm falha fechado
@@ -1250,14 +1249,14 @@ class WebPlanningApiTests(unittest.TestCase):
         self.assertEqual(gw_cfg.max_calls, 12)
         self.assertEqual(gw_cfg.max_output_tokens, 8192)
         self.assertEqual(gw_cfg.max_total_tokens, 120000)
-        self.assertAlmostEqual(gw_cfg.max_cost_usd, 3.0)
+        self.assertIsNone(gw_cfg.max_cost_usd)
         self.assertEqual(gw_cfg.secret_resolver(), 'SK_ANTH_PLAN_12345678')
 
         # Troca dinâmica de default_model e orçamento sem reiniciar
         vault.configure_provider('anthropic', {
             'default_model': 'claude-opus-4-20250514',
             'max_calls_per_run': 6,
-            'max_cost_usd_per_run': 5.0,
+            'max_total_tokens_per_run': 90000,
         })
         gw_cfg2 = factory(
             run_id='run-paid-2', policy_sha256=policy_v2_sha256(),
@@ -1265,7 +1264,7 @@ class WebPlanningApiTests(unittest.TestCase):
         )
         self.assertEqual(gw_cfg2.allowed_models, ('claude-opus-4-20250514',))
         self.assertEqual(gw_cfg2.max_calls, 6)
-        self.assertAlmostEqual(gw_cfg2.max_cost_usd, 5.0)
+        self.assertEqual(gw_cfg2.max_total_tokens, 90000)
 
         # Revogar allow_paid_usage após startup falha fechado
         vault.configure_provider('anthropic', {'allow_paid_usage': False})

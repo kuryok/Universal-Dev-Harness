@@ -831,7 +831,7 @@ class RuntimeAndGatewayTests(unittest.TestCase):
                             max_output_tokens=min(gw_max_out, 16384) + 1,
                         )
 
-        # 3. [R2 Achado 7] opencode_zen_free mantém discovery_mode (<= 2048, contextWindow=16000) mesmo em developer_python_stdlib
+        # 3. Zen segue a sintonia remota de T1 sem habilitar ferramentas.
         zen_catalog = json.dumps({'data': [{'id': 'zen-tune-free'}]}).encode('utf-8')
         zen_cfg = GatewayConfig(
             run_id='pi-zen-tune', policy_sha256=policy_v2_sha256(), audit_path=self.root / 'pi-zen-tune.jsonl',
@@ -843,22 +843,33 @@ class RuntimeAndGatewayTests(unittest.TestCase):
         with InferenceGateway(zen_cfg) as gw_zen:
             res_zen = adapter.run(
                 workspace=ws, gateway=gw_zen, profile='developer_python_stdlib',
-                prompt='hi', model='zen-tune-free', allowed_tools=(), max_output_tokens=2048,
+                prompt='hi', model='zen-tune-free', allowed_tools=(), max_output_tokens=4096,
             )
             self.assertTrue(res_zen.ok)
             zen_model_entry = captured['models']['providers']['udh']['models'][0]
-            self.assertEqual(zen_model_entry['contextWindow'], 16000)
-            self.assertEqual(zen_model_entry['maxTokens'], 2048)
+            self.assertEqual(zen_model_entry['contextWindow'], 128000)
+            self.assertEqual(zen_model_entry['maxTokens'], 4096)
+            self.assertEqual(captured['env']['UDH_GATEWAY_TIMEOUT_MS'], '70000')
             with self.assertRaises(CoreError):
                 adapter.run(
                     workspace=ws, gateway=gw_zen, profile='developer_python_stdlib',
-                    prompt='hi', model='zen-tune-free', allowed_tools=(), max_output_tokens=2049,
+                    prompt='hi', model='zen-tune-free', allowed_tools=(), max_output_tokens=4097,
                 )
             with self.assertRaises(CoreError):
                 adapter.run(
                     workspace=ws, gateway=gw_zen, profile='developer_python_stdlib',
                     prompt='hi', model='zen-tune-free', allowed_tools=('read',), max_output_tokens=512,
                 )
+
+    def _infer_openai(self, gateway):
+        body = b'{"model":"model-x","stream":true,"messages":[{"role":"user","content":"oi"}]}'
+        request = (
+            'POST /v1/chat/completions HTTP/1.1\r\n'
+            f'Authorization: Bearer {gateway.capability_token}\r\n'
+            'X-UDH-Purpose: inference\r\n'
+            f'Content-Length: {len(body)}\r\n\r\n'
+        ).encode() + body
+        return _raw_uds(gateway.socket_path, request)
 
     def _request_openai_sse(self, payload):
         audit = self.root / 'sse-events.jsonl'
@@ -870,14 +881,7 @@ class RuntimeAndGatewayTests(unittest.TestCase):
                 _FakeHTTPResponse(200, payload, {'Content-Type': 'text/event-stream'}),
             ]),
         )) as gateway:
-            body = b'{"model":"model-x","stream":true,"messages":[{"role":"user","content":"oi"}]}'
-            request = (
-                'POST /v1/chat/completions HTTP/1.1\r\n'
-                f'Authorization: Bearer {gateway.capability_token}\r\n'
-                'X-UDH-Purpose: inference\r\n'
-                f'Content-Length: {len(body)}\r\n\r\n'
-            ).encode() + body
-            status, response = _raw_uds(gateway.socket_path, request)
+            status, response = self._infer_openai(gateway)
         result = json.loads(audit.read_text(encoding='utf-8').splitlines()[-1])
         return status, response, result
 
@@ -929,6 +933,105 @@ class RuntimeAndGatewayTests(unittest.TestCase):
                 self.assertNotIn('[DONE]', response)
                 self.assertFalse(response.endswith('0\r\n\r\n'))
                 self.assertEqual(audit['verdict'], verdict)
+
+    def test_paid_gateway_closes_stream_when_metered_usage_is_unconfirmed(self):
+        for backend, cost_limit, payload in (
+            ('openai', None, b'data: {"choices":[]}\n\ndata: [DONE]\n\n'),
+            ('openai', None, b'data: {"choices":[],"usage":{"prompt_tokens":9}}\n\ndata: [DONE]\n\n'),
+            ('openai', None, b'data: {"choices":[],"usage":{"total_tokens":9}}\n\n'),
+            ('openrouter', 1.0, b'data: {"choices":[],"usage":{"total_tokens":9}}\n\ndata: [DONE]\n\n'),
+        ):
+            with self.subTest(backend=backend, payload=payload):
+                calls = []
+
+                def upstream():
+                    calls.append(None)
+                    return _FakeHTTPSConnection([_FakeHTTPResponse(200, payload, {
+                        'Content-Type': 'text/event-stream',
+                    })])
+
+                with InferenceGateway(GatewayConfig(
+                    run_id='unconfirmed', policy_sha256=policy_v2_sha256(), audit_path=self.root / 'unconfirmed.jsonl',
+                    backend=backend, allowed_models=('model-x',), allow_paid_inference=True,
+                    secret_resolver=lambda: 'MARCADOR_DE_TESTE_123', max_total_tokens=1000,
+                    max_cost_usd=cost_limit, upstream_connection_factory=upstream,
+                )) as gateway:
+                    self.assertNotIn('[DONE]', self._infer_openai(gateway)[1])
+                    status, response = self._infer_openai(gateway)
+                    self.assertEqual(status, 429)
+                    self.assertIn('run_budget_usage_unknown', response)
+                self.assertEqual(len(calls), 1)
+
+    def test_paid_gateway_reserves_usage_across_concurrent_calls_and_restarts(self):
+        entered, release = threading.Event(), threading.Event()
+        payload = b'data: {"choices":[],"usage":{"total_tokens":1000}}\n\ndata: [DONE]\n\n'
+        calls = []
+
+        class HeldConnection(_FakeHTTPSConnection):
+            def getresponse(self):
+                entered.set()
+                if not release.wait(timeout=4):
+                    raise TimeoutError()
+                return super().getresponse()
+
+        def upstream():
+            calls.append(None)
+            return HeldConnection([_FakeHTTPResponse(200, payload, {'Content-Type': 'text/event-stream'})])
+
+        def config(attempt):
+            return GatewayConfig(
+                run_id='retry', policy_sha256=policy_v2_sha256(), audit_path=self.root / f'attempt-{attempt}.jsonl',
+                budget_path=self.root / 'retry.sqlite3', backend='openai', allowed_models=('model-x',),
+                allow_paid_inference=True, secret_resolver=lambda: 'MARCADOR_DE_TESTE_123', max_total_tokens=1000,
+                upstream_connection_factory=upstream,
+            )
+
+        with InferenceGateway(config(1)) as first:
+            results = []
+            worker = threading.Thread(target=lambda: results.append(self._infer_openai(first)))
+            worker.start()
+            try:
+                self.assertTrue(entered.wait(timeout=3))
+                with InferenceGateway(config(2)) as concurrent:
+                    status, response = self._infer_openai(concurrent)
+                    self.assertEqual(status, 429)
+                    self.assertIn('run_budget_in_flight', response)
+            finally:
+                release.set()
+                worker.join(timeout=5)
+            self.assertEqual(len(results), 1)
+            self.assertIn('[DONE]', results[0][1])
+
+        with InferenceGateway(config(3)) as retry:
+            status, response = self._infer_openai(retry)
+            self.assertEqual(status, 429)
+            self.assertIn('run_budget_exceeded', response)
+        self.assertEqual(len(calls), 1)
+
+    def test_paid_gateway_rechecks_opt_in_for_each_call(self):
+        from udh.execution.providers import ProviderCredentialStore
+
+        store = ProviderCredentialStore(self.root / 'provider-vault')
+        store.configure_provider('openai', {'api_key': 'MARCADOR_DE_TESTE_123', 'allow_paid_usage': True})
+        calls = []
+
+        def upstream():
+            calls.append(None)
+            payload = b'data: {"choices":[],"usage":{"total_tokens":10}}\n\ndata: [DONE]\n\n'
+            return _FakeHTTPSConnection([_FakeHTTPResponse(200, payload, {'Content-Type': 'text/event-stream'})])
+
+        with InferenceGateway(GatewayConfig(
+            run_id='provider-opt-in', policy_sha256=policy_v2_sha256(), audit_path=self.root / 'opt-in.jsonl',
+            backend='openai', allowed_models=('model-x',), allow_paid_inference=True,
+            max_total_tokens=1000, secret_resolver=store.secret_resolver('openai'),
+            upstream_connection_factory=upstream,
+        )) as gateway:
+            self.assertIn('[DONE]', self._infer_openai(gateway)[1])
+            store.configure_provider('openai', {'allow_paid_usage': False})
+            status, response = self._infer_openai(gateway)
+            self.assertEqual(status, 403)
+            self.assertIn('provider_authorization_revoked', response)
+        self.assertEqual(len(calls), 1)
 
     def test_paid_backends_fail_closed_payloads_secret_scan_and_cumulative_budgets(self):
         # 1. Validações de GatewayConfig para novos campos
@@ -1067,7 +1170,7 @@ class RuntimeAndGatewayTests(unittest.TestCase):
                 rec = json.loads(aud.read_text(encoding='utf-8').splitlines()[-1])
                 self.assertEqual(rec['verdict'], 'real_stream_complete')
                 self.assertEqual(rec['cumulative_total_tokens'], 15)
-                self.assertAlmostEqual(rec['cumulative_cost_usd'], 0.01)
+                self.assertAlmostEqual(rec['cumulative_cost_usd'], 0.01 if backend == 'openrouter' else 0)
                 self.assertNotIn(secret, aud.read_text(encoding='utf-8'))
 
         # 5. Vazamento de segredo fatiado em tool_calls.function.arguments é bloqueado

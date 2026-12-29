@@ -565,7 +565,6 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
             'allow_paid_usage': False,
             'max_output_tokens': 2048,
             'max_total_tokens_per_run': 80000,
-            'max_cost_usd_per_run': 2.0,
         })
 
         # 1. Sem --allow-paid-llm falha fechado
@@ -597,7 +596,7 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
         self.assertEqual(cfg.model, 'gpt-4.1-mini')
         self.assertEqual(cfg.max_output_tokens, 2048)
         self.assertEqual(cfg.max_total_tokens, 80000)
-        self.assertAlmostEqual(cfg.max_cost_usd, 2.0)
+        self.assertIsNone(cfg.max_cost_usd)
         self.assertTrue(callable(cfg.model_resolver))
         self.assertEqual(cfg.model_resolver(), 'gpt-4.1-mini')
 

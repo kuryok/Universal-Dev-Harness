@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import json
 from pathlib import Path
@@ -21,7 +21,7 @@ from ..execution.execution_loop import (
 )
 from ..execution.executor import TrustedExecutor
 from ..core.explanations import explain_run_block, make_explanation
-from ..execution.gateway import DEFAULT_STUB_MODEL, GatewayConfig, GatewayError, InferenceGateway
+from ..execution.gateway import DEFAULT_STUB_MODEL, PAID_BACKENDS, GatewayConfig, GatewayError, InferenceGateway
 from ..execution.handoff import (
     HandoffError,
     PlanBranch,
@@ -783,6 +783,10 @@ class PlanOrchestrator:
                 }
         except OSError:
             return {'status': 'POLICY_VIOLATION', 'summary': 'audit_path do Gateway inválido.'}
+
+        if gw_config.backend in PAID_BACKENDS:
+            budget_path = self.trust_store.audit_path_for(run_id).with_suffix('.inference-budget.sqlite3')
+            gw_config = replace(gw_config, budget_path=budget_path)
 
         runner = None
         if self.adapter_runners is not None and adapter_name in self.adapter_runners:

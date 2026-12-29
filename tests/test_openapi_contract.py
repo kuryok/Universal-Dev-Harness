@@ -597,7 +597,7 @@ class OpenApiContractTests(unittest.TestCase):
                         'max_calls_per_run': 8,
                         'max_output_tokens': 4096,
                         'max_total_tokens_per_run': 100000,
-                        'max_cost_usd_per_run': 2.0,
+                        'max_cost_usd_per_run': None,
                     }).encode(),
                 )
                 self.assertEqual(st, 200, b.decode())

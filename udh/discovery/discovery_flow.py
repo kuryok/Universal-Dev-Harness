@@ -27,6 +27,7 @@ from ..adapters.pi import PiAdapter
 from .discovery_session import DiscoveryGap, DiscoverySession
 from ..core.domain import CoreError, require_canonical_uuid, require_text, strict_json_loads
 from ..execution.gateway import (
+    COST_METERED_BACKENDS,
     GatewayConfig,
     InferenceGateway,
     OPENCODE_ZEN_PUBLIC_TOKEN,
@@ -129,6 +130,8 @@ class DiscoveryConfig:
                     or not 1 <= self.timeout_seconds <= 90):
                 raise DiscoveryFlowError('Configuração openrouter_free de descoberta inválida.')
         else:  # PAID_BACKENDS
+            if self.max_cost_usd is not None and self.backend not in COST_METERED_BACKENDS:
+                raise DiscoveryFlowError('Teto em USD exige um provedor com medição de custo verificável.')
             if (self.port is not None
                     or self.allow_paid_inference is not True
                     or not callable(self.secret_resolver)

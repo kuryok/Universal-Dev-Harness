@@ -5,6 +5,7 @@ suportando os 7 provedores oficiais do InferenceGateway (local, cloud_free e clo
 100% Python 3 stdlib; redação estrita DEF-04 sem expor segredos em texto claro.
 """
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import errno
 import http.client
@@ -26,6 +27,7 @@ from .gateway import (
     ANTHROPIC_API_VERSION,
     ANTHROPIC_HOST,
     ANTHROPIC_MODELS_PATH,
+    COST_METERED_BACKENDS,
     GEMINI_HOST,
     GEMINI_MODELS_PATH,
     OPENAI_HOST,
@@ -45,6 +47,7 @@ PAID_PROVIDER_IDS = ('openrouter', 'openai', 'anthropic', 'gemini')
 VALID_PROVIDER_IDS = (*FREE_PROVIDER_IDS, *PAID_PROVIDER_IDS)
 CLOUD_PROVIDER_IDS = ('openrouter_free', 'opencode_zen_free', *PAID_PROVIDER_IDS)
 OAUTH_PKCE_PROVIDER_IDS = ('openrouter_free', 'openrouter')
+_NO_OAUTH_REVISION_CHECK = object()
 VALID_PROVIDER_AVAILABILITY = ('NOT_CONFIGURED', 'UNVERIFIED', 'AVAILABLE', 'INDISPONÍVEL')
 VALID_AUTH_MODES = ('none', 'public', 'api_key', 'oauth_pkce')
 PROVIDER_VAULT_FILENAME = 'providers.v1.json'
@@ -197,6 +200,15 @@ def _strict_vault_json_loads(raw_text: str) -> dict:
             or not isinstance(parsed.get('providers'), dict)):
         raise ProviderVaultError(
             'Estrutura do cofre de credenciais incompatível ou corrompida.',
+            reason_code='PROVIDER_VAULT_CORRUPT',
+            status_code=409,
+        )
+    revisions = parsed.get('oauth_revisions', {})
+    if (not isinstance(revisions, dict)
+            or any(pid not in OAUTH_PKCE_PROVIDER_IDS or not isinstance(revision, str)
+                   or not re.fullmatch(r'[0-9a-f]{32}', revision) for pid, revision in revisions.items())):
+        raise ProviderVaultError(
+            'Revisões OAuth inválidas no cofre.',
             reason_code='PROVIDER_VAULT_CORRUPT',
             status_code=409,
         )
@@ -683,6 +695,31 @@ class ProviderCredentialStore:
                     )
                 _extract_paid_budget(pid, entry, for_vault=True)
 
+    @contextmanager
+    def _mutation(self, *, create: bool = True):
+        with self._lock:
+            self._assert_safe_location()
+            self._check_no_symlink_components(stop_before_root=True)
+            if not create and not os.path.lexists(self.root):
+                yield False
+                return
+            if os.name != 'posix':
+                yield True
+                return
+            import fcntl
+
+            fd = self._ensure_dir_fd() if create else self._open_existing_dir_fd()
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                yield True
+            finally:
+                os.close(fd)
+
+    @staticmethod
+    def _advance_oauth_revision(vault: dict, provider_id: str) -> None:
+        if provider_id in OAUTH_PKCE_PROVIDER_IDS:
+            vault.setdefault('oauth_revisions', {})[provider_id] = secrets.token_hex(16)
+
     def _write_vault_locked(self, data: dict) -> None:
         payload = json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False).encode('utf-8')
         if len(payload) > MAX_VAULT_BYTES:
@@ -794,6 +831,12 @@ class ProviderCredentialStore:
             vault, _ = self._read_vault_locked()
             return self._public_status(pid, vault['providers'].get(pid))
 
+    def oauth_configuration(self, provider_id: str) -> tuple[dict, str | None]:
+        pid = _require_valid_provider_id(provider_id)
+        with self._lock:
+            vault, _ = self._read_vault_locked()
+            return self._public_status(pid, vault['providers'].get(pid)), vault.get('oauth_revisions', {}).get(pid)
+
     def configure_provider(self, provider_id: str, config: Mapping[str, object]) -> dict:
         pid = _require_valid_provider_id(provider_id)
         if not isinstance(config, Mapping):
@@ -802,8 +845,10 @@ class ProviderCredentialStore:
         unknown = sorted(set(config) - allowed_keys)
         if unknown:
             raise CoreError(f'Chaves não permitidas para {pid}: {", ".join(unknown)}.')
+        if config.get('max_cost_usd_per_run') is not None and pid not in COST_METERED_BACKENDS:
+            raise CoreError('Teto em USD exige um provedor com medição de custo verificável.')
 
-        with self._lock:
+        with self._mutation():
             vault, _ = self._read_vault_locked()
             existing = vault['providers'].get(pid)
 
@@ -953,6 +998,7 @@ class ProviderCredentialStore:
                 }
 
             vault['providers'][pid] = new_entry
+            self._advance_oauth_revision(vault, pid)
             self._write_vault_locked(vault)
             return self._public_status(pid, new_entry)
 
@@ -962,6 +1008,7 @@ class ProviderCredentialStore:
         api_key: str,
         *,
         confirm_paid_usage: bool = False,
+        expected_revision=_NO_OAUTH_REVISION_CHECK,
     ) -> dict:
         """Grava atomicamente (0600) chave emitida via OAuth 2.0 PKCE preservando default_model/orçamentos."""
         pid = _require_valid_provider_id(provider_id)
@@ -974,8 +1021,15 @@ class ProviderCredentialStore:
         if pid == 'openrouter_free' and confirm_paid_usage:
             raise CoreError('confirm_paid_usage não é aceito para openrouter_free.')
 
-        with self._lock:
+        with self._mutation():
             vault, _ = self._read_vault_locked()
+            if (expected_revision is not _NO_OAUTH_REVISION_CHECK
+                    and vault.get('oauth_revisions', {}).get(pid) != expected_revision):
+                raise ProviderVaultError(
+                    'A configuração do provedor mudou durante a autorização. Inicie uma nova sessão.',
+                    reason_code='OAUTH_PROVIDER_CHANGED',
+                    status_code=409,
+                )
             existing = vault['providers'].get(pid)
             default_model = existing.get('default_model') if existing is not None else None
             new_entry: dict = {
@@ -994,18 +1048,22 @@ class ProviderCredentialStore:
                 new_entry['allow_paid_usage'] = True if confirm_paid_usage else prev_paid
                 new_entry.update(_extract_paid_budget(pid, existing, for_vault=False))
             vault['providers'][pid] = new_entry
+            self._advance_oauth_revision(vault, pid)
             self._write_vault_locked(vault)
             return self._public_status(pid, new_entry)
 
     def delete_provider(self, provider_id: str) -> dict:
         pid = _require_valid_provider_id(provider_id)
-        with self._lock:
+        with self._mutation(create=False) as available:
+            if not available:
+                return {'provider': self._public_status(pid, None), 'deleted': False}
             vault, existed_on_disk = self._read_vault_locked()
             if not existed_on_disk:
                 return {'provider': self._public_status(pid, None), 'deleted': False}
             deleted = pid in vault['providers']
             if deleted:
                 vault['providers'].pop(pid, None)
+                self._advance_oauth_revision(vault, pid)
                 self._write_vault_locked(vault)
             return {'provider': self._public_status(pid, None), 'deleted': deleted}
 
@@ -1043,7 +1101,14 @@ class ProviderCredentialStore:
             entry = vault['providers'].get(pid)
             if entry is None:
                 return None
-            return _extract_paid_budget(pid, entry, for_vault=True)
+            budget = _extract_paid_budget(pid, entry, for_vault=True)
+            if budget['max_cost_usd_per_run'] is not None and pid not in COST_METERED_BACKENDS:
+                raise ProviderVaultError(
+                    'Remova o teto em USD deste provedor antes de usá-lo.',
+                    reason_code='PROVIDER_COST_LIMIT_UNSUPPORTED',
+                    status_code=409,
+                )
+            return budget
 
     # ------------------------------------------------------------------ teste offline/injetável
 
@@ -1056,7 +1121,9 @@ class ProviderCredentialStore:
         reason_code: str,
         models_count: int,
     ) -> dict:
-        with self._lock:
+        with self._mutation(create=False) as available:
+            if not available:
+                return self._public_status(pid, None)
             vault, existed = self._read_vault_locked()
             current = vault['providers'].get(pid) if existed else None
             if current is None or current.get('updated_at') != expected_updated_at:

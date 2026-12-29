@@ -137,7 +137,7 @@ class PiAdapter:
         backend = gateway.config.backend
         is_remote = backend not in ('stub', 'local_discovery')
         local_or_zen_discovery = backend in ('local_discovery', 'opencode_zen_free')
-        remote_dev_mode = (profile == 'developer_python_stdlib' and is_remote and not local_or_zen_discovery)
+        remote_dev_mode = profile == 'developer_python_stdlib' and is_remote
         discovery_mode = local_or_zen_discovery or (
             is_remote and allowed_tools == () and not remote_dev_mode
         )

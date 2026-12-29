@@ -6800,6 +6800,7 @@
           "max_output_tokens": { "type": "integer", "minimum": 64, "maximum": 16384 },
           "max_total_tokens_per_run": { "type": "integer", "minimum": 1000, "maximum": 1000000 },
           "max_cost_usd_per_run": {
+            "description": "Orçamento em USD verificável apenas no OpenRouter pago. Configurações antigas de outros provedores podem aparecer para correção, mas são recusadas na execução.",
             "anyOf": [
               { "type": "number", "minimum": 0.01, "maximum": 25.0 },
               { "type": "null" }
@@ -6882,6 +6883,7 @@
           "max_output_tokens": { "type": "integer", "minimum": 64, "maximum": 16384 },
           "max_total_tokens_per_run": { "type": "integer", "minimum": 1000, "maximum": 1000000 },
           "max_cost_usd_per_run": {
+            "description": "Um valor numérico é aceito somente para openrouter. Use null para remover um teto configurado.",
             "anyOf": [
               { "type": "number", "minimum": 0.01, "maximum": 25.0 },
               { "type": "null" }
