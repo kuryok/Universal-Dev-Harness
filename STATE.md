@@ -1,16 +1,15 @@
 # Estado do projeto
 
-29/12/2026. **`e2e-protected-access-and-openrouter-wiring` integrado em `main` (candidato `b0e997b`) após aprovação humana do Portão 2 (`main` local à frente de `origin/main` aguardando push se autorizado).**
+29/12/2026. **`external-llm-providers-oauth-and-remote-tuning` integrado em `main` local após Portão 2 humano** (candidato `758135d`, fast-forward em `6bea001`). Publicação pendente.
 
-Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). Critérios e evidências em [proposta](openspec/changes/e2e-protected-access-and-openrouter-wiring/proposal.md) e [resumo de verificação](openspec/changes/e2e-protected-access-and-openrouter-wiring/verification-summary.json).
+Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). Critérios e evidências em [proposta](openspec/changes/external-llm-providers-oauth-and-remote-tuning/proposal.md) e [resumo de verificação](openspec/changes/external-llm-providers-oauth-and-remote-tuning/verification-summary.json).
 
 ## Confirmado
 
-- **`main` local íntegra:** inclui Changes 1–11, alinhamento de engenharia, T1–T4 de `managed-local-git` (OpenAPI `1.1.0`, `88` rotas / `95` operações), `frontend-guided-discovery-v1`, `frontend-guided-plans-v1` (`d858787`) e `e2e-protected-access-and-openrouter-wiring` (`b0e997b`: acesso protegido B3.8 em navegação top-level real `GET /_udh/auth` e encanamento ponta a ponta de `openrouter_free` em Discovery e `PLAN_RUN_NEXT`, `0` deps novas, OpenAPI/policy inalterados).
-- **Gates verificados (`b0e997b`):** `23/23` estrutura (`11.856s`); `conformance` `READY` nas duas entradas (`pi`, `opencode`); `pocs` `4/4` `PASS`; `596/596` complementares `0` skips (`258.306s`, ordem `README.md`, `TMPDIR=/tmp`); `50/50` ATs selados `v1/v2/v5/v6` (`714` auditorias, `0` infra, clone descartável `/tmp`); ensaio real Firefox ESR em `a-<id>.localhost` (`0` erros de console); R2/F-02 `PASS` (`0/0/3`, `1d4596d5`, dívidas `minor` registradas para o Change 2).
+- **`main` local íntegra:** inclui Changes 1–11, `managed-local-git`, frontend guiado de descoberta e planos, a correção de acesso protegido `b0e997b` e o Core `758135d`. O OpenAPI `1.2.0` (`91` rotas / `98` operações) expõe sete provedores, OAuth PKCE do OpenRouter e orçamento por execução; zero dependências novas.
+- **`758135d` verificado:** estrutura `24/24`, `615/615` complementares sem skips, conformance `READY`, POCs `4/4`, ATs selados `50/50` (`714` auditorias, zero infra, clone removido) e R2/F-02 `PASS` (`0` bloqueantes, `0` maiores, `2` menores OAuth). Focados independentes `32/32`.
 
 ## Pendente
 
-- **Change 2** — [provedores LLM externos, OAuth PKCE e sintonia remota](openspec/changes/external-llm-providers-oauth-and-remote-tuning/proposal.md): candidato `758135d` aguarda aprovação humana do Portão 2 na branch `feat/external-llm-providers-oauth-and-remote-tuning`. OpenAPI `1.2.0` (`91/98`) e zero novas dependências.
-- `758135d`: estrutura `24/24`, `615/615` complementares sem skips, conformance `READY`, POCs `4/4`, ATs selados `50/50` (`714` auditorias, zero infra, clone removido). R2/F-02 `PASS` (`0` bloqueantes, `0` maiores, `2` menores OAuth), com focados independentes `32/32`. [Resumo de verificação](openspec/changes/external-llm-providers-oauth-and-remote-tuning/verification-summary.json)
+- Frontend: preparar change próprio para os provedores e modelos do OpenAPI `1.2.0` (FE-28), com Portão 1 antes de alterar UI. A worktree `feat/frontend-coupled-workspace-v1` contém trabalho local no painel dedicado.
 - Publicação de `main` em `origin/main` aguarda comando explícito do usuário; `UX-04`, terceiro agente, Memorix, Judge e instalador seguem fora do recorte entregue.

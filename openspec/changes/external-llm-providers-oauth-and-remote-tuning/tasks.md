@@ -1,6 +1,6 @@
 # Tarefas — `external-llm-providers-oauth-and-remote-tuning`
 
-**Estado:** `AWAITING_GATE2` no candidato `758135d` (gates completos e R2/F-02 `PASS`, com 2 menores conhecidos). [Resumo de verificação](verification-summary.json)
+**Estado:** `MERGED_TO_MAIN` após aprovação humana do Portão 2 em 29/12/2026 (candidato `758135d`, R2/F-02 `PASS` com 2 menores conhecidos). [Resumo de verificação](verification-summary.json)
 **Branch de implementação:** `feat/external-llm-providers-oauth-and-remote-tuning` (a partir de `main` `30d99c6`). [Proposta](proposal.md)
 
 ## Plano de tarefas (incrementos verificáveis de 30–60 min)
@@ -32,12 +32,12 @@
   - Atualizar schemas (`ProviderId`, `ProviderAuthMode`, `ProviderStatus`, `ConfigureProviderRequest`, `ModelsResponse`, `ProviderOAuthStartRequest`, `ProviderOAuthSessionResponse`), rotas (`91`/`98`) e testes ao vivo de contrato.
   - *Verificação:* `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests.test_openapi_contract tests.test_repo_structure`.
   - *Dívida menor registrada pela R2/F-02:* alinhar o schema das entradas OAuth aos validadores HTTP.
-- [ ] **T7 — Gates completos, revisão independente R2/F-02 e fechamento:**
+- [x] **T7 — Gates completos, revisão independente R2/F-02 e fechamento:**
   - [x] Validar `758135d` com estrutura `24/24`, ambas as entradas de conformance `READY`, POCs `4/4` e suíte complementar `615/615` sem skips.
   - [x] Confirmar os ATs selados (`v1/v2/v5/v6`): `50/50` em rodada contínua sobre `758135d`, com `714` auditorias, zero falhas de infraestrutura e clone descartável removido.
   - [x] Obter R2/F-02 `PASS` em sessão independente (`0` bloqueantes, `0` maiores, `2` menores) e repetir os focados (`32/32` sem skips).
   - [x] Registrar os gates, pareceres e dívidas dos candidatos em `verification-summary.json` (`<= 32 KiB`).
-  - [ ] Obter aprovação humana do **Portão 2** para `758135d` e integrar em `main` por fast-forward.
+  - [x] Aprovação humana do **Portão 2** para `758135d` em 29/12/2026; fast-forward confirmado em `main` de `30d99c6` para `6bea001`.
 
 ## Reteste R2/F-02 — seis achados maiores autorizados pelo usuário
 

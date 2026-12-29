@@ -2,7 +2,7 @@
   "schema_version": 1,
   "change": "external-llm-providers-oauth-and-remote-tuning",
   "date": "2026-12-29",
-  "status": "AWAITING_GATE2",
+  "status": "MERGED_TO_MAIN",
   "branch": "feat/external-llm-providers-oauth-and-remote-tuning",
   "base": "30d99c66ffc37936beac5e320d62d49b6fd81544",
   "approval_commit": "78fb4ea",
@@ -12,7 +12,16 @@
   "evidence_note": "Os gates e o parecer antes de retests pertencem à verificação inicial. A evidência final de 758135d está em retests.revocation_order.",
   "approval": {
     "gate1": "APPROVED",
-    "gate2": "AWAITING_HUMAN_APPROVAL"
+    "gate2": "APPROVED",
+    "gate2_date": "2026-12-29",
+    "gate2_operator_statement": "Se está tudo funcionando, está aprovado!"
+  },
+  "integration": {
+    "branch": "main",
+    "method": "fast-forward",
+    "main_before": "30d99c66ffc37936beac5e320d62d49b6fd81544",
+    "main_at_integration": "6bea00195dcf80157e6575215bcfb9d13e3416d4",
+    "published": false
   },
   "scope": {
     "product_files": 22,

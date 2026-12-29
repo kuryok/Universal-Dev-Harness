@@ -1,6 +1,6 @@
 # Provedores LLM externos oficiais, OAuth 2.0 PKCE OpenRouter e sintonia de adaptadores remotos
 
-**Estado:** `AWAITING_GATE2` — candidato `758135d` com gates completos e R2/F-02 `PASS` (0 bloqueantes, 0 maiores, 2 menores conhecidos). Portão 1 aprovado pelo usuário em 29/12/2026 (`"aprovado"`), incluindo lista fechada de arquivos permitidos, política de duplo opt-in/orçamentos de provedores pagos, alteração cirúrgica no arquivo protegido `udh/web/server.py` e OpenAPI `1.2.0`. [Resumo de verificação](verification-summary.json)
+**Estado:** `MERGED_TO_MAIN` — candidato `758135d` com gates completos e R2/F-02 `PASS` (0 bloqueantes, 0 maiores, 2 menores conhecidos). Portão 2 aprovado em 29/12/2026; integração local por fast-forward em `6bea001`. O Portão 1 aprovou o escopo, a lista fechada de arquivos, a política de duplo opt-in e orçamentos, a alteração autorizada de `udh/web/server.py` e o OpenAPI `1.2.0`. [Resumo de verificação](verification-summary.json)
 **Branch de implementação:** `feat/external-llm-providers-oauth-and-remote-tuning` (a partir de `main` `30d99c6`).
 **Dependências novas:** nenhuma (`0` pacotes Python ou Node; Core permanece 100% Python 3 stdlib com `dependencies = []` em `pyproject.toml`).
 
