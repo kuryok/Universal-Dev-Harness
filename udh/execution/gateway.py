@@ -1,5 +1,5 @@
 """Gateway de inferência stdlib endurecido (UDS + SO_PEERCRED + leitor HTTP/1.1 direto)."""
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -55,6 +55,8 @@ VALID_GATEWAY_BACKENDS = ('stub', 'local_discovery', 'opencode_zen_free', 'openr
 MAX_TOTAL_TOKENS_LIMIT = 1_000_000
 MAX_COST_USD_LIMIT = 25.0
 MAX_UNIX_SOCKET_BYTES = 100
+_MAX_SSE_EVENT_BYTES = 65536
+_MAX_SSE_DELTA_STREAMS = 256
 _SECRET_RE = re.compile(r'^[A-Za-z0-9._~+/-]{8,1024}=*$')
 
 _OPENAI_COMPAT_SPECS: dict[str, dict] = {
@@ -120,6 +122,40 @@ class SecretWindowScanner:
         keep = max(0, len(self._secret_bytes) - 1)
         self._tail = window[-keep:] if keep else b''
         return False
+
+
+class _SSEInspectionError(Exception):
+    """Motivo fixo para interromper o SSE sem expor dados do provedor."""
+
+
+def _indexed_sse_objects(items) -> Iterator[tuple[int, dict]]:
+    if not isinstance(items, list):
+        raise _SSEInspectionError('provider_invalid_event')
+    seen = set()
+    for item in items:
+        if not isinstance(item, dict):
+            raise _SSEInspectionError('provider_invalid_event')
+        index = item.get('index', 0 if len(items) == 1 else None)
+        if type(index) is not int or index < 0 or index in seen:
+            raise _SSEInspectionError('provider_invalid_event')
+        seen.add(index)
+        yield index, item
+
+
+def _sse_delta_text(value, path: tuple[str | int, ...]) -> Iterator[tuple[tuple[str | int, ...], str]]:
+    if isinstance(value, str):
+        yield path, value
+    elif isinstance(value, dict):
+        for field, child in value.items():
+            child_path = (*path, field)
+            if len(path) == 1 and field in ('tool_calls', 'reasoning_details') and child is not None:
+                for index, item in _indexed_sse_objects(child):
+                    yield from _sse_delta_text(item, (*child_path, index))
+            else:
+                yield from _sse_delta_text(child, child_path)
+    elif isinstance(value, list):
+        for position, item in enumerate(value):
+            yield from _sse_delta_text(item, (*path, position))
 
 
 def _is_zero_decimal(raw_value) -> bool:
@@ -1350,53 +1386,22 @@ class InferenceGateway:
         parsed: dict,
         *,
         secret: str,
-        content_scanner: SecretWindowScanner,
-        reasoning_scanner: SecretWindowScanner,
-        tool_id_scanner: SecretWindowScanner,
-        tool_name_scanner: SecretWindowScanner,
-        tool_arg_scanners: dict[int, SecretWindowScanner],
-    ) -> bool:
-        choices = parsed.get('choices')
-        if not isinstance(choices, list):
-            return False
-        for choice in choices:
-            if not isinstance(choice, dict):
-                continue
+        streams: dict[tuple[str | int, ...], SecretWindowScanner],
+    ) -> None:
+        for index, choice in _indexed_sse_objects(parsed.get('choices', [])):
             delta = choice.get('delta')
-            if not isinstance(delta, dict):
+            if delta is None:
                 continue
-            piece = delta.get('content')
-            if isinstance(piece, str) and content_scanner.contains_secret(piece.encode('utf-8')):
-                return True
-            for rkey in ('reasoning', 'reasoning_content'):
-                rpiece = delta.get(rkey)
-                if isinstance(rpiece, str) and reasoning_scanner.contains_secret(rpiece.encode('utf-8')):
-                    return True
-            raw_tcs = delta.get('tool_calls')
-            if isinstance(raw_tcs, list):
-                for tc in raw_tcs:
-                    if not isinstance(tc, dict):
-                        continue
-                    tc_id = tc.get('id')
-                    if isinstance(tc_id, str) and tool_id_scanner.contains_secret(tc_id.encode('utf-8')):
-                        return True
-                    fn = tc.get('function')
-                    if isinstance(fn, dict):
-                        fn_name = fn.get('name')
-                        if isinstance(fn_name, str) and tool_name_scanner.contains_secret(fn_name.encode('utf-8')):
-                            return True
-                        fn_args = fn.get('arguments')
-                        if isinstance(fn_args, str):
-                            raw_idx = tc.get('index', 0)
-                            tc_idx = raw_idx if type(raw_idx) is int else 0
-                            arg_scanner = tool_arg_scanners.get(tc_idx)
-                            if arg_scanner is None:
-                                arg_scanner = SecretWindowScanner(secret)
-                                if len(tool_arg_scanners) < 64:
-                                    tool_arg_scanners[tc_idx] = arg_scanner
-                            if arg_scanner.contains_secret(fn_args.encode('utf-8')):
-                                return True
-        return False
+            if not isinstance(delta, dict):
+                raise _SSEInspectionError('provider_invalid_event')
+            for path, text in _sse_delta_text(delta, (index,)):
+                scanner = streams.get(path)
+                if scanner is None:
+                    if len(streams) >= _MAX_SSE_DELTA_STREAMS:
+                        raise _SSEInspectionError('response_budget_exceeded')
+                    scanner = streams[path] = SecretWindowScanner(secret)
+                if scanner.contains_secret(text.encode('utf-8')):
+                    raise _SSEInspectionError('secret_in_response_blocked')
 
     def _serve_openai_compatible_stream(
         self,
@@ -1436,12 +1441,12 @@ class InferenceGateway:
                 context=ssl.create_default_context(),
             )
         )
-        scanner = SecretWindowScanner(self._secret)
-        content_scanner = SecretWindowScanner(self._secret)
-        reasoning_scanner = SecretWindowScanner(self._secret)
-        tool_id_scanner = SecretWindowScanner(self._secret)
-        tool_name_scanner = SecretWindowScanner(self._secret)
-        tool_arg_scanners: dict[int, SecretWindowScanner] = {}
+        secret = self._secret
+        raw_scanner = SecretWindowScanner(secret)
+        streams: dict[tuple[str | int, ...], SecretWindowScanner] = {}
+        data_parts: list[bytes] = []
+        event_type = b''
+        event_bytes = 0
         sent_headers = False
         resp_bytes = 0
         events = 0
@@ -1484,83 +1489,94 @@ class InferenceGateway:
             status_out = 200
 
             while True:
-                line = resp.readline(65537)
+                line = resp.readline(_MAX_SSE_EVENT_BYTES + 1)
                 if not line:
+                    if data_parts:
+                        raise _SSEInspectionError('provider_invalid_event')
                     break
                 resp_bytes += len(line)
-                if (len(line) > 65536 or resp_bytes > self.config.max_response_bytes
+                event_bytes += len(line)
+                if (event_bytes > _MAX_SSE_EVENT_BYTES or resp_bytes > self.config.max_response_bytes
                         or time.monotonic() - started > self.config.call_timeout_seconds):
-                    verdict = 'response_budget_exceeded'
+                    raise _SSEInspectionError('response_budget_exceeded')
+                if raw_scanner.contains_secret(line):
+                    raise _SSEInspectionError('secret_in_response_blocked')
+                if resp_bytes == len(line):
+                    line = line.removeprefix(b'\xef\xbb\xbf')
+                if not line.endswith(b'\n'):
+                    raise _SSEInspectionError('provider_invalid_event')
+                line = line[:-1].removesuffix(b'\r')
+                if b'\r' in line:
+                    raise _SSEInspectionError('provider_invalid_event')
+                if line:
+                    field, _, value = line.partition(b':')
+                    if field == b'data':
+                        data_parts.append(value.removeprefix(b' '))
+                    elif field == b'event':
+                        event_type = value.removeprefix(b' ')
+                    continue
+
+                # Somente a linha vazia completa o evento; nunca repassar o enquadramento upstream.
+                event_bytes = 0
+                completed_type = event_type
+                event_type = b''
+                if not data_parts:
+                    continue
+                value = b'\n'.join(data_parts)
+                data_parts.clear()
+                if completed_type == b'error':
+                    raise _SSEInspectionError('provider_stream_error')
+                if value.strip() == b'[DONE]':
+                    self._write_chunk(conn, b'data: [DONE]\n\n')
+                    conn.sendall(b'0\r\n\r\n')
+                    verdict = 'real_stream_complete'
                     break
-                if scanner.contains_secret(line):
-                    verdict = 'secret_in_response_blocked'
-                    break
-                if line.startswith(b'data: '):
-                    value = line[6:].strip()
-                    if value == b'[DONE]':
-                        verdict = 'real_stream_complete'
-                        self._write_chunk(conn, line + b'\n')
-                        conn.sendall(b'0\r\n\r\n')
-                        break
+                try:
                     parsed = strict_json_loads(value.decode('utf-8'), 'Evento SSE upstream')
                     if not isinstance(parsed, dict):
-                        verdict = 'provider_invalid_event'
-                        break
-                    if self._secret in json.dumps(parsed, ensure_ascii=False):
-                        verdict = 'secret_in_response_blocked'
-                        break
-                    if self._scan_sse_delta(
-                        parsed,
-                        secret=self._secret,
-                        content_scanner=content_scanner,
-                        reasoning_scanner=reasoning_scanner,
-                        tool_id_scanner=tool_id_scanner,
-                        tool_name_scanner=tool_name_scanner,
-                        tool_arg_scanners=tool_arg_scanners,
-                    ):
-                        verdict = 'secret_in_response_blocked'
-                        break
-                    if 'error' in parsed:
-                        verdict = 'provider_stream_error'
-                        break
-                    cand_usage = parsed.get('usage')
-                    if isinstance(cand_usage, dict):
-                        if spec['enforce_zero_cost'] and 'cost' in cand_usage and cand_usage['cost'] is not None:
-                            if not _is_zero_decimal(cand_usage['cost']):
-                                verdict = 'nonzero_cost_blocked'
-                                break
-                        extracted: dict = {}
-                        for k in ('prompt_tokens', 'completion_tokens', 'total_tokens'):
-                            iv = _parse_nonneg_int(cand_usage.get(k))
-                            if iv is not None:
-                                extracted[k] = iv
-                        if 'cost' in cand_usage and cand_usage['cost'] is not None:
-                            cv = _parse_nonneg_decimal(cand_usage['cost'])
-                            if cv is not None:
-                                call_cost_dec = cv
-                                extracted['cost'] = round(float(cv), 8)
-                        if extracted:
-                            usage.update(extracted)
-                    events += 1
-                self._write_chunk(conn, line)
-
-            if verdict != 'real_stream_complete':
+                        raise _SSEInspectionError('provider_invalid_event')
+                    normalized = json.dumps(parsed, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+                    if secret in normalized:
+                        raise _SSEInspectionError('secret_in_response_blocked')
+                    self._scan_sse_delta(parsed, secret=secret, streams=streams)
+                    frame = b'data: ' + normalized.encode('utf-8') + b'\n\n'
+                except (ValueError, CoreError, RecursionError):
+                    raise _SSEInspectionError('provider_invalid_event') from None
+                if 'error' in parsed:
+                    raise _SSEInspectionError('provider_stream_error')
+                cand_usage = parsed.get('usage')
+                if isinstance(cand_usage, dict):
+                    if spec['enforce_zero_cost'] and 'cost' in cand_usage and cand_usage['cost'] is not None:
+                        if not _is_zero_decimal(cand_usage['cost']):
+                            raise _SSEInspectionError('nonzero_cost_blocked')
+                    extracted: dict = {}
+                    for k in ('prompt_tokens', 'completion_tokens', 'total_tokens'):
+                        iv = _parse_nonneg_int(cand_usage.get(k))
+                        if iv is not None:
+                            extracted[k] = iv
+                    if 'cost' in cand_usage and cand_usage['cost'] is not None:
+                        cv = _parse_nonneg_decimal(cand_usage['cost'])
+                        if cv is not None:
+                            call_cost_dec = cv
+                            extracted['cost'] = round(float(cv), 8)
+                    if extracted:
+                        usage.update(extracted)
+                events += 1
+                self._write_chunk(conn, frame)
+        except _SSEInspectionError as exc:
+            verdict = str(exc)
+        except (OSError, ValueError, CoreError, http.client.HTTPException):
+            verdict = 'upstream_or_client_error'
+            status_out = 502
+            if not sent_headers:
+                _send_json_response(conn, 502, 'Bad Gateway', {'error': 'upstream_unavailable'})
+        finally:
+            if sent_headers and verdict != 'real_stream_complete':
                 status_out = 502
                 try:
                     conn.shutdown(socket.SHUT_RDWR)
                 except OSError:
                     pass
-        except (OSError, ValueError, CoreError, http.client.HTTPException):
-            verdict = 'upstream_or_client_error'
-            status_out = 502
-            if sent_headers:
-                try:
-                    conn.shutdown(socket.SHUT_RDWR)
-                except OSError:
-                    pass
-            else:
-                _send_json_response(conn, 502, 'Bad Gateway', {'error': 'upstream_unavailable'})
-        finally:
             timer.cancel()
             upstream.close()
             cum_tokens, cum_cost = self._record_usage_totals(usage, cost_decimal=call_cost_dec)

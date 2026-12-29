@@ -295,9 +295,9 @@ class RuntimeAndGatewayTests(unittest.TestCase):
         secret = 'SK_OR_SYNTHETIC_SECRET_9999'
         audit = self.root / 'or-audit.jsonl'
         sse_leak = (
-            b'data: {"choices":[{"delta":{"content":"part1 SK_OR_SYNTH"}}]}\n'
-            b'data: {"choices":[{"delta":{"content":"ETIC_SECRET_9999"}}]}\n'
-            b'data: [DONE]\n'
+            b'data: {"choices":[{"delta":{"content":"part1 SK_OR_SYNTH"}}]}\n\n'
+            b'data: {"choices":[{"delta":{"content":"ETIC_SECRET_9999"}}]}\n\n'
+            b'data: [DONE]\n\n'
         )
         responses = [
             _FakeHTTPResponse(200, free_catalog),
@@ -717,8 +717,8 @@ class RuntimeAndGatewayTests(unittest.TestCase):
         for bad_cost_json in ('0.05', '"0.05"'):
             or_audit = self.root / f'cost-{bad_cost_json.strip(chr(34))}.jsonl'
             sse = (
-                f'data: {{"choices":[{{"delta":{{"content":"ok"}}}}],"usage":{{"cost":{bad_cost_json}}}}}\n'
-                f'data: [DONE]\n'
+                f'data: {{"choices":[{{"delta":{{"content":"ok"}}}}],"usage":{{"cost":{bad_cost_json}}}}}\n\n'
+                f'data: [DONE]\n\n'
             ).encode('utf-8')
             resps = [
                 _FakeHTTPResponse(200, free_catalog),
@@ -860,6 +860,76 @@ class RuntimeAndGatewayTests(unittest.TestCase):
                     prompt='hi', model='zen-tune-free', allowed_tools=('read',), max_output_tokens=512,
                 )
 
+    def _request_openai_sse(self, payload):
+        audit = self.root / 'sse-events.jsonl'
+        with InferenceGateway(GatewayConfig(
+            run_id='sse-events', policy_sha256=policy_v2_sha256(), audit_path=audit,
+            backend='openai', allowed_models=('model-x',), allow_paid_inference=True,
+            secret_resolver=lambda: 'MARCADOR_DE_TESTE_123',
+            upstream_connection_factory=lambda: _FakeHTTPSConnection([
+                _FakeHTTPResponse(200, payload, {'Content-Type': 'text/event-stream'}),
+            ]),
+        )) as gateway:
+            body = b'{"model":"model-x","stream":true,"messages":[{"role":"user","content":"oi"}]}'
+            request = (
+                'POST /v1/chat/completions HTTP/1.1\r\n'
+                f'Authorization: Bearer {gateway.capability_token}\r\n'
+                'X-UDH-Purpose: inference\r\n'
+                f'Content-Length: {len(body)}\r\n\r\n'
+            ).encode() + body
+            status, response = _raw_uds(gateway.socket_path, request)
+        result = json.loads(audit.read_text(encoding='utf-8').splitlines()[-1])
+        return status, response, result
+
+    def test_openai_sse_forwards_complete_json_events(self):
+        upstream = (
+            ': comentário do provedor\r\n\r\n'
+            'id: identificador-não-encaminhado\r\n'
+            'data:{"choices":[\r\n'
+            'data: {"index":0,"delta":{"content":"olá"}}],\r\n'
+            'data: "usage":{"total_tokens":9}}\r\n\r\n'
+            'data: [DONE]\r\n\r\n'
+        ).encode()
+        status, response, audit = self._request_openai_sse(upstream)
+        self.assertEqual(status, 200)
+        self.assertIn('data: {"choices":[{"index":0,"delta":{"content":"olá"}}]', response)
+        self.assertIn('data: [DONE]\n\n', response)
+        self.assertNotIn('identificador-não-encaminhado', response)
+        self.assertNotIn('comentário do provedor', response)
+        self.assertEqual(audit['verdict'], 'real_stream_complete')
+        self.assertEqual(audit['stream_events'], 1)
+        self.assertEqual(audit['cumulative_total_tokens'], 9)
+
+    def test_openai_sse_inspects_independent_choices_separately(self):
+        event = {'choices': [
+            {'index': 1, 'delta': {'content': 'MARCADOR_DE'}},
+            {'index': 0, 'delta': {'content': '_TESTE_123'}},
+        ]}
+        upstream = f'data: {json.dumps(event)}\n\ndata: [DONE]\n\n'.encode()
+        _, response, audit = self._request_openai_sse(upstream)
+        self.assertIn('MARCADOR_DE', response)
+        self.assertIn('_TESTE_123', response)
+        self.assertEqual(audit['verdict'], 'real_stream_complete')
+
+    def test_openai_sse_does_not_forward_incomplete_or_uninspectable_events(self):
+        complete_event = b'data: {"choices":[{"delta":{"content":"texto completo"}}]}\n\n'
+        incomplete_event = b'data: {"choices":[{"delta":{"content":"texto incompleto"}}]}\n'
+        too_many_choices = {'choices': [
+            {'index': index, 'delta': {'content': 'texto acima do limite'}}
+            for index in range(257)
+        ]}
+        for upstream, excluded, verdict in (
+            (complete_event + incomplete_event, 'texto incompleto', 'provider_invalid_event'),
+            (f'data: {json.dumps(too_many_choices)}\n\ndata: [DONE]\n\n'.encode(),
+             'texto acima do limite', 'response_budget_exceeded'),
+        ):
+            with self.subTest(verdict=verdict):
+                _, response, audit = self._request_openai_sse(upstream)
+                self.assertNotIn(excluded, response)
+                self.assertNotIn('[DONE]', response)
+                self.assertFalse(response.endswith('0\r\n\r\n'))
+                self.assertEqual(audit['verdict'], verdict)
+
     def test_paid_backends_fail_closed_payloads_secret_scan_and_cumulative_budgets(self):
         # 1. Validações de GatewayConfig para novos campos
         for bad_kw in (
@@ -964,9 +1034,9 @@ class RuntimeAndGatewayTests(unittest.TestCase):
                 secret = f'SK_{backend.upper()}_SYNTHETIC_987654'
                 conns = []
                 sse_ok = (
-                    'data: {"choices":[{"index":0,"delta":{"content":"HELLO"}}]}\n'
-                    'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15,"cost":0.01}}\n'
-                    'data: [DONE]\n'
+                    'data: {"choices":[{"index":0,"delta":{"content":"HELLO"}}]}\n\n'
+                    'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15,"cost":0.01}}\n\n'
+                    'data: [DONE]\n\n'
                 ).encode('utf-8')
 
                 def make_conn(payload=sse_ok, bucket=conns):
@@ -1003,9 +1073,9 @@ class RuntimeAndGatewayTests(unittest.TestCase):
         # 5. Vazamento de segredo fatiado em tool_calls.function.arguments é bloqueado
         tc_secret = 'SK_TOOLCALL_LEAK_SECRET_5555'
         sse_tc_leak = (
-            'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"write","arguments":"{\\"a\\":\\"SK_TOOLCALL_"}}]}}]}\n'
-            'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"LEAK_SECRET_5555\\"}"}}]}}]}\n'
-            'data: [DONE]\n'
+            'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"write","arguments":"{\\"a\\":\\"SK_TOOLCALL_"}}]}}]}\n\n'
+            'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"LEAK_SECRET_5555\\"}"}}]}}]}\n\n'
+            'data: [DONE]\n\n'
         ).encode('utf-8')
         aud_tc = self.root / 'tc-leak.jsonl'
         with InferenceGateway(GatewayConfig(
@@ -1041,9 +1111,9 @@ class RuntimeAndGatewayTests(unittest.TestCase):
         def tok_factory():
             tok_calls.append(1)
             sse = (
-                'data: {"choices":[{"index":0,"delta":{"content":"T"}}]}\n'
-                'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":60,"completion_tokens":45,"total_tokens":105}}\n'
-                'data: [DONE]\n'
+                'data: {"choices":[{"index":0,"delta":{"content":"T"}}]}\n\n'
+                'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":60,"completion_tokens":45,"total_tokens":105}}\n\n'
+                'data: [DONE]\n\n'
             ).encode('utf-8')
             return _FakeHTTPSConnection([_FakeHTTPResponse(200, sse, {'Content-Type': 'text/event-stream'})])
 
@@ -1079,9 +1149,9 @@ class RuntimeAndGatewayTests(unittest.TestCase):
         def cost_factory():
             cost_calls.append(1)
             sse = (
-                'data: {"choices":[{"index":0,"delta":{"content":"C"}}]}\n'
-                'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"total_tokens":50,"cost":"0.60"}}\n'
-                'data: [DONE]\n'
+                'data: {"choices":[{"index":0,"delta":{"content":"C"}}]}\n\n'
+                'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"total_tokens":50,"cost":"0.60"}}\n\n'
+                'data: [DONE]\n\n'
             ).encode('utf-8')
             return _FakeHTTPSConnection([_FakeHTTPResponse(200, sse, {'Content-Type': 'text/event-stream'})])
 
@@ -1117,9 +1187,9 @@ class RuntimeAndGatewayTests(unittest.TestCase):
         def dec_factory():
             dec_calls.append(1)
             sse = (
-                'data: {"choices":[{"index":0,"delta":{"content":"D"}}]}\n'
-                'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"total_tokens":10,"cost":"0.10"}}\n'
-                'data: [DONE]\n'
+                'data: {"choices":[{"index":0,"delta":{"content":"D"}}]}\n\n'
+                'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"total_tokens":10,"cost":"0.10"}}\n\n'
+                'data: [DONE]\n\n'
             ).encode('utf-8')
             return _FakeHTTPSConnection([_FakeHTTPResponse(200, sse, {'Content-Type': 'text/event-stream'})])
 
@@ -1153,10 +1223,10 @@ class RuntimeAndGatewayTests(unittest.TestCase):
         # 9. [R2 Achado 6] Dois tool_calls intercalados (index 0 e index 1) fatiando segredo em arguments do index 0 -> bloqueado
         interleaved_secret = 'SK_INTERLEAVED_TC_SECRET_4242'
         sse_interleaved = (
-            'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"c0","type":"function","function":{"name":"write","arguments":"{\\"v\\":\\"SK_INTERLEAVED_"}}]}}]}\n'
-            'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"id":"c1","type":"function","function":{"name":"read","arguments":"{\\"path\\":\\"benign.py\\"}"}}]}}]}\n'
-            'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"TC_SECRET_4242\\"}"}}]}}]}\n'
-            'data: [DONE]\n'
+            'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"c0","type":"function","function":{"name":"write","arguments":"{\\"v\\":\\"SK_INTERLEAVED_"}}]}}]}\n\n'
+            'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"id":"c1","type":"function","function":{"name":"read","arguments":"{\\"path\\":\\"benign.py\\"}"}}]}}]}\n\n'
+            'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"TC_SECRET_4242\\"}"}}]}}]}\n\n'
+            'data: [DONE]\n\n'
         ).encode('utf-8')
         aud_inter = self.root / 'tc-interleaved-leak.jsonl'
         with InferenceGateway(GatewayConfig(
