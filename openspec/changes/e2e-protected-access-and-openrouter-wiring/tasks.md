@@ -1,7 +1,7 @@
 # Tarefas — `e2e-protected-access-and-openrouter-wiring`
 
-**Estado:** `APPROVED_GATE_1` (Portão 1 aprovado pelo usuário em 29/12/2026).
-**Branch prevista de implementação:** `fix/e2e-protected-access-and-openrouter-wiring` (execução em agente/subagente com contexto fresco após aprovação). [Proposta](proposal.md)
+**Estado:** `READY_FOR_GATE_2` (candidato `b0e997b` verificado e aprovado em R2/F-02; aguardando Portão 2 humano para integração em `main`).
+**Branch de implementação:** `fix/e2e-protected-access-and-openrouter-wiring`. [Proposta](proposal.md) · [Resumo de verificação](verification-summary.json)
 
 ## Tarefas
 
@@ -21,7 +21,9 @@
   - Encaminhar `provider_store=provider_store` para `planning_cli_options(...)` em `udh/app.py` e `udh/web/server.py`.
   - Adicionar testes em `tests/test_web_planning_api.py` e `tests/test_app_cli.py` cobrindo configuração válida, rejeição de modelo pago/sem `:free` e falha fechada sem credencial no cofre.
   - *Verificação:* `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests.test_web_planning_api tests.test_app_cli tests.test_openapi_contract`.
-- [ ] **T4 — Gates completos + ensaio Firefox real:**
-  - Rodar `scripts/dev.py structure`, `scripts/dev.py conformance`, `scripts/dev.py pocs`, suíte complementar completa (`0` skips em Linux com Podman + OpenSpec), `50/50` ATs selados (`0` infra) e validação real no Firefox de abertura de `a-<id>.localhost` em nova aba.
+- [x] **T4 — Gates completos + ensaio Firefox real:**
+  - Executados sobre o candidato isolado `b0e997b`: `structure` (`23/23` PASS), `conformance` (`READY` nas duas entradas `pi`, `opencode`), `pocs` (`4/4` PASS), suíte complementar completa (`596/596`, `0` skips em `258.3s`), `50/50` ATs selados (`v1/v2/v5/v6`, `714` auditorias, `0` infra) e validação real no Firefox abrindo `a-<id>.localhost` em nova aba (`0` console errors).
 - [ ] **T5 — Revisão independente R2/F-02 e fechamento:**
-  - Submeter o commit candidato à revisão independente R2/F-02 em subagente limpo (`PASS`), registrar `verification-summary.json` (`<= 32 KiB`), sincronizar `STATE.md`/`MEMORY.md` e aguardar aprovação do **Portão 2** para integração em `main`.
+  - [x] Revisão independente R2/F-02 em subagente limpo (`1d4596d5`): **`PASS`** (`0 BLOCKER | 0 MAJOR | 3 MINOR`).
+  - [x] Registrar resumo compacto em `verification-summary.json` (`<= 32 KiB`).
+  - [ ] Aprovação humana do **Portão 2**, sincronização de `STATE.md`/`MEMORY.md` e integração em `main`.

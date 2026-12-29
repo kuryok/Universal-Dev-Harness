@@ -1,6 +1,6 @@
 # Correções do ensaio E2E real no navegador e integração ponta a ponta de `openrouter_free`
 
-**Estado:** `APPROVED_GATE_1` — Portão 1 aprovado pelo usuário em 29/12/2026 (`"Vamos para change 1 e depois seguidos para a change 2 quando a primeira estiver valdidada"`). Implementação delegada a agente com contexto fresco, seguida de gates completos e revisão independente R2/F-02.
+**Estado:** `READY_FOR_GATE_2` — Portão 1 aprovado pelo usuário em 29/12/2026; implementação concluída por agente com contexto fresco (`cd59d55f`), candidato isolado `b0e997b` na branch `fix/e2e-protected-access-and-openrouter-wiring`, gates completos verdes (`23/23` estrutura, `READY` conformance, `4/4` POCs, `596/596` complementares `0` skips, `50/50` ATs selados `0` infra, Firefox real B3.8 `PASS`) e revisão independente R2/F-02 `PASS` (`0/0/3`, `1d4596d5`). [Resumo de verificação](verification-summary.json)
 
 ## 1. Contexto e achados do ensaio real (29/12/2026)
 

@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "change": "e2e-protected-access-and-openrouter-wiring",
+  "date": "2026-12-29",
+  "status": "READY_FOR_GATE_2",
+  "branch": "fix/e2e-protected-access-and-openrouter-wiring",
+  "base": "3b6c958",
+  "approval_commit": "320e3ca",
+  "candidate": "b0e997bd38ca0f7160b5ca49f80712b47377c7da",
+  "approval": {
+    "gate1": "APPROVED (2026-12-29: 'Vamos para change 1 e depois seguidos para a change 2 quando a primeira estiver valdidada')",
+    "gate2": "PENDING"
+  },
+  "allowed_product_files": [
+    "udh/web/protected_access.py",
+    "udh/discovery/discovery_flow.py",
+    "udh/adapters/pi.py",
+    "udh/web/routes_discovery.py",
+    "udh/web/routes_planning.py",
+    "udh/app.py",
+    "udh/web/server.py",
+    "tests/test_protected_access.py",
+    "tests/test_discovery_flow.py",
+    "tests/test_web_discovery_and_specs_api.py",
+    "tests/test_web_planning_api.py",
+    "tests/test_app_cli.py"
+  ],
+  "new_dependencies": false,
+  "openapi": {
+    "version": "1.1.0",
+    "paths": 88,
+    "operations": 95,
+    "changed": false
+  },
+  "policy_sha256": "d06d749702fccfa89015fdb807b15667a46e0770188b1259e210c92db7645478",
+  "structure": {
+    "status": "PASS",
+    "run": 23,
+    "passed": 23,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "elapsed_seconds": 11.856,
+    "environment": "clean git worktree /tmp/udh-change1-wt at b0e997bd38ca0f7160b5ca49f80712b47377c7da"
+  },
+  "conformance": {
+    "status": "READY",
+    "conformant_adapters": ["pi", "opencode"],
+    "entrypoints": {
+      "scripts/dev.py conformance": "READY",
+      "bin/udh doctor --conformance": "READY"
+    }
+  },
+  "pocs": {
+    "status": "PASS",
+    "overall_verdict": "PASS",
+    "verdicts": {
+      "POC-01": "PASS",
+      "POC-02": "PASS",
+      "POC-03": "PASS",
+      "POC-04": "PASS"
+    }
+  },
+  "complementary": {
+    "status": "PASS",
+    "modules": 56,
+    "run": 596,
+    "passed": 596,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "elapsed_seconds": 258.306,
+    "environment": "clean git worktree /tmp/udh-change1-wt at b0e997bd38ca0f7160b5ca49f80712b47377c7da; TMPDIR=/tmp; UDH_TEST_DISCOVERY_PI=1; UDH_TEST_OPENSPEC=/home/debian/.config/nvm/versions/node/v26.13.0/bin/openspec",
+    "order": "tests.test_repo_structure and tests.test_app_cli executed before remaining sorted tests.test_* modules per README.md"
+  },
+  "sealed_acceptance": {
+    "status": "PASS",
+    "total_tests": 50,
+    "passed": 50,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "total_audit_calls": 714,
+    "total_infra_violations": 0,
+    "all_temporary_removed": true,
+    "environment": "disposable git clone /tmp/udh-sealed-clone (tmpfs) checked out at b0e997bd38ca0f7160b5ca49f80712b47377c7da per README.md",
+    "seals": {
+      "v1": {
+        "at_version": "sha256:e6056d5bec095d4023b1a30286dc978d000e3d0b3e8ab19f4642da8c84bab704",
+        "tests_run": 10,
+        "passed": 10,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "audit_calls": 49,
+        "infra": 0,
+        "elapsed_seconds": 30.79
+      },
+      "v2": {
+        "at_version": "sha256:438ce43f70e0137115f2c30920623eabf5bfd042035958951fdaafa151e41f3f",
+        "tests_run": 11,
+        "passed": 11,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "audit_calls": 55,
+        "infra": 0,
+        "elapsed_seconds": 31.04
+      },
+      "v5": {
+        "at_version": "sha256:182d2ba72a7b5dfb5648e650577dcc3bbbbd67048c72a3bf959406ce7dd89ac6",
+        "tests_run": 13,
+        "passed": 13,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "audit_calls": 171,
+        "infra": 0,
+        "elapsed_seconds": 106.26
+      },
+      "v6": {
+        "at_version": "sha256:7196e5f4eea1fc78806efcdbd2b1e231446b2632937d5aff69c4f2f8bf0d9b37",
+        "tests_run": 16,
+        "passed": 16,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "audit_calls": 439,
+        "infra": 0,
+        "elapsed_seconds": 268.68
+      }
+    }
+  },
+  "browser_e2e": {
+    "status": "PASS",
+    "browser": "Firefox ESR (WebDriver BiDi headless)",
+    "checks": [
+      "Opened http://a-270214bbf30b4e273f7ed3bc.localhost:8787/_udh/auth?grant=... in real browser top-level tab (Sec-Fetch-Site: none, Sec-Fetch-Mode: navigate, Sec-Fetch-Dest: document)",
+      "Rendered Mini Notas and loaded persisted /data note",
+      "Submitted new note via HTML form inside a-<id>.localhost and verified UI persistence",
+      "0 console errors"
+    ]
+  },
+  "implementation_agent": {
+    "role": "Change 1 Fresh Coder",
+    "conversation_id": "cd59d55f-239c-4526-b383-a874a936fb2e"
+  },
+  "independent_review_r2_f02": {
+    "verdict": "PASS",
+    "blocker": 0,
+    "major": 0,
+    "minor": 3,
+    "conversation_id": "1d4596d5-d0d4-427d-b48e-d193cc6d7917",
+    "minor_notes": [
+      "PiAdapter/OpenCodeAdapter developer-mode bridge timeout (15s) and PiAdapter maxTokens (512) are tighter than openrouter_free GatewayConfig (60s/4096); deferred to Change 2 for remote developer tuning",
+      "build_cli_discovery_config resolves default_model once at startup vs dynamic per-call resolution in routes_planning.py",
+      "tests/test_web_planning_api.py can optionally add an explicit post-startup tampered default_model (non-:free) subcase (code path already guarded by _validate_openrouter_free_model)"
+    ]
+  }
+}
