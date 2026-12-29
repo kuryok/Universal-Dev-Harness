@@ -51,3 +51,6 @@
 6. **Pi e Zen:** aplicar a sintonia remota de T1 ao Zen em `developer_python_stdlib`, preservando a proibição de ferramentas desse backend. → Teste complementar de janela, teto de saída, timeout e recusa de ferramentas.
 
 O escopo usa apenas os arquivos já aprovados de Gateway, adaptador Pi, cofre, OAuth, orquestração, contrato HTTP e testes complementares correspondentes. Os dois achados menores não fazem parte desta autorização. O Portão 2 continua sujeito a gates e revisão independente sobre o candidato resultante.
+
+- `95a715a`: focados `114/114`, repetição independente `31/31`, estrutura `24/24`, suíte completa `614/614` sem skips, conformance `READY`, POCs `4/4` e ATs selados `50/50` (`714` auditorias, `0` infra, clone descartável removido). R2/F-02 `CHANGES_REQUESTED` (`0` bloqueantes, `2` maiores, `2` menores).
+- [ ] **Reteste de medição e Zen:** exigir medição no último evento JSON antes de `[DONE]`; um evento anterior não comprova o consumo final. Preservar `local_discovery_max_tokens` como teto efetivo de todos os pedidos Zen no Gateway; a sintonia T1 configura o Pi e não amplia esse teto. → Testes complementares de uso intermediário, uso final e payload capturado no upstream Zen.

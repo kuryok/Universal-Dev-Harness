@@ -406,17 +406,26 @@ class RuntimeAndGatewayTests(unittest.TestCase):
             'usage': {'prompt_tokens': 10, 'completion_tokens': 5, 'total_tokens': 15, 'cost': 0},
         }, ensure_ascii=False).encode('utf-8')
         ok_responses = [_FakeHTTPResponse(200, catalog), _FakeHTTPResponse(200, zen_ok)]
+        ok_connections = []
+
+        def zen_upstream():
+            upstream = _FakeHTTPSConnection([ok_responses.pop(0)])
+            ok_connections.append(upstream)
+            return upstream
+
         audit_ok = self.root / 'zen-ok.jsonl'
         cfg_ok = GatewayConfig(
             run_id='zen-ok', policy_sha256=policy_v2_sha256(), audit_path=audit_ok,
             backend='opencode_zen_free', allowed_models=('deepseek-v4.1-flash-free',),
             secret_resolver=lambda: OPENCODE_ZEN_PUBLIC_TOKEN,
-            opencode_zen_connection_factory=lambda: _FakeHTTPSConnection([ok_responses.pop(0)]),
+            local_discovery_max_tokens=120, max_output_tokens=4096,
+            opencode_zen_connection_factory=zen_upstream,
         )
         with InferenceGateway(cfg_ok) as gw:
             assert gw.socket_path is not None
             body = json.dumps({
                 'model': 'deepseek-v4.1-flash-free', 'stream': True,
+                'max_tokens': 4096,
                 'messages': [{'role': 'user', 'content': 'oi'}],
             }).encode('utf-8')
             req = (
@@ -430,6 +439,7 @@ class RuntimeAndGatewayTests(unittest.TestCase):
             self.assertIn('public api ação', text)
             self.assertNotIn('INTERNAL_REASONING_NEVER_FORWARD', text)
             self.assertIn('[DONE]', text)
+        self.assertEqual(json.loads(ok_connections[-1].requests[0][2])['max_tokens'], 120)
         self.assertIn('zen_stream_complete', audit_ok.read_text(encoding='utf-8'))
 
         # 4. Chave pessoal vazada em reasoning_content (inclusive via escape \u) ou custo > 0 -> bloqueados
@@ -940,6 +950,11 @@ class RuntimeAndGatewayTests(unittest.TestCase):
             ('openai', None, b'data: {"choices":[],"usage":{"prompt_tokens":9}}\n\ndata: [DONE]\n\n'),
             ('openai', None, b'data: {"choices":[],"usage":{"total_tokens":9}}\n\n'),
             ('openrouter', 1.0, b'data: {"choices":[],"usage":{"total_tokens":9}}\n\ndata: [DONE]\n\n'),
+            ('openrouter', 1.0, (
+                b'data: {"choices":[],"usage":{"total_tokens":9,"cost":0.01}}\n\n'
+                b'data: {"choices":[{"index":0,"delta":{"content":"continua"}}]}\n\n'
+                b'data: [DONE]\n\n'
+            )),
         ):
             with self.subTest(backend=backend, payload=payload):
                 calls = []

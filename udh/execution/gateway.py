@@ -1138,8 +1138,8 @@ class InferenceGateway:
         assert self._secret is not None
         status, verdict, resp_bytes, usage = 400, 'zen_messages_denied', 0, {}
         messages = self._sanitize_discovery_messages(body)
-        cap = min(self.config.max_output_tokens, 16384)
-        requested = body.get('max_completion_tokens', body.get('max_tokens', self.config.local_discovery_max_tokens))
+        cap = self.config.local_discovery_max_tokens
+        requested = body.get('max_completion_tokens', body.get('max_tokens', cap))
         if messages is None or type(requested) is not int or requested < 1:
             _send_json_response(conn, 400, 'Bad Request', {'error': verdict})
             self._audit(status=status, verdict=verdict, peer_uid=peer_uid, model=model,
@@ -1567,12 +1567,12 @@ class InferenceGateway:
                 except (GatewayError, sqlite3.Error, ValueError, InvalidOperation):
                     denial, status = 'run_budget_unavailable', 503
             if denial is not None:
-                _send_json_response(conn, status, 'Inference Refused', {'error': denial})
                 self._audit(
                     status=status, verdict=denial, peer_uid=peer_uid, model=model, has_tools=has_tools,
                     tool_names=tool_names, request_bytes=req_bytes, cumulative_total_tokens=cum_tokens,
                     cumulative_cost_usd=cum_cost, elapsed_seconds=time.monotonic() - started,
                 )
+                _send_json_response(conn, status, 'Inference Refused', {'error': denial})
                 return
         assert secret is not None
         streams: dict[tuple[str | int, ...], SecretWindowScanner] = {}
@@ -1706,8 +1706,11 @@ class InferenceGateway:
                 if 'error' in parsed:
                     raise _SSEInspectionError('provider_stream_error')
                 cand_usage = parsed.get('usage')
+                if budget is not None:
+                    # Somente o último evento JSON pode comprovar o uso ao chegar [DONE].
+                    last_usage = cand_usage if isinstance(cand_usage, dict) else {}
+                    usage.clear()
                 if isinstance(cand_usage, dict):
-                    last_usage = cand_usage
                     if spec['enforce_zero_cost'] and 'cost' in cand_usage and cand_usage['cost'] is not None:
                         if not _is_zero_decimal(cand_usage['cost']):
                             raise _SSEInspectionError('nonzero_cost_blocked')
@@ -1746,6 +1749,7 @@ class InferenceGateway:
             if budget is None:
                 cum_tokens, cum_cost = self._record_usage_totals(usage, cost_decimal=call_cost_dec)
             elif not settled:
+                usage.clear()
                 try:
                     cum_tokens, cum_cost = budget.settle(
                         None if dispatched else 0, None if dispatched else Decimal('0'),
@@ -1754,13 +1758,9 @@ class InferenceGateway:
                 except (sqlite3.Error, ValueError, InvalidOperation):
                     verdict = 'run_budget_unavailable'
                     status_out = 503
-            if sent_headers and verdict != 'real_stream_complete':
-                if status_out != 503:
-                    status_out = 502
-                try:
-                    conn.shutdown(socket.SHUT_RDWR)
-                except OSError:
-                    pass
+            interrupted = sent_headers and verdict != 'real_stream_complete'
+            if interrupted and status_out != 503:
+                status_out = 502
             self._audit(
                 status=status_out,
                 verdict=verdict,
@@ -1776,3 +1776,8 @@ class InferenceGateway:
                 cumulative_cost_usd=cum_cost,
                 elapsed_seconds=time.monotonic() - started,
             )
+            if interrupted:
+                try:
+                    conn.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
