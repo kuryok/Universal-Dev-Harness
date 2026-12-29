@@ -230,6 +230,7 @@ def route_core_extra_api(handler, route: str, query: str) -> bool:
             req_id,
             evidence_id,
             actor_route='TRUSTED_EXECUTOR',
+            require_current_at=True,
         )
         updated_run = app.core_service.show(run_id)
         handler._send_json(200, {'completion': completion, 'run': updated_run.to_dict()})

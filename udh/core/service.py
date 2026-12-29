@@ -681,12 +681,13 @@ class CoreService:
         return self.store.record_evidence_v4(request, evidence_id=str(uuid4()), created_at=_utc_now())
 
     def complete(self, run_id: str, expected_revision: int, request_id: str, evidence_id: str,
-                 *, actor_route: str = 'TRUSTED_EXECUTOR') -> dict:
+                 *, actor_route: str = 'TRUSTED_EXECUTOR', require_current_at: bool = False) -> dict:
         request = CompleteRequest(
             require_canonical_uuid(run_id, 'Identificador da execução'),
             expected_revision, request_id,
             require_canonical_uuid(evidence_id, 'Identificador da evidência'),
             actor_route=actor_route,
+            require_current_at=require_current_at,
         )
         return self.store.complete_v4(request, created_at=_utc_now(), authorization_id=str(uuid4()))
 

@@ -192,6 +192,7 @@ class CompleteRequest:
     request_id: str
     evidence_id: str
     actor_route: str = 'TRUSTED_EXECUTOR'
+    require_current_at: bool = False
 
     def __post_init__(self):
         require_canonical_uuid(self.run_id, 'Identificador da execução')
@@ -215,6 +216,23 @@ class CompleteRequest:
             raise ConflictError('Evidência oficial não encontrada para esta execução.')
         if evidence.verdict != 'PASS' or evidence.kind not in COMPLETION_EVIDENCE_KINDS:
             raise ConflictError('Conclusão exige evidência oficial com veredito PASS e tipo verificador.')
+        if self.require_current_at and evidence.kind == 'AT_RESULT':
+            # O store chama esta guarda com a execução carregada sob BEGIN IMMEDIATE.
+            trusted = sorted(
+                (ev for ev in run.evidence_refs if ev.collector_route == 'TRUSTED_EXECUTOR'),
+                key=lambda ev: (ev.created_at, ev.evidence_id), reverse=True,
+            )
+            promotion = next((ev for ev in trusted if ev.kind == 'ARTIFACT_PROMOTION'), None)
+            if (promotion is None or promotion.verdict != 'PASS'
+                    or promotion.artifact_digest != evidence.artifact_digest):
+                raise ConflictError('A evidência de aceite não pertence ao artefato promovido vigente.')
+            latest_at = next(
+                (ev for ev in trusted if ev.kind == 'AT_RESULT'
+                 and ev.artifact_digest == promotion.artifact_digest),
+                None,
+            )
+            if latest_at is None or latest_at.evidence_id != self.evidence_id:
+                raise ConflictError('A evidência de aceite foi substituída. Atualize o estado da execução.')
 
 
 @dataclass(frozen=True)

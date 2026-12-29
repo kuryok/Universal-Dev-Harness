@@ -382,6 +382,70 @@ class WebCoreAndKnowledgeApiTests(unittest.TestCase):
         )
         self.assertEqual(st, 200, b.decode())
 
+    def test_complete_rejects_superseded_at_inside_transaction(self):
+        run = self.core.create('spec-at-vigente', '1', 'vigente-criar')
+        self.core.start(run.run_id, 0, 'vigente-iniciar')
+        route = f'/api/runs/{run.run_id}/complete'
+
+        def promote(request_id, created_at):
+            with patch('udh.core.service._utc_now', return_value=created_at):
+                result = self.core.promote_run_artifact(
+                    run.run_id, request_id, self.workspace, trust_store=self.trust,
+                )
+            return result['artifact_manifest']['artifact_digest']
+
+        def record_at(request_id, digest, verdict, created_at):
+            report = {
+                'schema_version': 1, 'run_id': run.run_id, 'request_id': request_id,
+                'kind': 'AT_RESULT', 'verdict': verdict, 'artifact_digest': digest,
+            }
+            path, evidence_sha = self.trust.save_evidence(run.run_id, request_id, report)
+            with patch('udh.core.service._utc_now', return_value=created_at):
+                return self.core.record_evidence(
+                    run.run_id, request_id, kind='AT_RESULT', verdict=verdict,
+                    artifact_digest=digest, evidence_sha256=evidence_sha,
+                    collector_route='TRUSTED_EXECUTOR',
+                    summary_ref=str(path.relative_to(self.trust.root)),
+                )['evidence_id']
+
+        def complete(evidence_id, request_id):
+            return _http_req(
+                self.server.port, 'POST', route, headers=self.hdr,
+                body=json.dumps({'expected_revision': 1, 'request_id': request_id,
+                                 'evidence_id': evidence_id}).encode(),
+            )
+
+        old_digest = promote('artefato-inicial', '2030-01-01T00:00:00Z')
+        old_at = record_at('aceite-inicial', old_digest, 'PASS', '2030-01-01T00:00:01Z')
+        original_complete = self.core.complete
+
+        def complete_after_at_changes(*args, **kwargs):
+            record_at('aceite-reprovado', old_digest, 'FAIL', '2030-01-01T00:00:02Z')
+            return original_complete(*args, **kwargs)
+
+        # Simula a ordem em que o outro cliente grava depois das verificações HTTP,
+        # mas antes de a conexão de conclusão adquirir sua transação de escrita.
+        with patch.object(self.core, 'complete', side_effect=complete_after_at_changes):
+            status, _, body = complete(old_at, 'concluir-apos-falha')
+        self.assertEqual(status, 409, body.decode())
+        self.assertEqual(json.loads(body)['reason_code'], 'STATE_CONFLICT')
+        current = self.core.show(run.run_id)
+        self.assertEqual((current.state, current.revision), ('IN_PROGRESS', 1))
+        self.assertNotIn('concluir-apos-falha', [event.request_id for event in current.events])
+
+        (self.workspace / 'app.py').write_text('print("segunda versão")\n', encoding='utf-8')
+        new_digest = promote('artefato-atual', '2030-01-01T00:00:03Z')
+        status, _, body = complete(old_at, 'concluir-digest-antigo')
+        self.assertEqual(status, 409, body.decode())
+        self.assertEqual(json.loads(body)['reason_code'], 'STATE_CONFLICT')
+        new_at = record_at('aceite-atual', new_digest, 'PASS', '2030-01-01T00:00:04Z')
+        status, _, body = complete(new_at, 'concluir-aceite-atual')
+        self.assertEqual(status, 200, body.decode())
+        self.assertEqual(json.loads(body)['completion']['to_state'], 'DONE')
+        replay_status, _, replay_body = complete(new_at, 'concluir-aceite-atual')
+        self.assertEqual(replay_status, 200, replay_body.decode())
+        self.assertEqual(json.loads(replay_body)['completion'], json.loads(body)['completion'])
+
     def test_adapters_and_fail_closed_not_ready_guard(self):
         st, _, b = _http_req(self.server.port, 'GET', '/api/adapters', headers=self.hdr)
         self.assertEqual(st, 200, b.decode())
