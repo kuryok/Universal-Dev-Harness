@@ -4,8 +4,10 @@ import { ApiError } from "@/api/client"
 import type { UdhApi } from "@/api/endpoints"
 import type { JobEventRecord, JobRecord } from "@/api/types"
 
+const TERMINAL_STATES = new Set(["SUCCEEDED", "FAILED", "CANCELLED"])
+
 function isTerminal(job: JobRecord) {
-  return ["SUCCEEDED", "FAILED", "CANCELLED"].includes(job.status)
+  return TERMINAL_STATES.has(job.status)
 }
 
 export function useJobTracker(
@@ -35,6 +37,7 @@ export function useJobTracker(
   const localUpdatesRef = useRef(new Map<string, JobRecord>())
   const syncedOnceRef = useRef(false)
   const seqRef = useRef(0)
+  const initialEventSeqRef = useRef(0)
   const inFlightRef = useRef<Promise<void> | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const pollStoppedRef = useRef(false)
@@ -56,6 +59,7 @@ export function useJobTracker(
     localUpdatesRef.current.clear()
     syncedOnceRef.current = false
     seqRef.current = 0
+    initialEventSeqRef.current = 0
     pollStoppedRef.current = false
   }, [api])
 
@@ -113,6 +117,17 @@ export function useJobTracker(
         if (controller.signal.aborted || apiRef.current !== currentApi) return
 
         const firstSync = !syncedOnceRef.current
+        const newTerminalIds = new Set(
+          firstSync
+            ? []
+            : eventsRes.events
+                .filter(
+                  (event) =>
+                    event.seq > initialEventSeqRef.current &&
+                    TERMINAL_STATES.has(event.job_status)
+                )
+                .map((event) => event.job_id)
+        )
         const jobsById = new Map(jobsRes.jobs.map((job) => [job.job_id, job]))
         if (jobsRes.has_more) {
           // O limite da API cobre toda a fila ativa. Consultar QUEUED antes de
@@ -127,11 +142,18 @@ export function useJobTracker(
             for (const job of page.jobs) jobsById.set(job.job_id, job)
           }
         }
-        const missingFromPage = activeAtStart.filter(
-          (id) => !jobsById.has(id) && !isNewLocalUpdate(id)
+        const idsToVerify = new Set(
+          activeAtStart.filter(
+            (id) => !jobsById.has(id) && !isNewLocalUpdate(id)
+          )
         )
+        for (const id of newTerminalIds) {
+          const listedJob = jobsById.get(id)
+          if (!isNewLocalUpdate(id) && (!listedJob || !isTerminal(listedJob)))
+            idsToVerify.add(id)
+        }
         const offPageJobs = await Promise.all(
-          missingFromPage.map(async (id) => {
+          [...idsToVerify].map(async (id) => {
             try {
               const { job } = await currentApi.jobs.getJob(
                 id,
@@ -148,24 +170,25 @@ export function useJobTracker(
         )
         if (controller.signal.aborted || apiRef.current !== currentApi) return
 
+        if (firstSync) initialEventSeqRef.current = eventsRes.latest_seq
         syncedOnceRef.current = true
         pollStoppedRef.current = false
         setPollStopped(false)
         setPollError(null)
 
-        const confirmedJobs = [...jobsById.values()].filter(
-          (job) => !isNewLocalUpdate(job.job_id) || isTerminal(job)
-        )
         const vanished: string[] = []
         for (const { id, job } of offPageJobs) {
           if (isNewLocalUpdate(id)) continue
           if (job) {
-            confirmedJobs.push(job)
+            jobsById.set(id, job)
           } else {
-            vanished.push(id)
-            activeSeenRef.current.delete(id)
+            jobsById.delete(id)
+            if (activeSeenRef.current.delete(id)) vanished.push(id)
           }
         }
+        const confirmedJobs = [...jobsById.values()].filter(
+          (job) => !isNewLocalUpdate(job.job_id) || isTerminal(job)
+        )
         for (const id of updatesAtStart.keys()) {
           if (!isNewLocalUpdate(id)) localUpdatesRef.current.delete(id)
         }
@@ -193,9 +216,15 @@ export function useJobTracker(
           }
           if (isTerminal(job)) {
             const wasActive = activeSeenRef.current.delete(job.job_id)
-            if (settledRef.current.has(job.job_id)) continue
+            const observedCompletion =
+              wasActive || newTerminalIds.has(job.job_id)
+            if (
+              settledRef.current.has(job.job_id) ||
+              (!firstSync && !observedCompletion)
+            )
+              continue
             settledRef.current.add(job.job_id)
-            if (!firstSync || wasActive) {
+            if (observedCompletion) {
               onSettledRef.current?.(job)
             }
           }

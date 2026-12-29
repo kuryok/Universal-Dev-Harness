@@ -60,6 +60,57 @@ afterEach(() => {
 })
 
 describe("useJobTracker", () => {
+  it("não anuncia como recém-concluído um job histórico que reaparece na primeira página", async () => {
+    const onSettled = vi.fn()
+    let firstSync = true
+    const historical = Array.from({ length: 30 }, (_, index) =>
+      makeJob(
+        `00000000-0000-4000-8000-${String(index + 1000).padStart(12, "0")}`,
+        "SUCCEEDED"
+      )
+    )
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>((input) => {
+        const url = String(input)
+        if (url.includes("status=RUNNING")) {
+          return Promise.resolve(
+            ok({
+              jobs: firstSync ? [makeJob(jobA, "RUNNING")] : [],
+              has_more: false,
+            })
+          )
+        }
+        if (url.includes("status=QUEUED"))
+          return Promise.resolve(ok({ jobs: [], has_more: false }))
+        if (url.startsWith("/api/jobs?")) {
+          return Promise.resolve(
+            ok({
+              jobs: firstSync
+                ? historical
+                : [...historical.slice(1), makeJob(jobB, "SUCCEEDED")],
+              has_more: true,
+            })
+          )
+        }
+        if (url === `/api/jobs/${jobA}`) {
+          return Promise.resolve(ok({ job: makeJob(jobA, "SUCCEEDED") }))
+        }
+        return Promise.resolve(ok({ events: [], latest_seq: 0 }))
+      })
+    )
+    const api = createUdhApi(createClient(token1))
+    const { result } = renderHook(() => useJobTracker(api, onSettled))
+    await waitFor(() => expect(result.current.hasActive).toBe(true))
+
+    firstSync = false
+    await act(async () => result.current.refreshJobs())
+    expect(result.current.hasActive).toBe(false)
+    expect(onSettled).toHaveBeenCalledExactlyOnceWith(
+      makeJob(jobA, "SUCCEEDED")
+    )
+  })
+
   it("descobre um job ativo que sai do limite da página durante a sincronização inicial", async () => {
     const historical = Array.from({ length: 30 }, (_, index) =>
       makeJob(

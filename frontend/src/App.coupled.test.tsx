@@ -419,22 +419,30 @@ it("switches between coupled sections, toggles Guided/Engineering mode, and inte
       )
     }
     if (url.startsWith("/api/events?")) {
+      const diagnostic = jobs.find((job) => job.kind === "DOCTOR_CONFORMANCE")
+      const since = Number(
+        new URLSearchParams(url.split("?")[1]).get("since_seq")
+      )
+      const events = [
+        {
+          seq: 1,
+          event_type: "JOB_SUCCEEDED",
+          created_at: "2026-12-17T10:00:00Z",
+          job_id: "00000000-0000-4000-8000-000000000097",
+          job_kind: "DOCTOR_CONFORMANCE",
+          job_status: "SUCCEEDED",
+          run_id: null,
+          reason_code: null,
+          summary: "Conformant",
+        },
+      ]
+      if (diagnostic) {
+        events.push({ ...events[0], seq: 2, job_id: diagnostic.job_id })
+      }
       return Promise.resolve(
         ok({
-          events: [
-            {
-              seq: 1,
-              event_type: "JOB_SUCCEEDED",
-              created_at: "2026-12-17T10:00:00Z",
-              job_id: "00000000-0000-4000-8000-000000000099",
-              job_kind: "DOCTOR_CONFORMANCE",
-              job_status: "SUCCEEDED",
-              run_id: null,
-              reason_code: null,
-              summary: "Conformant",
-            },
-          ],
-          latest_seq: 1,
+          events: events.filter((event) => event.seq > since),
+          latest_seq: events.length,
           oldest_seq: 1,
           has_more: false,
           truncated: false,
