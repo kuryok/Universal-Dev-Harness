@@ -60,7 +60,7 @@ afterEach(() => {
 })
 
 describe("useJobTracker", () => {
-  it("descobre um job ativo na segunda página ao montar", async () => {
+  it("descobre um job ativo que sai do limite da página durante a sincronização inicial", async () => {
     const historical = Array.from({ length: 30 }, (_, index) =>
       makeJob(
         `00000000-0000-4000-8000-${String(index + 1000).padStart(12, "0")}`,
@@ -71,10 +71,18 @@ describe("useJobTracker", () => {
       "fetch",
       vi.fn<typeof fetch>((input) => {
         const url = String(input)
-        if (url.includes("offset=30")) {
+        if (url.includes("status=QUEUED")) {
+          return Promise.resolve(
+            ok({ jobs: [makeJob(jobA, "QUEUED")], has_more: false })
+          )
+        }
+        if (url.includes("status=RUNNING")) {
           return Promise.resolve(
             ok({ jobs: [makeJob(jobA, "RUNNING")], has_more: false })
           )
+        }
+        if (url.includes("offset=30")) {
+          return Promise.resolve(ok({ jobs: [], has_more: false }))
         }
         if (url.startsWith("/api/jobs?")) {
           return Promise.resolve(ok({ jobs: historical, has_more: true }))

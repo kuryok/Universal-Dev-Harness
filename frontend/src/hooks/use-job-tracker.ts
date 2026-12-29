@@ -114,18 +114,17 @@ export function useJobTracker(
 
         const firstSync = !syncedOnceRef.current
         const jobsById = new Map(jobsRes.jobs.map((job) => [job.job_id, job]))
-        if (firstSync) {
-          let page = jobsRes
-          let offset = page.jobs.length
-          while (page.has_more && page.jobs.length > 0) {
-            page = await currentApi.jobs.listJobs(
-              { limit: 30, offset },
+        if (jobsRes.has_more) {
+          // O limite da API cobre toda a fila ativa. Consultar QUEUED antes de
+          // RUNNING permite observar um job que inicie entre as duas leituras.
+          for (const status of ["QUEUED", "RUNNING"]) {
+            const page = await currentApi.jobs.listJobs(
+              { status, limit: 200 },
               controller.signal
             )
             if (controller.signal.aborted || apiRef.current !== currentApi)
               return
             for (const job of page.jobs) jobsById.set(job.job_id, job)
-            offset += page.jobs.length
           }
         }
         const missingFromPage = activeAtStart.filter(

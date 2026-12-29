@@ -145,57 +145,75 @@ it("descarta uma atualização manual da sessão anterior após mudar de seleç�
   ).not.toBeInTheDocument()
 })
 
-it("não apaga a referência de outra sessão quando uma aprovação termina", async () => {
-  const approval = deferred<Response>()
-  const sessions = [
-    {
-      session_id: sessionA,
-      change_id: "sessao-anterior",
-      snapshot_sha256: digestA,
-    },
-    {
-      session_id: sessionB,
-      change_id: "sessao-selecionada",
-      snapshot_sha256: digestB,
-    },
-  ].map((session) => ({
-    ...session,
-    revision: 1,
-    status: "DRAFT",
-    draft: { proposal: "Proposta" },
-  }))
-  request.mockImplementation((input, init) => {
-    const url = String(input)
-    if (init?.method === "POST") return approval.promise
-    const session = sessions.find((item) => url.endsWith(item.session_id))
-    return Promise.resolve(ok(session ? { session } : { sessions }))
-  })
-  render(<DiscoveryView api={makeApi()} uiMode="guided" onTrackJob={vi.fn()} />)
-  fireEvent.click(
-    await screen.findByRole("button", { name: /sessao-anterior/ })
-  )
-  fireEvent.change(await screen.findByLabelText(/Referência de aprovação/), {
-    target: { value: "revisao-a" },
-  })
-  fireEvent.click(
-    screen.getByRole("checkbox", { name: /Confirmo que revisei/ })
-  )
-  fireEvent.click(screen.getByRole("button", { name: "Aprovar rascunho" }))
-  await waitFor(() =>
-    expect(request.mock.calls.some(([, init]) => init?.method === "POST")).toBe(
-      true
+it.each([200, 409])(
+  "preserva a referência da sessão selecionada e não atribui a ela a aprovação anterior (HTTP %i)",
+  async (status) => {
+    const approval = deferred<Response>()
+    const sessions = [
+      {
+        session_id: sessionA,
+        change_id: "sessao-anterior",
+        snapshot_sha256: digestA,
+      },
+      {
+        session_id: sessionB,
+        change_id: "sessao-selecionada",
+        snapshot_sha256: digestB,
+      },
+    ].map((session) => ({
+      ...session,
+      revision: 1,
+      status: "DRAFT",
+      draft: { proposal: "Proposta" },
+    }))
+    request.mockImplementation((input, init) => {
+      const url = String(input)
+      if (init?.method === "POST") return approval.promise
+      const session = sessions.find((item) => url.endsWith(item.session_id))
+      return Promise.resolve(ok(session ? { session } : { sessions }))
+    })
+    render(
+      <DiscoveryView api={makeApi()} uiMode="guided" onTrackJob={vi.fn()} />
     )
-  )
+    fireEvent.click(
+      await screen.findByRole("button", { name: /sessao-anterior/ })
+    )
+    fireEvent.change(await screen.findByLabelText(/Referência de aprovação/), {
+      target: { value: "revisao-a" },
+    })
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Confirmo que revisei/ })
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Aprovar rascunho" }))
+    await waitFor(() =>
+      expect(
+        request.mock.calls.some(([, init]) => init?.method === "POST")
+      ).toBe(true)
+    )
 
-  fireEvent.click(screen.getByRole("button", { name: /sessao-selecionada/ }))
-  fireEvent.change(await screen.findByLabelText(/Referência de aprovação/), {
-    target: { value: "revisao-b" },
-  })
-  await act(async () => approval.resolve(ok({ session: sessions[0] })))
-  expect(screen.getByLabelText(/Referência de aprovação/)).toHaveValue(
-    "revisao-b"
-  )
-})
+    fireEvent.click(screen.getByRole("button", { name: /sessao-selecionada/ }))
+    fireEvent.change(await screen.findByLabelText(/Referência de aprovação/), {
+      target: { value: "revisao-b" },
+    })
+    await act(async () =>
+      approval.resolve(
+        ok(
+          status === 200
+            ? { session: sessions[0] }
+            : { error: "A aprovação anterior não pôde ser registrada." },
+          status
+        )
+      )
+    )
+    expect(screen.getByLabelText(/Referência de aprovação/)).toHaveValue(
+      "revisao-b"
+    )
+    expect(screen.queryByText("Rascunho aprovado.")).not.toBeInTheDocument()
+    expect(
+      screen.queryByText("A aprovação anterior não pôde ser registrada.")
+    ).not.toBeInTheDocument()
+  }
+)
 
 it("mantém a conclusão indisponível até o detalhe posterior a uma verificação", async () => {
   const fresh = deferred<Response>()

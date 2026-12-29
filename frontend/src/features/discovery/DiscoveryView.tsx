@@ -182,6 +182,7 @@ export function DiscoveryView({
     setDetail(null)
     setLoadingDetail(sid !== null)
     setError(null)
+    setStatusMsg(null)
     setApprovalDraft({ snapshotSha: null, ref: "", confirmed: false })
   }, [])
 
@@ -281,19 +282,25 @@ export function DiscoveryView({
       ? approvalDraft.confirmed
       : false
 
-  async function act(label: string, fn: () => Promise<void>) {
+  async function act(
+    label: string,
+    fn: () => Promise<void>,
+    sessionId: string | null = selectedId
+  ) {
     if (busyRef.current) return
+    const showFeedback = () =>
+      sessionId === null || selectedIdRef.current === sessionId
     busyRef.current = true
     setBusy(true)
     setError(null)
     setStatusMsg(null)
     try {
       await fn()
-      setStatusMsg(label)
+      if (showFeedback()) setStatusMsg(label)
       await loadList()
-      if (selectedId) await loadDetail(selectedId)
+      if (sessionId && showFeedback()) await loadDetail(sessionId)
     } catch (err) {
-      if (!(err instanceof ApiError && err.isAbort)) {
+      if (showFeedback() && !(err instanceof ApiError && err.isAbort)) {
         setError(err instanceof ApiError ? err : new ApiError(null))
       }
     } finally {
@@ -857,18 +864,22 @@ export function DiscoveryView({
               )
               return
             }
-            void act("Sessão de descoberta criada.", async () => {
-              const res = await api.discovery.createSession({
-                change_id: changeId,
-                idea,
-                context: newContext.trim() || undefined,
-              })
-              setCreateOpen(false)
-              setNewChangeId("")
-              setNewIdea("")
-              setNewContext("")
-              selectSession(res.session.session_id)
-            })
+            void act(
+              "Sessão de descoberta criada.",
+              async () => {
+                const res = await api.discovery.createSession({
+                  change_id: changeId,
+                  idea,
+                  context: newContext.trim() || undefined,
+                })
+                setCreateOpen(false)
+                setNewChangeId("")
+                setNewIdea("")
+                setNewContext("")
+                selectSession(res.session.session_id)
+              },
+              null
+            )
           }}
         >
           <label className="grid gap-1">
@@ -927,36 +938,40 @@ export function DiscoveryView({
           className="space-y-3 text-xs"
           onSubmit={(e) => {
             e.preventDefault()
-            void act("Validação OpenSpec enviada (202).", async () => {
-              const capability = specForm.capability.trim() || "core"
-              const design = specForm.design_md.trim()
-                ? specForm.design_md
-                : undefined
-              const expectedDigest =
-                specForm.expected_snapshot_sha256.trim() ||
-                (await computeSpecSnapshotSha256(
-                  specForm.proposal_md,
-                  specForm.tasks_md,
-                  capability,
-                  specForm.spec_md,
-                  design
-                ))
-              const res = await api.discovery.validateSpec({
-                change_id: specForm.change_id.trim(),
-                revision: specForm.revision.trim(),
-                expected_snapshot_sha256: expectedDigest,
-                artifacts: {
-                  proposal: specForm.proposal_md,
-                  tasks: specForm.tasks_md,
-                  specs: {
-                    [capability]: specForm.spec_md,
+            void act(
+              "Validação OpenSpec enviada (202).",
+              async () => {
+                const capability = specForm.capability.trim() || "core"
+                const design = specForm.design_md.trim()
+                  ? specForm.design_md
+                  : undefined
+                const expectedDigest =
+                  specForm.expected_snapshot_sha256.trim() ||
+                  (await computeSpecSnapshotSha256(
+                    specForm.proposal_md,
+                    specForm.tasks_md,
+                    capability,
+                    specForm.spec_md,
+                    design
+                  ))
+                const res = await api.discovery.validateSpec({
+                  change_id: specForm.change_id.trim(),
+                  revision: specForm.revision.trim(),
+                  expected_snapshot_sha256: expectedDigest,
+                  artifacts: {
+                    proposal: specForm.proposal_md,
+                    tasks: specForm.tasks_md,
+                    specs: {
+                      [capability]: specForm.spec_md,
+                    },
+                    ...(design ? { design } : {}),
                   },
-                  ...(design ? { design } : {}),
-                },
-              })
-              onTrackJob(res.job)
-              setSpecOpen(false)
-            })
+                })
+                onTrackJob(res.job)
+                setSpecOpen(false)
+              },
+              null
+            )
           }}
         >
           <div className="grid gap-2 sm:grid-cols-3">
