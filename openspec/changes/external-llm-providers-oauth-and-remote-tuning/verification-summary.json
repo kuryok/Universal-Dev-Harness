@@ -1,0 +1,194 @@
+{
+  "schema_version": 1,
+  "change": "external-llm-providers-oauth-and-remote-tuning",
+  "date": "2026-12-29",
+  "status": "CHANGES_REQUESTED",
+  "branch": "feat/external-llm-providers-oauth-and-remote-tuning",
+  "base": "30d99c66ffc37936beac5e320d62d49b6fd81544",
+  "approval_commit": "78fb4ea",
+  "previous_candidate": "159d484",
+  "candidate": "d9a8e1af69ad67077e86ae1dda4c0f25de8faf0a",
+  "approval": {
+    "gate1": "APPROVED",
+    "gate2": "BLOCKED_BY_R2_F02"
+  },
+  "scope": {
+    "product_files": 22,
+    "matches_proposal_allowlist": true,
+    "new_dependencies": false,
+    "changed_sealed_files": false,
+    "changed_oci_manifests": false
+  },
+  "openapi": {
+    "version": "1.2.0",
+    "paths": 91,
+    "operations": 98,
+    "contract_tests_passed": 5,
+    "contract_tests_run": 5
+  },
+  "policy_sha256": "d06d749702fccfa89015fdb807b15667a46e0770188b1259e210c92db7645478",
+  "structure": {
+    "status": "PASS",
+    "passed": 24,
+    "run": 24,
+    "skipped": 0,
+    "elapsed_seconds": 16.894,
+    "note": "A proposta registra 23 casos; o candidato acrescenta um teste à suíte de estrutura e CLI."
+  },
+  "conformance": {
+    "status": "READY",
+    "conformant_adapters": ["pi", "opencode"],
+    "entrypoints": {
+      "scripts/dev.py conformance": "READY",
+      "bin/udh doctor --conformance": "READY"
+    }
+  },
+  "pocs": {
+    "status": "PASS",
+    "elapsed_seconds": 22.275,
+    "verdicts": {
+      "POC-01": "PASS",
+      "POC-02": "PASS",
+      "POC-03": "PASS",
+      "POC-04": "PASS"
+    }
+  },
+  "complementary": {
+    "status": "PASS",
+    "modules": 56,
+    "run": 606,
+    "passed": 606,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "elapsed_seconds": 269.721,
+    "environment": "Worktree limpa /tmp/udh-change2-wt; Linux nativo, Podman 5.4.2 rootless, TMPDIR=/tmp, UDH_TEST_DISCOVERY_PI=1 e CLI OpenSpec existente.",
+    "order": "tests.test_repo_structure e tests.test_app_cli primeiro, seguidos dos demais módulos em ordem, via scripts/dev.py test."
+  },
+  "sealed_acceptance": {
+    "status": "PASS",
+    "total_tests": 50,
+    "passed": 50,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "total_audit_calls": 714,
+    "total_infra_violations": 0,
+    "all_temporary_removed": true,
+    "environment": "Rodada contínua v1/v2/v5/v6 sobre d9a8e1a em clone descartável isolado em /tmp, removido ao final.",
+    "seals": {
+      "v1": {
+        "at_version": "sha256:e6056d5bec095d4023b1a30286dc978d000e3d0b3e8ab19f4642da8c84bab704",
+        "tests_run": 10,
+        "passed": 10,
+        "audit_calls": 49,
+        "infra": 0,
+        "elapsed_seconds": 25.15
+      },
+      "v2": {
+        "at_version": "sha256:438ce43f70e0137115f2c30920623eabf5bfd042035958951fdaafa151e41f3f",
+        "tests_run": 11,
+        "passed": 11,
+        "audit_calls": 55,
+        "infra": 0,
+        "elapsed_seconds": 31.391
+      },
+      "v5": {
+        "at_version": "sha256:182d2ba72a7b5dfb5648e650577dcc3bbbbd67048c72a3bf959406ce7dd89ac6",
+        "tests_run": 13,
+        "passed": 13,
+        "audit_calls": 171,
+        "infra": 0,
+        "elapsed_seconds": 109.748
+      },
+      "v6": {
+        "at_version": "sha256:7196e5f4eea1fc78806efcdbd2b1e231446b2632937d5aff69c4f2f8bf0d9b37",
+        "tests_run": 16,
+        "passed": 16,
+        "audit_calls": 439,
+        "infra": 0,
+        "elapsed_seconds": 268.614
+      }
+    },
+    "first_run_reported_by_operator": {
+      "seals": ["v1", "v2", "v5", "v6"],
+      "total_tests": 50,
+      "passed": 50,
+      "total_audit_calls": 714,
+      "total_infra_violations": 0,
+      "all_temporary_removed": true
+    }
+  },
+  "independent_review_r2_f02": {
+    "verdict": "CHANGES_REQUESTED",
+    "antigravity_round_2": {
+      "session_id": "74a7a6e0",
+      "report_available": false
+    },
+    "opencode_review_session_id": "ses_d3db6286cffeO8oSDstCt0Apmk",
+    "blocker": 1,
+    "major": 6,
+    "minor": 2,
+    "nit": 0,
+    "findings": [
+      {
+        "severity": "BLOCKER",
+        "references": ["udh/execution/gateway.py:1362", "udh/execution/gateway.py:1495"],
+        "summary": "A redação DEF-04 não cobre todo o SSE encaminhado. Validar eventos completos antes de encaminhar, manter continuidade por fluxo lógico e falhar fechado quando os limites de inspeção forem excedidos."
+      },
+      {
+        "severity": "MAJOR",
+        "references": ["udh/execution/gateway.py:1328", "udh/execution/gateway.py:1499"],
+        "summary": "Uso não confirmado pode ser contabilizado como zero. Falhar fechado em limites ativos quando não for possível apurar o consumo, incluindo o custo monetário."
+      },
+      {
+        "severity": "MAJOR",
+        "references": ["udh/execution/gateway.py:918", "udh/execution/gateway.py:1563"],
+        "summary": "Chamadas concorrentes podem ser admitidas com o mesmo saldo. A admissão precisa considerar o consumo ainda pendente."
+      },
+      {
+        "severity": "MAJOR",
+        "references": ["udh/planning/plan_orchestrator.py:738", "udh/planning/plan_orchestrator.py:797", "udh/execution/gateway.py:689"],
+        "summary": "Recriar o Gateway entre tentativas do mesmo run_id reinicia a cota aprovada por execução."
+      },
+      {
+        "severity": "MAJOR",
+        "references": ["udh/execution/gateway.py:755", "udh/execution/gateway.py:1456", "udh/execution/providers.py:1019"],
+        "summary": "Uma instância ativa não revalida o opt-in pago do cofre antes de novas chamadas upstream."
+      },
+      {
+        "severity": "MAJOR",
+        "references": ["udh/web/routes_providers.py:389", "udh/execution/providers.py:977"],
+        "summary": "Uma troca OAuth pendente pode sobrescrever a revogação do provedor. A gravação precisa respeitar mudanças concorrentes no cofre."
+      },
+      {
+        "severity": "MAJOR",
+        "references": ["udh/adapters/pi.py:137", "openspec/changes/external-llm-providers-oauth-and-remote-tuning/proposal.md:37"],
+        "summary": "A exceção de sintonia do Pi para opencode_zen_free diverge de T1; alinhar a implementação ou aprovar uma emenda ao recorte."
+      },
+      {
+        "severity": "MINOR",
+        "references": ["udh/web/routes_providers.py:362", "udh/web/routes_providers.py:510"],
+        "summary": "Validar completamente o parâmetro de callback antes de consumir o estado OAuth."
+      },
+      {
+        "severity": "MINOR",
+        "references": ["contracts/udh-api.openapi.json:5540", "contracts/udh-api.openapi.json:6893", "udh/web/routes_providers.py:604"],
+        "summary": "A declaração OpenAPI do corpo de início e do identificador de sessão OAuth admite entradas recusadas pelo handler."
+      }
+    ],
+    "previous_candidate_corrections": {
+      "confirmed": [
+        "Proteção da troca em curso contra expiração e descarte da sessão.",
+        "Recusa de Sec-Fetch-Dest e Sec-Fetch-Mode duplicados.",
+        "Falha inicial do cofre não ocupa vaga de OAuth.",
+        "Soma decimal no caso coberto pelo teste de limiar."
+      ],
+      "partial_or_divergent": [
+        "Estrutura da query OAuth validada antes do consumo; a validação integral ainda é posterior.",
+        "Argumentos de ferramentas separados por índice nos exemplos testados; ainda falta cobrir escolhas e limites.",
+        "Comportamento legado de Zen restaurado, em desacordo com o critério atual de T1."
+      ]
+    }
+  }
+}

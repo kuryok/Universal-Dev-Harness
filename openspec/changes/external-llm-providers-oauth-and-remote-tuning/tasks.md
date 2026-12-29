@@ -1,6 +1,6 @@
 # Tarefas — `external-llm-providers-oauth-and-remote-tuning`
 
-**Estado:** `IN_PROGRESS` (Portão 1 aprovado em 29/12/2026; implementação em curso em subagente com contexto fresco).
+**Estado:** `CHANGES_REQUESTED` no candidato `d9a8e1a` (R2/F-02: 1 bloqueante, 6 maiores e 2 menores; Portão 1 aprovado em 29/12/2026). [Resumo de verificação](verification-summary.json)
 **Branch de implementação:** `feat/external-llm-providers-oauth-and-remote-tuning` (a partir de `main` `30d99c6`). [Proposta](proposal.md)
 
 ## Plano de tarefas (incrementos verificáveis de 30–60 min)
@@ -30,8 +30,12 @@
   - *Arquivos:* `contracts/udh-api.openapi.json`, `tests/test_openapi_contract.py`.
   - Atualizar schemas (`ProviderId`, `ProviderAuthMode`, `ProviderStatus`, `ConfigureProviderRequest`, `ModelsResponse`, `ProviderOAuthStartRequest`, `ProviderOAuthSessionResponse`), rotas (`91`/`98`) e testes ao vivo de contrato.
   - *Verificação:* `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests.test_openapi_contract tests.test_repo_structure`.
+  - *Candidato `d9a8e1a`:* testes focados `5/5`; alinhar o schema das entradas OAuth aos validadores HTTP conforme R2/F-02.
 - [ ] **T7 — Gates completos, revisão independente R2/F-02 e fechamento:**
-  - Gerar commit candidato isolado aos arquivos permitidos (implementado por subagente com contexto fresco).
-  - Executar `structure`, `conformance` (`scripts/dev.py conformance` + `./bin/udh doctor --conformance`), `pocs` (`4/4`), suíte complementar integral (`0` skips em Linux com Podman + OpenSpec) e regressão dos `50` ATs selados (`v1/v2/v5/v6`, `0` infra, remoção de temporários).
-  - Submeter candidato a revisão independente **R2/F-02** em subagente limpo (`PASS`).
-  - Registrar resumo compacto em `verification-summary.json` (`<= 32 KiB`), aguardar aprovação humana do **Portão 2**, sincronizar `STATE.md`/`MEMORY.md`/`openspec/project.md` e integrar em `main` por fast-forward.
+  - [x] Gerar commit candidato isolado aos arquivos permitidos: `d9a8e1a`, com os 22 arquivos de produto previstos.
+  - [x] Executar `structure` (`24/24`), ambas as entradas de conformance (`READY`), `pocs` (`4/4`) e suíte complementar (`606/606`, `0` skips).
+  - [x] Confirmar os `50` ATs selados (`v1/v2/v5/v6`): `50/50` em rodada contínua, `714` auditorias, `0` falhas de infraestrutura e clone descartável removido. A reconferência sobre `d9a8e1a` reproduziu o resultado reportado pelo operador.
+  - [ ] Obter revisão independente **R2/F-02** `PASS`. Parecer Antigravity `74a7a6e0` indisponível; a revisão limpa do OpenCode retornou `CHANGES_REQUESTED` (1 bloqueante, 6 maiores, 2 menores).
+  - [ ] Resolver os achados do [resumo](verification-summary.json), definir no OpenSpec a cobertura verificável de custo por provedor e reapresentar o candidato aos gates e à revisão. O critério aprovado de orçamento continua sendo por execução, inclusive entre tentativas.
+  - [x] Registrar os gates e o parecer de `d9a8e1a` em `verification-summary.json` (`<= 32 KiB`).
+  - [ ] Após validação do novo candidato, obter aprovação humana do **Portão 2**, sincronizar a documentação ativa e integrar em `main` por fast-forward.
