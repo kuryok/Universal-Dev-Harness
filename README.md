@@ -27,7 +27,7 @@ Core Python 3 stdlib, sem instalação de pacotes Python:
 
 A T1 React/TypeScript fica em [frontend/](frontend/), separada de `udh/`, com versões fixadas no lockfile aprovado. O build pode ser servido pelo Core com `--frontend-dist frontend/dist`, junto das demais opções exigidas pelo ambiente; sem a flag, permanece a UI mínima. Consulte `./bin/udh web --help` e [frontend/AGENTS.md](frontend/AGENTS.md).
 
-O recorte integrado em `main` reúne as abas `"Execuções"` (T1), `"Minha ideia"` (`frontend-guided-discovery-v1`, FE-13 + jobs) e `"Planos"` (`frontend-guided-plans-v1`, leitura FE-15, FE-16 `PLAN_RUN_NEXT`/`deliver` e `/git*`). `FE-14`, `FE-17`, escrita `FE-15`, `FE-18`–`FE-21`, `FE-28`, chat, `UX-04` e `FE-23`–`FE-27` seguem pendentes; não é ainda MVP liberável completo.
+O workspace acoplado de `main` reúne seis abas: Execuções, Descoberta, Planos, Entregas, Docs e Ambiente. O painel de provedores (FE-28) fica em Ambiente. Consulte [STATE](STATE.md) para a situação do [hardening do workspace](openspec/changes/frontend-coupled-hardening-v1/proposal.md) e seu Portão 2.
 
 ## Engenharia do frontend
 
@@ -37,7 +37,7 @@ Context7 com API key pessoal foi autorizado pelo usuário; busca e consulta docu
 
 O [Engineering Kit v0.3.1](docs/frontend/UDH-Engineering-Kit-v0.3.1.zip), extraído em `UDH/engineering-kit/`, e o starter externo são referências históricas; seus AGENTS não governam automaticamente o repositório. As orientações ativas são AGENTS e OpenSpec. AI Elements é referência de composição, sem autorização adicional de SDK ou dependências.
 
-[Arquitetura de frontend](docs/frontend/FRONTEND-ARCHITECTURE.md), [matriz de integração](docs/frontend/FRONTEND-INTEGRATION-MATRIX.md), [contrato comentado](docs/frontend/FRONTEND-API-CONTRACT.md) e [mapa do backend](docs/frontend/BACKEND-CAPABILITY-MAP.md) preservam análises e propostas com enquadramento atual. O contrato vigente em `main` é [OpenAPI 1.1.0](contracts/udh-api.openapi.json) (`88` rotas / `95` operações).
+[Arquitetura de frontend](docs/frontend/FRONTEND-ARCHITECTURE.md), [matriz de integração](docs/frontend/FRONTEND-INTEGRATION-MATRIX.md), [contrato comentado](docs/frontend/FRONTEND-API-CONTRACT.md) e [mapa do backend](docs/frontend/BACKEND-CAPABILITY-MAP.md) preservam análises e propostas com enquadramento atual. O contrato vigente em `main` é [OpenAPI 1.2.0](contracts/udh-api.openapi.json) (`91` rotas / `98` operações).
 
 ## Verificar
 

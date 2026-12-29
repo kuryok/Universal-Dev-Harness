@@ -1,0 +1,208 @@
+{
+  "schema_version": 1,
+  "change": "frontend-coupled-hardening-v1",
+  "date": "2026-12-29",
+  "status": "READY_FOR_HUMAN_APPROVAL",
+  "branch": "fix/frontend-coupled-hardening-v1",
+  "base": "6066224d308a27777811cbee318266506c88eb10",
+  "initial_candidate": "819a5f97f1e5af39af24cf1f6889044490305f07",
+  "candidate": "6bf10c4fef347e825ffe0a6aecebe573c58460d0",
+  "approval": {
+    "gate1": "APPROVED",
+    "scope_amendment": "APPROVED",
+    "gate2": "PENDING",
+    "integrated": false
+  },
+  "scope": {
+    "candidate_frontend_files": 32,
+    "candidate_core_and_complementary_test_files": 4,
+    "matches_proposal_allowlist": true,
+    "openapi_dependencies_policy_or_seals_changed": false
+  },
+  "frontend": {
+    "status": "PASS",
+    "lint": "PASS",
+    "format_check": "PASS",
+    "typecheck": "PASS",
+    "build": "PASS",
+    "test_files_passed": 13,
+    "tests_passed": 91,
+    "skipped": 0,
+    "includes_real_core_backend_live": true,
+    "openapi_operations_covered": 98,
+    "openapi_operations_total": 98,
+    "node_version": "24.24.0",
+    "npm_version": "11.20.0",
+    "isolated_loopback_and_temporary_home": true
+  },
+  "browser": {
+    "status": "PASS",
+    "browser": "Firefox 153.8.0esr",
+    "environment": "Firefox headless com WebDriver BiDi, Core v13 real, build de produção, estado descartável e namespace de rede somente loopback.",
+    "viewport_widths_px": [1280, 360],
+    "sections": ["Execuções", "Descoberta", "Planos", "Entregas", "Docs", "Ambiente"],
+    "visually_inspected": ["Docs em 1280 e 360 px", "Ambiente em 1280 e 360 px"],
+    "included_run_and_plan_details": true,
+    "dialogs": ["Aparência", "Aprovar Entrada de Plano", "Instalar App Protegido", "Comandos rápidos", "Nova sessão de descoberta", "Confirmar cancelamento de job"],
+    "keyboard_dialog_navigation": ["Ctrl+K", "Tab", "Shift+Tab", "Escape", "restauração de foco"],
+    "csp_violations": 0,
+    "http_404": 0,
+    "favicon_http_status": 200,
+    "horizontal_overflows": 0,
+    "visible_form_controls_or_buttons_without_name": 0,
+    "b1_7_transport_violations": 0,
+    "core_write_disconnects_observed": 4,
+    "live_document_reads": ["Markdown por seção", "PDF por intervalo de páginas", "Texto simples"],
+    "live_actions": ["Criação de sessão de descoberta com HTTP 201", "Cancelamento confirmado de job cooperativo com estado CANCELLED", "Conclusão HTTP com a evidência de aceite vigente"],
+    "provider_regression_fe28": {
+      "status": "PASS",
+      "candidate": "6bf10c4fef347e825ffe0a6aecebe573c58460d0",
+      "providers": 7,
+      "catalogs": 3,
+      "oauth_completion": ["openrouter", "openrouter_free"],
+      "oauth_cancellation": "PASS",
+      "expiry": {
+        "status": "EXPIRED",
+        "candidate": "b580a7ff23b3caab7880315433c2e0c6918c4212"
+      }
+    }
+  },
+  "core": {
+    "status": "PASS",
+    "execution_candidate": "d917cf3f694a7b499c6afb8120ec0e879b697101",
+    "non_frontend_tree_identical_to_final_candidate": true,
+    "identical_git_trees": {
+      "udh": "d4d218e197a3ed01b40028fa792325fd166f7357",
+      "tests": "fe8e4aa811ac5c71328c180c7976ee1a815cae30",
+      "bootstrap/slice1": "0b6251ea67660d1731bc9d9c0fe5b75cfd5a1e2c"
+    },
+    "focused_http_tests": { "passed": 26, "skipped": 0 },
+    "structure": { "passed": 24, "skipped": 0 },
+    "conformance": {
+      "status": "READY",
+      "adapters": ["pi", "opencode"],
+      "policy_sha256": "d06d749702fccfa89015fdb807b15667a46e0770188b1259e210c92db7645478"
+    },
+    "pocs": { "passed": 4, "elapsed_seconds": 33.999 },
+    "complementary": { "passed": 616, "skipped": 0, "elapsed_seconds": 322.598 },
+    "previous_candidate": {
+      "candidate": "9a67184e8a8288417f3874dce54fde75b33333c6",
+      "structure": 24,
+      "conformance": "READY",
+      "pocs": 4,
+      "complementary": 615,
+      "skipped": 0
+    }
+  },
+  "sealed_acceptance": {
+    "status": "PASS",
+    "execution_candidate": "d917cf3f694a7b499c6afb8120ec0e879b697101",
+    "passed": 50,
+    "total": 50,
+    "audit_calls": 714,
+    "infrastructure_failures_in_accepted_runs": 0,
+    "temporary_clones_removed": true,
+    "verified_seals": {
+      "v1": { "passed": 10, "audit_calls": 49, "infrastructure_failures": 0, "temporary_removed": true },
+      "v2": { "passed": 11, "audit_calls": 55, "infrastructure_failures": 0, "temporary_removed": true },
+      "v5": { "passed": 13, "audit_calls": 171, "infrastructure_failures": 0, "temporary_removed": true },
+      "v6": { "passed": 16, "audit_calls": 439, "infrastructure_failures": 0, "temporary_removed": true, "elapsed_seconds": 288.886 }
+    },
+    "v6_first_attempt": {
+      "passed": 15,
+      "total": 16,
+      "audit_calls": 431,
+      "infrastructure_failures": 1,
+      "temporary_removed": true,
+      "detail": "Erro de infraestrutura na preparação de um subcaso de test_u7_semantically_invalid_journals_refused (execução administrativa sem resultado funcional verificável)."
+    },
+    "previous_candidate": {
+      "candidate": "9a67184e8a8288417f3874dce54fde75b33333c6",
+      "passed": 50,
+      "audit_calls": 714,
+      "infrastructure_failures": 0,
+      "temporary_removed": true
+    }
+  },
+  "independent_review_r2_f02": {
+    "initial": {
+      "session_id": "ses_d3ca1f40ffferW8A4KDK9OxKno",
+      "verdict": "CHANGES",
+      "blocker": 1,
+      "major": 5,
+      "minor": 2,
+      "nit": 0
+    },
+    "second": {
+      "candidate": "9a67184e8a8288417f3874dce54fde75b33333c6",
+      "session_id": "ses_d3c96a914ffeyZu2Wxag3glUWV",
+      "verdict": "CHANGES",
+      "blocker": 1,
+      "major": 4,
+      "minor": 2,
+      "nit": 0
+    },
+    "third": {
+      "candidate": "d917cf3f694a7b499c6afb8120ec0e879b697101",
+      "session_id": "ses_d3c878b93ffeN1JERHk8a8IYLz",
+      "verdict": "CHANGES",
+      "blocker": 0,
+      "major": 1,
+      "minor": 1,
+      "nit": 0,
+      "addressed_in": "b580a7ff23b3caab7880315433c2e0c6918c4212"
+    },
+    "fourth": {
+      "candidate": "b580a7ff23b3caab7880315433c2e0c6918c4212",
+      "session_id": "ses_d3c823c6affeDJ1A75JcQwETk4",
+      "verdict": "CHANGES",
+      "blocker": 0,
+      "major": 0,
+      "minor": 1,
+      "nit": 0,
+      "detail": "Job histórico que volta à página podia encobrir o aviso de conclusão atual.",
+      "addressed_in": "027d41013f64771f0051eb222524dfc4c631d769"
+    },
+    "fifth": {
+      "candidate": "027d41013f64771f0051eb222524dfc4c631d769",
+      "session_id": "ses_d3c7a775effeTVUf901sOkyoUV",
+      "verdict": "CHANGES",
+      "blocker": 0,
+      "major": 0,
+      "minor": 1,
+      "nit": 0,
+      "detail": "Aviso para conclusão externa podia atrasar se o feed estava paginado ou se o evento chegasse entre as leituras.",
+      "addressed_in": "4a39af825b9c012bcd85189d0244ba5d33769e7d"
+    },
+    "sixth": {
+      "candidate": "4a39af825b9c012bcd85189d0244ba5d33769e7d",
+      "session_id": "ses_d3c74bef2ffeer8dKsrc3loXAA",
+      "verdict": "CHANGES",
+      "blocker": 0,
+      "major": 1,
+      "minor": 1,
+      "nit": 0,
+      "detail": "Um evento terminal publicado durante a leitura inicial podia ser consumido como histórico; o teste de paginação não gerava o backlog na atualização sob teste.",
+      "addressed_in": "6bf10c4fef347e825ffe0a6aecebe573c58460d0"
+    },
+    "final": {
+      "candidate": "6bf10c4fef347e825ffe0a6aecebe573c58460d0",
+      "session_id": "ses_d3c713344ffexl81DZtpuqgtK8",
+      "verdict": "PASS",
+      "blocker": 0,
+      "major": 0,
+      "minor": 1,
+      "nit": 0,
+      "detail": "Lacuna não bloqueante na asserção automatizada sobre consultas por ID de jobs históricos. A checagem independente confirmou que o histórico não gerou consulta nem aviso."
+    }
+  },
+  "scope_amendment_verification": [
+    "O teste do ponto de entrada do React falhou antes da configuração dos callbacks e confirmou depois que textos e objetos brutos não chegam ao console pelos callbacks da raiz.",
+    "A regressão HTTP inseriu um AT reprovado depois da validação do endpoint e antes da transação de conclusão. Antes da emenda, o PASS anterior concluiu a execução; depois, o Core retorna 409 sem avançar o estado ou a revisão. Digest substituído, evidência vigente e replay também foram verificados."
+  ],
+  "verification_notes": [
+    "O selo v6 foi reexecutado integralmente e isolado no mesmo SHA após a ocorrência transitória de infraestrutura da primeira rodada. O total aceito combina os selos v1/v2/v5 da primeira coleta e v6 da rodada isolada, com remoção dos temporários.",
+    "A coleta preliminar de 819a5f9 tratava apenas FUNCTIONAL_EXIT como classificação aceita e parou após o selo v5 mesmo com 13/13 casos aprovados. A coleta seguinte usa o vocabulário do controlador para v5/v6 (FUNCTIONAL_EXIT, OBSERVATION e ADVERSARY_CHECK) e exige remoção dos temporários e zero ocorrências de infraestrutura.",
+    "O Core registrou BrokenPipeError em respostas de leitura cujo cliente fechou a conexão durante troca de vista, sem quebrar as asserções do navegador. O ensaio de expiração com 9a67184 passou e registrou fechamento concorrente do pipe de stderr do Firefox no teardown."
+  ]
+}
