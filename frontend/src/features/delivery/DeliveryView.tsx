@@ -924,10 +924,12 @@ export function DeliveryView({
           {guideDataState && (
             <div className="min-w-0 space-y-2 rounded-xl border bg-card p-4 text-xs">
               <UntrustedNotice label="GUIDE.md não confiável (untrusted). A proteção do runtime não acompanha pacotes exportados." />
-              <p className="break-all text-muted-foreground">
-                Entrega: <code>{guideDataState.deliveryId}</code> · SHA-256:{" "}
-                <code>{guideDataState.guide_sha256.slice(0, 16)}…</code>
-              </p>
+              {uiMode === "engineering" && (
+                <p className="break-all text-muted-foreground">
+                  Entrega: <code>{guideDataState.deliveryId}</code> · SHA-256:{" "}
+                  <code>{guideDataState.guide_sha256.slice(0, 16)}…</code>
+                </p>
+              )}
               <pre className="max-h-80 overflow-x-auto overflow-y-auto rounded border bg-muted/30 p-3 wrap-break-word whitespace-pre-wrap">
                 {guideDataState.content}
               </pre>

@@ -27,6 +27,7 @@ import {
 
 import { createClient, isSessionRefusalError, record } from "@/api/client"
 import { createUdhApi } from "@/api/endpoints"
+import { planGenerationKey } from "@/api/endpoints/plans"
 import type { JobRecord } from "@/api/types"
 import { AccentThemeToggle } from "@/components/accent-theme-toggle"
 import { ModeToggle } from "@/components/mode-toggle"
@@ -223,17 +224,29 @@ export default function App({ token }: { token: string | null }) {
       setSettledTick((t) => t + 1)
       if (job.kind !== "PLAN_RUN_NEXT") return
 
-      const submittedChange = submittedPlanJobs.current.get(job.job_id)
+      const submittedGeneration = submittedPlanJobs.current.get(job.job_id)
       submittedPlanJobs.current.delete(job.job_id)
-      const returnedChange = record(job.result) ? job.result.change_id : null
-      const changeId =
-        submittedChange ??
-        (typeof returnedChange === "string" ? returnedChange : null)
-      if (!changeId) return
+      const result = record(job.result) ? job.result : null
+      const generation =
+        submittedGeneration ??
+        (result &&
+        typeof result.change_id === "string" &&
+        typeof result.spec_version === "string" &&
+        typeof result.spec_sha256 === "string" &&
+        typeof result.approval_revision === "number" &&
+        typeof result.plan_sha256 === "string"
+          ? planGenerationKey(result.change_id, {
+              spec_version: result.spec_version,
+              spec_sha256: result.spec_sha256,
+              approval_revision: result.approval_revision,
+              plan_sha256: result.plan_sha256,
+            })
+          : null)
+      if (!generation) return
 
       setPlanResults((previous) => {
         const jobs = new Map(previous?.api === api ? previous.jobs : undefined)
-        jobs.set(changeId, job)
+        jobs.set(generation, job)
         return { api, jobs }
       })
     },
@@ -252,8 +265,8 @@ export default function App({ token }: { token: string | null }) {
   } = useJobTracker(api, handleSettled)
 
   const trackPlanJob = useCallback(
-    (job: JobRecord, changeId: string) => {
-      submittedPlanJobs.current.set(job.job_id, changeId)
+    (job: JobRecord, generation: string) => {
+      submittedPlanJobs.current.set(job.job_id, generation)
       trackJob(job)
     },
     [trackJob]
@@ -543,6 +556,7 @@ export default function App({ token }: { token: string | null }) {
               <RunsWorkspace
                 api={api}
                 uiMode={uiMode}
+                jobs={jobs}
                 selectedId={selectedRunId}
                 onSelectId={setSelectedRunId}
                 onTrackJob={trackJob}

@@ -32,6 +32,7 @@ const EMPTY_CREATE_FORM = {
 export function RunsWorkspace({
   api,
   uiMode,
+  jobs = [],
   selectedId,
   onSelectId,
   onTrackJob,
@@ -39,6 +40,7 @@ export function RunsWorkspace({
 }: {
   api: UdhApi
   uiMode: "guided" | "engineering"
+  jobs?: JobRecord[]
   selectedId: string | null
   onSelectId: (id: string | null) => void
   onTrackJob: (job: JobRecord) => void
@@ -402,6 +404,7 @@ export function RunsWorkspace({
               api={api}
               id={selectedId}
               uiMode={uiMode}
+              jobs={jobs}
               onTrackJob={onTrackJob}
               onMutated={triggerRefresh}
               settledTick={settledTick}

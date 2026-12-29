@@ -727,11 +727,17 @@ export function DiscoveryView({
                             detail.snapshot_sha256!,
                             cleanRef
                           )
-                          setApprovalDraft({
-                            snapshotSha: null,
-                            ref: "",
-                            confirmed: false,
-                          })
+                          if (selectedIdRef.current === detail.session_id) {
+                            setApprovalDraft((current) =>
+                              current.snapshotSha === detail.snapshot_sha256
+                                ? {
+                                    snapshotSha: null,
+                                    ref: "",
+                                    confirmed: false,
+                                  }
+                                : current
+                            )
+                          }
                         })
                       }}
                     >
@@ -784,24 +790,31 @@ export function DiscoveryView({
                   {detail.approval && (
                     <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs">
                       <p className="font-semibold">Aprovação registrada</p>
-                      <p className="break-all text-muted-foreground">
-                        Revisão: <code>{detail.approval.revision}</code> ·
-                        SHA-256:{" "}
-                        <code>{detail.approval.sha256.slice(0, 16)}…</code>
-                      </p>
+                      {uiMode === "engineering" && (
+                        <p className="break-all text-muted-foreground">
+                          Revisão: <code>{detail.approval.revision}</code> ·
+                          SHA-256:{" "}
+                          <code>{detail.approval.sha256.slice(0, 16)}…</code>
+                        </p>
+                      )}
                     </div>
                   )}
                   {detail.handoff && (
                     <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs">
                       <p className="font-semibold">
-                        Handoff SPEC concluído (pronto para Planos)
+                        {uiMode === "engineering"
+                          ? "Handoff SPEC concluído (pronto para Planos)"
+                          : "Especificação pronta para planejamento"}
                       </p>
-                      <p className="break-all text-muted-foreground">
-                        Session ID: <code>{detail.session_id}</code> · Snapshot:{" "}
-                        <code>
-                          {detail.handoff.snapshot_sha256.slice(0, 16)}…
-                        </code>
-                      </p>
+                      {uiMode === "engineering" && (
+                        <p className="break-all text-muted-foreground">
+                          Session ID: <code>{detail.session_id}</code> ·
+                          Snapshot:{" "}
+                          <code>
+                            {detail.handoff.snapshot_sha256.slice(0, 16)}…
+                          </code>
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -812,6 +825,7 @@ export function DiscoveryView({
                   <summary className="cursor-pointer font-medium">
                     Payload completo da sessão
                   </summary>
+                  <UntrustedNotice label="Dados da descoberta: conteúdo não confiável, somente para consulta." />
                   <pre className="mt-2 max-h-56 overflow-x-auto overflow-y-auto rounded bg-muted/40 p-2">
                     {JSON.stringify(detail, null, 2)}
                   </pre>

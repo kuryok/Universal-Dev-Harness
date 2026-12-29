@@ -12,6 +12,7 @@ import {
 
 import { ApiError, record } from "@/api/client"
 import type { UdhApi } from "@/api/endpoints"
+import { planGenerationKey } from "@/api/endpoints/plans"
 import type {
   JobRecord,
   PlanGitStatus,
@@ -44,7 +45,7 @@ export function PlansView({
 }: {
   api: UdhApi
   uiMode: "guided" | "engineering"
-  onTrackJob: (job: JobRecord, changeId: string) => void
+  onTrackJob: (job: JobRecord, generation: string) => void
   onOpenRun: (runId: string) => void
   settledPlanJobs?: ReadonlyMap<string, JobRecord>
   settledTick?: number
@@ -357,9 +358,18 @@ export function PlansView({
   const activeOrMaterializedSha =
     head?.active_plan_sha256 ?? planData?.plan_sha256 ?? null
 
-  const lastPlanJob = selectedChange
-    ? settledPlanJobs?.get(selectedChange)
-    : undefined
+  const generation = head?.active_plan_sha256
+    ? {
+        spec_version: head.spec_version,
+        spec_sha256: head.spec_sha256,
+        approval_revision: head.revision,
+        plan_sha256: head.active_plan_sha256,
+      }
+    : null
+  const lastPlanJob =
+    head && generation
+      ? settledPlanJobs?.get(planGenerationKey(head.change_id, generation))
+      : undefined
   const runNextResult = parsePlanRunNextResult(lastPlanJob?.result)
 
   return (
@@ -626,7 +636,7 @@ export function PlansView({
                   </Button>
                 )}
 
-                {head.active_plan_sha256 && (
+                {generation && (
                   <>
                     <Button
                       type="button"
@@ -638,14 +648,12 @@ export function PlansView({
                           async () => {
                             const res = await api.plans.runNext(
                               head.change_id,
-                              {
-                                spec_version: head.spec_version,
-                                spec_sha256: head.spec_sha256,
-                                approval_revision: head.revision,
-                                plan_sha256: head.active_plan_sha256!,
-                              }
+                              generation
                             )
-                            onTrackJob(res.job, head.change_id)
+                            onTrackJob(
+                              res.job,
+                              planGenerationKey(head.change_id, generation)
+                            )
                           }
                         )
                       }
@@ -708,6 +716,7 @@ export function PlansView({
                   <h4 className="text-sm font-semibold">
                     Tickets do DAG ({snapshot.tickets.length})
                   </h4>
+                  <UntrustedNotice label="Objetivos e verificações dos tickets: conteúdo não confiável, somente para consulta." />
                   <div className="grid gap-2 sm:grid-cols-2">
                     {snapshot.tickets.map((entry) => (
                       <div
@@ -751,16 +760,21 @@ export function PlansView({
                   {(integrationRun ?? snapshot.integration) && (
                     <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs">
                       <div className="min-w-0">
-                        <p className="font-semibold">Execução Integrada F-05</p>
-                        <p className="break-all text-muted-foreground">
-                          Run:{" "}
-                          <code>
-                            {
-                              (integrationRun ?? snapshot.integration)!.run
-                                .run_id
-                            }
-                          </code>
+                        <p className="font-semibold">
+                          Execução integrada
+                          {uiMode === "engineering" && " F-05"}
                         </p>
+                        {uiMode === "engineering" && (
+                          <p className="break-all text-muted-foreground">
+                            Run:{" "}
+                            <code>
+                              {
+                                (integrationRun ?? snapshot.integration)!.run
+                                  .run_id
+                              }
+                            </code>
+                          </p>
+                        )}
                       </div>
                       <div className="flex items-center gap-2">
                         <StateBadge
@@ -792,6 +806,7 @@ export function PlansView({
                   <h4 className="text-sm font-semibold">
                     Tickets do plano ({planData.plan.tickets.length})
                   </h4>
+                  <UntrustedNotice label="Objetivos e verificações dos tickets: conteúdo não confiável, somente para consulta." />
                   <div className="grid gap-2 sm:grid-cols-2">
                     {planData.plan.tickets.map((ticket) => {
                       const modeForTicket = ticketModes[ticket.id] ?? "FAST"

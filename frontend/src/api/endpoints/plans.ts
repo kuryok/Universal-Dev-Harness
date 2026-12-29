@@ -25,6 +25,19 @@ export type PlanGeneration = PlanRef & {
   plan_sha256: string
 }
 
+export function planGenerationKey(
+  changeId: string,
+  generation: PlanGeneration
+) {
+  return JSON.stringify([
+    changeId,
+    generation.spec_version,
+    generation.spec_sha256,
+    generation.approval_revision,
+    generation.plan_sha256,
+  ])
+}
+
 export function createPlansApi(client: Client) {
   function refQuery(ref: Partial<PlanGeneration>) {
     const q = new URLSearchParams()

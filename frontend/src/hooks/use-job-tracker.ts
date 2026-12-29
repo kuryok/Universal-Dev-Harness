@@ -61,7 +61,15 @@ export function useJobTracker(
 
   const trackJob = useCallback((job: JobRecord) => {
     localUpdatesRef.current.set(job.job_id, { ...job })
-    activeSeenRef.current.add(job.job_id)
+    if (isTerminal(job)) {
+      activeSeenRef.current.delete(job.job_id)
+      if (!settledRef.current.has(job.job_id)) {
+        settledRef.current.add(job.job_id)
+        onSettledRef.current?.(job)
+      }
+    } else {
+      activeSeenRef.current.add(job.job_id)
+    }
     pollStoppedRef.current = false
     setPollStopped(false)
     setPollError(null)
@@ -104,9 +112,24 @@ export function useJobTracker(
 
         if (controller.signal.aborted || apiRef.current !== currentApi) return
 
-        const pageIds = new Set(jobsRes.jobs.map((job) => job.job_id))
+        const firstSync = !syncedOnceRef.current
+        const jobsById = new Map(jobsRes.jobs.map((job) => [job.job_id, job]))
+        if (firstSync) {
+          let page = jobsRes
+          let offset = page.jobs.length
+          while (page.has_more && page.jobs.length > 0) {
+            page = await currentApi.jobs.listJobs(
+              { limit: 30, offset },
+              controller.signal
+            )
+            if (controller.signal.aborted || apiRef.current !== currentApi)
+              return
+            for (const job of page.jobs) jobsById.set(job.job_id, job)
+            offset += page.jobs.length
+          }
+        }
         const missingFromPage = activeAtStart.filter(
-          (id) => !pageIds.has(id) && !isNewLocalUpdate(id)
+          (id) => !jobsById.has(id) && !isNewLocalUpdate(id)
         )
         const offPageJobs = await Promise.all(
           missingFromPage.map(async (id) => {
@@ -126,13 +149,12 @@ export function useJobTracker(
         )
         if (controller.signal.aborted || apiRef.current !== currentApi) return
 
-        const firstSync = !syncedOnceRef.current
         syncedOnceRef.current = true
         pollStoppedRef.current = false
         setPollStopped(false)
         setPollError(null)
 
-        const confirmedJobs = jobsRes.jobs.filter(
+        const confirmedJobs = [...jobsById.values()].filter(
           (job) => !isNewLocalUpdate(job.job_id) || isTerminal(job)
         )
         const vanished: string[] = []

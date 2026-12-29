@@ -69,6 +69,7 @@ export function RunDetailPanel({
   api,
   id,
   uiMode,
+  jobs = [],
   onTrackJob,
   onMutated,
   settledTick = 0,
@@ -76,13 +77,16 @@ export function RunDetailPanel({
   api: UdhApi
   id: string
   uiMode: "guided" | "engineering"
+  jobs?: JobRecord[]
   onTrackJob: (job: JobRecord) => void
   onMutated: () => void
   settledTick?: number
 }) {
   const [result, setResult] = useState<
-    { data: Detail } | { error: ApiError } | null
+    { data: Detail; settledTick: number } | { error: ApiError } | null
   >(null)
+  const detailRequestRef = useRef<AbortController | null>(null)
+  const latestSettledTickRef = useRef(settledTick)
   const [subTab, setSubTab] = useState<DetailSubTab>("flow")
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const busyRef = useRef(false)
@@ -182,28 +186,33 @@ export function RunDetailPanel({
   const effectiveDepUserMode: "beginner" | "advanced" =
     uiMode === "guided" ? "beginner" : depForm.user_mode
 
-  const loadDetail = useCallback(
-    (signal?: AbortSignal) => {
-      void api.client.detail(id, signal).then(
-        (data) => {
-          if (!signal?.aborted) setResult({ data })
-        },
-        (err: unknown) => {
-          if (!signal?.aborted && !(err instanceof ApiError && err.isAbort)) {
-            setResult({
-              error: err instanceof ApiError ? err : new ApiError(null),
-            })
-          }
+  const loadDetail = useCallback(() => {
+    detailRequestRef.current?.abort()
+    const controller = new AbortController()
+    detailRequestRef.current = controller
+    const observedTick = latestSettledTickRef.current
+    void api.client.detail(id, controller.signal).then(
+      (data) => {
+        if (!controller.signal.aborted)
+          setResult({ data, settledTick: observedTick })
+      },
+      (err: unknown) => {
+        if (
+          !controller.signal.aborted &&
+          !(err instanceof ApiError && err.isAbort)
+        ) {
+          setResult({
+            error: err instanceof ApiError ? err : new ApiError(null),
+          })
         }
-      )
-    },
-    [api, id]
-  )
+      }
+    )
+  }, [api, id])
 
   useEffect(() => {
-    const controller = new AbortController()
-    loadDetail(controller.signal)
-    return () => controller.abort()
+    latestSettledTickRef.current = settledTick
+    loadDetail()
+    return () => detailRequestRef.current?.abort()
   }, [loadDetail, settledTick])
 
   const loadDependencies = useCallback(
@@ -397,6 +406,14 @@ export function RunDetailPanel({
     evidences,
     delivery
   )
+  const verificationInProgress = jobs.some(
+    (job) =>
+      job.run_id === id &&
+      job.kind === "VERIFY_RUN" &&
+      (job.status === "QUEUED" || job.status === "RUNNING")
+  )
+  const awaitingUpdatedEvidence =
+    verificationInProgress || result.settledTick !== settledTick
 
   const expectedOrigin =
     typeof window !== "undefined" ? window.location.origin : undefined
@@ -659,7 +676,7 @@ export function RunDetailPanel({
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={busyAction !== null}
+                    disabled={busyAction !== null || verificationInProgress}
                     onClick={() =>
                       void runAction(
                         "verify",
@@ -711,16 +728,38 @@ export function RunDetailPanel({
                       type="button"
                       size="sm"
                       variant="secondary"
-                      disabled={busyAction !== null || !isValidRev}
+                      disabled={
+                        busyAction !== null ||
+                        !isValidRev ||
+                        awaitingUpdatedEvidence
+                      }
                       onClick={() =>
                         void runAction(
                           "complete",
-                          () =>
-                            api.core.completeRun(
+                          async () => {
+                            const fresh = await api.client.detail(id)
+                            const evidence = getVerifiedCurrentAtEvidence(
+                              fresh.run.evidence_refs ?? [],
+                              fresh.delivery
+                            )
+                            if (
+                              fresh.run.revision !== rev ||
+                              evidence?.evidence_id !==
+                                bestPassingAtEvidence.evidence_id
+                            ) {
+                              loadDetail()
+                              throw new ApiError(
+                                null,
+                                {},
+                                "A evidência ou a revisão da execução mudou. Consulte o estado atual antes de concluir."
+                              )
+                            }
+                            return api.core.completeRun(
                               id,
                               rev,
-                              bestPassingAtEvidence.evidence_id
-                            ),
+                              evidence.evidence_id
+                            )
+                          },
                           () => setActionMsg("Execução concluída (DONE).")
                         )
                       }

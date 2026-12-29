@@ -10,6 +10,8 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ApiError, createClient } from "@/api/client"
 import { createUdhApi } from "@/api/endpoints"
+import { planGenerationKey } from "@/api/endpoints/plans"
+import type { JobRecord } from "@/api/types"
 import { ModalDialog, ReadError } from "@/components/udh/shared"
 import { DeliveryView } from "@/features/delivery/DeliveryView"
 import { DiscoveryView } from "@/features/discovery/DiscoveryView"
@@ -140,6 +142,132 @@ it("descarta uma atualização manual da sessão anterior após mudar de seleç�
   ).toBeInTheDocument()
   expect(
     screen.queryByRole("heading", { name: "sessao-anterior" })
+  ).not.toBeInTheDocument()
+})
+
+it("não apaga a referência de outra sessão quando uma aprovação termina", async () => {
+  const approval = deferred<Response>()
+  const sessions = [
+    {
+      session_id: sessionA,
+      change_id: "sessao-anterior",
+      snapshot_sha256: digestA,
+    },
+    {
+      session_id: sessionB,
+      change_id: "sessao-selecionada",
+      snapshot_sha256: digestB,
+    },
+  ].map((session) => ({
+    ...session,
+    revision: 1,
+    status: "DRAFT",
+    draft: { proposal: "Proposta" },
+  }))
+  request.mockImplementation((input, init) => {
+    const url = String(input)
+    if (init?.method === "POST") return approval.promise
+    const session = sessions.find((item) => url.endsWith(item.session_id))
+    return Promise.resolve(ok(session ? { session } : { sessions }))
+  })
+  render(<DiscoveryView api={makeApi()} uiMode="guided" onTrackJob={vi.fn()} />)
+  fireEvent.click(
+    await screen.findByRole("button", { name: /sessao-anterior/ })
+  )
+  fireEvent.change(await screen.findByLabelText(/Referência de aprovação/), {
+    target: { value: "revisao-a" },
+  })
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: /Confirmo que revisei/ })
+  )
+  fireEvent.click(screen.getByRole("button", { name: "Aprovar rascunho" }))
+  await waitFor(() =>
+    expect(request.mock.calls.some(([, init]) => init?.method === "POST")).toBe(
+      true
+    )
+  )
+
+  fireEvent.click(screen.getByRole("button", { name: /sessao-selecionada/ }))
+  fireEvent.change(await screen.findByLabelText(/Referência de aprovação/), {
+    target: { value: "revisao-b" },
+  })
+  await act(async () => approval.resolve(ok({ session: sessions[0] })))
+  expect(screen.getByLabelText(/Referência de aprovação/)).toHaveValue(
+    "revisao-b"
+  )
+})
+
+it("mantém a conclusão indisponível até o detalhe posterior a uma verificação", async () => {
+  const fresh = deferred<Response>()
+  const evidenceId = "00000000-0000-4000-8000-000000000701"
+  const verification: JobRecord = {
+    job_id: jobId,
+    kind: "VERIFY_RUN",
+    status: "QUEUED",
+    run_id: runId,
+    request_id: "verificar",
+    created_at: "2026-12-29T10:00:00Z",
+  }
+  let needsFresh = false
+  const detail = (verdict: string) => ({
+    run: {
+      run_id: runId,
+      spec_id: "demo",
+      spec_version: "1",
+      state: "IN_PROGRESS",
+      revision: 4,
+      created_at: "2026-12-29T10:00:00Z",
+      evidence_refs: [
+        {
+          evidence_id: evidenceId,
+          kind: "AT_RESULT",
+          collector_route: "TRUSTED_EXECUTOR",
+          artifact_digest: digestA,
+          verdict,
+        },
+      ],
+    },
+    delivery: {
+      delivery_stage: "TESTED",
+      current_artifact_digest: digestA,
+      at_passed: verdict === "PASS",
+      latest_at: {
+        evidence_id: evidenceId,
+        artifact_digest: digestA,
+        verdict,
+        verified: true,
+      },
+    },
+  })
+  request.mockImplementation((input) => {
+    if (String(input) === `/api/runs/${runId}`) {
+      return needsFresh ? fresh.promise : Promise.resolve(ok(detail("PASS")))
+    }
+    return Promise.resolve(ok({}))
+  })
+  const api = makeApi()
+  const view = (jobs: JobRecord[], settledTick = 0) => (
+    <RunDetailPanel
+      api={api}
+      id={runId}
+      jobs={jobs}
+      uiMode="guided"
+      settledTick={settledTick}
+      onTrackJob={vi.fn()}
+      onMutated={vi.fn()}
+    />
+  )
+  const { rerender } = render(view([]))
+  expect(await screen.findByRole("button", { name: "Concluir" })).toBeEnabled()
+  rerender(view([verification]))
+  expect(screen.getByRole("button", { name: "Concluir" })).toBeDisabled()
+
+  needsFresh = true
+  rerender(view([{ ...verification, status: "SUCCEEDED" }], 1))
+  expect(screen.getByRole("button", { name: "Concluir" })).toBeDisabled()
+  await act(async () => fresh.resolve(ok(detail("FAIL"))))
+  expect(
+    screen.queryByRole("button", { name: "Concluir" })
   ).not.toBeInTheDocument()
 })
 
@@ -1000,6 +1128,7 @@ describe("PlansView Git confirmations, PlanRunNextResult, and 409 surfacing", ()
   it("requires modal confirmation for promote/abandon (showing dirty worktree alert), renders PlanRunNextResult, and surfaces 409 errors from snapshot/gitStatus", async () => {
     const gitCalls: string[] = []
     let gitReturns409 = false
+    let planRevision = 2
 
     request.mockImplementation((input, init) => {
       const url = String(input)
@@ -1027,7 +1156,7 @@ describe("PlansView Git confirmations, PlanRunNextResult, and 409 surfacing", ()
               change_id: "plano-git",
               spec_version: "1",
               spec_sha256: digestA,
-              revision: 2,
+              revision: planRevision,
               active_plan_sha256: digestB,
             },
           })
@@ -1128,7 +1257,12 @@ describe("PlansView Git confirmations, PlanRunNextResult, and 409 surfacing", ()
         settledPlanJobs={
           new Map([
             [
-              "plano-git",
+              planGenerationKey("plano-git", {
+                spec_version: "1",
+                spec_sha256: digestA,
+                approval_revision: 2,
+                plan_sha256: digestB,
+              }),
               {
                 job_id: jobId,
                 kind: "PLAN_RUN_NEXT",
@@ -1202,6 +1336,7 @@ describe("PlansView Git confirmations, PlanRunNextResult, and 409 surfacing", ()
 
     // 5. gitStatus 409 must surface ReadError (not swallowed)
     gitReturns409 = true
+    planRevision = 3
     fireEvent.click(
       screen.getByRole("button", { name: /Atualizar detalhes do plano/i })
     )
@@ -1211,6 +1346,9 @@ describe("PlansView Git confirmations, PlanRunNextResult, and 409 surfacing", ()
       )
     ).toBeInTheDocument()
     expect(screen.getByText("OTHER_PLAN_ACTIVE")).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: /Abrir execução do ticket/i })
+    ).not.toBeInTheDocument()
   })
 })
 

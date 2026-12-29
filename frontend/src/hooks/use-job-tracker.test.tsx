@@ -60,6 +60,76 @@ afterEach(() => {
 })
 
 describe("useJobTracker", () => {
+  it("descobre um job ativo na segunda página ao montar", async () => {
+    const historical = Array.from({ length: 30 }, (_, index) =>
+      makeJob(
+        `00000000-0000-4000-8000-${String(index + 1000).padStart(12, "0")}`,
+        "SUCCEEDED"
+      )
+    )
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>((input) => {
+        const url = String(input)
+        if (url.includes("offset=30")) {
+          return Promise.resolve(
+            ok({ jobs: [makeJob(jobA, "RUNNING")], has_more: false })
+          )
+        }
+        if (url.startsWith("/api/jobs?")) {
+          return Promise.resolve(ok({ jobs: historical, has_more: true }))
+        }
+        return Promise.resolve(ok({ events: [] }))
+      })
+    )
+    const api = createUdhApi(createClient(token1))
+    const { result } = renderHook(() => useJobTracker(api))
+
+    await waitFor(() => expect(result.current.polling).toBe(true))
+    expect(result.current.jobs).toContainEqual(makeJob(jobA, "RUNNING"))
+  })
+
+  it("propaga o cancelamento terminal antes de a última consulta em andamento terminar", async () => {
+    const held = deferred<Response>()
+    const onSettled = vi.fn()
+    let reads = 0
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>((input) => {
+        const url = String(input)
+        if (url === `/api/jobs/${jobA}/cancel`) {
+          return Promise.resolve(ok({ job: makeJob(jobA, "CANCELLED") }))
+        }
+        if (url.startsWith("/api/jobs?")) {
+          reads += 1
+          return reads === 1
+            ? Promise.resolve(
+                ok({ jobs: [makeJob(jobA, "QUEUED")], has_more: false })
+              )
+            : held.promise
+        }
+        return Promise.resolve(ok({ events: [] }))
+      })
+    )
+    const api = createUdhApi(createClient(token1))
+    const { result } = renderHook(() => useJobTracker(api, onSettled))
+
+    await waitFor(() => expect(result.current.hasActive).toBe(true))
+    act(() => {
+      void result.current.refreshJobs()
+    })
+    await act(async () => result.current.cancelJob(jobA))
+    expect(onSettled).toHaveBeenCalledExactlyOnceWith(
+      makeJob(jobA, "CANCELLED")
+    )
+    await act(async () => {
+      held.resolve(ok({ jobs: [makeJob(jobA, "QUEUED")], has_more: false }))
+      await result.current.refreshJobs()
+    })
+    expect(result.current.jobs).toEqual([makeJob(jobA, "CANCELLED")])
+    expect(onSettled).toHaveBeenCalledTimes(1)
+  })
+
   it("aborta a consulta ainda pendente quando a sincronização falha", async () => {
     const poll = vi.fn<typeof fetch>((input, init) => {
       if (String(input).startsWith("/api/events?")) {
