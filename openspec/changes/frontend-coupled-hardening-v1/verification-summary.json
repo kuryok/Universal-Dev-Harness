@@ -2,7 +2,7 @@
   "schema_version": 1,
   "change": "frontend-coupled-hardening-v1",
   "date": "2026-12-29",
-  "status": "READY_FOR_HUMAN_APPROVAL",
+  "status": "MERGED_TO_MAIN",
   "branch": "fix/frontend-coupled-hardening-v1",
   "base": "6066224d308a27777811cbee318266506c88eb10",
   "initial_candidate": "819a5f97f1e5af39af24cf1f6889044490305f07",
@@ -10,8 +10,18 @@
   "approval": {
     "gate1": "APPROVED",
     "scope_amendment": "APPROVED",
-    "gate2": "PENDING",
-    "integrated": false
+    "gate2": "APPROVED",
+    "gate2_date": "2026-12-29",
+    "gate2_operator_statement": "Aprovo o gate 2",
+    "integrated": true
+  },
+  "integration": {
+    "branch": "main",
+    "method": "fast-forward",
+    "before": "6066224d308a27777811cbee318266506c88eb10",
+    "at_integration": "5bfd3b1c15b43bfdc4b3916bf2d28fc7eadf9864",
+    "main_published": false,
+    "change_branch_published": true
   },
   "scope": {
     "candidate_frontend_files": 32,
