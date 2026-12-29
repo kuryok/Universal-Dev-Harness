@@ -106,7 +106,7 @@ async function startLiveBackend(): Promise<LiveBackend> {
   )
   writeFileSync(
     path.join(docsDir, "guide.md"),
-    "# Guia UDH\nLinha 2 de teste.\n",
+    "# Guia UDH\nLinha 2 de teste.\n\n## Uso Seguro\nConteudo exclusivo da secao segura.\n",
     "utf-8"
   )
   writeFileSync(
@@ -278,6 +278,7 @@ print(json.dumps({"commit_sha": wt["base_commit_sha"], "managed_run_id": managed
 describe("Live Backend <-> Frontend Coupling (real Python GuidedWebServer over loopback HTTP)", () => {
   let backend: LiveBackend
   let api: UdhApi
+  let liveHttpCalls = 0
   const origFetch = globalThis.fetch
 
   beforeAll(async () => {
@@ -286,6 +287,7 @@ describe("Live Backend <-> Frontend Coupling (real Python GuidedWebServer over l
       input: Parameters<typeof fetch>[0],
       init?: RequestInit
     ) => {
+      liveHttpCalls += 1
       const rawUrl = typeof input === "string" ? input : String(input)
       const fullUrl = rawUrl.startsWith("/")
         ? `${backend.baseUrl}${rawUrl}`
@@ -333,6 +335,13 @@ describe("Live Backend <-> Frontend Coupling (real Python GuidedWebServer over l
     const themeRes = await origFetch(`${backend.baseUrl}/theme-init.js`)
     expect(themeRes.status).toBe(200)
     expect(themeRes.headers.get("content-type")).toContain("javascript")
+
+    expect(html).toContain("/favicon.svg")
+    const faviconRes = await origFetch(`${backend.baseUrl}/favicon.svg`)
+    expect(faviconRes.status).toBe(200)
+    expect(faviconRes.headers.get("content-type")).toContain("image/svg+xml")
+    expect(faviconRes.headers.get("x-content-type-options")).toBe("nosniff")
+    expect(await faviconRes.text()).toContain("<svg")
 
     const assetMatches = Array.from(
       html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g),
@@ -570,11 +579,30 @@ describe("Live Backend <-> Frontend Coupling (real Python GuidedWebServer over l
       line_end: 5,
     })
     expect(excerpt.excerpt.content).toContain("# Guia UDH")
+    const sectionExcerpt = await api.knowledge.readDoc({
+      rel_path: "guide.md",
+      section: "Uso Seguro",
+    })
+    expect(sectionExcerpt.excerpt.section).toBe("Uso Seguro")
+    expect(sectionExcerpt.excerpt.content).toContain(
+      "Conteudo exclusivo da secao segura."
+    )
+    expect(sectionExcerpt.excerpt.content).not.toContain("Linha 2 de teste.")
     const batch = await api.knowledge.readDocsBatch([
       { rel_path: "guide.md", line_start: 1, line_end: 5 },
       { rel_path: "notes.txt", line_start: 1, line_end: 5 },
     ])
     expect((batch as { excerpts: unknown[] }).excerpts).toHaveLength(2)
+
+    // Client-side path traversal refusal MUST NOT touch the live Core server
+    const callsBeforeTraversal = liveHttpCalls
+    await expect(
+      api.client.get("/api/runs/../../settings/providers")
+    ).rejects.toMatchObject({ status: null })
+    expect(() => api.plans.getHead("../../settings/providers")).toThrow(
+      ApiError
+    )
+    expect(liveHttpCalls).toBe(callsBeforeTraversal)
 
     const skills = await api.knowledge.listSkills("DISCOVER")
     expect(skills.skills.length).toBeGreaterThan(0)

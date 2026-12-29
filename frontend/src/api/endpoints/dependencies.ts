@@ -1,13 +1,20 @@
-import { createRequestId, type Client } from "../client"
+import {
+  assertSafeRevision,
+  createRequestId,
+  requireUuid,
+  type Client,
+} from "../client"
 import type { DependencyView, JobRecord } from "../types"
 
 export function createDependenciesApi(client: Client) {
   return {
-    get: (runId: string, signal?: AbortSignal) =>
-      client.get<{ dependencies: DependencyView }>(
-        `/api/runs/${runId}/dependencies`,
+    get: (runId: string, signal?: AbortSignal) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      return client.get<{ dependencies: DependencyView }>(
+        `/api/runs/${safeRunId}/dependencies`,
         signal
-      ),
+      )
+    },
 
     registerContract: (
       runId: string,
@@ -22,14 +29,17 @@ export function createDependenciesApi(client: Client) {
         developer_adapter: string
         request_id?: string
       }
-    ) =>
-      client.post<{ contract: Record<string, unknown> }>(
-        `/api/runs/${runId}/dependencies/contract`,
+    ) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      assertSafeRevision(params.expected_revision)
+      return client.post<{ contract: Record<string, unknown> }>(
+        `/api/runs/${safeRunId}/dependencies/contract`,
         {
           ...params,
           request_id: params.request_id ?? createRequestId("dep-contract"),
         }
-      ),
+      )
+    },
 
     recordScriptApproval: (
       runId: string,
@@ -41,50 +51,65 @@ export function createDependenciesApi(client: Client) {
         reason: string
         request_id?: string
       }
-    ) =>
-      client.post<{ approval: Record<string, unknown> }>(
-        `/api/runs/${runId}/dependencies/script-approvals`,
+    ) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      assertSafeRevision(params.expected_revision)
+      return client.post<{ approval: Record<string, unknown> }>(
+        `/api/runs/${safeRunId}/dependencies/script-approvals`,
         {
           ...params,
           request_id: params.request_id ?? createRequestId("dep-script"),
         }
-      ),
+      )
+    },
 
     prepare: (
       runId: string,
       expectedRevision: number,
       retryOfAttemptId?: string | null,
       requestId?: string
-    ) =>
-      client.post<{ job: JobRecord }>(
-        `/api/runs/${runId}/dependencies/prepare`,
+    ) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      assertSafeRevision(expectedRevision)
+      return client.post<{ job: JobRecord }>(
+        `/api/runs/${safeRunId}/dependencies/prepare`,
         {
           expected_revision: expectedRevision,
           request_id: requestId ?? createRequestId("dep-prepare"),
           retry_of_attempt_id: retryOfAttemptId ?? null,
         }
-      ),
+      )
+    },
 
-    build: (runId: string, expectedRevision: number, requestId?: string) =>
-      client.post<{ job: JobRecord }>(`/api/runs/${runId}/dependencies/build`, {
-        expected_revision: expectedRevision,
-        request_id: requestId ?? createRequestId("dep-build"),
-      }),
+    build: (runId: string, expectedRevision: number, requestId?: string) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      assertSafeRevision(expectedRevision)
+      return client.post<{ job: JobRecord }>(
+        `/api/runs/${safeRunId}/dependencies/build`,
+        {
+          expected_revision: expectedRevision,
+          request_id: requestId ?? createRequestId("dep-build"),
+        }
+      )
+    },
 
     runArtifact: (
       runId: string,
       expectedRevision: number,
       artifactDigest: string,
       requestId?: string
-    ) =>
-      client.post<{ job: JobRecord }>(
-        `/api/runs/${runId}/dependencies/run-artifact`,
+    ) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      assertSafeRevision(expectedRevision)
+      return client.post<{ job: JobRecord }>(
+        `/api/runs/${safeRunId}/dependencies/run-artifact`,
         {
           expected_revision: expectedRevision,
           artifact_digest: artifactDigest,
           request_id: requestId ?? createRequestId("dep-run"),
         }
-      ),
+      )
+    },
 
     reconcile: (
       runId: string,
@@ -94,13 +119,18 @@ export function createDependenciesApi(client: Client) {
         reconciliation_key: string
         request_id?: string
       }
-    ) =>
-      client.post<{ replayed: boolean; operation: Record<string, unknown> }>(
-        `/api/runs/${runId}/dependencies/reconcile`,
-        {
-          ...params,
-          request_id: params.request_id ?? createRequestId("dep-reconcile"),
-        }
-      ),
+    ) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      assertSafeRevision(params.expected_revision)
+      const safeAttemptId = requireUuid(params.attempt_id, "attempt_id")
+      return client.post<{
+        replayed: boolean
+        operation: Record<string, unknown>
+      }>(`/api/runs/${safeRunId}/dependencies/reconcile`, {
+        ...params,
+        attempt_id: safeAttemptId,
+        request_id: params.request_id ?? createRequestId("dep-reconcile"),
+      })
+    },
   }
 }

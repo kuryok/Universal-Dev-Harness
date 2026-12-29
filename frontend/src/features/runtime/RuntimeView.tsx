@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
   Activity,
   Cpu,
@@ -26,6 +26,12 @@ import {
 } from "@/components/udh/shared"
 import { ProviderSettings } from "@/features/runtime/ProviderSettings"
 
+const RUN_SCOPED_JOB_KINDS = new Set([
+  "VERIFY_RUN",
+  "SMOKE_RUN",
+  "PREVIEW_START",
+])
+
 const JOB_PAYLOAD_TEMPLATES: Record<string, string> = {
   DOCTOR_CONFORMANCE: '{"adapter":"all","include_db":true}',
   VERIFY_RUN: "{}",
@@ -38,16 +44,22 @@ const JOB_PAYLOAD_TEMPLATES: Record<string, string> = {
 
 export function RuntimeView({
   api,
+  uiMode = "engineering",
   jobs,
   events,
+  pollError = null,
+  trackerNotice = null,
   onTrackJob,
   onRefreshJobs,
   onCancelJob,
   settledTick = 0,
 }: {
   api: UdhApi
+  uiMode?: "guided" | "engineering"
   jobs: JobRecord[]
   events: JobEventRecord[]
+  pollError?: ApiError | null
+  trackerNotice?: string | null
   onTrackJob: (job: JobRecord) => void
   onRefreshJobs: () => Promise<void>
   onCancelJob: (jobId: string) => Promise<void>
@@ -62,64 +74,94 @@ export function RuntimeView({
   const [vaultStatus, setVaultStatus] = useState<string>("")
   const [inspectedJob, setInspectedJob] = useState<JobRecord | null>(null)
   const [createJobOpen, setCreateJobOpen] = useState(false)
+  const [cancelTarget, setCancelTarget] = useState<JobRecord | null>(null)
   const [jobForm, setJobForm] = useState({
     kind: "DOCTOR_CONFORMANCE",
     run_id: "",
     payload_json: '{"adapter":"all","include_db":true}',
   })
+  const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
   const [error, setError] = useState<ApiError | null>(null)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
 
-  const loadAll = useCallback(async () => {
-    setError(null)
-    const [docRes, adRes, provRes] = await Promise.allSettled([
-      api.core.doctor({ includeDb: true, includeProviders: true }),
-      api.core.adapters(preferredAdapter || undefined),
-      api.core.listProviders(),
-    ])
-    if (docRes.status === "fulfilled") setDoctor(docRes.value)
-    else if (docRes.reason instanceof ApiError) setError(docRes.reason)
-    if (adRes.status === "fulfilled") setAdapters(adRes.value)
-    if (provRes.status === "fulfilled") {
-      setProviders(provRes.value.providers)
-      setVaultStatus(provRes.value.vault_status)
-    } else if (
-      provRes.reason instanceof ApiError &&
-      docRes.status === "fulfilled"
-    ) {
-      setError(provRes.reason)
-    }
-    await onRefreshJobs()
-  }, [api, onRefreshJobs, preferredAdapter])
+  const loadAll = useCallback(
+    async (signal?: AbortSignal) => {
+      setError(null)
+      const [docRes, adRes, provRes] = await Promise.allSettled([
+        api.core.doctor({ includeDb: true, includeProviders: true }, signal),
+        api.core.adapters(preferredAdapter || undefined, signal),
+        api.core.listProviders(signal),
+      ])
+      if (signal?.aborted) return
 
-  useEffect(() => {
-    let active = true
-    void Promise.allSettled([
-      api.core.doctor({ includeDb: true, includeProviders: true }),
-      api.core.adapters(preferredAdapter || undefined),
-      api.core.listProviders(),
-    ]).then(([docRes, adRes, provRes]) => {
-      if (!active) return
+      let firstErr: ApiError | null = null
+      const captureErr = (reason: unknown) => {
+        if (reason instanceof ApiError && reason.isAbort) return
+        if (!firstErr) {
+          firstErr = reason instanceof ApiError ? reason : new ApiError(null)
+        }
+      }
+
       if (docRes.status === "fulfilled") setDoctor(docRes.value)
-      else if (docRes.reason instanceof ApiError) setError(docRes.reason)
+      else captureErr(docRes.reason)
+
       if (adRes.status === "fulfilled") setAdapters(adRes.value)
+      else captureErr(adRes.reason)
+
       if (provRes.status === "fulfilled") {
         setProviders(provRes.value.providers)
         setVaultStatus(provRes.value.vault_status)
-      } else if (
-        provRes.reason instanceof ApiError &&
-        docRes.status === "fulfilled"
-      ) {
-        setError(provRes.reason)
+      } else {
+        captureErr(provRes.reason)
       }
+
+      if (firstErr) setError(firstErr)
+      await onRefreshJobs()
+    },
+    [api, onRefreshJobs, preferredAdapter]
+  )
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void Promise.allSettled([
+      api.core.doctor(
+        { includeDb: true, includeProviders: true },
+        controller.signal
+      ),
+      api.core.adapters(preferredAdapter || undefined, controller.signal),
+      api.core.listProviders(controller.signal),
+    ]).then(([docRes, adRes, provRes]) => {
+      if (controller.signal.aborted) return
+      let firstErr: ApiError | null = null
+      const captureErr = (reason: unknown) => {
+        if (reason instanceof ApiError && reason.isAbort) return
+        if (!firstErr) {
+          firstErr = reason instanceof ApiError ? reason : new ApiError(null)
+        }
+      }
+      if (docRes.status === "fulfilled") setDoctor(docRes.value)
+      else captureErr(docRes.reason)
+      if (adRes.status === "fulfilled") setAdapters(adRes.value)
+      else captureErr(adRes.reason)
+      if (provRes.status === "fulfilled") {
+        setProviders(provRes.value.providers)
+        setVaultStatus(provRes.value.vault_status)
+      } else {
+        captureErr(provRes.reason)
+      }
+      setError(firstErr)
     })
     void onRefreshJobs()
     return () => {
-      active = false
+      controller.abort()
     }
   }, [api, onRefreshJobs, preferredAdapter, settledTick])
 
   async function act(msg: string, fn: () => Promise<void>) {
+    if (busyRef.current) return
+    busyRef.current = true
+    setBusy(true)
     setError(null)
     setStatusMsg(null)
     try {
@@ -127,7 +169,25 @@ export function RuntimeView({
       setStatusMsg(msg)
       await loadAll()
     } catch (err) {
-      setError(err instanceof ApiError ? err : new ApiError(null))
+      if (!(err instanceof ApiError && err.isAbort)) {
+        setError(err instanceof ApiError ? err : new ApiError(null))
+      }
+    } finally {
+      busyRef.current = false
+      setBusy(false)
+    }
+  }
+
+  async function runRead(msg: string, fn: () => Promise<void>) {
+    setError(null)
+    setStatusMsg(null)
+    try {
+      await fn()
+      setStatusMsg(msg)
+    } catch (err) {
+      if (!(err instanceof ApiError && err.isAbort)) {
+        setError(err instanceof ApiError ? err : new ApiError(null))
+      }
     }
   }
 
@@ -141,15 +201,16 @@ export function RuntimeView({
       : null
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-4">
-        <div>
+        <div className="min-w-0">
           <h2 className="text-lg font-semibold">
             Ambiente, Provedores &amp; Jobs
           </h2>
           <p className="text-xs text-muted-foreground">
-            Diagnóstico detalhado, conformance de adaptadores, cofre seguro de
-            credenciais e fila assíncrona 202.
+            {uiMode === "guided"
+              ? "Verificação do ambiente local, provedores no cofre e acompanhamento de tarefas em segundo plano."
+              : "Diagnóstico detalhado, conformance de adaptadores, cofre seguro de credenciais e fila assíncrona 202."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -157,6 +218,7 @@ export function RuntimeView({
             type="button"
             size="sm"
             variant="outline"
+            disabled={busy}
             onClick={() => void loadAll()}
           >
             <RefreshCw />
@@ -165,15 +227,23 @@ export function RuntimeView({
           <Button
             type="button"
             size="sm"
+            disabled={busy}
             onClick={() =>
-              void act("Conformance enfileirado (202).", async () => {
-                const res = await api.core.runConformance({ adapter: "all" })
-                onTrackJob(res.job)
-              })
+              void act(
+                uiMode === "guided"
+                  ? "Verificação do ambiente enfileirada."
+                  : "Conformance enfileirado (202).",
+                async () => {
+                  const res = await api.core.runConformance({ adapter: "all" })
+                  onTrackJob(res.job)
+                }
+              )
             }
           >
             <ShieldCheck />
-            Rodar Conformance (202)
+            {uiMode === "guided"
+              ? "Verificar ambiente"
+              : "Rodar Conformance (202)"}
           </Button>
         </div>
       </div>
@@ -186,13 +256,24 @@ export function RuntimeView({
           {statusMsg}
         </div>
       )}
+      {trackerNotice && (
+        <div
+          role="alert"
+          className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200"
+        >
+          {trackerNotice}
+        </div>
+      )}
+      {pollError && (
+        <ReadError error={pollError} onRetry={() => void onRefreshJobs()} />
+      )}
       {error && <ReadError error={error} onRetry={() => void loadAll()} />}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <section className="space-y-3 rounded-xl border bg-card p-4 text-xs">
-          <div className="flex items-center justify-between">
+        <section className="min-w-0 space-y-3 rounded-xl border bg-card p-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-1.5 text-sm font-semibold">
-              <Cpu className="size-4" />
+              <Cpu className="size-4" aria-hidden="true" />
               Doctor &amp; Adaptadores
             </h3>
             {doctor && <StateBadge value={doctor.raw.overall_status} />}
@@ -202,13 +283,13 @@ export function RuntimeView({
               key={c.id}
               className="flex items-start justify-between gap-2 rounded-lg border p-2.5"
             >
-              <div>
-                <p className="font-medium">{c.id}</p>
-                <p className="text-muted-foreground">
+              <div className="min-w-0">
+                <p className="font-medium wrap-break-word">{c.id}</p>
+                <p className="wrap-break-word text-muted-foreground">
                   {c.message ?? c.summary ?? c.reason_code ?? ""}
                 </p>
                 {c.next_action && (
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-[11px] wrap-break-word text-muted-foreground">
                     Próxima ação: {c.next_action}
                   </p>
                 )}
@@ -219,7 +300,7 @@ export function RuntimeView({
           {adapters && (
             <div className="space-y-2 border-t pt-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-semibold">
+                <p className="min-w-0 font-semibold wrap-break-word">
                   Adaptador selecionado:{" "}
                   <code>{selectedAdapterName ?? "nenhum"}</code>
                   {selectedAdapterReason ? (
@@ -238,6 +319,7 @@ export function RuntimeView({
                         e.target.value as "" | "pi" | "opencode"
                       )
                     }
+                    className="rounded border bg-background px-1.5 py-1 text-xs"
                   >
                     <option value="">Padrão canônico</option>
                     <option value="pi">pi</option>
@@ -246,14 +328,14 @@ export function RuntimeView({
                 </label>
               </div>
               {adapters.selection_error && (
-                <p className="text-[11px] text-destructive">
+                <p className="text-[11px] wrap-break-word text-destructive">
                   {adapters.selection_error.message}
                 </p>
               )}
               <div className="grid gap-2 sm:grid-cols-2">
                 {adapters.adapters.map((a) => (
-                  <div key={a.adapter} className="rounded border p-2">
-                    <div className="flex items-center justify-between">
+                  <div key={a.adapter} className="min-w-0 rounded border p-2">
+                    <div className="flex items-center justify-between gap-2">
                       <strong>{a.adapter}</strong>
                       <StateBadge
                         value={a.conformant ? "READY" : "NOT_READY"}
@@ -272,26 +354,31 @@ export function RuntimeView({
           providers={providers}
           vaultStatus={vaultStatus}
           onProvidersUpdated={setProviders}
-          onRefresh={loadAll}
+          onRefresh={() => loadAll()}
         />
       </div>
 
-      <section className="space-y-3 rounded-xl border bg-card p-4 text-xs">
-        <div className="flex items-center justify-between">
+      <section className="min-w-0 space-y-3 rounded-xl border bg-card p-4 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-1.5 text-sm font-semibold">
-            <Activity className="size-4" />
-            Jobs Assíncronos ({jobs.length}) &amp; Eventos ({events.length})
+            <Activity className="size-4" aria-hidden="true" />
+            {uiMode === "guided"
+              ? `Tarefas em andamento e histórico (${jobs.length})`
+              : `Jobs Assíncronos (${jobs.length}) & Eventos (${events.length})`}
           </h3>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              onClick={() => setCreateJobOpen(true)}
-            >
-              <Plus />
-              Enfileirar job
-            </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {uiMode === "engineering" && (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setCreateJobOpen(true)}
+              >
+                <Plus />
+                Enfileirar job
+              </Button>
+            )}
             <Button
               type="button"
               size="xs"
@@ -310,30 +397,41 @@ export function RuntimeView({
         ) : (
           <div className="grid gap-2 md:grid-cols-2">
             {jobs.map((job) => (
-              <div key={job.job_id} className="space-y-1 rounded-lg border p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold">{job.kind}</span>
-                  <div className="flex items-center gap-1.5">
+              <div
+                key={job.job_id}
+                className="min-w-0 space-y-1 rounded-lg border p-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold wrap-break-word">
+                    {job.kind}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <StateBadge value={job.status} />
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      onClick={() =>
-                        void act("Detalhes do job carregados.", async () => {
-                          const res = await api.jobs.getJob(job.job_id)
-                          setInspectedJob(res.job)
-                        })
-                      }
-                    >
-                      Inspecionar
-                    </Button>
+                    {uiMode === "engineering" && (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        onClick={() =>
+                          void runRead(
+                            "Detalhes do job carregados.",
+                            async () => {
+                              const res = await api.jobs.getJob(job.job_id)
+                              setInspectedJob(res.job)
+                            }
+                          )
+                        }
+                      >
+                        Inspecionar
+                      </Button>
+                    )}
                     {(job.status === "QUEUED" || job.status === "RUNNING") && (
                       <Button
                         type="button"
                         size="xs"
                         variant="ghost"
-                        onClick={() => void onCancelJob(job.job_id)}
+                        disabled={busy}
+                        onClick={() => setCancelTarget(job)}
                       >
                         <XCircle />
                         Cancelar
@@ -341,33 +439,35 @@ export function RuntimeView({
                     )}
                   </div>
                 </div>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-[11px] wrap-break-word text-muted-foreground">
                   ID: <code>{job.job_id.slice(0, 8)}</code> · {job.created_at}
                 </p>
                 {job.error?.explanation && (
                   <ExplanationFields explanation={job.error.explanation} />
                 )}
-                {job.status === "SUCCEEDED" && job.result != null && (
-                  <details className="pt-1">
-                    <summary className="cursor-pointer text-[11px] font-medium">
-                      Resultado
-                    </summary>
-                    <pre className="mt-1 max-h-32 overflow-auto rounded bg-muted/40 p-2 text-[11px]">
-                      {JSON.stringify(job.result, null, 2)}
-                    </pre>
-                  </details>
-                )}
+                {uiMode === "engineering" &&
+                  job.status === "SUCCEEDED" &&
+                  job.result != null && (
+                    <details className="pt-1">
+                      <summary className="cursor-pointer text-[11px] font-medium">
+                        Resultado
+                      </summary>
+                      <pre className="mt-1 max-h-32 overflow-x-auto overflow-y-auto rounded bg-muted/40 p-2 text-[11px]">
+                        {JSON.stringify(job.result, null, 2)}
+                      </pre>
+                    </details>
+                  )}
               </div>
             ))}
           </div>
         )}
 
-        {inspectedJob && (
-          <div className="rounded-lg border bg-muted/20 p-3 text-xs">
-            <p className="mb-1 font-semibold">
+        {uiMode === "engineering" && inspectedJob && (
+          <div className="min-w-0 rounded-lg border bg-muted/20 p-3 text-xs">
+            <p className="mb-1 font-semibold break-all">
               Job inspecionado: <code>{inspectedJob.job_id}</code>
             </p>
-            <pre className="max-h-48 overflow-auto rounded bg-muted/40 p-2">
+            <pre className="max-h-48 overflow-x-auto overflow-y-auto rounded bg-muted/40 p-2">
               {JSON.stringify(inspectedJob, null, 2)}
             </pre>
           </div>
@@ -382,9 +482,9 @@ export function RuntimeView({
               {events.map((ev) => (
                 <div
                   key={ev.seq}
-                  className="flex items-center justify-between gap-2 border-b py-1 text-[11px]"
+                  className="flex flex-wrap items-center justify-between gap-2 border-b py-1 text-[11px]"
                 >
-                  <span>
+                  <span className="min-w-0 wrap-break-word">
                     #{ev.seq} · {ev.job_kind} · {ev.job_status} ({ev.event_type}
                     ){ev.summary ? ` — ${ev.summary}` : ""}
                   </span>
@@ -397,6 +497,48 @@ export function RuntimeView({
           </details>
         )}
       </section>
+
+      <ModalDialog
+        open={cancelTarget !== null}
+        title="Confirmar cancelamento de job"
+        onClose={() => {
+          if (!busy) setCancelTarget(null)
+        }}
+      >
+        {cancelTarget && (
+          <div className="space-y-4 text-xs">
+            <p>
+              Deseja solicitar o cancelamento do job{" "}
+              <strong>{cancelTarget.kind}</strong> (
+              <code>{cancelTarget.job_id.slice(0, 8)}</code>)?
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setCancelTarget(null)}
+              >
+                Voltar
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={busy}
+                onClick={() => {
+                  const target = cancelTarget
+                  setCancelTarget(null)
+                  void act("Cancelamento de job solicitado.", async () => {
+                    await onCancelJob(target.job_id)
+                  })
+                }}
+              >
+                Confirmar cancelamento
+              </Button>
+            </div>
+          </div>
+        )}
+      </ModalDialog>
 
       <ModalDialog
         open={createJobOpen}
@@ -429,13 +571,27 @@ export function RuntimeView({
                   )
                 }
               }
+              const needsRunId = RUN_SCOPED_JOB_KINDS.has(jobForm.kind)
+              const cleanRunId = jobForm.run_id.trim()
+              if (needsRunId && !cleanRunId) {
+                throw new ApiError(
+                  null,
+                  {},
+                  "Informe o Run ID (UUID) para este tipo de job."
+                )
+              }
               const res = await api.jobs.createJob({
                 kind: jobForm.kind,
-                run_id: jobForm.run_id.trim() || undefined,
+                ...(needsRunId ? { run_id: cleanRunId } : {}),
                 payload,
               })
               onTrackJob(res.job)
               setCreateJobOpen(false)
+              setJobForm({
+                kind: "DOCTOR_CONFORMANCE",
+                run_id: "",
+                payload_json: JOB_PAYLOAD_TEMPLATES.DOCTOR_CONFORMANCE,
+              })
             })
           }}
         >
@@ -446,11 +602,14 @@ export function RuntimeView({
               onChange={(e) => {
                 const nextKind = e.target.value
                 setJobForm({
-                  ...jobForm,
                   kind: nextKind,
+                  run_id: RUN_SCOPED_JOB_KINDS.has(nextKind)
+                    ? jobForm.run_id
+                    : "",
                   payload_json: JOB_PAYLOAD_TEMPLATES[nextKind] ?? "{}",
                 })
               }}
+              className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
             >
               <option value="DOCTOR_CONFORMANCE">DOCTOR_CONFORMANCE</option>
               <option value="VERIFY_RUN">VERIFY_RUN</option>
@@ -461,9 +620,7 @@ export function RuntimeView({
               <option value="DISCOVERY_HANDOFF">DISCOVERY_HANDOFF</option>
             </select>
           </label>
-          {["VERIFY_RUN", "SMOKE_RUN", "PREVIEW_START"].includes(
-            jobForm.kind
-          ) && (
+          {RUN_SCOPED_JOB_KINDS.has(jobForm.kind) && (
             <label className="grid gap-1">
               Run ID (UUID)
               <input
@@ -473,7 +630,7 @@ export function RuntimeView({
                   setJobForm({ ...jobForm, run_id: e.target.value })
                 }
                 placeholder="UUID da execução"
-                className="rounded border px-2 py-1.5 text-base sm:text-xs"
+                className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
               />
             </label>
           )}
@@ -485,7 +642,7 @@ export function RuntimeView({
               onChange={(e) =>
                 setJobForm({ ...jobForm, payload_json: e.target.value })
               }
-              className="rounded border p-2 font-mono"
+              className="w-full min-w-0 rounded border bg-background p-2 font-mono"
             />
           </label>
           <div className="flex justify-end gap-2">
@@ -496,7 +653,9 @@ export function RuntimeView({
             >
               Cancelar
             </Button>
-            <Button type="submit">Enfileirar (202)</Button>
+            <Button type="submit" disabled={busy}>
+              Enfileirar (202)
+            </Button>
           </div>
         </form>
       </ModalDialog>

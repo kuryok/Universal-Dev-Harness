@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
   ArrowLeft,
   Check,
@@ -12,7 +12,11 @@ import {
 
 import { ApiError } from "@/api/client"
 import type { UdhApi } from "@/api/endpoints"
-import type { DiscoverySessionRecord, JobRecord } from "@/api/types"
+import type {
+  DiscoveryDraft,
+  DiscoverySessionRecord,
+  JobRecord,
+} from "@/api/types"
 import { Button } from "@/components/ui/button"
 import {
   ExplanationFields,
@@ -28,6 +32,8 @@ const DISCOVERY_JOB_KINDS = new Set([
   "DISCOVERY_HANDOFF",
   "SPEC_VALIDATE",
 ])
+
+const CHANGE_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 async function sha256Hex(text: string): Promise<string> {
   const bytes = new TextEncoder().encode(text)
@@ -56,6 +62,50 @@ async function computeSpecSnapshotSha256(
   return sha256Hex(JSON.stringify(entries))
 }
 
+function DraftDocumentBlocks({ draft }: { draft: DiscoveryDraft }) {
+  const docs: Array<{ title: string; content: string }> = []
+  if (typeof draft.proposal === "string") {
+    docs.push({ title: "proposal.md", content: draft.proposal })
+  }
+  if (typeof draft.tasks === "string") {
+    docs.push({ title: "tasks.md", content: draft.tasks })
+  }
+  if (draft.specs && typeof draft.specs === "object") {
+    for (const [cap, body] of Object.entries(draft.specs)) {
+      if (typeof body === "string") {
+        docs.push({ title: `specs/${cap}/spec.md`, content: body })
+      }
+    }
+  }
+  if (typeof draft.design === "string" && draft.design.trim()) {
+    docs.push({ title: "design.md", content: draft.design })
+  }
+
+  if (docs.length === 0) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        Rascunho disponível sem blocos de texto legíveis.
+      </p>
+    )
+  }
+
+  return (
+    <div className="space-y-2.5">
+      {docs.map((doc) => (
+        <div
+          key={doc.title}
+          className="min-w-0 rounded-lg border bg-muted/20 p-3 text-xs"
+        >
+          <p className="mb-1.5 font-semibold break-all">{doc.title}</p>
+          <pre className="max-h-56 overflow-x-auto overflow-y-auto rounded bg-background/70 p-2.5 wrap-break-word whitespace-pre-wrap">
+            {doc.content}
+          </pre>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function DiscoveryView({
   api,
   uiMode,
@@ -74,11 +124,14 @@ export function DiscoveryView({
   const [detail, setDetail] = useState<DiscoverySessionRecord | null>(null)
   const [loadingList, setLoadingList] = useState(true)
   const [loadingDetail, setLoadingDetail] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
   const [error, setError] = useState<ApiError | null>(null)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
 
   const [statusFilter, setStatusFilter] = useState("")
   const [changeFilter, setChangeFilter] = useState("")
+  const [debouncedChangeFilter, setDebouncedChangeFilter] = useState("")
 
   const [createOpen, setCreateOpen] = useState(false)
   const [newChangeId, setNewChangeId] = useState("")
@@ -86,7 +139,11 @@ export function DiscoveryView({
   const [newContext, setNewContext] = useState("")
 
   const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({})
-  const [approvalRef, setApprovalRef] = useState("aprovado-operador")
+  const [approvalDraft, setApprovalDraft] = useState<{
+    snapshotSha: string | null
+    ref: string
+    confirmed: boolean
+  }>({ snapshotSha: null, ref: "", confirmed: false })
 
   const [specOpen, setSpecOpen] = useState(false)
   const [specForm, setSpecForm] = useState({
@@ -101,89 +158,134 @@ export function DiscoveryView({
     design_md: "",
   })
 
-  const loadList = useCallback(async () => {
-    setLoadingList(true)
-    setError(null)
-    try {
-      const res = await api.discovery.listSessions({
-        ...(statusFilter ? { status: statusFilter } : {}),
-        ...(changeFilter.trim() ? { change_id: changeFilter.trim() } : {}),
-        limit: 50,
-      })
-      setSessions(res.sessions)
-    } catch (err) {
-      setError(err instanceof ApiError ? err : new ApiError(null))
-    } finally {
-      setLoadingList(false)
-    }
-  }, [api, statusFilter, changeFilter])
+  // Debounce non-empty changeFilter (empty clears immediately in onChange)
+  useEffect(() => {
+    const trimmed = changeFilter.trim()
+    if (!trimmed) return
+    const timer = window.setTimeout(() => {
+      setDebouncedChangeFilter(trimmed)
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [changeFilter])
+
+  const changeFilterValid =
+    debouncedChangeFilter === "" || CHANGE_SLUG_RE.test(debouncedChangeFilter)
+  const activeChangeFilter = changeFilterValid ? debouncedChangeFilter : ""
+
+  const selectSession = useCallback((sid: string | null) => {
+    setSelectedId(sid)
+    setDetail(null)
+    setApprovalDraft({ snapshotSha: null, ref: "", confirmed: false })
+  }, [])
+
+  const loadList = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoadingList(true)
+      setError(null)
+      try {
+        const res = await api.discovery.listSessions(
+          {
+            ...(statusFilter ? { status: statusFilter } : {}),
+            ...(activeChangeFilter ? { change_id: activeChangeFilter } : {}),
+            limit: 50,
+          },
+          signal
+        )
+        if (!signal?.aborted) setSessions(res.sessions)
+      } catch (err) {
+        if (signal?.aborted || (err instanceof ApiError && err.isAbort)) return
+        setError(err instanceof ApiError ? err : new ApiError(null))
+      } finally {
+        if (!signal?.aborted) setLoadingList(false)
+      }
+    },
+    [api, statusFilter, activeChangeFilter]
+  )
 
   const loadDetail = useCallback(
-    async (sid: string) => {
+    async (sid: string, signal?: AbortSignal) => {
       setLoadingDetail(true)
       setError(null)
       try {
-        const res = await api.discovery.getSession(sid)
-        setDetail(res.session)
+        const res = await api.discovery.getSession(sid, signal)
+        if (!signal?.aborted) setDetail(res.session)
       } catch (err) {
+        if (signal?.aborted || (err instanceof ApiError && err.isAbort)) return
         setError(err instanceof ApiError ? err : new ApiError(null))
       } finally {
-        setLoadingDetail(false)
+        if (!signal?.aborted) setLoadingDetail(false)
       }
     },
     [api]
   )
 
   useEffect(() => {
-    let active = true
+    const controller = new AbortController()
     void api.discovery
-      .listSessions({
-        ...(statusFilter ? { status: statusFilter } : {}),
-        ...(changeFilter.trim() ? { change_id: changeFilter.trim() } : {}),
-        limit: 50,
-      })
+      .listSessions(
+        {
+          ...(statusFilter ? { status: statusFilter } : {}),
+          ...(activeChangeFilter ? { change_id: activeChangeFilter } : {}),
+          limit: 50,
+        },
+        controller.signal
+      )
       .then(
         (res) => {
-          if (active) {
+          if (!controller.signal.aborted) {
             setSessions(res.sessions)
+            setError(null)
             setLoadingList(false)
           }
         },
         (err: unknown) => {
-          if (active) {
+          if (
+            !controller.signal.aborted &&
+            !(err instanceof ApiError && err.isAbort)
+          ) {
             setError(err instanceof ApiError ? err : new ApiError(null))
             setLoadingList(false)
           }
         }
       )
-    return () => {
-      active = false
-    }
-  }, [api, statusFilter, changeFilter, settledTick])
+    return () => controller.abort()
+  }, [api, statusFilter, activeChangeFilter, settledTick])
 
   useEffect(() => {
     if (!selectedId) return
-    let active = true
-    void api.discovery.getSession(selectedId).then(
+    const controller = new AbortController()
+    void api.discovery.getSession(selectedId, controller.signal).then(
       (res) => {
-        if (active) {
+        if (!controller.signal.aborted) {
           setDetail(res.session)
           setLoadingDetail(false)
         }
       },
       (err: unknown) => {
-        if (active) {
+        if (
+          !controller.signal.aborted &&
+          !(err instanceof ApiError && err.isAbort)
+        ) {
           setError(err instanceof ApiError ? err : new ApiError(null))
           setLoadingDetail(false)
         }
       }
     )
-    return () => {
-      active = false
-    }
+    return () => controller.abort()
   }, [api, selectedId, settledTick])
 
+  const detailSnapshotSha = detail?.snapshot_sha256 ?? null
+  const approvalRef =
+    approvalDraft.snapshotSha === detailSnapshotSha ? approvalDraft.ref : ""
+  const approvalConfirmed =
+    approvalDraft.snapshotSha === detailSnapshotSha
+      ? approvalDraft.confirmed
+      : false
+
   async function act(label: string, fn: () => Promise<void>) {
+    if (busyRef.current) return
+    busyRef.current = true
+    setBusy(true)
     setError(null)
     setStatusMsg(null)
     try {
@@ -192,15 +294,26 @@ export function DiscoveryView({
       await loadList()
       if (selectedId) await loadDetail(selectedId)
     } catch (err) {
-      setError(err instanceof ApiError ? err : new ApiError(null))
+      if (!(err instanceof ApiError && err.isAbort)) {
+        setError(err instanceof ApiError ? err : new ApiError(null))
+      }
+    } finally {
+      busyRef.current = false
+      setBusy(false)
     }
   }
 
+  const hasHandoff = Boolean(detail?.handoff) || Boolean(detail?.has_handoff)
+
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-4">
-        <div>
-          <h2 className="text-lg font-semibold">Descoberta Guiada (DISC-01)</h2>
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold">
+            {uiMode === "guided"
+              ? "Descoberta Guiada"
+              : "Descoberta Guiada (DISC-01)"}
+          </h2>
           <p className="text-xs text-muted-foreground">
             Rodadas de perguntas (até 3 por rodada), confirmação de lacunas,
             rascunho e handoff para especificação.
@@ -211,6 +324,7 @@ export function DiscoveryView({
             type="button"
             variant="outline"
             size="sm"
+            disabled={busy}
             onClick={() => setSpecOpen(true)}
           >
             <FileCheck2 />
@@ -219,6 +333,7 @@ export function DiscoveryView({
           <Button
             type="button"
             size="sm"
+            disabled={busy}
             onClick={() => {
               setError(null)
               setCreateOpen(true)
@@ -239,15 +354,15 @@ export function DiscoveryView({
         </div>
       )}
       {lastSettledJob && DISCOVERY_JOB_KINDS.has(lastSettledJob.kind) && (
-        <div className="space-y-2 rounded-lg border bg-card p-3 text-xs">
-          <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0 space-y-2 rounded-lg border bg-card p-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold">
               Último job de descoberta ({lastSettledJob.kind})
             </span>
             <StateBadge value={lastSettledJob.status} />
           </div>
           {lastSettledJob.error?.error && (
-            <p className="text-destructive">
+            <p className="wrap-break-word text-destructive">
               {lastSettledJob.error.reason_code
                 ? `${lastSettledJob.error.reason_code}: `
                 : ""}
@@ -256,9 +371,14 @@ export function DiscoveryView({
           )}
           <ExplanationFields explanation={lastSettledJob.error?.explanation} />
           {lastSettledJob.result != null && (
-            <pre className="max-h-32 overflow-auto rounded bg-muted/40 p-2">
-              {JSON.stringify(lastSettledJob.result, null, 2)}
-            </pre>
+            <div className="space-y-1.5">
+              <UntrustedNotice label="Resultado retornado pelo job de descoberta (conteúdo não confiável)." />
+              {uiMode === "engineering" && (
+                <pre className="max-h-32 overflow-x-auto overflow-y-auto rounded bg-muted/40 p-2">
+                  {JSON.stringify(lastSettledJob.result, null, 2)}
+                </pre>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -266,7 +386,7 @@ export function DiscoveryView({
 
       <div className="grid gap-4 lg:grid-cols-12">
         <section
-          className={`rounded-xl border bg-card p-4 lg:col-span-5 ${
+          className={`min-w-0 rounded-xl border bg-card p-4 lg:col-span-5 ${
             selectedId ? "hidden lg:block" : "block"
           }`}
         >
@@ -284,9 +404,10 @@ export function DiscoveryView({
           </div>
           <div className="mb-3 grid gap-2 sm:grid-cols-2">
             <select
+              aria-label="Filtrar sessões por status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="text-xs"
+              className="w-full min-w-0 rounded border border-input bg-background px-2 py-1 text-xs"
             >
               <option value="">Todos os status</option>
               <option value="DISCOVERY">DISCOVERY</option>
@@ -295,12 +416,23 @@ export function DiscoveryView({
             </select>
             <input
               type="search"
+              aria-label="Filtrar sessões por change-id"
               placeholder="Filtrar change-id…"
               value={changeFilter}
-              onChange={(e) => setChangeFilter(e.target.value)}
-              className="rounded border border-input bg-background px-2 py-1 text-base sm:text-xs"
+              onChange={(e) => {
+                const next = e.target.value
+                setChangeFilter(next)
+                if (!next.trim()) setDebouncedChangeFilter("")
+              }}
+              className="w-full min-w-0 rounded border border-input bg-background px-2 py-1 text-base sm:text-xs"
             />
           </div>
+          {!changeFilterValid && (
+            <p className="mb-2 text-[11px] text-muted-foreground">
+              Digite um slug válido (ex.: <code>minha-ideia</code>) para
+              filtrar.
+            </p>
+          )}
 
           {loadingList && (
             <p className="text-xs text-muted-foreground">Carregando…</p>
@@ -318,7 +450,7 @@ export function DiscoveryView({
                   variant="outline"
                   aria-pressed={selectedId === s.session_id}
                   className="h-auto w-full justify-between gap-2 px-3 py-2 text-left whitespace-normal aria-pressed:border-primary aria-pressed:bg-primary/5"
-                  onClick={() => setSelectedId(s.session_id)}
+                  onClick={() => selectSession(s.session_id)}
                 >
                   <div className="min-w-0">
                     <span className="block font-medium wrap-break-word">
@@ -337,7 +469,7 @@ export function DiscoveryView({
         </section>
 
         <section
-          className={`rounded-xl border bg-card p-4 lg:col-span-7 ${
+          className={`min-w-0 rounded-xl border bg-card p-4 lg:col-span-7 ${
             selectedId ? "block" : "hidden lg:block"
           }`}
         >
@@ -347,7 +479,7 @@ export function DiscoveryView({
               size="sm"
               variant="ghost"
               className="mb-2 lg:hidden"
-              onClick={() => setSelectedId(null)}
+              onClick={() => selectSession(null)}
             >
               <ArrowLeft />
               Sessões
@@ -364,19 +496,14 @@ export function DiscoveryView({
           {detail && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-2 border-b pb-3">
-                <div>
-                  <h3 className="text-base font-semibold">
+                <div className="min-w-0">
+                  <h3 className="text-base font-semibold wrap-break-word">
                     {detail.change_id}
                   </h3>
                   <p className="text-xs text-muted-foreground">
                     Revisão {detail.revision} · Rodadas: {detail.rounds ?? 0}/3
                     {" · "}Tentativas: {detail.discovery_attempts ?? 0}/3
                   </p>
-                  {detail.idea && (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {detail.idea}
-                    </p>
-                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <StateBadge value={detail.status} />
@@ -384,6 +511,7 @@ export function DiscoveryView({
                     type="button"
                     size="icon-sm"
                     variant="ghost"
+                    aria-label="Atualizar sessão"
                     onClick={() => void loadDetail(detail.session_id)}
                   >
                     <RefreshCw className="size-3.5" />
@@ -396,7 +524,8 @@ export function DiscoveryView({
                   type="button"
                   size="sm"
                   disabled={
-                    Boolean(detail.has_handoff) ||
+                    busy ||
+                    hasHandoff ||
                     (detail.discovery_attempts ?? 0) >= 3 ||
                     (detail.draft_attempts ?? 0) > 0
                   }
@@ -421,10 +550,10 @@ export function DiscoveryView({
                   size="sm"
                   variant="outline"
                   disabled={
+                    busy ||
                     !detail.ready_for_document_review ||
                     (detail.draft_attempts ?? 0) >= 1 ||
-                    Boolean(detail.handoff) ||
-                    Boolean(detail.has_handoff)
+                    hasHandoff
                   }
                   onClick={() =>
                     void act(
@@ -447,11 +576,7 @@ export function DiscoveryView({
                     type="button"
                     size="sm"
                     variant="secondary"
-                    disabled={
-                      !detail.approval ||
-                      Boolean(detail.handoff) ||
-                      Boolean(detail.has_handoff)
-                    }
+                    disabled={busy || !detail.approval || hasHandoff}
                     onClick={() =>
                       void act(
                         "Handoff para SPEC enfileirado (202).",
@@ -489,16 +614,20 @@ export function DiscoveryView({
                   <h4 className="text-sm font-semibold">
                     Perguntas em aberto ({detail.open_gaps?.length})
                   </h4>
+                  <UntrustedNotice label="Perguntas sugeridas pela descoberta (conteúdo não confiável) — revise e confirme suas respostas antes de prosseguir." />
                   {(detail.open_gaps ?? []).map((gap) => {
+                    const draftKey = `${detail.session_id}:${gap.id}`
                     const currentAnswer =
-                      answerDrafts[gap.id] ?? gap.answer ?? ""
+                      answerDrafts[draftKey] ?? gap.answer ?? ""
                     return (
                       <div
                         key={gap.id}
                         className="space-y-2 rounded-lg border bg-muted/20 p-3 text-sm"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-medium">{gap.question}</span>
+                          <span className="font-medium wrap-break-word">
+                            {gap.question}
+                          </span>
                           <div className="flex items-center gap-1">
                             {gap.confirmed_answer_sha256 && (
                               <StateBadge value="PASS" label="Confirmada" />
@@ -507,27 +636,28 @@ export function DiscoveryView({
                           </div>
                         </div>
                         {gap.reason && (
-                          <p className="text-xs text-muted-foreground">
+                          <p className="text-xs wrap-break-word text-muted-foreground">
                             {gap.reason}
                           </p>
                         )}
                         <textarea
                           rows={2}
+                          aria-label={`Resposta para: ${gap.question}`}
                           value={currentAnswer}
                           onChange={(e) =>
                             setAnswerDrafts((prev) => ({
                               ...prev,
-                              [gap.id]: e.target.value,
+                              [draftKey]: e.target.value,
                             }))
                           }
                           placeholder="Sua resposta…"
-                          className="w-full rounded-md border border-input bg-background p-2 text-base sm:text-sm"
+                          className="w-full min-w-0 rounded-md border border-input bg-background p-2 text-base sm:text-sm"
                         />
                         <div className="flex flex-wrap gap-2">
                           <Button
                             type="button"
                             size="xs"
-                            disabled={!currentAnswer.trim()}
+                            disabled={busy || !currentAnswer.trim()}
                             onClick={() =>
                               void act("Resposta registrada.", async () => {
                                 await api.discovery.answerGap(
@@ -547,6 +677,7 @@ export function DiscoveryView({
                               size="xs"
                               variant="outline"
                               disabled={
+                                busy ||
                                 currentAnswer.trim() !== gap.answer ||
                                 Boolean(gap.confirmed_answer_sha256)
                               }
@@ -575,35 +706,71 @@ export function DiscoveryView({
 
               {detail.draft && (
                 <div className="space-y-3">
-                  <UntrustedNotice label="Rascunho gerado para revisão humana — confirme antes de aprovar." />
-                  <pre className="max-h-64 overflow-auto rounded-lg border bg-muted/30 p-3 text-xs">
-                    {JSON.stringify(detail.draft, null, 2)}
-                  </pre>
+                  <UntrustedNotice label="Rascunho gerado para revisão humana (conteúdo não confiável) — revise todos os documentos antes de aprovar." />
+                  <DraftDocumentBlocks draft={detail.draft} />
                   {detail.snapshot_sha256 && !detail.approval && (
                     <form
-                      className="flex flex-wrap items-end gap-2 rounded-lg border p-3 text-xs"
+                      className="space-y-2.5 rounded-lg border p-3 text-xs"
                       onSubmit={(e) => {
                         e.preventDefault()
+                        const cleanRef = approvalRef.trim()
+                        if (!cleanRef || !approvalConfirmed) return
                         void act("Rascunho aprovado.", async () => {
                           await api.discovery.approveDraft(
                             detail.session_id,
                             detail.revision,
                             detail.snapshot_sha256!,
-                            approvalRef
+                            cleanRef
                           )
+                          setApprovalDraft({
+                            snapshotSha: null,
+                            ref: "",
+                            confirmed: false,
+                          })
                         })
                       }}
                     >
-                      <label className="grid flex-1 gap-1">
+                      <label className="grid gap-1">
                         Referência de aprovação humana
                         <input
                           required
+                          placeholder="ex.: revisado-por-operador-2026-12-29"
                           value={approvalRef}
-                          onChange={(e) => setApprovalRef(e.target.value)}
-                          className="rounded border px-2 py-1 text-base sm:text-xs"
+                          onChange={(e) =>
+                            setApprovalDraft({
+                              snapshotSha: detailSnapshotSha,
+                              ref: e.target.value,
+                              confirmed: approvalConfirmed,
+                            })
+                          }
+                          className="w-full min-w-0 rounded border bg-background px-2 py-1 text-base sm:text-xs"
                         />
                       </label>
-                      <Button type="submit" size="sm">
+                      <label className="flex items-start gap-2">
+                        <input
+                          type="checkbox"
+                          checked={approvalConfirmed}
+                          onChange={(e) =>
+                            setApprovalDraft({
+                              snapshotSha: detailSnapshotSha,
+                              ref: approvalRef,
+                              confirmed: e.target.checked,
+                            })
+                          }
+                          className="mt-0.5"
+                        />
+                        <span>
+                          Confirmo que revisei os documentos do rascunho acima e
+                          aprovo este snapshot para especificação.
+                        </span>
+                      </label>
+                      <Button
+                        type="submit"
+                        size="sm"
+                        disabled={
+                          busy || !approvalRef.trim() || !approvalConfirmed
+                        }
+                      >
                         <Check />
                         Aprovar rascunho
                       </Button>
@@ -612,7 +779,7 @@ export function DiscoveryView({
                   {detail.approval && (
                     <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs">
                       <p className="font-semibold">Aprovação registrada</p>
-                      <p className="text-muted-foreground">
+                      <p className="break-all text-muted-foreground">
                         Revisão: <code>{detail.approval.revision}</code> ·
                         SHA-256:{" "}
                         <code>{detail.approval.sha256.slice(0, 16)}…</code>
@@ -624,7 +791,7 @@ export function DiscoveryView({
                       <p className="font-semibold">
                         Handoff SPEC concluído (pronto para Planos)
                       </p>
-                      <p className="text-muted-foreground">
+                      <p className="break-all text-muted-foreground">
                         Session ID: <code>{detail.session_id}</code> · Snapshot:{" "}
                         <code>
                           {detail.handoff.snapshot_sha256.slice(0, 16)}…
@@ -640,7 +807,7 @@ export function DiscoveryView({
                   <summary className="cursor-pointer font-medium">
                     Payload completo da sessão
                   </summary>
-                  <pre className="mt-2 max-h-56 overflow-auto rounded bg-muted/40 p-2">
+                  <pre className="mt-2 max-h-56 overflow-x-auto overflow-y-auto rounded bg-muted/40 p-2">
                     {JSON.stringify(detail, null, 2)}
                   </pre>
                 </details>
@@ -659,17 +826,29 @@ export function DiscoveryView({
           className="space-y-3 text-sm"
           onSubmit={(e) => {
             e.preventDefault()
+            const changeId = newChangeId.trim()
+            const idea = newIdea.trim()
+            if (!changeId || !idea) {
+              setError(
+                new ApiError(
+                  null,
+                  {},
+                  "Informe Change ID e a ideia do software sem espaços vazios."
+                )
+              )
+              return
+            }
             void act("Sessão de descoberta criada.", async () => {
               const res = await api.discovery.createSession({
-                change_id: newChangeId.trim(),
-                idea: newIdea.trim(),
+                change_id: changeId,
+                idea,
                 context: newContext.trim() || undefined,
               })
               setCreateOpen(false)
               setNewChangeId("")
               setNewIdea("")
               setNewContext("")
-              setSelectedId(res.session.session_id)
+              selectSession(res.session.session_id)
             })
           }}
         >
@@ -681,7 +860,7 @@ export function DiscoveryView({
               placeholder="ex.: minha-ideia-v1"
               value={newChangeId}
               onChange={(e) => setNewChangeId(e.target.value)}
-              className="rounded-md border border-input bg-background px-2.5 py-2 text-base sm:text-sm"
+              className="w-full min-w-0 rounded-md border border-input bg-background px-2.5 py-2 text-base sm:text-sm"
             />
           </label>
           <label className="grid gap-1">
@@ -692,7 +871,7 @@ export function DiscoveryView({
               placeholder="O que quer criar e para quem?"
               value={newIdea}
               onChange={(e) => setNewIdea(e.target.value)}
-              className="rounded-md border border-input bg-background p-2 text-base sm:text-sm"
+              className="w-full min-w-0 rounded-md border border-input bg-background p-2 text-base sm:text-sm"
             />
           </label>
           <label className="grid gap-1">
@@ -701,7 +880,7 @@ export function DiscoveryView({
               rows={2}
               value={newContext}
               onChange={(e) => setNewContext(e.target.value)}
-              className="rounded-md border border-input bg-background p-2 text-base sm:text-sm"
+              className="w-full min-w-0 rounded-md border border-input bg-background p-2 text-base sm:text-sm"
             />
           </label>
           <div className="flex justify-end gap-2">
@@ -712,7 +891,9 @@ export function DiscoveryView({
             >
               Cancelar
             </Button>
-            <Button type="submit">Criar sessão</Button>
+            <Button type="submit" disabled={busy}>
+              Criar sessão
+            </Button>
           </div>
         </form>
       </ModalDialog>
@@ -769,7 +950,7 @@ export function DiscoveryView({
                 onChange={(e) =>
                   setSpecForm({ ...specForm, change_id: e.target.value })
                 }
-                className="rounded border px-2 py-1.5 text-base sm:text-xs"
+                className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
               />
             </label>
             <label className="grid gap-1">
@@ -780,7 +961,7 @@ export function DiscoveryView({
                 onChange={(e) =>
                   setSpecForm({ ...specForm, revision: e.target.value })
                 }
-                className="rounded border px-2 py-1.5 text-base sm:text-xs"
+                className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
               />
             </label>
             <label className="grid gap-1">
@@ -790,9 +971,13 @@ export function DiscoveryView({
                 pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
                 value={specForm.capability}
                 onChange={(e) =>
-                  setSpecForm({ ...specForm, capability: e.target.value })
+                  setSpecForm({
+                    ...specForm,
+                    capability: e.target.value,
+                    expected_snapshot_sha256: "",
+                  })
                 }
-                className="rounded border px-2 py-1.5 text-base sm:text-xs"
+                className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
               />
             </label>
           </div>
@@ -809,7 +994,7 @@ export function DiscoveryView({
                   })
                 }
                 placeholder="64 hexadecimais (ou deixe vazio para calcular)"
-                className="min-w-0 flex-1 rounded border px-2 py-1.5 text-base sm:text-xs"
+                className="min-w-0 flex-1 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
               />
               <Button
                 type="button"
@@ -841,9 +1026,13 @@ export function DiscoveryView({
               rows={3}
               value={specForm.proposal_md}
               onChange={(e) =>
-                setSpecForm({ ...specForm, proposal_md: e.target.value })
+                setSpecForm({
+                  ...specForm,
+                  proposal_md: e.target.value,
+                  expected_snapshot_sha256: "",
+                })
               }
-              className="rounded border p-2 font-mono text-xs"
+              className="w-full min-w-0 rounded border bg-background p-2 font-mono text-xs"
             />
           </label>
           <label className="grid gap-1">
@@ -852,9 +1041,13 @@ export function DiscoveryView({
               rows={3}
               value={specForm.tasks_md}
               onChange={(e) =>
-                setSpecForm({ ...specForm, tasks_md: e.target.value })
+                setSpecForm({
+                  ...specForm,
+                  tasks_md: e.target.value,
+                  expected_snapshot_sha256: "",
+                })
               }
-              className="rounded border p-2 font-mono text-xs"
+              className="w-full min-w-0 rounded border bg-background p-2 font-mono text-xs"
             />
           </label>
           <label className="grid gap-1">
@@ -863,9 +1056,13 @@ export function DiscoveryView({
               rows={3}
               value={specForm.spec_md}
               onChange={(e) =>
-                setSpecForm({ ...specForm, spec_md: e.target.value })
+                setSpecForm({
+                  ...specForm,
+                  spec_md: e.target.value,
+                  expected_snapshot_sha256: "",
+                })
               }
-              className="rounded border p-2 font-mono text-xs"
+              className="w-full min-w-0 rounded border bg-background p-2 font-mono text-xs"
             />
           </label>
           <label className="grid gap-1">
@@ -874,10 +1071,14 @@ export function DiscoveryView({
               rows={2}
               value={specForm.design_md}
               onChange={(e) =>
-                setSpecForm({ ...specForm, design_md: e.target.value })
+                setSpecForm({
+                  ...specForm,
+                  design_md: e.target.value,
+                  expected_snapshot_sha256: "",
+                })
               }
               placeholder="Deixe vazio para omitir design.md do snapshot"
-              className="rounded border p-2 font-mono text-xs"
+              className="w-full min-w-0 rounded border bg-background p-2 font-mono text-xs"
             />
           </label>
           <div className="flex justify-end gap-2">
@@ -888,7 +1089,9 @@ export function DiscoveryView({
             >
               Cancelar
             </Button>
-            <Button type="submit">Validar snapshot (202)</Button>
+            <Button type="submit" disabled={busy}>
+              Validar snapshot (202)
+            </Button>
           </div>
         </form>
       </ModalDialog>

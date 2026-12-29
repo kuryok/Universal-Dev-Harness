@@ -22,6 +22,13 @@ import { RunDetailPanel } from "./RunDetailPanel"
 
 const PAGE_SIZE = 10
 
+const EMPTY_CREATE_FORM = {
+  spec_id: "",
+  spec_version: "1",
+  ticket_id: "",
+  mode: "FAST" as "FAST" | "STANDARD" | "DEEP",
+}
+
 export function RunsWorkspace({
   api,
   uiMode,
@@ -48,15 +55,12 @@ export function RunsWorkspace({
   const [stateFilter, setStateFilter] = useState("")
   const [specFilter, setSpecFilter] = useState("")
   const [ticketFilter, setTicketFilter] = useState("")
+  const [debouncedSpec, setDebouncedSpec] = useState("")
+  const [debouncedTicket, setDebouncedTicket] = useState("")
   const [refreshTick, setRefreshTick] = useState(0)
 
   const [createOpen, setCreateOpen] = useState(false)
-  const [createForm, setCreateForm] = useState({
-    spec_id: "",
-    spec_version: "1",
-    ticket_id: "",
-    mode: "FAST" as "FAST" | "STANDARD" | "DEEP",
-  })
+  const [createForm, setCreateForm] = useState(EMPTY_CREATE_FORM)
   const [createError, setCreateError] = useState<ApiError | null>(null)
   const [creating, setCreating] = useState(false)
 
@@ -65,13 +69,30 @@ export function RunsWorkspace({
   }, [])
 
   useEffect(() => {
+    const trimmed = specFilter.trim()
+    if (!trimmed) return
+    const timer = window.setTimeout(() => setDebouncedSpec(trimmed), 250)
+    return () => window.clearTimeout(timer)
+  }, [specFilter])
+
+  useEffect(() => {
+    const trimmed = ticketFilter.trim()
+    if (!trimmed) return
+    const timer = window.setTimeout(() => setDebouncedTicket(trimmed), 250)
+    return () => window.clearTimeout(timer)
+  }, [ticketFilter])
+
+  useEffect(() => {
     const controller = new AbortController()
     void api.client.overviewFull(controller.signal).then(
       (data) => {
         if (!controller.signal.aborted) setOverviewRes({ data })
       },
       (err: unknown) => {
-        if (!controller.signal.aborted) {
+        if (
+          !controller.signal.aborted &&
+          !(err instanceof ApiError && err.isAbort)
+        ) {
           setOverviewRes({
             error: err instanceof ApiError ? err : new ApiError(null),
           })
@@ -84,10 +105,10 @@ export function RunsWorkspace({
   const filters = useMemo(
     () => ({
       ...(stateFilter ? { state: stateFilter } : {}),
-      ...(specFilter.trim() ? { spec_id: specFilter.trim() } : {}),
-      ...(ticketFilter.trim() ? { ticket_id: ticketFilter.trim() } : {}),
+      ...(debouncedSpec ? { spec_id: debouncedSpec } : {}),
+      ...(debouncedTicket ? { ticket_id: debouncedTicket } : {}),
     }),
-    [stateFilter, specFilter, ticketFilter]
+    [stateFilter, debouncedSpec, debouncedTicket]
   )
 
   useEffect(() => {
@@ -104,7 +125,10 @@ export function RunsWorkspace({
           if (!controller.signal.aborted) setPageRes({ data })
         },
         (err: unknown) => {
-          if (!controller.signal.aborted) {
+          if (
+            !controller.signal.aborted &&
+            !(err instanceof ApiError && err.isAbort)
+          ) {
             setPageRes({
               error: err instanceof ApiError ? err : new ApiError(null),
             })
@@ -117,10 +141,10 @@ export function RunsWorkspace({
   const page = pageRes && "data" in pageRes ? pageRes.data : null
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       <section
         aria-labelledby="health-title"
-        className="rounded-xl border bg-card p-4 sm:p-5"
+        className="min-w-0 rounded-xl border bg-card p-4 sm:p-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="health-title" className="text-lg font-semibold">
@@ -142,7 +166,7 @@ export function RunsWorkspace({
             ("error" in overviewRes ? (
               <ReadError error={overviewRes.error} onRetry={triggerRefresh} />
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="font-medium">
                     {overviewRes.data.health.status_label}
@@ -176,9 +200,18 @@ export function RunsWorkspace({
                     ))}
                   </div>
                 )}
-                {overviewRes.data.health.alerts.map((alert, index) => (
-                  <ExplanationFields key={index} explanation={alert} />
-                ))}
+                {overviewRes.data.health.alerts.length > 0 && (
+                  <div className="space-y-2 pt-1">
+                    {overviewRes.data.health.alerts.map((alert, index) => (
+                      <div
+                        key={index}
+                        className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2.5"
+                      >
+                        <ExplanationFields explanation={alert} />
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
         </div>
@@ -213,7 +246,7 @@ export function RunsWorkspace({
             </Button>
           </div>
 
-          <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
             <select
               aria-label="Filtrar por estado"
               value={stateFilter}
@@ -221,7 +254,7 @@ export function RunsWorkspace({
                 setOffset(0)
                 setStateFilter(e.target.value)
               }}
-              className="text-sm"
+              className="w-full min-w-0 rounded-md border border-input bg-background px-2.5 py-1.5 text-sm sm:col-span-2"
             >
               <option value="">Todos os estados</option>
               <option value="PENDING">Pendente</option>
@@ -235,10 +268,12 @@ export function RunsWorkspace({
               placeholder="Filtrar por spec_id…"
               value={specFilter}
               onChange={(e) => {
+                const next = e.target.value
                 setOffset(0)
-                setSpecFilter(e.target.value)
+                setSpecFilter(next)
+                if (!next.trim()) setDebouncedSpec("")
               }}
-              className="rounded-md border border-input bg-background px-2.5 py-1 text-base sm:text-sm"
+              className="w-full min-w-0 rounded-md border border-input bg-background px-2.5 py-1.5 text-base sm:text-sm"
             />
             <input
               type="search"
@@ -246,10 +281,12 @@ export function RunsWorkspace({
               placeholder="Filtrar por ticket_id…"
               value={ticketFilter}
               onChange={(e) => {
+                const next = e.target.value
                 setOffset(0)
-                setTicketFilter(e.target.value)
+                setTicketFilter(next)
+                if (!next.trim()) setDebouncedTicket("")
               }}
-              className="rounded-md border border-input bg-background px-2.5 py-1 text-base sm:text-sm"
+              className="w-full min-w-0 rounded-md border border-input bg-background px-2.5 py-1.5 text-base sm:text-sm"
             />
           </div>
 
@@ -386,18 +423,31 @@ export function RunsWorkspace({
           className="space-y-3 text-sm"
           onSubmit={(e) => {
             e.preventDefault()
+            const specId = createForm.spec_id.trim()
+            const specVersion = createForm.spec_version.trim()
+            if (!specId || !specVersion) {
+              setCreateError(
+                new ApiError(
+                  null,
+                  {},
+                  "Informe Spec ID e Versão da Spec válidos."
+                )
+              )
+              return
+            }
             setCreating(true)
             setCreateError(null)
             void api.core
               .createRun({
-                spec_id: createForm.spec_id.trim(),
-                spec_version: createForm.spec_version.trim(),
+                spec_id: specId,
+                spec_version: specVersion,
                 ticket_id: createForm.ticket_id.trim() || null,
                 mode: createForm.mode,
               })
               .then(
                 (res) => {
                   setCreating(false)
+                  setCreateForm(EMPTY_CREATE_FORM)
                   setCreateOpen(false)
                   onSelectId(res.run.run_id)
                   triggerRefresh()
@@ -420,7 +470,7 @@ export function RunsWorkspace({
                 setCreateForm({ ...createForm, spec_id: e.target.value })
               }
               placeholder="ex.: meu-app-v1"
-              className="rounded-md border border-input bg-background px-2.5 py-2 text-base sm:text-sm"
+              className="w-full min-w-0 rounded-md border border-input bg-background px-2.5 py-2 text-base sm:text-sm"
             />
           </label>
           <div className="grid grid-cols-2 gap-2">
@@ -432,7 +482,7 @@ export function RunsWorkspace({
                 onChange={(e) =>
                   setCreateForm({ ...createForm, spec_version: e.target.value })
                 }
-                className="rounded-md border border-input bg-background px-2.5 py-2 text-base sm:text-sm"
+                className="w-full min-w-0 rounded-md border border-input bg-background px-2.5 py-2 text-base sm:text-sm"
               />
             </label>
             <label className="grid gap-1">
@@ -445,6 +495,7 @@ export function RunsWorkspace({
                     mode: e.target.value as "FAST" | "STANDARD" | "DEEP",
                   })
                 }
+                className="w-full min-w-0 rounded-md border border-input bg-background px-2.5 py-2 text-base sm:text-sm"
               >
                 <option value="FAST">FAST</option>
                 <option value="STANDARD">STANDARD</option>
@@ -460,7 +511,7 @@ export function RunsWorkspace({
                 setCreateForm({ ...createForm, ticket_id: e.target.value })
               }
               placeholder="ex.: T1"
-              className="rounded-md border border-input bg-background px-2.5 py-2 text-base sm:text-sm"
+              className="w-full min-w-0 rounded-md border border-input bg-background px-2.5 py-2 text-base sm:text-sm"
             />
           </label>
           {createError && <ReadError error={createError} />}

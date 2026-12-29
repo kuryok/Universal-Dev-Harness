@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
   AlertTriangle,
   ExternalLink,
@@ -15,6 +15,7 @@ import {
 
 import { ApiError } from "@/api/client"
 import type { UdhApi } from "@/api/endpoints"
+import { validateProtectedAccessUrl } from "@/api/endpoints/delivery"
 import type {
   JobRecord,
   ModalityDeliveryRecord,
@@ -28,46 +29,69 @@ import {
   UntrustedNotice,
 } from "@/components/udh/shared"
 
+const EMPTY_INSTALL_FORM = {
+  app_id: "",
+  run_id: "",
+  artifact_digest: "",
+  stack_profile: "python3-stdlib-web-v1",
+}
+
+const EMPTY_EXPORT_FORM = {
+  run_id: "",
+  artifact_digest: "",
+}
+
 export function DeliveryView({
   api,
+  uiMode = "engineering",
   onTrackJob,
   settledTick = 0,
 }: {
   api: UdhApi
+  uiMode?: "guided" | "engineering"
   onTrackJob: (job: JobRecord) => void
   settledTick?: number
 }) {
   const [subView, setSubView] = useState<"apps" | "deliveries">("apps")
   const [apps, setApps] = useState<ProtectedAppRecord[]>([])
   const [deliveries, setDeliveries] = useState<ModalityDeliveryRecord[]>([])
-  const [selectedApp, setSelectedApp] = useState<ProtectedAppRecord | null>(
-    null
-  )
   const [inspectedApp, setInspectedApp] = useState<ProtectedAppRecord | null>(
     null
   )
-  const [appEvents, setAppEvents] = useState<Array<Record<string, unknown>>>([])
-  const [selectedDelivery, setSelectedDelivery] =
-    useState<ModalityDeliveryRecord | null>(null)
+  const [appEventsState, setAppEventsState] = useState<{
+    appId: string
+    events: Array<Record<string, unknown>>
+  } | null>(null)
   const [inspectedDelivery, setInspectedDelivery] =
     useState<ModalityDeliveryRecord | null>(null)
-  const [deliveryEvents, setDeliveryEvents] = useState<
-    Array<Record<string, unknown>>
-  >([])
-  const [guideData, setGuideData] = useState<{
+  const [deliveryEventsState, setDeliveryEventsState] = useState<{
+    deliveryId: string
+    events: Array<Record<string, unknown>>
+  } | null>(null)
+  const [guideDataState, setGuideDataState] = useState<{
+    deliveryId: string
     content: string
     guide_sha256: string
   } | null>(null)
+
+  const [accessUrlError, setAccessUrlError] = useState<string | null>(null)
+  const [manualAccessLink, setManualAccessLink] = useState<{
+    appId: string
+    url: string
+    blocked: boolean
+  } | null>(null)
+
+  const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
   const [error, setError] = useState<ApiError | null>(null)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
 
   const [installOpen, setInstallOpen] = useState(false)
-  const [installForm, setInstallForm] = useState({
-    app_id: "",
-    run_id: "",
-    artifact_digest: "",
-    stack_profile: "python3-stdlib-web-v1",
-  })
+  const [installForm, setInstallForm] = useState(EMPTY_INSTALL_FORM)
+
+  const [removeTarget, setRemoveTarget] = useState<ProtectedAppRecord | null>(
+    null
+  )
 
   const [appMutation, setAppMutation] = useState<{
     mode: "update" | "reinstall"
@@ -84,85 +108,166 @@ export function DeliveryView({
   } | null>(null)
 
   const [exportOpen, setExportOpen] = useState(false)
-  const [exportForm, setExportForm] = useState({
-    run_id: "",
-    artifact_digest: "",
-  })
+  const [exportForm, setExportForm] = useState(EMPTY_EXPORT_FORM)
 
   const [purgeStep, setPurgeStep] = useState<{
     app: ProtectedAppRecord
+    expected_revision: number
+    warning: string
     confirmation_phrase: string
     confirmation_sha256: string
     typed_phrase: string
   } | null>(null)
 
-  const loadAll = useCallback(async () => {
-    setError(null)
-    const [appsRes, delivRes] = await Promise.allSettled([
-      api.delivery.listProtectedApps(),
-      api.delivery.listDeliveries(),
-    ])
-    if (appsRes.status === "fulfilled") setApps(appsRes.value.apps)
-    else if (
-      appsRes.reason instanceof ApiError &&
-      appsRes.reason.reasonCode !== "PROTECTED_DATA_ROOT_UNCONFIGURED"
-    ) {
-      setError(appsRes.reason)
-    }
-    if (delivRes.status === "fulfilled") {
-      setDeliveries(delivRes.value.deliveries)
-    } else if (delivRes.reason instanceof ApiError) {
-      setError(delivRes.reason)
-    }
-  }, [api])
+  const loadAll = useCallback(
+    async (signal?: AbortSignal) => {
+      setError(null)
+      const [appsRes, delivRes] = await Promise.allSettled([
+        api.delivery.listProtectedApps(signal),
+        api.delivery.listDeliveries({}, signal),
+      ])
+      if (signal?.aborted) return
 
-  useEffect(() => {
-    let active = true
-    void Promise.allSettled([
-      api.delivery.listProtectedApps(),
-      api.delivery.listDeliveries(),
-    ]).then(([appsRes, delivRes]) => {
-      if (!active) return
-      if (appsRes.status === "fulfilled") setApps(appsRes.value.apps)
-      else if (
+      if (appsRes.status === "fulfilled") {
+        setApps(appsRes.value.apps)
+      } else if (
         appsRes.reason instanceof ApiError &&
+        !appsRes.reason.isAbort &&
         appsRes.reason.reasonCode !== "PROTECTED_DATA_ROOT_UNCONFIGURED"
       ) {
         setError(appsRes.reason)
       }
       if (delivRes.status === "fulfilled") {
         setDeliveries(delivRes.value.deliveries)
-      } else if (delivRes.reason instanceof ApiError) {
+      } else if (
+        delivRes.reason instanceof ApiError &&
+        !delivRes.reason.isAbort
+      ) {
         setError(delivRes.reason)
       }
+    },
+    [api]
+  )
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void Promise.allSettled([
+      api.delivery.listProtectedApps(controller.signal),
+      api.delivery.listDeliveries({}, controller.signal),
+    ]).then(([appsRes, delivRes]) => {
+      if (controller.signal.aborted) return
+      let nextErr: ApiError | null = null
+      if (appsRes.status === "fulfilled") {
+        setApps(appsRes.value.apps)
+      } else if (
+        appsRes.reason instanceof ApiError &&
+        !appsRes.reason.isAbort &&
+        appsRes.reason.reasonCode !== "PROTECTED_DATA_ROOT_UNCONFIGURED"
+      ) {
+        nextErr = appsRes.reason
+      }
+      if (delivRes.status === "fulfilled") {
+        setDeliveries(delivRes.value.deliveries)
+      } else if (
+        delivRes.reason instanceof ApiError &&
+        !delivRes.reason.isAbort
+      ) {
+        nextErr = delivRes.reason
+      }
+      setError(nextErr)
     })
     return () => {
-      active = false
+      controller.abort()
     }
   }, [api, settledTick])
 
   async function act(msg: string, fn: () => Promise<void>) {
+    if (busyRef.current) return
+    busyRef.current = true
+    setBusy(true)
     setError(null)
     setStatusMsg(null)
+    setAccessUrlError(null)
     try {
       await fn()
       setStatusMsg(msg)
       await loadAll()
     } catch (err) {
-      setError(err instanceof ApiError ? err : new ApiError(null))
+      if (!(err instanceof ApiError && err.isAbort)) {
+        setError(err instanceof ApiError ? err : new ApiError(null))
+      }
+    } finally {
+      busyRef.current = false
+      setBusy(false)
+    }
+  }
+
+  async function runRead(msg: string, fn: () => Promise<void>) {
+    setError(null)
+    setStatusMsg(null)
+    setAccessUrlError(null)
+    try {
+      await fn()
+      setStatusMsg(msg)
+    } catch (err) {
+      if (!(err instanceof ApiError && err.isAbort)) {
+        setError(err instanceof ApiError ? err : new ApiError(null))
+      }
+    }
+  }
+
+  async function handleOpenProtectedApp(app: ProtectedAppRecord) {
+    if (busyRef.current) return
+    busyRef.current = true
+    setBusy(true)
+    setError(null)
+    setStatusMsg(null)
+    setAccessUrlError(null)
+    setManualAccessLink(null)
+    try {
+      const g = await api.delivery.issueProtectedAccessGrant(app.app_id)
+      const expectedOrigin =
+        typeof window !== "undefined" ? window.location.origin : undefined
+      const validation = validateProtectedAccessUrl(g.access_url, {
+        expectedOrigin,
+        containsSecret: api.client.containsToken,
+      })
+      if (!validation.ok) {
+        setAccessUrlError(validation.error)
+        return
+      }
+      const popup = window.open(validation.url, "_blank", "noopener,noreferrer")
+      setManualAccessLink({
+        appId: app.app_id,
+        url: validation.url,
+        blocked: popup === null,
+      })
+      setStatusMsg(
+        popup === null
+          ? "Grant de acesso emitido. O navegador bloqueou a nova aba — use o link manual abaixo."
+          : "Grant de acesso emitido e aberto em nova aba."
+      )
+    } catch (err) {
+      if (!(err instanceof ApiError && err.isAbort)) {
+        setError(err instanceof ApiError ? err : new ApiError(null))
+      }
+    } finally {
+      busyRef.current = false
+      setBusy(false)
     }
   }
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-4">
-        <div>
+        <div className="min-w-0">
           <h2 className="text-lg font-semibold">
             Entregas &amp; Aplicativos Protegidos
           </h2>
           <p className="text-xs text-muted-foreground">
-            Apps persistentes isolados em <code>a-&lt;id&gt;.localhost</code>{" "}
-            (B3.8) e pacotes exportados com GUIDE.md (B3.9).
+            {uiMode === "guided"
+              ? "Instale e execute aplicativos com isolamento e dados persistentes, ou exporte pacotes com guia de uso."
+              : "Apps persistentes isolados em a-<id>.localhost (B3.8) e pacotes exportados com GUIDE.md (B3.9)."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -195,17 +300,47 @@ export function DeliveryView({
           {statusMsg}
         </div>
       )}
+      {accessUrlError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+        >
+          {accessUrlError}
+        </div>
+      )}
+      {manualAccessLink && (
+        <div
+          role={manualAccessLink.blocked ? "alert" : "status"}
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 text-xs"
+        >
+          <span className="min-w-0 wrap-break-word">
+            {manualAccessLink.blocked
+              ? `Popup bloqueado para ${manualAccessLink.appId}. Use o link de uso único (expira em 60s):`
+              : `Link de acesso único para ${manualAccessLink.appId} (caso a aba não tenha aberto):`}
+          </span>
+          <a
+            href={manualAccessLink.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-primary bg-primary/10 px-2.5 py-1 font-medium text-primary hover:bg-primary/15"
+          >
+            Abrir aplicativo manualmente
+            <ExternalLink className="size-3.5" aria-hidden="true" />
+          </a>
+        </div>
+      )}
       {error && <ReadError error={error} onRetry={() => void loadAll()} />}
 
       {subView === "apps" && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold">Aplicativos instalados</h3>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
+                disabled={busy}
                 onClick={() => void loadAll()}
               >
                 <RefreshCw />
@@ -214,6 +349,7 @@ export function DeliveryView({
               <Button
                 type="button"
                 size="sm"
+                disabled={busy}
                 onClick={() => setInstallOpen(true)}
               >
                 <Plus />
@@ -224,201 +360,167 @@ export function DeliveryView({
 
           {apps.length === 0 ? (
             <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
-              Nenhum aplicativo protegido instalado (ou configure{" "}
-              <code>--protected-data-root</code> no servidor).
+              {uiMode === "guided"
+                ? "Nenhum aplicativo protegido instalado neste ambiente."
+                : "Nenhum aplicativo protegido instalado (ou configure --protected-data-root no servidor)."}
             </p>
           ) : (
             <div className="grid gap-3 md:grid-cols-2">
-              {apps.map((app) => (
-                <div
-                  key={app.app_id}
-                  className="space-y-3 rounded-xl border bg-card p-4 text-xs"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-semibold">{app.app_id}</p>
-                      <p className="text-muted-foreground">
-                        Run <code>{app.run_id.slice(0, 8)}</code> · rev{" "}
-                        {app.revision}
-                      </p>
+              {apps.map((app) => {
+                const isInstalled = app.status === "INSTALLED"
+                const canOpen = isInstalled && app.running === true
+                return (
+                  <div
+                    key={app.app_id}
+                    className="min-w-0 space-y-3 rounded-xl border bg-card p-4 text-xs"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold break-all">
+                          {app.app_id}
+                        </p>
+                        <p className="text-muted-foreground">
+                          Run <code>{app.run_id.slice(0, 8)}</code> · rev{" "}
+                          {app.revision}
+                          {app.running === true
+                            ? " · Em execução"
+                            : app.running === false
+                              ? " · Parado"
+                              : ""}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        <StateBadge value={app.status} />
+                        <StateBadge value={app.data_status} />
+                      </div>
                     </div>
-                    <div className="flex gap-1">
-                      <StateBadge value={app.status} />
-                      <StateBadge value={app.data_status} />
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    <Button
-                      type="button"
-                      size="xs"
-                      onClick={() =>
-                        void act("Grant de acesso emitido.", async () => {
-                          const g =
-                            await api.delivery.issueProtectedAccessGrant(
-                              app.app_id
-                            )
-                          window.open(
-                            g.access_url,
-                            "_blank",
-                            "noopener,noreferrer"
-                          )
-                        })
-                      }
-                    >
-                      <ExternalLink />
-                      Abrir (nova aba)
-                    </Button>
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      onClick={() =>
-                        void act(
-                          "Start assíncrono enviado (202).",
-                          async () => {
-                            const res = await api.delivery.startProtectedApp(
-                              app.app_id,
-                              { async: true }
-                            )
-                            if (res.job) onTrackJob(res.job)
-                          }
-                        )
-                      }
-                    >
-                      <Play />
-                      Iniciar
-                    </Button>
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      onClick={() =>
-                        void act(
-                          "Restart assíncrono enviado (202).",
-                          async () => {
-                            const res = await api.delivery.restartProtectedApp(
-                              app.app_id,
-                              { async: true }
-                            )
-                            if (res.job) onTrackJob(res.job)
-                          }
-                        )
-                      }
-                    >
-                      <RotateCcw />
-                      Reiniciar
-                    </Button>
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      onClick={() =>
-                        void act("App parado.", async () => {
-                          await api.delivery.stopProtectedApp(app.app_id)
-                        })
-                      }
-                    >
-                      <Square />
-                      Parar
-                    </Button>
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      onClick={() =>
-                        void act("Detalhes do app carregados.", async () => {
-                          const res = await api.delivery.getProtectedApp(
-                            app.app_id
-                          )
-                          setInspectedApp(res.app)
-                        })
-                      }
-                    >
-                      Detalhes
-                    </Button>
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      onClick={() =>
-                        void act("Eventos carregados.", async () => {
-                          const ev = await api.delivery.listProtectedAppEvents(
-                            app.app_id
-                          )
-                          setSelectedApp(app)
-                          setAppEvents(ev.events)
-                        })
-                      }
-                    >
-                      Eventos
-                    </Button>
-                    {app.status === "INSTALLED" && (
-                      <>
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="outline"
-                          onClick={() =>
-                            setAppMutation({
-                              mode: "update",
-                              app,
-                              run_id: app.run_id,
-                              artifact_digest: app.artifact_digest,
-                              stack_profile:
-                                app.stack_profile ?? "python3-stdlib-web-v1",
-                            })
-                          }
-                        >
-                          Atualizar versão
-                        </Button>
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="outline"
-                          onClick={() =>
-                            void act(
-                              "Entrega protegida registrada.",
-                              async () => {
-                                await api.delivery.recordProtectedDelivery(
-                                  app.run_id,
-                                  app.app_id
-                                )
-                              }
-                            )
-                          }
-                        >
-                          Registrar entrega
-                        </Button>
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="outline"
-                          onClick={() =>
-                            void act(
-                              "App removido (dados preservados).",
-                              async () => {
-                                await api.delivery.removeProtectedApp(
-                                  app.app_id,
-                                  app.revision
-                                )
-                              }
-                            )
-                          }
-                        >
-                          Remover
-                        </Button>
-                      </>
-                    )}
-                    {app.status === "REMOVED" &&
-                      app.data_status === "PRESENT" && (
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button
+                        type="button"
+                        size="xs"
+                        disabled={busy || !canOpen}
+                        title={
+                          canOpen
+                            ? "Abrir aplicativo protegido em nova aba"
+                            : "Inicie o aplicativo protegido antes de abrir"
+                        }
+                        onClick={() => void handleOpenProtectedApp(app)}
+                      >
+                        <ExternalLink />
+                        Abrir (nova aba)
+                      </Button>
+                      {isInstalled && (
                         <>
                           <Button
                             type="button"
                             size="xs"
                             variant="outline"
+                            disabled={busy}
+                            onClick={() =>
+                              void act(
+                                "Start assíncrono enviado (202).",
+                                async () => {
+                                  const res =
+                                    await api.delivery.startProtectedApp(
+                                      app.app_id,
+                                      { async: true }
+                                    )
+                                  if (res.job) onTrackJob(res.job)
+                                }
+                              )
+                            }
+                          >
+                            <Play />
+                            Iniciar
+                          </Button>
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() =>
+                              void act(
+                                "Restart assíncrono enviado (202).",
+                                async () => {
+                                  const res =
+                                    await api.delivery.restartProtectedApp(
+                                      app.app_id,
+                                      { async: true }
+                                    )
+                                  if (res.job) onTrackJob(res.job)
+                                }
+                              )
+                            }
+                          >
+                            <RotateCcw />
+                            Reiniciar
+                          </Button>
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() =>
+                              void act("App parado.", async () => {
+                                await api.delivery.stopProtectedApp(app.app_id)
+                                if (manualAccessLink?.appId === app.app_id) {
+                                  setManualAccessLink(null)
+                                }
+                              })
+                            }
+                          >
+                            <Square />
+                            Parar
+                          </Button>
+                        </>
+                      )}
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        onClick={() =>
+                          void runRead(
+                            "Detalhes do app carregados.",
+                            async () => {
+                              const res = await api.delivery.getProtectedApp(
+                                app.app_id
+                              )
+                              setInspectedApp(res.app)
+                            }
+                          )
+                        }
+                      >
+                        Detalhes
+                      </Button>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        onClick={() =>
+                          void runRead("Eventos carregados.", async () => {
+                            const ev =
+                              await api.delivery.listProtectedAppEvents(
+                                app.app_id
+                              )
+                            setAppEventsState({
+                              appId: app.app_id,
+                              events: ev.events,
+                            })
+                          })
+                        }
+                      >
+                        Eventos
+                      </Button>
+                      {isInstalled && (
+                        <>
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            disabled={busy}
                             onClick={() =>
                               setAppMutation({
-                                mode: "reinstall",
+                                mode: "update",
                                 app,
                                 run_id: app.run_id,
                                 artifact_digest: app.artifact_digest,
@@ -427,62 +529,175 @@ export function DeliveryView({
                               })
                             }
                           >
-                            Reinstalar
+                            Atualizar versão
                           </Button>
                           <Button
                             type="button"
                             size="xs"
-                            variant="destructive"
+                            variant="outline"
+                            disabled={busy}
                             onClick={() =>
                               void act(
-                                "Confirmação de purga emitida.",
+                                "Entrega protegida registrada.",
                                 async () => {
-                                  const res =
-                                    await api.delivery.issuePurgeConfirmation(
-                                      app.app_id
-                                    )
-                                  setPurgeStep({
-                                    app,
-                                    confirmation_phrase:
-                                      res.confirmation.confirmation_phrase,
-                                    confirmation_sha256:
-                                      res.confirmation.confirmation_sha256,
-                                    typed_phrase: "",
-                                  })
+                                  await api.delivery.recordProtectedDelivery(
+                                    app.run_id,
+                                    app.app_id
+                                  )
                                 }
                               )
                             }
                           >
-                            <Trash2 />
-                            Purgar /data
+                            Registrar entrega
+                          </Button>
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => setRemoveTarget(app)}
+                          >
+                            Remover
                           </Button>
                         </>
                       )}
+                      {app.status === "REMOVED" &&
+                        app.data_status === "PRESENT" && (
+                          <>
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="outline"
+                              disabled={busy}
+                              onClick={() =>
+                                setAppMutation({
+                                  mode: "reinstall",
+                                  app,
+                                  run_id: app.run_id,
+                                  artifact_digest: app.artifact_digest,
+                                  stack_profile:
+                                    app.stack_profile ??
+                                    "python3-stdlib-web-v1",
+                                })
+                              }
+                            >
+                              Reinstalar
+                            </Button>
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="destructive"
+                              disabled={busy}
+                              onClick={() =>
+                                void act(
+                                  "Confirmação de purga emitida.",
+                                  async () => {
+                                    const res =
+                                      await api.delivery.issuePurgeConfirmation(
+                                        app.app_id
+                                      )
+                                    setPurgeStep({
+                                      app,
+                                      expected_revision:
+                                        res.confirmation.expected_revision ??
+                                        app.revision,
+                                      warning:
+                                        res.confirmation.warning ||
+                                        `Esta ação apaga permanentemente os dados do aplicativo ${app.app_id}.`,
+                                      confirmation_phrase:
+                                        res.confirmation.confirmation_phrase,
+                                      confirmation_sha256:
+                                        res.confirmation.confirmation_sha256,
+                                      typed_phrase: "",
+                                    })
+                                  }
+                                )
+                              }
+                            >
+                              <Trash2 />
+                              Purgar /data
+                            </Button>
+                          </>
+                        )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
 
           {inspectedApp && (
-            <div className="rounded-xl border bg-card p-4 text-xs">
-              <p className="mb-2 font-semibold">
+            <div className="min-w-0 rounded-xl border bg-card p-4 text-xs">
+              <p className="mb-2 font-semibold break-all">
                 Detalhes de {inspectedApp.app_id}
               </p>
-              <pre className="max-h-56 overflow-auto rounded bg-muted/40 p-2">
-                {JSON.stringify(inspectedApp, null, 2)}
-              </pre>
+              {uiMode === "engineering" ? (
+                <pre className="max-h-56 overflow-x-auto overflow-y-auto rounded bg-muted/40 p-2">
+                  {JSON.stringify(inspectedApp, null, 2)}
+                </pre>
+              ) : (
+                <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  <div>
+                    <dt className="text-muted-foreground">Status</dt>
+                    <dd className="font-medium">{inspectedApp.status}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Dados</dt>
+                    <dd className="font-medium">{inspectedApp.data_status}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Em execução</dt>
+                    <dd className="font-medium">
+                      {inspectedApp.running ? "Sim" : "Não"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Revisão</dt>
+                    <dd className="font-medium">{inspectedApp.revision}</dd>
+                  </div>
+                  {inspectedApp.data_label && (
+                    <div className="col-span-2">
+                      <dt className="text-muted-foreground">Armazenamento</dt>
+                      <dd className="font-medium">{inspectedApp.data_label}</dd>
+                    </div>
+                  )}
+                </dl>
+              )}
             </div>
           )}
 
-          {selectedApp && (
-            <div className="rounded-xl border bg-card p-4 text-xs">
-              <p className="mb-2 font-semibold">
-                Eventos de {selectedApp.app_id}
+          {appEventsState && (
+            <div className="min-w-0 rounded-xl border bg-card p-4 text-xs">
+              <p className="mb-2 font-semibold break-all">
+                Eventos de {appEventsState.appId} (
+                {appEventsState.events.length})
               </p>
-              <pre className="max-h-56 overflow-auto rounded bg-muted/40 p-2">
-                {JSON.stringify(appEvents, null, 2)}
-              </pre>
+              {uiMode === "engineering" ? (
+                <pre className="max-h-56 overflow-x-auto overflow-y-auto rounded bg-muted/40 p-2">
+                  {JSON.stringify(appEventsState.events, null, 2)}
+                </pre>
+              ) : appEventsState.events.length === 0 ? (
+                <p className="text-muted-foreground">
+                  Nenhum evento registrado.
+                </p>
+              ) : (
+                <ul className="space-y-1">
+                  {appEventsState.events.map((ev, i) => (
+                    <li
+                      key={i}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded border bg-muted/20 px-2 py-1"
+                    >
+                      <span className="font-medium">
+                        {String(ev.operation ?? "EVENT")}
+                      </span>
+                      <span className="text-muted-foreground">
+                        rev {String(ev.revision ?? "—")} ·{" "}
+                        {String(ev.created_at ?? "")}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
         </div>
@@ -492,11 +707,20 @@ export function DeliveryView({
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold">
-              Registros de entrega (v12)
+              {uiMode === "guided"
+                ? "Registros de entrega"
+                : "Registros de entrega (v12)"}
             </h3>
-            <Button type="button" size="sm" onClick={() => setExportOpen(true)}>
+            <Button
+              type="button"
+              size="sm"
+              disabled={busy}
+              onClick={() => setExportOpen(true)}
+            >
               <Plus />
-              Exportar bundle (202)
+              {uiMode === "guided"
+                ? "Exportar pacote"
+                : "Exportar bundle (202)"}
             </Button>
           </div>
 
@@ -509,10 +733,10 @@ export function DeliveryView({
               {deliveries.map((d) => (
                 <div
                   key={d.delivery_id}
-                  className="space-y-2 rounded-xl border bg-card p-4 text-xs"
+                  className="min-w-0 space-y-2 rounded-xl border bg-card p-4 text-xs"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
                       <p className="font-semibold">
                         {d.modality === "protected"
                           ? "App Protegido"
@@ -531,7 +755,7 @@ export function DeliveryView({
                       size="xs"
                       variant="outline"
                       onClick={() =>
-                        void act(
+                        void runRead(
                           "Detalhes da entrega carregados.",
                           async () => {
                             const res = await api.delivery.getDelivery(
@@ -549,13 +773,18 @@ export function DeliveryView({
                       size="xs"
                       variant="outline"
                       onClick={() =>
-                        void act("Eventos da entrega carregados.", async () => {
-                          const res = await api.delivery.getDeliveryEvents(
-                            d.delivery_id
-                          )
-                          setSelectedDelivery(d)
-                          setDeliveryEvents(res.events)
-                        })
+                        void runRead(
+                          "Eventos da entrega carregados.",
+                          async () => {
+                            const res = await api.delivery.getDeliveryEvents(
+                              d.delivery_id
+                            )
+                            setDeliveryEventsState({
+                              deliveryId: d.delivery_id,
+                              events: res.events,
+                            })
+                          }
+                        )
                       }
                     >
                       Eventos
@@ -566,12 +795,15 @@ export function DeliveryView({
                         size="xs"
                         variant="outline"
                         onClick={() =>
-                          void act("GUIDE.md carregado.", async () => {
+                          void runRead("GUIDE.md carregado.", async () => {
                             const g = await api.delivery.getDeliveryGuide(
                               d.delivery_id
                             )
-                            setSelectedDelivery(d)
-                            setGuideData(g)
+                            setGuideDataState({
+                              deliveryId: g.delivery_id || d.delivery_id,
+                              content: g.content,
+                              guide_sha256: g.guide_sha256,
+                            })
                           })
                         }
                       >
@@ -583,30 +815,41 @@ export function DeliveryView({
                       type="button"
                       size="xs"
                       variant="outline"
+                      disabled={busy}
                       onClick={() =>
-                        void act("Staleness reconciliado.", async () => {
-                          await api.delivery.reconcileDeliveryStaleness(
-                            d.delivery_id
-                          )
-                        })
+                        void act(
+                          uiMode === "guided"
+                            ? "Atualidade da entrega verificada."
+                            : "Staleness reconciliado.",
+                          async () => {
+                            await api.delivery.reconcileDeliveryStaleness(
+                              d.delivery_id
+                            )
+                          }
+                        )
                       }
                     >
-                      Reconciliar staleness
+                      {uiMode === "guided"
+                        ? "Verificar atualidade"
+                        : "Reconciliar staleness"}
                     </Button>
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      onClick={() =>
-                        setStaleTarget({
-                          delivery: d,
-                          reason_code: "ARTIFACT_SUPERSEDED",
-                          detail: "Marcado manualmente pelo operador.",
-                        })
-                      }
-                    >
-                      Marcar STALE
-                    </Button>
+                    {uiMode === "engineering" && (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() =>
+                          setStaleTarget({
+                            delivery: d,
+                            reason_code: "ARTIFACT_SUPERSEDED",
+                            detail: "Marcado manualmente pelo operador.",
+                          })
+                        }
+                      >
+                        Marcar STALE
+                      </Button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -614,36 +857,82 @@ export function DeliveryView({
           )}
 
           {inspectedDelivery && (
-            <div className="rounded-xl border bg-card p-4 text-xs">
-              <p className="mb-2 font-semibold">
+            <div className="min-w-0 rounded-xl border bg-card p-4 text-xs">
+              <p className="mb-2 font-semibold break-all">
                 Detalhes da entrega <code>{inspectedDelivery.delivery_id}</code>
               </p>
-              <pre className="max-h-56 overflow-auto rounded bg-muted/40 p-2">
-                {JSON.stringify(inspectedDelivery, null, 2)}
-              </pre>
+              {uiMode === "engineering" ? (
+                <pre className="max-h-56 overflow-x-auto overflow-y-auto rounded bg-muted/40 p-2">
+                  {JSON.stringify(inspectedDelivery, null, 2)}
+                </pre>
+              ) : (
+                <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  <div>
+                    <dt className="text-muted-foreground">Modalidade</dt>
+                    <dd className="font-medium">
+                      {inspectedDelivery.modality === "protected"
+                        ? "App Protegido"
+                        : "Exportação Verificada"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Status</dt>
+                    <dd className="font-medium">{inspectedDelivery.status}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Revisão</dt>
+                    <dd className="font-medium">
+                      {inspectedDelivery.revision}
+                    </dd>
+                  </div>
+                </dl>
+              )}
             </div>
           )}
 
-          {selectedDelivery && deliveryEvents.length > 0 && (
-            <div className="rounded-xl border bg-card p-4 text-xs">
-              <p className="mb-2 font-semibold">
-                Eventos da entrega <code>{selectedDelivery.delivery_id}</code>
+          {deliveryEventsState && (
+            <div className="min-w-0 rounded-xl border bg-card p-4 text-xs">
+              <p className="mb-2 font-semibold break-all">
+                Eventos da entrega <code>{deliveryEventsState.deliveryId}</code>{" "}
+                ({deliveryEventsState.events.length})
               </p>
-              <pre className="max-h-56 overflow-auto rounded bg-muted/40 p-2">
-                {JSON.stringify(deliveryEvents, null, 2)}
-              </pre>
+              {uiMode === "engineering" ? (
+                <pre className="max-h-56 overflow-x-auto overflow-y-auto rounded bg-muted/40 p-2">
+                  {JSON.stringify(deliveryEventsState.events, null, 2)}
+                </pre>
+              ) : deliveryEventsState.events.length === 0 ? (
+                <p className="text-muted-foreground">
+                  Nenhum evento registrado.
+                </p>
+              ) : (
+                <ul className="space-y-1">
+                  {deliveryEventsState.events.map((ev, i) => (
+                    <li
+                      key={i}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded border bg-muted/20 px-2 py-1"
+                    >
+                      <span className="font-medium">
+                        {String(ev.operation ?? "EVENT")}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {String(ev.created_at ?? "")}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
 
-          {guideData && selectedDelivery && (
-            <div className="space-y-2 rounded-xl border bg-card p-4 text-xs">
+          {guideDataState && (
+            <div className="min-w-0 space-y-2 rounded-xl border bg-card p-4 text-xs">
               <UntrustedNotice label="GUIDE.md não confiável (untrusted). A proteção do runtime não acompanha pacotes exportados." />
-              <p className="text-muted-foreground">
-                Entrega: <code>{selectedDelivery.delivery_id}</code> · SHA-256:{" "}
-                <code>{guideData.guide_sha256.slice(0, 16)}…</code>
+              <p className="break-all text-muted-foreground">
+                Entrega: <code>{guideDataState.deliveryId}</code> · SHA-256:{" "}
+                <code>{guideDataState.guide_sha256.slice(0, 16)}…</code>
               </p>
-              <pre className="max-h-80 overflow-auto rounded border bg-muted/30 p-3 whitespace-pre-wrap">
-                {guideData.content}
+              <pre className="max-h-80 overflow-x-auto overflow-y-auto rounded border bg-muted/30 p-3 wrap-break-word whitespace-pre-wrap">
+                {guideDataState.content}
               </pre>
             </div>
           )}
@@ -659,8 +948,28 @@ export function DeliveryView({
           className="space-y-3 text-xs"
           onSubmit={(e) => {
             e.preventDefault()
+            const appId = installForm.app_id.trim()
+            const runId = installForm.run_id.trim()
+            const artifactDigest = installForm.artifact_digest.trim()
+            const stackProfile = installForm.stack_profile.trim()
+            if (!appId || !runId || !artifactDigest || !stackProfile) {
+              setError(
+                new ApiError(
+                  null,
+                  {},
+                  "Preencha todos os campos obrigatórios sem espaços vazios."
+                )
+              )
+              return
+            }
             void act("App protegido instalado.", async () => {
-              await api.delivery.installProtectedApp(installForm)
+              await api.delivery.installProtectedApp({
+                app_id: appId,
+                run_id: runId,
+                artifact_digest: artifactDigest,
+                stack_profile: stackProfile,
+              })
+              setInstallForm(EMPTY_INSTALL_FORM)
               setInstallOpen(false)
             })
           }}
@@ -674,7 +983,7 @@ export function DeliveryView({
                 setInstallForm({ ...installForm, app_id: e.target.value })
               }
               placeholder="ex.: meu-app"
-              className="rounded border px-2 py-1.5 text-base sm:text-xs"
+              className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
             />
           </label>
           <label className="grid gap-1">
@@ -686,7 +995,7 @@ export function DeliveryView({
                 setInstallForm({ ...installForm, run_id: e.target.value })
               }
               placeholder="UUID da execução"
-              className="rounded border px-2 py-1.5 text-base sm:text-xs"
+              className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
             />
           </label>
           <label className="grid gap-1">
@@ -700,7 +1009,7 @@ export function DeliveryView({
                   artifact_digest: e.target.value,
                 })
               }
-              className="rounded border px-2 py-1.5 text-base sm:text-xs"
+              className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
             />
           </label>
           <label className="grid gap-1">
@@ -714,7 +1023,7 @@ export function DeliveryView({
                   stack_profile: e.target.value,
                 })
               }
-              className="rounded border px-2 py-1.5 text-base sm:text-xs"
+              className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
             />
           </label>
           <div className="flex justify-end gap-2">
@@ -725,9 +1034,60 @@ export function DeliveryView({
             >
               Cancelar
             </Button>
-            <Button type="submit">Instalar</Button>
+            <Button type="submit" disabled={busy}>
+              Instalar
+            </Button>
           </div>
         </form>
+      </ModalDialog>
+
+      <ModalDialog
+        open={removeTarget !== null}
+        title="Confirmar remoção de App Protegido"
+        onClose={() => {
+          if (!busy) setRemoveTarget(null)
+        }}
+      >
+        {removeTarget && (
+          <div className="space-y-4 text-xs">
+            <p>
+              Tem certeza de que deseja remover o aplicativo{" "}
+              <strong>{removeTarget.app_id}</strong>? Os dados persistentes em{" "}
+              <code>/data</code> serão preservados e poderão ser reutilizados em
+              uma reinstalação futura.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setRemoveTarget(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={busy}
+                onClick={() => {
+                  const target = removeTarget
+                  setRemoveTarget(null)
+                  void act("App removido (dados preservados).", async () => {
+                    await api.delivery.removeProtectedApp(
+                      target.app_id,
+                      target.revision
+                    )
+                    if (manualAccessLink?.appId === target.app_id) {
+                      setManualAccessLink(null)
+                    }
+                  })
+                }}
+              >
+                Confirmar remoção
+              </Button>
+            </div>
+          </div>
+        )}
       </ModalDialog>
 
       <ModalDialog
@@ -739,16 +1099,44 @@ export function DeliveryView({
           className="space-y-3 text-xs"
           onSubmit={(e) => {
             e.preventDefault()
+            const runId = exportForm.run_id.trim()
+            const artifactDigest = exportForm.artifact_digest.trim()
+            if (!runId || !artifactDigest) {
+              setError(
+                new ApiError(
+                  null,
+                  {},
+                  "Informe Run ID e Artifact Digest válidos antes de exportar."
+                )
+              )
+              return
+            }
             void act("Exportação enfileirada (202).", async () => {
               const res = await api.delivery.exportDelivery(
-                exportForm.run_id.trim(),
-                exportForm.artifact_digest.trim()
+                runId,
+                artifactDigest
               )
               onTrackJob(res.job)
+              setExportForm(EMPTY_EXPORT_FORM)
               setExportOpen(false)
             })
           }}
         >
+          <div
+            role="note"
+            className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-amber-900 dark:text-amber-200"
+          >
+            <AlertTriangle
+              className="mt-0.5 size-4 shrink-0"
+              aria-hidden="true"
+            />
+            <span>
+              <strong>Aviso B3.9:</strong> a proteção, o sandbox e o isolamento
+              do Universal Dev Harness <strong>não acompanham</strong> o bundle
+              exportado. Após a exportação, o pacote executa sob
+              responsabilidade do ambiente de destino.
+            </span>
+          </div>
           <label className="grid gap-1">
             Run ID (DONE)
             <input
@@ -757,7 +1145,7 @@ export function DeliveryView({
               onChange={(e) =>
                 setExportForm({ ...exportForm, run_id: e.target.value })
               }
-              className="rounded border px-2 py-1.5 text-base sm:text-xs"
+              className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
             />
           </label>
           <label className="grid gap-1">
@@ -771,7 +1159,7 @@ export function DeliveryView({
                   artifact_digest: e.target.value,
                 })
               }
-              className="rounded border px-2 py-1.5 text-base sm:text-xs"
+              className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
             />
           </label>
           <div className="flex justify-end gap-2">
@@ -782,7 +1170,9 @@ export function DeliveryView({
             >
               Cancelar
             </Button>
-            <Button type="submit">Exportar (202)</Button>
+            <Button type="submit" disabled={busy}>
+              Exportar (202)
+            </Button>
           </div>
         </form>
       </ModalDialog>
@@ -802,6 +1192,18 @@ export function DeliveryView({
             onSubmit={(e) => {
               e.preventDefault()
               const target = appMutation
+              const runId = target.run_id.trim()
+              const artifactDigest = target.artifact_digest.trim()
+              if (!runId || !artifactDigest) {
+                setError(
+                  new ApiError(
+                    null,
+                    {},
+                    "Informe Run ID e Artifact Digest válidos."
+                  )
+                )
+                return
+              }
               void act(
                 target.mode === "reinstall"
                   ? "App protegido reinstalado."
@@ -809,8 +1211,8 @@ export function DeliveryView({
                 async () => {
                   const payload = {
                     expected_revision: target.app.revision,
-                    run_id: target.run_id.trim(),
-                    artifact_digest: target.artifact_digest.trim(),
+                    run_id: runId,
+                    artifact_digest: artifactDigest,
                     stack_profile: target.stack_profile.trim() || undefined,
                   }
                   if (target.mode === "reinstall") {
@@ -837,7 +1239,7 @@ export function DeliveryView({
                 onChange={(e) =>
                   setAppMutation({ ...appMutation, run_id: e.target.value })
                 }
-                className="rounded border px-2 py-1.5 text-base sm:text-xs"
+                className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
               />
             </label>
             <label className="grid gap-1">
@@ -851,7 +1253,7 @@ export function DeliveryView({
                     artifact_digest: e.target.value,
                   })
                 }
-                className="rounded border px-2 py-1.5 text-base sm:text-xs"
+                className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
               />
             </label>
             <label className="grid gap-1">
@@ -865,7 +1267,7 @@ export function DeliveryView({
                     stack_profile: e.target.value,
                   })
                 }
-                className="rounded border px-2 py-1.5 text-base sm:text-xs"
+                className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
               />
             </label>
             <div className="flex justify-end gap-2">
@@ -876,7 +1278,7 @@ export function DeliveryView({
               >
                 Cancelar
               </Button>
-              <Button type="submit">
+              <Button type="submit" disabled={busy}>
                 {appMutation.mode === "reinstall" ? "Reinstalar" : "Atualizar"}
               </Button>
             </div>
@@ -895,13 +1297,25 @@ export function DeliveryView({
             onSubmit={(e) => {
               e.preventDefault()
               const target = staleTarget
+              const reasonCode = target.reason_code.trim()
+              const detail = target.detail.trim()
+              if (!reasonCode || !detail) {
+                setError(
+                  new ApiError(
+                    null,
+                    {},
+                    "Informe Reason Code e Detalhe não vazios."
+                  )
+                )
+                return
+              }
               void act("Entrega marcada como STALE.", async () => {
                 await api.delivery.markDeliveryStale(
                   target.delivery.delivery_id,
                   {
                     expected_revision: target.delivery.revision,
-                    reason_code: target.reason_code.trim(),
-                    detail: target.detail.trim(),
+                    reason_code: reasonCode,
+                    detail,
                   }
                 )
                 setStaleTarget(null)
@@ -919,7 +1333,7 @@ export function DeliveryView({
                     reason_code: e.target.value,
                   })
                 }
-                className="rounded border px-2 py-1.5 text-base sm:text-xs"
+                className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
               />
             </label>
             <label className="grid gap-1">
@@ -930,7 +1344,7 @@ export function DeliveryView({
                 onChange={(e) =>
                   setStaleTarget({ ...staleTarget, detail: e.target.value })
                 }
-                className="rounded border px-2 py-1.5 text-base sm:text-xs"
+                className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
               />
             </label>
             <div className="flex justify-end gap-2">
@@ -941,7 +1355,9 @@ export function DeliveryView({
               >
                 Cancelar
               </Button>
-              <Button type="submit">Confirmar STALE</Button>
+              <Button type="submit" disabled={busy}>
+                Confirmar STALE
+              </Button>
             </div>
           </form>
         )}
@@ -957,37 +1373,48 @@ export function DeliveryView({
             className="space-y-3 text-xs"
             onSubmit={(e) => {
               e.preventDefault()
+              const step = purgeStep
               void act("Dados /data purgados permanentemente.", async () => {
-                await api.delivery.purgeAppData(purgeStep.app.app_id, {
-                  expected_revision: purgeStep.app.revision,
-                  confirmation_phrase: purgeStep.typed_phrase,
-                  confirmation_sha256: purgeStep.confirmation_sha256,
+                await api.delivery.purgeAppData(step.app.app_id, {
+                  expected_revision: step.expected_revision,
+                  confirmation_phrase: step.typed_phrase,
+                  confirmation_sha256: step.confirmation_sha256,
                 })
                 setPurgeStep(null)
               })
             }}
           >
-            <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2.5 text-destructive">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-              <span>
-                Esta ação apaga permanentemente os dados do aplicativo{" "}
-                <strong>{purgeStep.app.app_id}</strong>.
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2.5 text-destructive"
+            >
+              <AlertTriangle
+                className="mt-0.5 size-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span className="min-w-0 wrap-break-word">
+                {purgeStep.warning}
               </span>
             </div>
-            <p>
-              Digite exatamente a frase:{" "}
-              <code className="rounded bg-muted px-1 py-0.5">
+            <p className="wrap-break-word">
+              Digite exatamente a frase (revisão esperada:{" "}
+              <code>{purgeStep.expected_revision}</code>):{" "}
+              <code className="rounded bg-muted px-1 py-0.5 break-all">
                 {purgeStep.confirmation_phrase}
               </code>
             </p>
-            <input
-              required
-              value={purgeStep.typed_phrase}
-              onChange={(e) =>
-                setPurgeStep({ ...purgeStep, typed_phrase: e.target.value })
-              }
-              className="w-full rounded border px-2 py-1.5 text-base sm:text-xs"
-            />
+            <label htmlFor="udh-purge-phrase" className="grid gap-1">
+              Frase de confirmação de purga
+              <input
+                id="udh-purge-phrase"
+                required
+                value={purgeStep.typed_phrase}
+                onChange={(e) =>
+                  setPurgeStep({ ...purgeStep, typed_phrase: e.target.value })
+                }
+                className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
+              />
+            </label>
             <div className="flex justify-end gap-2">
               <Button
                 type="button"
@@ -1000,6 +1427,7 @@ export function DeliveryView({
                 type="submit"
                 variant="destructive"
                 disabled={
+                  busy ||
                   purgeStep.typed_phrase !== purgeStep.confirmation_phrase
                 }
               >

@@ -1,5 +1,5 @@
-import type { ReactNode } from "react"
-import { Dialog } from "radix-ui"
+import { useEffect, useId, useRef, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 import {
   AlertTriangle,
   Check,
@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react"
 
-import { ApiError, type Explanation } from "@/api/client"
+import { ApiError, isSessionRefusalError, type Explanation } from "@/api/client"
 import { accentThemes } from "@/components/accent-theme-context"
 import { Button } from "@/components/ui/button"
 import { useAccentTheme } from "@/hooks/use-accent-theme"
@@ -25,6 +25,9 @@ const EXPLANATION_LABELS = {
   what_was_verified: "O que foi verificado",
   safe_next_action: "Próxima ação",
 } as const
+
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 export function StateBadge({
   value,
@@ -49,6 +52,7 @@ export function StateBadge({
       case "AVAILABLE":
       case "ACTIVE":
       case "PROMOTED":
+      case "READY_FOR_DELIVERY":
         return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
       case "READY_WITH_LIMITS":
       case "IN_PROGRESS":
@@ -60,9 +64,11 @@ export function StateBadge({
       case "PARTIAL":
       case "UNVERIFIED":
       case "OTHER_PLAN_ACTIVE":
+      case "AWAITING_INDEPENDENT_REVIEW":
         return "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
       case "NOT_READY":
       case "BLOCKED":
+      case "PLAN_BLOCKED":
       case "FAILED":
       case "FAIL":
       case "ERROR":
@@ -125,18 +131,23 @@ export function ReadError({
   error: ApiError
   onRetry?: () => void
 }) {
-  let message =
-    error.message && error.message !== "Falha na consulta ao UDH."
-      ? error.message
-      : "O UDH está indisponível. Verifique se ele está em execução e tente novamente."
-  if (error.status === 401 || error.status === 403) {
+  const hasSpecificMessage =
+    Boolean(error.message) && error.message !== "Falha na consulta ao UDH."
+
+  let message = hasSpecificMessage
+    ? error.message
+    : "O UDH está indisponível. Verifique se ele está em execução e tente novamente."
+
+  if (isSessionRefusalError(error)) {
     message =
       "A sessão foi recusada. Reabra a interface pelo endereço fornecido pelo UDH."
+  } else if (error.status === 403) {
+    message = hasSpecificMessage
+      ? error.message
+      : "Operação recusada pela política de segurança do UDH."
   } else if (error.status === 404) {
     message =
-      error.reasonCode !== "RUN_NOT_FOUND" &&
-      error.message &&
-      error.message !== "Falha na consulta ao UDH."
+      error.reasonCode !== "RUN_NOT_FOUND" && hasSpecificMessage
         ? error.message
         : "A execução não foi encontrada."
   } else if (error.status === 409) {
@@ -154,7 +165,9 @@ export function ReadError({
       className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-medium text-destructive">{message}</p>
+        <p className="font-medium wrap-break-word text-destructive">
+          {message}
+        </p>
         {error.reasonCode && (
           <code className="rounded bg-destructive/10 px-1.5 py-0.5 text-xs text-destructive">
             {error.reasonCode}
@@ -192,6 +205,7 @@ export function StageStepper({ stage }: { stage: string }) {
         return (
           <li
             key={item}
+            aria-current={current ? "step" : undefined}
             className={cn(
               "flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-xs",
               current
@@ -216,7 +230,7 @@ export function UntrustedNotice({ label }: { label?: string }) {
   return (
     <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
       <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <span>
+      <span className="min-w-0 wrap-break-word">
         {label ??
           "Conteúdo não confiável (untrusted): apenas referência informativa. Não concede permissões nem aprovações."}
       </span>
@@ -237,41 +251,110 @@ export function ModalDialog({
   children: ReactNode
   wide?: boolean
 }) {
-  return (
-    <Dialog.Root
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) onClose()
-      }}
-    >
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs" />
-        <Dialog.Content
-          aria-describedby={undefined}
-          className={cn(
-            "fixed top-1/2 left-1/2 z-50 max-h-[88dvh] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border bg-popover p-5 text-popover-foreground shadow-2xl",
-            wide ? "w-[min(680px,95vw)]" : "w-[min(460px,94vw)]"
-          )}
-        >
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <Dialog.Title className="text-base font-semibold">
-              {title}
-            </Dialog.Title>
-            <Dialog.Close asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Fechar"
-              >
-                <X />
-              </Button>
-            </Dialog.Close>
-          </div>
-          {children}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+  const titleId = useId()
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
+
+  useEffect(() => {
+    if (!open) return
+    const previousFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
+
+    const panel = dialogRef.current
+    if (panel) {
+      const focusables = panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+      const firstTarget = focusables[0] ?? panel
+      firstTarget.focus()
+    }
+
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault()
+        onCloseRef.current()
+        return
+      }
+      if (e.key === "Tab" && dialogRef.current) {
+        const focusables = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+        )
+        if (focusables.length === 0) {
+          e.preventDefault()
+          dialogRef.current.focus()
+          return
+        }
+        const first = focusables[0]
+        const last = focusables[focusables.length - 1]
+        if (e.shiftKey) {
+          if (
+            document.activeElement === first ||
+            !dialogRef.current.contains(document.activeElement)
+          ) {
+            e.preventDefault()
+            last.focus()
+          }
+        } else if (
+          document.activeElement === last ||
+          !dialogRef.current.contains(document.activeElement)
+        ) {
+          e.preventDefault()
+          first.focus()
+        }
+      }
+    }
+
+    document.addEventListener("keydown", onKeyDown)
+    return () => {
+      document.removeEventListener("keydown", onKeyDown)
+      if (previousFocus && previousFocus.isConnected) {
+        previousFocus.focus()
+      }
+    }
+  }, [open])
+
+  if (!open || typeof document === "undefined") return null
+
+  return createPortal(
+    <>
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs"
+        onClick={() => onCloseRef.current()}
+      />
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className={cn(
+          "fixed top-1/2 left-1/2 z-50 max-h-[88dvh] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border bg-popover p-5 text-popover-foreground shadow-2xl focus:outline-none",
+          wide ? "w-[min(680px,95vw)]" : "w-[min(460px,94vw)]"
+        )}
+      >
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 id={titleId} className="text-base font-semibold">
+            {title}
+          </h2>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Fechar"
+            onClick={() => onCloseRef.current()}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </div>
+        {children}
+      </div>
+    </>,
+    document.body
   )
 }
 

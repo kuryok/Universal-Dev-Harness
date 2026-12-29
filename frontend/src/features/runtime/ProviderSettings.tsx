@@ -713,11 +713,15 @@ export function ProviderSettings({
     try {
       const res = await api.core.configureProvider(providerId, body)
       applyProviderUpdate(res.provider)
-      setDraft({})
-      setStatusMsg("Provedor configurado no cofre.")
+      if (selectedProviderIdRef.current === providerId) {
+        setDraft({})
+        setStatusMsg("Provedor configurado no cofre.")
+      }
       await refreshProviders()
     } catch (err) {
-      setActionError(err instanceof ApiError ? err : new ApiError(null))
+      if (selectedProviderIdRef.current === providerId) {
+        setActionError(err instanceof ApiError ? err : new ApiError(null))
+      }
     } finally {
       setSaving(false)
     }
@@ -730,18 +734,23 @@ export function ProviderSettings({
     ) {
       return
     }
+    const providerId = selectedProviderId
     setActionError(null)
     setStatusMsg(null)
     setSaving(true)
     try {
-      const res = await api.core.configureProvider(selectedProviderId, {
+      const res = await api.core.configureProvider(providerId, {
         max_cost_usd_per_run: null,
       })
       applyProviderUpdate(res.provider)
-      setStatusMsg("Teto legado em USD removido com sucesso.")
+      if (selectedProviderIdRef.current === providerId) {
+        setStatusMsg("Teto legado em USD removido com sucesso.")
+      }
       await refreshProviders()
     } catch (err) {
-      setActionError(err instanceof ApiError ? err : new ApiError(null))
+      if (selectedProviderIdRef.current === providerId) {
+        setActionError(err instanceof ApiError ? err : new ApiError(null))
+      }
     } finally {
       setSaving(false)
     }
@@ -904,8 +913,8 @@ export function ProviderSettings({
               return
             }
             setValidatedAuthorizeUrl(null)
+            applyProviderUpdate(next.provider)
             if (next.status === "COMPLETED") {
-              applyProviderUpdate(next.provider)
               setDraft({})
               setOauthConfirmPaid(false)
               setStatusMsg(
@@ -969,7 +978,8 @@ export function ProviderSettings({
           typeof window !== "undefined" ? window.location.origin : undefined
         const validation = validateOpenRouterAuthorizeUrl(res.authorize_url, {
           expectedOrigin,
-          forbiddenSecrets: [api.client.token, currentTypedKey],
+          containsSecret: api.client.containsToken,
+          forbiddenSecrets: [currentTypedKey],
         })
         if (!validation.ok) {
           setOauthValidationError(validation.error)
@@ -983,8 +993,8 @@ export function ProviderSettings({
       }
 
       setOauthSession(res)
+      applyProviderUpdate(res.provider)
       if (res.status === "COMPLETED") {
-        applyProviderUpdate(res.provider)
         setDraft({})
         setOauthConfirmPaid(false)
         await refreshProviders()
@@ -1010,7 +1020,7 @@ export function ProviderSettings({
   }
 
   return (
-    <section className="space-y-3 rounded-xl border bg-card p-4 text-xs">
+    <section className="min-w-0 space-y-3 rounded-xl border bg-card p-4 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="flex items-center gap-1.5 text-sm font-semibold">
@@ -1090,7 +1100,7 @@ export function ProviderSettings({
                       </>
                     )}
                   </div>
-                  <p className="mt-1 text-muted-foreground">
+                  <p className="mt-1 wrap-break-word text-muted-foreground">
                     Auth:{" "}
                     {AUTH_MODE_LABELS[p.auth_mode ?? "none"] ?? p.auth_mode} ·
                     Modelo: {p.default_model ?? "padrão"} · Chave:{" "}
@@ -1100,7 +1110,7 @@ export function ProviderSettings({
                       : ""}
                   </p>
                   {mode === "cloud_paid" && (
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    <p className="mt-0.5 text-[11px] wrap-break-word text-muted-foreground">
                       Uso pago:{" "}
                       {p.allow_paid_usage
                         ? "Autorizado no cofre"
@@ -1109,7 +1119,7 @@ export function ProviderSettings({
                     </p>
                   )}
                   {p.last_reason_code && (
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    <p className="mt-0.5 text-[11px] break-all text-muted-foreground">
                       Último diagnóstico: <code>{p.last_reason_code}</code>
                     </p>
                   )}
@@ -1195,8 +1205,8 @@ export function ProviderSettings({
         className="space-y-3 rounded-lg border bg-muted/20 p-3"
         onSubmit={(e) => void handleSaveProvider(e)}
       >
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-1">
+        <div className="grid items-start gap-3 sm:grid-cols-2">
+          <div className="grid min-w-0 gap-1">
             <label htmlFor="udh-provider-select" className="font-medium">
               Provedor
             </label>
@@ -1204,7 +1214,7 @@ export function ProviderSettings({
               id="udh-provider-select"
               value={selectedProviderId}
               onChange={(e) => selectProvider(e.target.value as ProviderId)}
-              className="rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
+              className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
             >
               {PROVIDER_IDS.map((id) => (
                 <option key={id} value={id}>
@@ -1215,7 +1225,7 @@ export function ProviderSettings({
           </div>
 
           {selectedProviderId === "local_discovery" ? (
-            <div className="grid gap-1">
+            <div className="grid min-w-0 gap-1">
               <label htmlFor="udh-provider-port" className="font-medium">
                 Porta local (1–65535)
               </label>
@@ -1230,7 +1240,7 @@ export function ProviderSettings({
                   fieldErrors.port ? "udh-provider-port-error" : undefined
                 }
                 onChange={(e) => updateField("port", e.target.value)}
-                className="rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
+                className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
               />
               {fieldErrors.port && (
                 <p
@@ -1243,7 +1253,7 @@ export function ProviderSettings({
               )}
             </div>
           ) : (
-            <div className="grid gap-1">
+            <div className="grid min-w-0 gap-1">
               <label htmlFor="udh-provider-api-key" className="font-medium">
                 Chave de API
               </label>
@@ -1264,7 +1274,7 @@ export function ProviderSettings({
                     : "udh-provider-api-key-help"
                 }
                 onChange={(e) => updateField("api_key", e.target.value)}
-                className="rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
+                className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
               />
               {fieldErrors.api_key ? (
                 <p
@@ -1290,7 +1300,7 @@ export function ProviderSettings({
           )}
         </div>
 
-        <div className="grid gap-1">
+        <div className="grid min-w-0 gap-1">
           <label htmlFor="udh-provider-default-model" className="font-medium">
             Modelo padrão
           </label>
@@ -1315,7 +1325,7 @@ export function ProviderSettings({
               setModelHint(null)
               updateField("default_model", e.target.value)
             }}
-            className="rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
+            className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
           />
           {fieldErrors.default_model && (
             <p
@@ -1368,7 +1378,7 @@ export function ProviderSettings({
             </div>
 
             <div className="grid gap-2.5 sm:grid-cols-3">
-              <div className="grid gap-1">
+              <div className="grid min-w-0 gap-1">
                 <label htmlFor="udh-provider-max-calls" className="font-medium">
                   Máximo de chamadas por execução
                 </label>
@@ -1389,7 +1399,7 @@ export function ProviderSettings({
                   onChange={(e) =>
                     updateField("max_calls_per_run", e.target.value)
                   }
-                  className="rounded border bg-background px-2 py-1 text-base sm:text-xs"
+                  className="w-full min-w-0 rounded border bg-background px-2 py-1 text-base sm:text-xs"
                 />
                 {fieldErrors.max_calls_per_run && (
                   <p
@@ -1402,7 +1412,7 @@ export function ProviderSettings({
                 )}
               </div>
 
-              <div className="grid gap-1">
+              <div className="grid min-w-0 gap-1">
                 <label
                   htmlFor="udh-provider-max-output-tokens"
                   className="font-medium"
@@ -1426,7 +1436,7 @@ export function ProviderSettings({
                   onChange={(e) =>
                     updateField("max_output_tokens", e.target.value)
                   }
-                  className="rounded border bg-background px-2 py-1 text-base sm:text-xs"
+                  className="w-full min-w-0 rounded border bg-background px-2 py-1 text-base sm:text-xs"
                 />
                 {fieldErrors.max_output_tokens && (
                   <p
@@ -1439,7 +1449,7 @@ export function ProviderSettings({
                 )}
               </div>
 
-              <div className="grid gap-1">
+              <div className="grid min-w-0 gap-1">
                 <label
                   htmlFor="udh-provider-max-total-tokens"
                   className="font-medium"
@@ -1463,7 +1473,7 @@ export function ProviderSettings({
                   onChange={(e) =>
                     updateField("max_total_tokens_per_run", e.target.value)
                   }
-                  className="rounded border bg-background px-2 py-1 text-base sm:text-xs"
+                  className="w-full min-w-0 rounded border bg-background px-2 py-1 text-base sm:text-xs"
                 />
                 {fieldErrors.max_total_tokens_per_run && (
                   <p
@@ -1478,7 +1488,7 @@ export function ProviderSettings({
             </div>
 
             {isSelectedOpenRouterPaid ? (
-              <div className="grid gap-1">
+              <div className="grid min-w-0 gap-1">
                 <label
                   htmlFor="udh-provider-max-cost-usd"
                   className="font-medium"
@@ -1502,7 +1512,7 @@ export function ProviderSettings({
                   onChange={(e) =>
                     updateField("max_cost_usd_per_run", e.target.value)
                   }
-                  className="rounded border bg-background px-2 py-1 text-base sm:text-xs"
+                  className="w-full min-w-0 rounded border bg-background px-2 py-1 text-base sm:text-xs"
                 />
                 {fieldErrors.max_cost_usd_per_run ? (
                   <p
@@ -1590,6 +1600,7 @@ export function ProviderSettings({
       {/* OpenRouter OAuth 2.0 PKCE (S256) */}
       {showOAuthSection && (
         <div
+          role="region"
           aria-label="Conexão OpenRouter OAuth"
           className="space-y-2.5 rounded-lg border bg-muted/20 p-3"
         >
@@ -1855,7 +1866,7 @@ export function ProviderSettings({
                             )
                           }}
                           className={cn(
-                            "rounded border px-2 py-1 font-mono text-[11px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                            "rounded border px-2 py-1 font-mono text-[11px] break-all transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                             active
                               ? "border-primary bg-primary/15 font-semibold text-foreground"
                               : "bg-background hover:bg-muted"

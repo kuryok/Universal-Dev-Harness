@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
+  AlertTriangle,
   ArrowLeft,
   Check,
   GitBranch,
@@ -9,29 +10,42 @@ import {
   Trash2,
 } from "lucide-react"
 
-import { ApiError } from "@/api/client"
+import { ApiError, record } from "@/api/client"
 import type { UdhApi } from "@/api/endpoints"
 import type {
   JobRecord,
   PlanGitStatus,
   PlanHead,
+  PlanRunNextResult,
   PlanSnapshot,
   TicketPlan,
 } from "@/api/types"
 import { Button } from "@/components/ui/button"
-import { ModalDialog, ReadError, StateBadge } from "@/components/udh/shared"
+import {
+  ExplanationFields,
+  ModalDialog,
+  ReadError,
+  StateBadge,
+} from "@/components/udh/shared"
+
+function parsePlanRunNextResult(value: unknown): PlanRunNextResult | null {
+  if (!record(value) || typeof value.status !== "string") return null
+  return value as unknown as PlanRunNextResult
+}
 
 export function PlansView({
   api,
   uiMode,
   onTrackJob,
   onOpenRun,
+  lastSettledJob,
   settledTick = 0,
 }: {
   api: UdhApi
   uiMode: "guided" | "engineering"
   onTrackJob: (job: JobRecord) => void
   onOpenRun: (runId: string) => void
+  lastSettledJob?: JobRecord | null
   settledTick?: number
 }) {
   const [plans, setPlans] = useState<PlanHead[]>([])
@@ -47,14 +61,23 @@ export function PlansView({
     PlanSnapshot["integration"] | null
   >(null)
   const [gitStatus, setGitStatus] = useState<PlanGitStatus | null>(null)
+  const [detailNotice, setDetailNotice] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
+  const selectedChangeRef = useRef<string | null>(null)
+  const loadedPagesCountRef = useRef(1)
   const [error, setError] = useState<ApiError | null>(null)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
 
-  const [approveOpen, setApproveOpen] = useState(false)
-  const [ticketMode, setTicketMode] = useState<"FAST" | "STANDARD" | "DEEP">(
-    "FAST"
+  const [gitConfirm, setGitConfirm] = useState<"promote" | "abandon" | null>(
+    null
   )
+
+  const [approveOpen, setApproveOpen] = useState(false)
+  const [ticketModes, setTicketModes] = useState<
+    Record<string, "FAST" | "STANDARD" | "DEEP">
+  >({})
   const [approveJson, setApproveJson] = useState({
     session_id: "",
     tasks: '{"T1": ["C1"]}',
@@ -62,38 +85,82 @@ export function PlansView({
       '{"T1": {"mode": "direct", "depends_on": [], "objective": "Implementação inicial", "checks": ["Validar entrega"]}}',
   })
 
+  useEffect(() => {
+    selectedChangeRef.current = selectedChange
+  }, [selectedChange])
+
   const loadPlans = useCallback(
-    async (cursor?: string) => {
+    async (cursor?: string, signal?: AbortSignal) => {
       setLoading(true)
       setError(null)
       try {
-        const res = await api.plans.listPlans({
-          limit: 30,
-          ...(cursor ? { after_change_id: cursor } : {}),
-        })
-        setPlans((prev) => (cursor ? [...prev, ...res.plans] : res.plans))
-        setNextCursor(res.next_after_change_id ?? null)
+        if (cursor) {
+          const res = await api.plans.listPlans(
+            { limit: 30, after_change_id: cursor },
+            signal
+          )
+          if (signal?.aborted) return
+          loadedPagesCountRef.current += 1
+          setPlans((prev) => [...prev, ...res.plans])
+          setNextCursor(res.next_after_change_id ?? null)
+          return
+        }
+
+        // Reload preserving pages previously loaded without changing the initial limit=30 query
+        const targetPages = Math.max(1, loadedPagesCountRef.current)
+        let accumulated: PlanHead[] = []
+        let next: string | null = null
+        for (let pageIdx = 0; pageIdx < targetPages; pageIdx += 1) {
+          const res = await api.plans.listPlans(
+            {
+              limit: 30,
+              ...(pageIdx > 0 && next ? { after_change_id: next } : {}),
+            },
+            signal
+          )
+          if (signal?.aborted) return
+          accumulated = [...accumulated, ...res.plans]
+          next = res.next_after_change_id ?? null
+          if (!next) break
+        }
+        setPlans(accumulated)
+        setNextCursor(next)
       } catch (err) {
+        if (signal?.aborted || (err instanceof ApiError && err.isAbort)) return
         setError(err instanceof ApiError ? err : new ApiError(null))
       } finally {
-        setLoading(false)
+        if (!signal?.aborted) setLoading(false)
       }
     },
     [api]
   )
 
   const fetchPlanDetail = useCallback(
-    async (changeId: string) => {
-      const headRes = await api.plans.getHead(changeId)
+    async (changeId: string, signal?: AbortSignal) => {
+      const headRes = await api.plans.getHead(changeId, signal)
       const h = headRes.head
       const ref = {
         spec_version: h.spec_version,
         spec_sha256: h.spec_sha256,
       }
-      const planRes = await api.plans.getPlan(changeId, ref).catch(() => null)
+
+      let planRes: { plan: TicketPlan; plan_sha256: string } | null
+      try {
+        planRes = await api.plans.getPlan(changeId, ref, signal)
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) {
+          planRes = null
+        } else {
+          throw err
+        }
+      }
+
       let snapRes: { snapshot: PlanSnapshot } | null = null
       let gitRes: { git_status: PlanGitStatus } | null = null
       let integRes: { integration: PlanSnapshot["integration"] } | null = null
+      let snapshotNotice: string | null = null
+      let subError: ApiError | null = null
+
       if (h.active_plan_sha256) {
         const gen = {
           ...ref,
@@ -101,17 +168,43 @@ export function PlansView({
           plan_sha256: h.active_plan_sha256,
         }
         const [s, g, integ] = await Promise.allSettled([
-          api.plans.getSnapshot(changeId, gen),
-          api.plans.getGitStatus(changeId, gen),
-          api.plans.getIntegrationRun(changeId, {
-            ...ref,
-            approval_revision: h.revision,
-          }),
+          api.plans.getSnapshot(changeId, gen, signal),
+          api.plans.getGitStatus(changeId, gen, signal),
+          api.plans.getIntegrationRun(
+            changeId,
+            {
+              ...ref,
+              approval_revision: h.revision,
+            },
+            signal
+          ),
         ])
-        if (s.status === "fulfilled") snapRes = s.value
-        if (g.status === "fulfilled") gitRes = g.value
-        if (integ.status === "fulfilled") integRes = integ.value
+
+        if (s.status === "fulfilled") {
+          snapRes = s.value
+        } else if (s.reason instanceof ApiError && !s.reason.isAbort) {
+          if (s.reason.status === 409 && planRes) {
+            snapshotNotice = s.reason.message
+          } else {
+            subError = s.reason
+          }
+        }
+
+        if (g.status === "fulfilled") {
+          gitRes = g.value
+        } else if (g.reason instanceof ApiError && !g.reason.isAbort) {
+          if (!subError) subError = g.reason
+        }
+
+        if (integ.status === "fulfilled") {
+          integRes = integ.value
+        } else if (integ.reason instanceof ApiError && !integ.reason.isAbort) {
+          if (integ.reason.status !== 404 && !subError) {
+            subError = integ.reason
+          }
+        }
       }
+
       return {
         head: h,
         planData: planRes,
@@ -119,100 +212,174 @@ export function PlansView({
         integrationRun:
           integRes?.integration ?? snapRes?.snapshot.integration ?? null,
         gitStatus: gitRes?.git_status ?? null,
+        snapshotNotice,
+        subError,
       }
     },
     [api]
   )
 
   const loadPlanDetail = useCallback(
-    async (changeId: string) => {
+    async (changeId: string, signal?: AbortSignal) => {
       setError(null)
+      setDetailNotice(null)
       try {
-        const detail = await fetchPlanDetail(changeId)
+        const detail = await fetchPlanDetail(changeId, signal)
+        if (signal?.aborted || selectedChangeRef.current !== changeId) return
         setHead(detail.head)
         setPlanData(detail.planData)
         setSnapshot(detail.snapshot)
         setIntegrationRun(detail.integrationRun)
         setGitStatus(detail.gitStatus)
+        setDetailNotice(detail.snapshotNotice)
+        if (detail.subError) setError(detail.subError)
       } catch (err) {
+        if (
+          signal?.aborted ||
+          selectedChangeRef.current !== changeId ||
+          (err instanceof ApiError && err.isAbort)
+        ) {
+          return
+        }
         setError(err instanceof ApiError ? err : new ApiError(null))
       }
     },
     [fetchPlanDetail]
   )
 
+  const selectPlan = useCallback((changeId: string | null) => {
+    setSelectedChange(changeId)
+    setHead(null)
+    setPlanData(null)
+    setSnapshot(null)
+    setIntegrationRun(null)
+    setGitStatus(null)
+    setDetailNotice(null)
+    setGitConfirm(null)
+  }, [])
+
   useEffect(() => {
-    let active = true
-    void api.plans.listPlans({ limit: 30 }).then(
-      (res) => {
-        if (active) {
-          setPlans(res.plans)
-          setNextCursor(res.next_after_change_id ?? null)
-          setLoading(false)
+    const controller = new AbortController()
+    const targetPages = Math.max(1, loadedPagesCountRef.current)
+    void (async () => {
+      try {
+        let accumulated: PlanHead[] = []
+        let next: string | null = null
+        for (let pageIdx = 0; pageIdx < targetPages; pageIdx += 1) {
+          const res = await api.plans.listPlans(
+            {
+              limit: 30,
+              ...(pageIdx > 0 && next ? { after_change_id: next } : {}),
+            },
+            controller.signal
+          )
+          if (controller.signal.aborted) return
+          accumulated = [...accumulated, ...res.plans]
+          next = res.next_after_change_id ?? null
+          if (!next) break
         }
-      },
-      (err: unknown) => {
-        if (active) {
-          setError(err instanceof ApiError ? err : new ApiError(null))
-          setLoading(false)
+        setPlans(accumulated)
+        setNextCursor(next)
+        setError(null)
+        setLoading(false)
+      } catch (err) {
+        if (
+          controller.signal.aborted ||
+          (err instanceof ApiError && err.isAbort)
+        ) {
+          return
         }
+        setError(err instanceof ApiError ? err : new ApiError(null))
+        setLoading(false)
       }
-    )
-    return () => {
-      active = false
-    }
+    })()
+    return () => controller.abort()
   }, [api, settledTick])
 
   useEffect(() => {
     if (!selectedChange) return
-    let active = true
-    void fetchPlanDetail(selectedChange).then(
+    const controller = new AbortController()
+    const changeId = selectedChange
+    void fetchPlanDetail(changeId, controller.signal).then(
       (detail) => {
-        if (!active) return
+        if (
+          controller.signal.aborted ||
+          selectedChangeRef.current !== changeId
+        ) {
+          return
+        }
         setHead(detail.head)
         setPlanData(detail.planData)
         setSnapshot(detail.snapshot)
         setIntegrationRun(detail.integrationRun)
         setGitStatus(detail.gitStatus)
+        setDetailNotice(detail.snapshotNotice)
+        setError(detail.subError)
       },
       (err: unknown) => {
-        if (active) setError(err instanceof ApiError ? err : new ApiError(null))
+        if (
+          controller.signal.aborted ||
+          selectedChangeRef.current !== changeId ||
+          (err instanceof ApiError && err.isAbort)
+        ) {
+          return
+        }
+        setError(err instanceof ApiError ? err : new ApiError(null))
       }
     )
-    return () => {
-      active = false
-    }
+    return () => controller.abort()
   }, [fetchPlanDetail, selectedChange, settledTick])
 
   async function act(msg: string, fn: () => Promise<void>) {
+    if (busyRef.current) return
+    busyRef.current = true
+    setBusy(true)
     setError(null)
     setStatusMsg(null)
     try {
       await fn()
       setStatusMsg(msg)
       await loadPlans()
-      if (selectedChange) await loadPlanDetail(selectedChange)
+      if (selectedChangeRef.current) {
+        await loadPlanDetail(selectedChangeRef.current)
+      }
     } catch (err) {
-      setError(err instanceof ApiError ? err : new ApiError(null))
+      if (!(err instanceof ApiError && err.isAbort)) {
+        setError(err instanceof ApiError ? err : new ApiError(null))
+      }
+    } finally {
+      busyRef.current = false
+      setBusy(false)
     }
   }
 
   const activeOrMaterializedSha =
     head?.active_plan_sha256 ?? planData?.plan_sha256 ?? null
 
+  const runNextResult =
+    lastSettledJob?.kind === "PLAN_RUN_NEXT"
+      ? parsePlanRunNextResult(lastSettledJob.result)
+      : null
+
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-4">
-        <div>
+        <div className="min-w-0">
           <h2 className="text-lg font-semibold">
             Planos, Tickets &amp; Orquestração
           </h2>
           <p className="text-xs text-muted-foreground">
-            Materialização de planos, grafo de tickets, execução assistida F-05
-            e branch local gerenciada.
+            {uiMode === "guided"
+              ? "Acompanhe as etapas do plano, execute o próximo passo e gerencie a branch local do projeto."
+              : "Materialização de planos, grafo de tickets, execução assistida F-05 e branch local gerenciada."}
           </p>
         </div>
-        <Button type="button" size="sm" onClick={() => setApproveOpen(true)}>
+        <Button
+          type="button"
+          size="sm"
+          disabled={busy}
+          onClick={() => setApproveOpen(true)}
+        >
           <Check />
           Aprovar entrada de plano
         </Button>
@@ -226,11 +393,77 @@ export function PlansView({
           {statusMsg}
         </div>
       )}
+
+      {lastSettledJob?.kind === "PLAN_RUN_NEXT" && (
+        <div className="min-w-0 space-y-2 rounded-xl border bg-card p-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold">
+              Resultado do último passo do plano (PLAN_RUN_NEXT)
+            </span>
+            <StateBadge
+              value={runNextResult?.status ?? lastSettledJob.status}
+            />
+          </div>
+          {runNextResult && (
+            <div className="space-y-1.5">
+              <p className="wrap-break-word text-muted-foreground">
+                Código: <code>{runNextResult.reason_code}</code>
+                {runNextResult.ticket_id
+                  ? ` · Ticket: ${runNextResult.ticket_id}`
+                  : ""}
+              </p>
+              {runNextResult.requires_independent_review && (
+                <div
+                  role="status"
+                  className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-amber-900 dark:text-amber-200"
+                >
+                  <AlertTriangle
+                    className="mt-0.5 size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Este ticket requer revisão independente (F-02) antes do
+                    aceite formal. Abra a execução correspondente para concluir
+                    a revisão.
+                  </span>
+                </div>
+              )}
+              {runNextResult.run_id && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => onOpenRun(runNextResult.run_id!)}
+                >
+                  Abrir execução do ticket
+                </Button>
+              )}
+              <ExplanationFields explanation={runNextResult.explanation} />
+            </div>
+          )}
+          {lastSettledJob.status === "FAILED" && lastSettledJob.error && (
+            <div className="space-y-1">
+              {lastSettledJob.error.error && (
+                <p className="wrap-break-word text-destructive">
+                  {lastSettledJob.error.reason_code
+                    ? `${lastSettledJob.error.reason_code}: `
+                    : ""}
+                  {lastSettledJob.error.error}
+                </p>
+              )}
+              <ExplanationFields
+                explanation={lastSettledJob.error.explanation}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
       {error && <ReadError error={error} onRetry={() => void loadPlans()} />}
 
       <div className="grid gap-4 lg:grid-cols-12">
         <section
-          className={`rounded-xl border bg-card p-4 lg:col-span-4 ${
+          className={`min-w-0 rounded-xl border bg-card p-4 lg:col-span-4 ${
             selectedChange ? "hidden lg:block" : "block"
           }`}
         >
@@ -262,7 +495,7 @@ export function PlansView({
                   variant="outline"
                   aria-pressed={selectedChange === p.change_id}
                   className="h-auto w-full justify-between gap-2 px-3 py-2 text-left whitespace-normal aria-pressed:border-primary aria-pressed:bg-primary/5"
-                  onClick={() => setSelectedChange(p.change_id)}
+                  onClick={() => selectPlan(p.change_id)}
                 >
                   <div className="min-w-0">
                     <span className="block font-medium wrap-break-word">
@@ -286,6 +519,7 @@ export function PlansView({
               size="sm"
               variant="outline"
               className="mt-3 w-full"
+              disabled={loading}
               onClick={() => void loadPlans(nextCursor)}
             >
               Carregar mais
@@ -294,7 +528,7 @@ export function PlansView({
         </section>
 
         <section
-          className={`rounded-xl border bg-card p-4 lg:col-span-8 ${
+          className={`min-w-0 rounded-xl border bg-card p-4 lg:col-span-8 ${
             selectedChange ? "block" : "hidden lg:block"
           }`}
         >
@@ -304,7 +538,7 @@ export function PlansView({
               size="sm"
               variant="ghost"
               className="mb-2 lg:hidden"
-              onClick={() => setSelectedChange(null)}
+              onClick={() => selectPlan(null)}
             >
               <ArrowLeft />
               Planos
@@ -316,11 +550,13 @@ export function PlansView({
             </p>
           )}
           {head && (
-            <div className="space-y-4">
+            <div className="min-w-0 space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-2 border-b pb-3">
-                <div>
-                  <h3 className="text-base font-semibold">{head.change_id}</h3>
-                  <p className="text-xs text-muted-foreground">
+                <div className="min-w-0">
+                  <h3 className="text-base font-semibold wrap-break-word">
+                    {head.change_id}
+                  </h3>
+                  <p className="text-xs break-all text-muted-foreground">
                     spec v{head.spec_version} · rev {head.revision}
                     {activeOrMaterializedSha
                       ? ` · plano ${activeOrMaterializedSha.slice(0, 10)}`
@@ -331,17 +567,28 @@ export function PlansView({
                   type="button"
                   size="icon-sm"
                   variant="ghost"
+                  aria-label="Atualizar detalhes do plano"
                   onClick={() => void loadPlanDetail(head.change_id)}
                 >
                   <RefreshCw className="size-3.5" />
                 </Button>
               </div>
 
+              {detailNotice && (
+                <div
+                  role="status"
+                  className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200"
+                >
+                  {detailNotice}
+                </div>
+              )}
+
               <div className="flex flex-wrap gap-2">
                 {!planData && !head.active_plan_sha256 && (
                   <Button
                     type="button"
                     size="sm"
+                    disabled={busy}
                     onClick={() =>
                       void act("Plano materializado.", async () => {
                         await api.plans.materialize(head.change_id, {
@@ -361,6 +608,7 @@ export function PlansView({
                   <Button
                     type="button"
                     size="sm"
+                    disabled={busy}
                     onClick={() =>
                       void act("Plano reconciliado.", async () => {
                         await api.plans.reconcile(head.change_id, {
@@ -382,6 +630,7 @@ export function PlansView({
                     <Button
                       type="button"
                       size="sm"
+                      disabled={busy}
                       onClick={() =>
                         void act(
                           "Passo PLAN_RUN_NEXT enfileirado (202).",
@@ -401,12 +650,15 @@ export function PlansView({
                       }
                     >
                       <Play />
-                      Executar próximo passo (202)
+                      {uiMode === "guided"
+                        ? "Executar próximo passo"
+                        : "Executar próximo passo (202)"}
                     </Button>
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
+                      disabled={busy}
                       onClick={() =>
                         void act("Plano reconciliado.", async () => {
                           await api.plans.reconcile(head.change_id, {
@@ -424,6 +676,7 @@ export function PlansView({
                       type="button"
                       size="sm"
                       variant="outline"
+                      disabled={busy}
                       onClick={() =>
                         void act(
                           "Execução integrada F-05 consultada.",
@@ -441,14 +694,16 @@ export function PlansView({
                         )
                       }
                     >
-                      Consultar integração F-05
+                      {uiMode === "guided"
+                        ? "Verificar integração"
+                        : "Consultar integração F-05"}
                     </Button>
                   </>
                 )}
               </div>
 
               {snapshot && (
-                <div className="space-y-3">
+                <div className="min-w-0 space-y-3">
                   <h4 className="text-sm font-semibold">
                     Tickets do DAG ({snapshot.tickets.length})
                   </h4>
@@ -456,19 +711,21 @@ export function PlansView({
                     {snapshot.tickets.map((entry) => (
                       <div
                         key={entry.ticket.id}
-                        className="flex flex-col justify-between gap-2 rounded-lg border bg-muted/20 p-3 text-xs"
+                        className="flex min-w-0 flex-col justify-between gap-2 rounded-lg border bg-muted/20 p-3 text-xs"
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="font-semibold">{entry.ticket.id}</p>
-                            <p className="text-muted-foreground">
+                          <div className="min-w-0">
+                            <p className="font-semibold break-all">
+                              {entry.ticket.id}
+                            </p>
+                            <p className="wrap-break-word text-muted-foreground">
                               {entry.ticket.objective}
                             </p>
                           </div>
                           <StateBadge value={entry.run.state} />
                         </div>
                         {entry.ticket.depends_on.length > 0 && (
-                          <p className="text-[11px] text-muted-foreground">
+                          <p className="text-[11px] wrap-break-word text-muted-foreground">
                             Depende de: {entry.ticket.depends_on.join(", ")}
                           </p>
                         )}
@@ -491,10 +748,10 @@ export function PlansView({
                   </div>
 
                   {(integrationRun ?? snapshot.integration) && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs">
-                      <div>
+                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs">
+                      <div className="min-w-0">
                         <p className="font-semibold">Execução Integrada F-05</p>
-                        <p className="text-muted-foreground">
+                        <p className="break-all text-muted-foreground">
                           Run:{" "}
                           <code>
                             {
@@ -530,90 +787,101 @@ export function PlansView({
               )}
 
               {!snapshot && planData && (
-                <div className="space-y-3">
+                <div className="min-w-0 space-y-3">
                   <h4 className="text-sm font-semibold">
                     Tickets do plano ({planData.plan.tickets.length})
                   </h4>
                   <div className="grid gap-2 sm:grid-cols-2">
-                    {planData.plan.tickets.map((ticket) => (
-                      <div
-                        key={ticket.id}
-                        className="flex flex-col justify-between gap-2 rounded-lg border bg-muted/20 p-3 text-xs"
-                      >
-                        <div>
-                          <p className="font-semibold">{ticket.id}</p>
-                          <p className="text-muted-foreground">
-                            {ticket.objective}
-                          </p>
-                        </div>
-                        {ticket.depends_on.length > 0 && (
-                          <p className="text-[11px] text-muted-foreground">
-                            Depende de: {ticket.depends_on.join(", ")}
-                          </p>
-                        )}
-                        {head.active_plan_sha256 && (
-                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                            <select
-                              aria-label={`Modo para ${ticket.id}`}
-                              value={ticketMode}
-                              onChange={(e) =>
-                                setTicketMode(
-                                  e.target.value as "FAST" | "STANDARD" | "DEEP"
-                                )
-                              }
-                              className="rounded border px-1.5 py-0.5 text-[11px]"
-                            >
-                              <option value="FAST">FAST</option>
-                              <option value="STANDARD">STANDARD</option>
-                              <option value="DEEP">DEEP</option>
-                            </select>
-                            <Button
-                              type="button"
-                              size="xs"
-                              variant="secondary"
-                              onClick={() =>
-                                void act(
-                                  `Execução criada para ${ticket.id}.`,
-                                  async () => {
-                                    const created =
-                                      await api.plans.createTicketRun(
-                                        head.change_id,
-                                        ticket.id,
-                                        {
-                                          spec_version: head.spec_version,
-                                          spec_sha256: head.spec_sha256,
-                                          approval_revision: head.revision,
-                                          plan_sha256: head.active_plan_sha256!,
-                                          mode: ticketMode,
-                                        }
-                                      )
-                                    onOpenRun(created.run.run_id)
-                                  }
-                                )
-                              }
-                            >
-                              Criar run ({ticketMode})
-                            </Button>
+                    {planData.plan.tickets.map((ticket) => {
+                      const modeForTicket = ticketModes[ticket.id] ?? "FAST"
+                      return (
+                        <div
+                          key={ticket.id}
+                          className="flex min-w-0 flex-col justify-between gap-2 rounded-lg border bg-muted/20 p-3 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold break-all">
+                              {ticket.id}
+                            </p>
+                            <p className="wrap-break-word text-muted-foreground">
+                              {ticket.objective}
+                            </p>
                           </div>
-                        )}
-                      </div>
-                    ))}
+                          {ticket.depends_on.length > 0 && (
+                            <p className="text-[11px] wrap-break-word text-muted-foreground">
+                              Depende de: {ticket.depends_on.join(", ")}
+                            </p>
+                          )}
+                          {head.active_plan_sha256 && (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                              <select
+                                aria-label={`Modo para ${ticket.id}`}
+                                value={modeForTicket}
+                                onChange={(e) =>
+                                  setTicketModes((prev) => ({
+                                    ...prev,
+                                    [ticket.id]: e.target.value as
+                                      "FAST" | "STANDARD" | "DEEP",
+                                  }))
+                                }
+                                className="rounded border bg-background px-1.5 py-0.5 text-[11px]"
+                              >
+                                <option value="FAST">FAST</option>
+                                <option value="STANDARD">STANDARD</option>
+                                <option value="DEEP">DEEP</option>
+                              </select>
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant="secondary"
+                                disabled={busy}
+                                onClick={() =>
+                                  void act(
+                                    `Execução criada para ${ticket.id}.`,
+                                    async () => {
+                                      const created =
+                                        await api.plans.createTicketRun(
+                                          head.change_id,
+                                          ticket.id,
+                                          {
+                                            spec_version: head.spec_version,
+                                            spec_sha256: head.spec_sha256,
+                                            approval_revision: head.revision,
+                                            plan_sha256:
+                                              head.active_plan_sha256!,
+                                            mode: modeForTicket,
+                                          }
+                                        )
+                                      onOpenRun(created.run.run_id)
+                                    }
+                                  )
+                                }
+                              >
+                                Criar run ({modeForTicket})
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
                   </div>
                 </div>
               )}
 
               {gitStatus && head.active_plan_sha256 && (
-                <div className="space-y-2 rounded-lg border p-3 text-xs">
+                <div className="min-w-0 space-y-2 rounded-lg border p-3 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="flex items-center gap-1.5 font-semibold">
-                      <GitBranch className="size-3.5" />
+                      <GitBranch className="size-3.5" aria-hidden="true" />
                       Git Local Gerenciado do Plano
                     </h4>
                     <StateBadge value={gitStatus.state} />
                   </div>
-                  <p className="text-muted-foreground">
-                    Ref do plano: <code>{gitStatus.plan_ref}</code> · Origem:{" "}
-                    <code>
+                  <p className="break-all text-muted-foreground">
+                    Ref do plano:{" "}
+                    <code className="break-all">{gitStatus.plan_ref}</code> ·
+                    Origem:{" "}
+                    <code className="break-all">
                       {gitStatus.origin_ref ?? gitStatus.head_ref ?? "—"}
                     </code>
                   </p>
@@ -625,9 +893,12 @@ export function PlansView({
                       : ""}
                   </p>
                   {gitStatus.changed_files.length > 0 && (
-                    <ul className="max-h-28 space-y-0.5 overflow-auto rounded border bg-muted/20 p-2 font-mono text-[11px]">
+                    <ul className="max-h-28 space-y-0.5 overflow-x-auto overflow-y-auto rounded border bg-muted/20 p-2 font-mono text-[11px]">
                       {gitStatus.changed_files.map((file) => (
-                        <li key={`${file.status}-${file.path}`}>
+                        <li
+                          key={`${file.status}-${file.path}`}
+                          className="break-all"
+                        >
                           <span className="font-semibold">{file.status}</span>{" "}
                           {file.path}
                           {file.additions !== null && file.deletions !== null
@@ -641,17 +912,8 @@ export function PlansView({
                     <Button
                       type="button"
                       size="xs"
-                      disabled={gitStatus.state !== "ACTIVE"}
-                      onClick={() =>
-                        void act("Branch do plano promovida.", async () => {
-                          await api.plans.promoteGit(head.change_id, {
-                            spec_version: head.spec_version,
-                            spec_sha256: head.spec_sha256,
-                            approval_revision: head.revision,
-                            plan_sha256: head.active_plan_sha256!,
-                          })
-                        })
-                      }
+                      disabled={busy || gitStatus.state !== "ACTIVE"}
+                      onClick={() => setGitConfirm("promote")}
                     >
                       <Check />
                       Promover branch
@@ -660,17 +922,8 @@ export function PlansView({
                       type="button"
                       size="xs"
                       variant="destructive"
-                      disabled={gitStatus.state !== "ACTIVE"}
-                      onClick={() =>
-                        void act("Branch do plano abandonada.", async () => {
-                          await api.plans.abandonGit(head.change_id, {
-                            spec_version: head.spec_version,
-                            spec_sha256: head.spec_sha256,
-                            approval_revision: head.revision,
-                            plan_sha256: head.active_plan_sha256!,
-                          })
-                        })
-                      }
+                      disabled={busy || gitStatus.state !== "ACTIVE"}
+                      onClick={() => setGitConfirm("abandon")}
                     >
                       <Trash2 />
                       Abandonar branch
@@ -684,7 +937,7 @@ export function PlansView({
                   <summary className="cursor-pointer font-medium">
                     Snapshot bruto do plano
                   </summary>
-                  <pre className="mt-2 max-h-56 overflow-auto rounded bg-muted/40 p-2">
+                  <pre className="mt-2 max-h-56 overflow-x-auto overflow-y-auto rounded bg-muted/40 p-2">
                     {JSON.stringify(snapshot ?? planData, null, 2)}
                   </pre>
                 </details>
@@ -693,6 +946,101 @@ export function PlansView({
           )}
         </section>
       </div>
+
+      <ModalDialog
+        open={gitConfirm !== null && head !== null && gitStatus !== null}
+        title={
+          gitConfirm === "promote"
+            ? "Confirmar promoção da branch do plano"
+            : "Confirmar abandono da branch do plano"
+        }
+        onClose={() => {
+          if (!busy) setGitConfirm(null)
+        }}
+      >
+        {gitConfirm && head && gitStatus && head.active_plan_sha256 && (
+          <div className="space-y-4 text-xs">
+            <p className="break-all">
+              {gitConfirm === "promote"
+                ? "Deseja promover as alterações da branch "
+                : "Deseja abandonar permanentemente a branch "}
+              <code>{gitStatus.plan_ref}</code>
+              {gitStatus.origin_ref ? (
+                <>
+                  {" "}
+                  (origem: <code>{gitStatus.origin_ref}</code>)
+                </>
+              ) : null}
+              ?
+            </p>
+            {gitStatus.worktree_clean === false && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-amber-900 dark:text-amber-200"
+              >
+                <AlertTriangle
+                  className="mt-0.5 size-4 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>
+                  Atenção: o worktree local apresenta alterações não commitadas
+                  (<code>worktree_clean = false</code>). Verifique o estado do
+                  repositório antes de continuar.
+                </span>
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setGitConfirm(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                variant={gitConfirm === "abandon" ? "destructive" : "default"}
+                disabled={busy}
+                onClick={() => {
+                  const action = gitConfirm
+                  const targetHead = head
+                  const activeSha = head.active_plan_sha256!
+                  setGitConfirm(null)
+                  void act(
+                    action === "promote"
+                      ? "Branch do plano promovida."
+                      : "Branch do plano abandonada.",
+                    async () => {
+                      const payload = {
+                        spec_version: targetHead.spec_version,
+                        spec_sha256: targetHead.spec_sha256,
+                        approval_revision: targetHead.revision,
+                        plan_sha256: activeSha,
+                      }
+                      if (action === "promote") {
+                        await api.plans.promoteGit(
+                          targetHead.change_id,
+                          payload
+                        )
+                      } else {
+                        await api.plans.abandonGit(
+                          targetHead.change_id,
+                          payload
+                        )
+                      }
+                    }
+                  )
+                }}
+              >
+                {gitConfirm === "promote"
+                  ? "Confirmar promoção"
+                  : "Confirmar abandono"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </ModalDialog>
 
       <ModalDialog
         open={approveOpen}
@@ -704,16 +1052,11 @@ export function PlansView({
           onSubmit={(e) => {
             e.preventDefault()
             void act("Entrada de plano aprovada.", async () => {
-              let parsedTasks: Record<string, string[]>
-              let parsedTaskDetails: Record<string, unknown>
+              let parsedTasks: unknown
+              let parsedTaskDetails: unknown
               try {
-                parsedTasks = JSON.parse(approveJson.tasks) as Record<
-                  string,
-                  string[]
-                >
-                parsedTaskDetails = JSON.parse(
-                  approveJson.task_details
-                ) as Record<string, unknown>
+                parsedTasks = JSON.parse(approveJson.tasks)
+                parsedTaskDetails = JSON.parse(approveJson.task_details)
               } catch {
                 throw new ApiError(
                   400,
@@ -722,13 +1065,21 @@ export function PlansView({
                   "INVALID_JSON"
                 )
               }
+              if (!record(parsedTasks) || !record(parsedTaskDetails)) {
+                throw new ApiError(
+                  400,
+                  {},
+                  "JSON inválido nos campos tasks ou task_details (esperado objeto JSON).",
+                  "INVALID_JSON"
+                )
+              }
               const res = await api.plans.approveInput({
                 session_id: approveJson.session_id.trim(),
-                tasks: parsedTasks,
+                tasks: parsedTasks as Record<string, string[]>,
                 task_details: parsedTaskDetails,
               })
               setApproveOpen(false)
-              setSelectedChange(res.head.change_id)
+              selectPlan(res.head.change_id)
             })
           }}
         >
@@ -741,7 +1092,7 @@ export function PlansView({
                 setApproveJson({ ...approveJson, session_id: e.target.value })
               }
               placeholder="UUID da sessão"
-              className="rounded border px-2 py-1.5 text-base sm:text-xs"
+              className="w-full min-w-0 rounded border bg-background px-2 py-1.5 text-base sm:text-xs"
             />
           </label>
           <label className="grid gap-1">
@@ -752,7 +1103,7 @@ export function PlansView({
               onChange={(e) =>
                 setApproveJson({ ...approveJson, tasks: e.target.value })
               }
-              className="rounded border p-2 font-mono"
+              className="w-full min-w-0 rounded border bg-background p-2 font-mono"
             />
           </label>
           <label className="grid gap-1">
@@ -763,7 +1114,7 @@ export function PlansView({
               onChange={(e) =>
                 setApproveJson({ ...approveJson, task_details: e.target.value })
               }
-              className="rounded border p-2 font-mono"
+              className="w-full min-w-0 rounded border bg-background p-2 font-mono"
             />
           </label>
           <div className="flex justify-end gap-2">
@@ -774,7 +1125,9 @@ export function PlansView({
             >
               Cancelar
             </Button>
-            <Button type="submit">Aprovar entrada</Button>
+            <Button type="submit" disabled={busy}>
+              Aprovar entrada
+            </Button>
           </div>
         </form>
       </ModalDialog>

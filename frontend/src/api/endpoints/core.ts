@@ -1,4 +1,11 @@
-import { createRequestId, type Client } from "../client"
+import {
+  assertSafeRevision,
+  createRequestId,
+  PROVIDER_ID_RE,
+  requireSafeSegment,
+  requireUuid,
+  type Client,
+} from "../client"
 import type {
   AdaptersResponse,
   ConfigureProviderRequest,
@@ -56,7 +63,7 @@ export function isOAuthProvider(id: ProviderId): id is OAuthProviderId {
 
 const OPENROUTER_AUTHORIZE_ORIGIN = "https://openrouter.ai"
 const OPENROUTER_AUTHORIZE_PATH = "/auth"
-const OAUTH_CODE_CHALLENGE_RE = /^[A-Za-z0-9_-]{43,128}$/
+const OAUTH_CODE_CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/
 const OAUTH_CALLBACK_URL_RE =
   /^http:\/\/127\.0\.0\.1:(\d{1,5})\/auth\/openrouter\/callback\/([0-9a-f]{64})$/
 const LOOPBACK_ORIGIN_RE = /^http:\/\/127\.0\.0\.1(?::\d{1,5})?$/
@@ -76,6 +83,7 @@ export function validateOpenRouterAuthorizeUrl(
   rawUrl: string | null | undefined,
   options: {
     expectedOrigin?: string
+    containsSecret?: (value: string) => boolean
     forbiddenSecrets?: ReadonlyArray<string | null | undefined>
   } = {}
 ): AuthorizeUrlValidationResult {
@@ -110,6 +118,14 @@ export function validateOpenRouterAuthorizeUrl(
     .filter((item): item is string => typeof item === "string")
     .map((item) => item.trim())
     .filter((item) => item.length >= 8)
+
+  if (options.containsSecret?.(rawUrl)) {
+    return {
+      ok: false,
+      error:
+        "URL de autorização recusada por conter dado sensível da sessão ou chave.",
+    }
+  }
 
   for (const secret of secrets) {
     if (
@@ -176,6 +192,27 @@ export function validateOpenRouterAuthorizeUrl(
   const callbackUrl = callbackValues[0]
   const codeChallenge = challengeValues[0]
   const method = methodValues[0]
+
+  if (
+    options.containsSecret?.(callbackUrl) ||
+    options.containsSecret?.(codeChallenge)
+  ) {
+    return {
+      ok: false,
+      error:
+        "URL de autorização recusada por conter dado sensível da sessão ou chave.",
+    }
+  }
+
+  for (const secret of secrets) {
+    if (callbackUrl.includes(secret) || codeChallenge.includes(secret)) {
+      return {
+        ok: false,
+        error:
+          "URL de autorização recusada por conter dado sensível da sessão ou chave.",
+      }
+    }
+  }
 
   if (method !== "S256") {
     return {
@@ -246,16 +283,6 @@ export function validateOpenRouterAuthorizeUrl(
     }
   }
 
-  for (const secret of secrets) {
-    if (callbackUrl.includes(secret) || codeChallenge.includes(secret)) {
-      return {
-        ok: false,
-        error:
-          "URL de autorização recusada por conter dado sensível da sessão ou chave.",
-      }
-    }
-  }
-
   return { ok: true, url: parsed.toString() }
 }
 
@@ -295,20 +322,32 @@ export function createCoreApi(client: Client) {
     listModels: (
       provider: ProviderId = "opencode_zen_free",
       signal?: AbortSignal
-    ) =>
-      client.get<ModelsResponse>(
-        `/api/models?provider=${encodeURIComponent(provider)}`,
+    ) => {
+      const safeProvider = requireSafeSegment(
+        provider,
+        "provider_id",
+        PROVIDER_ID_RE
+      )
+      return client.get<ModelsResponse>(
+        `/api/models?provider=${encodeURIComponent(safeProvider)}`,
         signal
-      ),
+      )
+    },
 
     freeModels: (
       provider: FreeProviderId = "opencode_zen_free",
       signal?: AbortSignal
-    ) =>
-      client.get<FreeModelsResponse>(
-        `/api/models/free?provider=${encodeURIComponent(provider)}`,
+    ) => {
+      const safeProvider = requireSafeSegment(
+        provider,
+        "provider_id",
+        PROVIDER_ID_RE
+      )
+      return client.get<FreeModelsResponse>(
+        `/api/models/free?provider=${encodeURIComponent(safeProvider)}`,
         signal
-      ),
+      )
+    },
 
     listProviders: (signal?: AbortSignal) =>
       client.get<ProviderListResponse>("/api/settings/providers", signal),
@@ -317,42 +356,65 @@ export function createCoreApi(client: Client) {
       providerId: P,
       body: ConfigureProviderRequest<P>,
       signal?: AbortSignal
-    ) =>
-      client.put<ProviderResponse>(
-        `/api/settings/providers/${encodeURIComponent(providerId)}`,
+    ) => {
+      const safeProvider = requireSafeSegment(
+        providerId,
+        "provider_id",
+        PROVIDER_ID_RE
+      )
+      return client.put<ProviderResponse>(
+        `/api/settings/providers/${encodeURIComponent(safeProvider)}`,
         body,
         signal
-      ),
+      )
+    },
 
-    deleteProvider: (providerId: ProviderId, signal?: AbortSignal) =>
-      client.del<DeleteProviderResponse>(
-        `/api/settings/providers/${encodeURIComponent(providerId)}`,
+    deleteProvider: (providerId: ProviderId, signal?: AbortSignal) => {
+      const safeProvider = requireSafeSegment(
+        providerId,
+        "provider_id",
+        PROVIDER_ID_RE
+      )
+      return client.del<DeleteProviderResponse>(
+        `/api/settings/providers/${encodeURIComponent(safeProvider)}`,
         {},
         signal
-      ),
+      )
+    },
 
     testProvider: (
       providerId: ProviderId,
       model?: string,
       signal?: AbortSignal
-    ) =>
-      client.post<ProviderTestResponse>(
-        `/api/settings/providers/${encodeURIComponent(providerId)}/test`,
+    ) => {
+      const safeProvider = requireSafeSegment(
+        providerId,
+        "provider_id",
+        PROVIDER_ID_RE
+      )
+      return client.post<ProviderTestResponse>(
+        `/api/settings/providers/${encodeURIComponent(safeProvider)}/test`,
         model ? { model } : {},
         signal
-      ),
+      )
+    },
 
     startProviderOAuth: (
       providerId: OAuthProviderId,
       confirmPaidUsage?: boolean,
       signal?: AbortSignal
     ) => {
+      const safeProvider = requireSafeSegment(
+        providerId,
+        "provider_id",
+        PROVIDER_ID_RE
+      )
       const body: { confirm_paid_usage?: true } =
         providerId === "openrouter" && confirmPaidUsage === true
           ? { confirm_paid_usage: true }
           : {}
       return client.post<ProviderOAuthSessionResponse>(
-        `/api/settings/providers/${encodeURIComponent(providerId)}/oauth/start`,
+        `/api/settings/providers/${encodeURIComponent(safeProvider)}/oauth/start`,
         body,
         signal
       )
@@ -362,11 +424,18 @@ export function createCoreApi(client: Client) {
       providerId: OAuthProviderId,
       sessionId: string,
       signal?: AbortSignal
-    ) =>
-      client.get<ProviderOAuthSessionResponse>(
-        `/api/settings/providers/${encodeURIComponent(providerId)}/oauth/${encodeURIComponent(sessionId)}`,
+    ) => {
+      const safeProvider = requireSafeSegment(
+        providerId,
+        "provider_id",
+        PROVIDER_ID_RE
+      )
+      const safeSession = requireUuid(sessionId, "session_id")
+      return client.get<ProviderOAuthSessionResponse>(
+        `/api/settings/providers/${encodeURIComponent(safeProvider)}/oauth/${encodeURIComponent(safeSession)}`,
         signal
-      ),
+      )
+    },
 
     createRun: (params: {
       spec_id: string
@@ -383,11 +452,17 @@ export function createCoreApi(client: Client) {
         ...(params.mode ? { mode: params.mode } : {}),
       }),
 
-    startRun: (runId: string, expectedRevision: number, requestId?: string) =>
-      client.post<Record<string, unknown>>(`/api/runs/${runId}/start`, {
-        expected_revision: expectedRevision,
-        request_id: requestId ?? createRequestId("start"),
-      }),
+    startRun: (runId: string, expectedRevision: number, requestId?: string) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      assertSafeRevision(expectedRevision)
+      return client.post<Record<string, unknown>>(
+        `/api/runs/${safeRunId}/start`,
+        {
+          expected_revision: expectedRevision,
+          request_id: requestId ?? createRequestId("start"),
+        }
+      )
+    },
 
     blockRun: (
       runId: string,
@@ -399,28 +474,40 @@ export function createCoreApi(client: Client) {
         next_action?: string
         request_id?: string
       }
-    ) =>
-      client.post<Record<string, unknown>>(`/api/runs/${runId}/block`, {
-        expected_revision: params.expected_revision,
-        request_id: params.request_id ?? createRequestId("block"),
-        reason: params.reason,
-        category: params.category ?? "ADMIN_PAUSE",
-        reason_code: params.reason_code ?? "USER_PAUSED",
-        next_action:
-          params.next_action ?? "Revise o motivo e retome quando pronto.",
-      }),
+    ) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      assertSafeRevision(params.expected_revision)
+      return client.post<Record<string, unknown>>(
+        `/api/runs/${safeRunId}/block`,
+        {
+          expected_revision: params.expected_revision,
+          request_id: params.request_id ?? createRequestId("block"),
+          reason: params.reason,
+          category: params.category ?? "ADMIN_PAUSE",
+          reason_code: params.reason_code ?? "USER_PAUSED",
+          next_action:
+            params.next_action ?? "Revise o motivo e retome quando pronto.",
+        }
+      )
+    },
 
     unblockRun: (
       runId: string,
       expectedRevision: number,
       reason: string,
       requestId?: string
-    ) =>
-      client.post<Record<string, unknown>>(`/api/runs/${runId}/unblock`, {
-        expected_revision: expectedRevision,
-        request_id: requestId ?? createRequestId("unblock"),
-        reason,
-      }),
+    ) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      assertSafeRevision(expectedRevision)
+      return client.post<Record<string, unknown>>(
+        `/api/runs/${safeRunId}/unblock`,
+        {
+          expected_revision: expectedRevision,
+          request_id: requestId ?? createRequestId("unblock"),
+          reason,
+        }
+      )
+    },
 
     promoteRun: (
       runId: string,
@@ -429,13 +516,14 @@ export function createCoreApi(client: Client) {
         commit_sha?: string
         request_id?: string
       } = {}
-    ) =>
-      client.post<{
+    ) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      return client.post<{
         artifact_manifest: Record<string, unknown>
         evidence: EvidenceRef
         report: Record<string, unknown>
       }>(
-        `/api/runs/${runId}/promote`,
+        `/api/runs/${safeRunId}/promote`,
         {
           request_id: params.request_id ?? createRequestId("promote"),
           ...(params.stack_profile
@@ -445,7 +533,8 @@ export function createCoreApi(client: Client) {
         },
         undefined,
         60_000
-      ),
+      )
+    },
 
     verifyRun: (
       runId: string,
@@ -455,9 +544,10 @@ export function createCoreApi(client: Client) {
         at_version?: string
         request_id?: string
       } = {}
-    ) =>
-      client.post<Record<string, unknown>>(
-        `/api/runs/${runId}/verify`,
+    ) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      return client.post<Record<string, unknown>>(
+        `/api/runs/${safeRunId}/verify`,
         {
           request_id: params.request_id ?? createRequestId("verify"),
           async: params.async ?? true,
@@ -468,7 +558,8 @@ export function createCoreApi(client: Client) {
         },
         undefined,
         params.async === false ? 90_000 : 15_000
-      ),
+      )
+    },
 
     smokeRun: (
       runId: string,
@@ -477,9 +568,10 @@ export function createCoreApi(client: Client) {
         artifact_digest?: string
         request_id?: string
       } = {}
-    ) =>
-      client.post<Record<string, unknown>>(
-        `/api/runs/${runId}/smoke`,
+    ) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      return client.post<Record<string, unknown>>(
+        `/api/runs/${safeRunId}/smoke`,
         {
           request_id: params.request_id ?? createRequestId("smoke"),
           async: params.async ?? true,
@@ -489,7 +581,8 @@ export function createCoreApi(client: Client) {
         },
         undefined,
         params.async === false ? 90_000 : 15_000
-      ),
+      )
+    },
 
     recordCheckpoint: (
       runId: string,
@@ -501,9 +594,11 @@ export function createCoreApi(client: Client) {
         worktree_snapshot_sha256?: string
         request_id?: string
       }
-    ) =>
-      client.post<{ checkpoint: Record<string, unknown> }>(
-        `/api/runs/${runId}/checkpoints`,
+    ) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      assertSafeRevision(params.expected_revision)
+      return client.post<{ checkpoint: Record<string, unknown> }>(
+        `/api/runs/${safeRunId}/checkpoints`,
         {
           expected_revision: params.expected_revision,
           request_id: params.request_id ?? createRequestId("checkpoint"),
@@ -518,31 +613,43 @@ export function createCoreApi(client: Client) {
             ? { worktree_snapshot_sha256: params.worktree_snapshot_sha256 }
             : {}),
         }
-      ),
+      )
+    },
 
     completeRun: (
       runId: string,
       expectedRevision: number,
       evidenceId: string,
       requestId?: string
-    ) =>
-      client.post<{ completion: Record<string, unknown>; run: RunFull }>(
-        `/api/runs/${runId}/complete`,
+    ) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      assertSafeRevision(expectedRevision)
+      const safeEvidenceId = requireUuid(evidenceId, "evidence_id")
+      return client.post<{ completion: Record<string, unknown>; run: RunFull }>(
+        `/api/runs/${safeRunId}/complete`,
         {
           expected_revision: expectedRevision,
           request_id: requestId ?? createRequestId("complete"),
-          evidence_id: evidenceId,
+          evidence_id: safeEvidenceId,
         }
-      ),
+      )
+    },
 
-    deliverRun: (runId: string, expectedRevision: number, requestId?: string) =>
-      client.post<{
+    deliverRun: (
+      runId: string,
+      expectedRevision: number,
+      requestId?: string
+    ) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      assertSafeRevision(expectedRevision)
+      return client.post<{
         completion: Record<string, unknown>
         delivery: Record<string, unknown>
-      }>(`/api/runs/${runId}/deliver`, {
+      }>(`/api/runs/${safeRunId}/deliver`, {
         expected_revision: expectedRevision,
         request_id: requestId ?? createRequestId("deliver"),
-      }),
+      })
+    },
 
     runPolicy: (
       runId: string,
@@ -554,16 +661,21 @@ export function createCoreApi(client: Client) {
         | "DELIVER_ARTIFACT",
       adapter: "pi" | "opencode" = "pi",
       signal?: AbortSignal
-    ) =>
-      client.get<{ policy: Record<string, unknown> }>(
-        `/api/runs/${runId}/policy?action=${encodeURIComponent(action)}&adapter=${encodeURIComponent(adapter)}`,
+    ) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      return client.get<{ policy: Record<string, unknown> }>(
+        `/api/runs/${safeRunId}/policy?action=${encodeURIComponent(action)}&adapter=${encodeURIComponent(adapter)}`,
         signal
-      ),
+      )
+    },
 
-    runEvidence: (runId: string, evidenceId: string, signal?: AbortSignal) =>
-      client.get<{
+    runEvidence: (runId: string, evidenceId: string, signal?: AbortSignal) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      const safeEvidenceId = requireUuid(evidenceId, "evidence_id")
+      return client.get<{
         evidence_ref: EvidenceRef
         payload: Record<string, unknown>
-      }>(`/api/runs/${runId}/evidence/${evidenceId}`, signal),
+      }>(`/api/runs/${safeRunId}/evidence/${safeEvidenceId}`, signal)
+    },
   }
 }

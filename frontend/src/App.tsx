@@ -24,7 +24,7 @@ import {
   Wrench,
 } from "lucide-react"
 
-import { createClient } from "@/api/client"
+import { createClient, isSessionRefusalError } from "@/api/client"
 import { createUdhApi } from "@/api/endpoints"
 import type { JobRecord } from "@/api/types"
 import { AccentThemeToggle } from "@/components/accent-theme-toggle"
@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button"
 import {
   AppearancePanel,
   ModalDialog,
+  ReadError,
   StateBadge,
 } from "@/components/udh/shared"
 import { RunsWorkspace } from "@/features/runs/RunsWorkspace"
@@ -123,29 +124,32 @@ function readUiMode(): "guided" | "engineering" {
 class SectionErrorBoundary extends Component<
   {
     resetKey: string
+    redact: (text: string) => string
     onBack: () => void
     children: ReactNode
   },
-  { error: Error | null }
+  { errorMessage: string | null }
 > {
-  state: { error: Error | null } = { error: null }
+  state: { errorMessage: string | null } = { errorMessage: null }
 
   static getDerivedStateFromError(error: Error) {
-    return { error }
+    return { errorMessage: error.message || "Erro desconhecido." }
   }
 
   componentDidUpdate(prevProps: { resetKey: string }) {
-    if (prevProps.resetKey !== this.props.resetKey && this.state.error) {
-      this.setState({ error: null })
+    if (prevProps.resetKey !== this.props.resetKey && this.state.errorMessage) {
+      this.setState({ errorMessage: null })
     }
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error("Section render error:", error, info.componentStack)
+    const safeMsg = this.props.redact(error.message || "")
+    const safeStack = this.props.redact(info.componentStack || "")
+    console.error("Section render error:", safeMsg, safeStack)
   }
 
   render() {
-    if (this.state.error) {
+    if (this.state.errorMessage !== null) {
       return (
         <div
           role="alert"
@@ -154,13 +158,15 @@ class SectionErrorBoundary extends Component<
           <p className="font-semibold text-destructive">
             Erro inesperado ao renderizar este módulo.
           </p>
-          <p className="text-muted-foreground">{this.state.error.message}</p>
+          <p className="wrap-break-word text-muted-foreground">
+            {this.props.redact(this.state.errorMessage)}
+          </p>
           <div className="flex gap-2">
             <Button
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => this.setState({ error: null })}
+              onClick={() => this.setState({ errorMessage: null })}
             >
               Tentar novamente
             </Button>
@@ -168,7 +174,7 @@ class SectionErrorBoundary extends Component<
               type="button"
               size="sm"
               onClick={() => {
-                this.setState({ error: null })
+                this.setState({ errorMessage: null })
                 this.props.onBack()
               }}
             >
@@ -185,6 +191,7 @@ class SectionErrorBoundary extends Component<
 export default function App({ token }: { token: string | null }) {
   const [manualToken, setManualToken] = useState<string | null>(null)
   const [tokenInput, setTokenInput] = useState("")
+  const [tokenFormatError, setTokenFormatError] = useState<string | null>(null)
   const activeToken = token ?? manualToken
 
   const api = useMemo(() => {
@@ -205,8 +212,16 @@ export default function App({ token }: { token: string | null }) {
     setSettledTick((t) => t + 1)
   }, [])
 
-  const { jobs, events, hasActive, trackJob, refreshJobs, cancelJob } =
-    useJobTracker(api, handleSettled)
+  const {
+    jobs,
+    events,
+    hasActive,
+    pollError,
+    trackerNotice,
+    trackJob,
+    refreshJobs,
+    cancelJob,
+  } = useJobTracker(api, handleSettled)
 
   useEffect(() => {
     try {
@@ -217,6 +232,7 @@ export default function App({ token }: { token: string | null }) {
   }, [uiMode])
 
   useEffect(() => {
+    if (!api) return
     function onKeyDown(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault()
@@ -225,7 +241,7 @@ export default function App({ token }: { token: string | null }) {
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [])
+  }, [api])
 
   const openRunFromPlan = useCallback((runId: string) => {
     setSelectedRunId(runId)
@@ -256,26 +272,46 @@ export default function App({ token }: { token: string | null }) {
               Conectar token manualmente (somente em memória)
             </summary>
             <form
-              className="mt-3 flex flex-wrap gap-2"
+              className="mt-3 space-y-2"
               onSubmit={(e) => {
                 e.preventDefault()
                 const clean = tokenInput.trim()
                 if (/^[A-Za-z0-9_-]{16,128}$/.test(clean)) {
+                  setTokenFormatError(null)
+                  setTokenInput("")
                   setManualToken(clean)
+                } else {
+                  setTokenFormatError(
+                    "Formato de token inválido. Informe de 16 a 128 caracteres alfanuméricos, '_' ou '-' (sem o prefixo #token=)."
+                  )
                 }
               }}
             >
-              <input
-                type="password"
-                autoComplete="off"
-                placeholder="Cole o token de sessão (#token=...)"
-                value={tokenInput}
-                onChange={(e) => setTokenInput(e.target.value)}
-                className="min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 py-1.5 text-base sm:text-xs"
-              />
-              <Button type="submit" size="sm">
-                Conectar
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <label htmlFor="udh-manual-token" className="sr-only">
+                  Token de sessão
+                </label>
+                <input
+                  id="udh-manual-token"
+                  type="password"
+                  autoComplete="off"
+                  placeholder="Cole o token de sessão (#token=...)"
+                  value={tokenInput}
+                  onChange={(e) => {
+                    setTokenInput(e.target.value)
+                    if (tokenFormatError) setTokenFormatError(null)
+                  }}
+                  className="min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 py-1.5 text-base sm:text-xs"
+                />
+                <Button type="submit" size="sm">
+                  Conectar
+                </Button>
+              </div>
+              {tokenFormatError && (
+                <p role="alert" className="text-xs text-destructive">
+                  {tokenFormatError}
+                </p>
+              )}
             </form>
           </details>
         </div>
@@ -306,9 +342,13 @@ export default function App({ token }: { token: string | null }) {
                 type="button"
                 size="xs"
                 variant="outline"
+                aria-label="Jobs ativos"
                 onClick={() => setSection("runtime")}
               >
-                <Activity className="size-3.5 animate-pulse text-primary" />
+                <Activity
+                  className="size-3.5 animate-pulse text-primary"
+                  aria-hidden="true"
+                />
                 <span className="hidden sm:inline">Jobs ativos</span>
               </Button>
             )}
@@ -317,12 +357,16 @@ export default function App({ token }: { token: string | null }) {
               type="button"
               size="sm"
               variant="outline"
-              aria-label="Alternar modo"
+              aria-label={`Alternar modo (atual: ${uiMode === "guided" ? "Guiado" : "Engenharia"})`}
               onClick={() =>
                 setUiMode((m) => (m === "guided" ? "engineering" : "guided"))
               }
             >
-              {uiMode === "guided" ? <Sparkles /> : <Wrench />}
+              {uiMode === "guided" ? (
+                <Sparkles aria-hidden="true" />
+              ) : (
+                <Wrench aria-hidden="true" />
+              )}
               <span className="hidden md:inline">
                 {uiMode === "guided" ? "Guiado" : "Engenharia"}
               </span>
@@ -333,9 +377,10 @@ export default function App({ token }: { token: string | null }) {
               size="sm"
               variant="outline"
               title="Comandos (Ctrl+K)"
+              aria-label="Abrir comandos rápidos"
               onClick={() => setCommandsOpen(true)}
             >
-              <Search />
+              <Search aria-hidden="true" />
               <span className="hidden lg:inline">Comandos</span>
               <kbd className="hidden rounded bg-muted px-1 text-[10px] lg:inline">
                 Ctrl K
@@ -350,7 +395,7 @@ export default function App({ token }: { token: string | null }) {
               aria-label="Aparência"
               onClick={() => setAppearanceOpen(true)}
             >
-              <Palette />
+              <Palette aria-hidden="true" />
               <span className="hidden sm:inline">Aparência</span>
             </Button>
           </div>
@@ -371,7 +416,7 @@ export default function App({ token }: { token: string | null }) {
               className="shrink-0"
               onClick={() => setSection(id)}
             >
-              <Icon className="size-3.5" />
+              <Icon className="size-3.5" aria-hidden="true" />
               {shortLabel}
             </Button>
           ))}
@@ -394,7 +439,7 @@ export default function App({ token }: { token: string | null }) {
                 )}
                 onClick={() => setSection(id)}
               >
-                <Icon className="size-4" />
+                <Icon className="size-4" aria-hidden="true" />
                 <span className="truncate">{label}</span>
               </Button>
             ))}
@@ -425,9 +470,37 @@ export default function App({ token }: { token: string | null }) {
           )}
         </aside>
 
-        <main className="min-w-0 flex-1">
+        <main className="min-w-0 flex-1 space-y-3">
+          {lastSettledJob && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-3 py-2 text-xs lg:hidden">
+              <div className="min-w-0">
+                <span className="font-medium">Último job:</span>{" "}
+                <span className="text-muted-foreground">
+                  {lastSettledJob.kind}
+                </span>
+              </div>
+              <StateBadge value={lastSettledJob.status} />
+            </div>
+          )}
+
+          {section !== "runtime" && trackerNotice && (
+            <div
+              role="alert"
+              className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200"
+            >
+              {trackerNotice}
+            </div>
+          )}
+
+          {section !== "runtime" &&
+            pollError &&
+            isSessionRefusalError(pollError) && (
+              <ReadError error={pollError} onRetry={() => void refreshJobs()} />
+            )}
+
           <SectionErrorBoundary
             resetKey={section}
+            redact={api.client.redact}
             onBack={() => setSection("runs")}
           >
             {section === "runs" && (
@@ -467,22 +540,29 @@ export default function App({ token }: { token: string | null }) {
                     uiMode={uiMode}
                     onTrackJob={trackJob}
                     onOpenRun={openRunFromPlan}
+                    lastSettledJob={lastSettledJob}
                     settledTick={settledTick}
                   />
                 )}
                 {section === "delivery" && (
                   <DeliveryView
                     api={api}
+                    uiMode={uiMode}
                     onTrackJob={trackJob}
                     settledTick={settledTick}
                   />
                 )}
-                {section === "knowledge" && <KnowledgeView api={api} />}
+                {section === "knowledge" && (
+                  <KnowledgeView api={api} uiMode={uiMode} />
+                )}
                 {section === "runtime" && (
                   <RuntimeView
                     api={api}
+                    uiMode={uiMode}
                     jobs={jobs}
                     events={events}
+                    pollError={pollError}
+                    trackerNotice={trackerNotice}
                     onTrackJob={trackJob}
                     onRefreshJobs={refreshJobs}
                     onCancelJob={cancelJob}
@@ -520,7 +600,7 @@ export default function App({ token }: { token: string | null }) {
                 setCommandsOpen(false)
               }}
             >
-              <Icon className="size-4" />
+              <Icon className="size-4" aria-hidden="true" />
               {label}
             </Button>
           ))}
@@ -533,7 +613,11 @@ export default function App({ token }: { token: string | null }) {
               setCommandsOpen(false)
             }}
           >
-            {uiMode === "guided" ? <Wrench /> : <Sparkles />}
+            {uiMode === "guided" ? (
+              <Wrench aria-hidden="true" />
+            ) : (
+              <Sparkles aria-hidden="true" />
+            )}
             Alternar para modo {uiMode === "guided" ? "Engenharia" : "Guiado"}
           </Button>
           <Button
@@ -545,7 +629,7 @@ export default function App({ token }: { token: string | null }) {
               setAppearanceOpen(true)
             }}
           >
-            <Palette />
+            <Palette aria-hidden="true" />
             Configurar aparência
           </Button>
         </div>

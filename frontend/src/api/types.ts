@@ -368,10 +368,17 @@ export type DiscoveryGap = {
   confirmed_answer_sha256?: string | null
 }
 
+export type DiscoveryDraft = {
+  proposal?: string
+  tasks?: string
+  specs?: Record<string, string>
+  design?: string
+  [key: string]: unknown
+}
+
 export type DiscoverySessionRecord = {
   session_id: string
   change_id: string
-  idea?: string
   context?: string
   status: "DISCOVERY" | "DRAFT" | "SPEC_READY" | string
   revision: number
@@ -392,7 +399,38 @@ export type DiscoverySessionRecord = {
     approval_ref?: string
   } | null
   handoff?: { snapshot_sha256: string; [key: string]: unknown } | null
-  draft?: Record<string, unknown> | null
+  draft?: DiscoveryDraft | null
+}
+
+export type PlanRunNextResult = {
+  status:
+    | "PLAN_BLOCKED"
+    | "AWAITING_INDEPENDENT_REVIEW"
+    | "READY_FOR_DELIVERY"
+    | "DELIVERED"
+    | string
+  change_id?: string
+  spec_version?: string
+  spec_sha256?: string
+  approval_revision?: number
+  plan_sha256?: string
+  reason_code: string
+  requires_independent_review: boolean
+  ticket_id: string | null
+  run_id: string | null
+  run_revision?: number | null
+  adapter?: string | null
+  attempts?: Array<Record<string, unknown>>
+  at_evidence_id?: string | null
+  at_evidence_sha256?: string | null
+  integration_run_id?: string | null
+  integration_run_revision?: number | null
+  artifact_digest?: string | null
+  commit_sha?: string | null
+  f05_evidence_id?: string | null
+  smoke_evidence_id?: string | null
+  delivery?: DeliverySummary | null
+  explanation?: Explanation | null
 }
 
 export type PlanHead = {
@@ -554,11 +592,21 @@ export type TrustBoundary = {
   [key: string]: unknown
 }
 
+export type PurgeConfirmation = {
+  app_id?: string
+  data_volume_id?: string
+  expected_revision: number
+  confirmation_phrase: string
+  confirmation_sha256: string
+  warning: string
+  [key: string]: unknown
+}
+
 export type DocCatalogEntry = {
   relative_path: string
-  media_type: string
+  media_type: string | null
   size_bytes: number
-  sha256: string
+  sha256: string | null
   supported: boolean
   reason_code: string | null
 }
@@ -568,9 +616,9 @@ export type DocExcerpt = {
   media_type: string
   sha256: string
   size_bytes: number
-  total_lines: number
-  line_start: number
-  line_end: number
+  total_lines: number | null
+  line_start: number | null
+  line_end: number | null
   section: string | null
   content: string
   content_chars: number

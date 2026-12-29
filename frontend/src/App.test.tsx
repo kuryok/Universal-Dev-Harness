@@ -72,7 +72,29 @@ const detail = (id: string, title: string) =>
   })
 
 function start(session: string | null = token) {
-  vi.stubGlobal("fetch", request)
+  vi.stubGlobal("fetch", ((
+    input: Parameters<typeof fetch>[0],
+    init?: RequestInit
+  ) => {
+    const url = String(input)
+    if (url.startsWith("/api/jobs?")) {
+      return Promise.resolve(
+        response({ jobs: [], total: 0, limit: 30, offset: 0, has_more: false })
+      )
+    }
+    if (url.startsWith("/api/events?")) {
+      return Promise.resolve(
+        response({
+          events: [],
+          latest_seq: 0,
+          oldest_seq: null,
+          has_more: false,
+          truncated: false,
+        })
+      )
+    }
+    return request(input, init)
+  }) as typeof fetch)
   return render(
     <ThemeProvider>
       <AccentThemeProvider>

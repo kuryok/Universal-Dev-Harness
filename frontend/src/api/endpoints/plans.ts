@@ -1,4 +1,11 @@
-import { createRequestId, type Client } from "../client"
+import {
+  assertSafeRevision,
+  createRequestId,
+  requireSafeSegment,
+  requireUuid,
+  SAFE_ID_RE,
+  type Client,
+} from "../client"
 import type {
   JobRecord,
   PlanGitStatus,
@@ -37,7 +44,13 @@ export function createPlansApi(client: Client) {
       tasks: Record<string, string[]>
       task_details: Record<string, unknown>
       expected?: { spec_version: string; spec_sha256: string; revision: number }
-    }) => client.post<{ head: PlanHead }>("/api/plans/approve-input", params),
+    }) => {
+      const safeSessionId = requireUuid(params.session_id, "session_id")
+      return client.post<{ head: PlanHead }>("/api/plans/approve-input", {
+        ...params,
+        session_id: safeSessionId,
+      })
+    },
 
     listPlans: (
       params: { limit?: number; after_change_id?: string } = {},
@@ -54,39 +67,50 @@ export function createPlansApi(client: Client) {
       }>(`/api/plans${suffix}`, signal)
     },
 
-    getHead: (changeId: string, signal?: AbortSignal) =>
-      client.get<{ head: PlanHead }>(
-        `/api/plans/${encodeURIComponent(changeId)}/head`,
+    getHead: (changeId: string, signal?: AbortSignal) => {
+      const safeChangeId = requireSafeSegment(changeId, "change_id", SAFE_ID_RE)
+      return client.get<{ head: PlanHead }>(
+        `/api/plans/${encodeURIComponent(safeChangeId)}/head`,
         signal
-      ),
+      )
+    },
 
-    getPlan: (changeId: string, ref?: PlanRef, signal?: AbortSignal) =>
-      client.get<{ plan: TicketPlan; plan_sha256: string }>(
-        `/api/plans/${encodeURIComponent(changeId)}${ref ? refQuery(ref) : ""}`,
+    getPlan: (changeId: string, ref?: PlanRef, signal?: AbortSignal) => {
+      const safeChangeId = requireSafeSegment(changeId, "change_id", SAFE_ID_RE)
+      const suffix = ref ? refQuery(ref) : ""
+      return client.get<{ plan: TicketPlan; plan_sha256: string }>(
+        `/api/plans/${encodeURIComponent(safeChangeId)}${suffix}`,
         signal
-      ),
+      )
+    },
 
     getSnapshot: (
       changeId: string,
       gen: PlanGeneration,
       signal?: AbortSignal
-    ) =>
-      client.get<{ snapshot: PlanSnapshot }>(
-        `/api/plans/${encodeURIComponent(changeId)}/snapshot${refQuery(gen)}`,
+    ) => {
+      const safeChangeId = requireSafeSegment(changeId, "change_id", SAFE_ID_RE)
+      const suffix = refQuery(gen)
+      return client.get<{ snapshot: PlanSnapshot }>(
+        `/api/plans/${encodeURIComponent(safeChangeId)}/snapshot${suffix}`,
         signal
-      ),
+      )
+    },
 
     getIntegrationRun: (
       changeId: string,
       params: PlanRef & { approval_revision: number },
       signal?: AbortSignal
-    ) =>
-      client.get<{
+    ) => {
+      const safeChangeId = requireSafeSegment(changeId, "change_id", SAFE_ID_RE)
+      const suffix = refQuery(params)
+      return client.get<{
         integration: ({ run: RunFull } & Record<string, unknown>) | null
       }>(
-        `/api/plans/${encodeURIComponent(changeId)}/integration-run${refQuery(params)}`,
+        `/api/plans/${encodeURIComponent(safeChangeId)}/integration-run${suffix}`,
         signal
-      ),
+      )
+    },
 
     materialize: (
       changeId: string,
@@ -94,20 +118,26 @@ export function createPlansApi(client: Client) {
         expected_revision: number
         proposal?: Record<string, unknown>
       }
-    ) =>
-      client.post<{ plan: TicketPlan; plan_sha256: string }>(
-        `/api/plans/${encodeURIComponent(changeId)}/materialize`,
+    ) => {
+      const safeChangeId = requireSafeSegment(changeId, "change_id", SAFE_ID_RE)
+      assertSafeRevision(params.expected_revision)
+      return client.post<{ plan: TicketPlan; plan_sha256: string }>(
+        `/api/plans/${encodeURIComponent(safeChangeId)}/materialize`,
         params
-      ),
+      )
+    },
 
     reconcile: (
       changeId: string,
       params: PlanRef & { expected_revision: number; plan_sha256: string }
-    ) =>
-      client.post<{ head: PlanHead }>(
-        `/api/plans/${encodeURIComponent(changeId)}/reconcile`,
+    ) => {
+      const safeChangeId = requireSafeSegment(changeId, "change_id", SAFE_ID_RE)
+      assertSafeRevision(params.expected_revision)
+      return client.post<{ head: PlanHead }>(
+        `/api/plans/${encodeURIComponent(safeChangeId)}/reconcile`,
         params
-      ),
+      )
+    },
 
     createTicketRun: (
       changeId: string,
@@ -116,9 +146,11 @@ export function createPlansApi(client: Client) {
         mode: "FAST" | "STANDARD" | "DEEP"
         request_id?: string
       }
-    ) =>
-      client.post<{ run: RunFull }>(
-        `/api/plans/${encodeURIComponent(changeId)}/tickets/${encodeURIComponent(ticketId)}/runs`,
+    ) => {
+      const safeChangeId = requireSafeSegment(changeId, "change_id", SAFE_ID_RE)
+      const safeTicketId = requireSafeSegment(ticketId, "ticket_id", SAFE_ID_RE)
+      return client.post<{ run: RunFull }>(
+        `/api/plans/${encodeURIComponent(safeChangeId)}/tickets/${encodeURIComponent(safeTicketId)}/runs`,
         {
           spec_version: params.spec_version,
           spec_sha256: params.spec_sha256,
@@ -127,14 +159,16 @@ export function createPlansApi(client: Client) {
           mode: params.mode,
           request_id: params.request_id ?? createRequestId("ticket-run"),
         }
-      ),
+      )
+    },
 
     runNext: (
       changeId: string,
       params: PlanGeneration & { request_id?: string }
-    ) =>
-      client.post<{ job: JobRecord }>(
-        `/api/plans/${encodeURIComponent(changeId)}/run-next`,
+    ) => {
+      const safeChangeId = requireSafeSegment(changeId, "change_id", SAFE_ID_RE)
+      return client.post<{ job: JobRecord }>(
+        `/api/plans/${encodeURIComponent(safeChangeId)}/run-next`,
         {
           spec_version: params.spec_version,
           spec_sha256: params.spec_sha256,
@@ -142,60 +176,79 @@ export function createPlansApi(client: Client) {
           plan_sha256: params.plan_sha256,
           request_id: params.request_id ?? createRequestId("run-next"),
         }
-      ),
+      )
+    },
 
     getGitStatus: (
       changeId: string,
       gen: PlanGeneration,
       signal?: AbortSignal
-    ) =>
-      client.get<{ git_status: PlanGitStatus }>(
-        `/api/plans/${encodeURIComponent(changeId)}/git${refQuery(gen)}`,
+    ) => {
+      const safeChangeId = requireSafeSegment(changeId, "change_id", SAFE_ID_RE)
+      const suffix = refQuery(gen)
+      return client.get<{ git_status: PlanGitStatus }>(
+        `/api/plans/${encodeURIComponent(safeChangeId)}/git${suffix}`,
         signal
-      ),
+      )
+    },
 
-    promoteGit: (changeId: string, gen: PlanGeneration) =>
-      client.post<{ promotion: Record<string, unknown> }>(
-        `/api/plans/${encodeURIComponent(changeId)}/git/promote`,
+    promoteGit: (changeId: string, gen: PlanGeneration) => {
+      const safeChangeId = requireSafeSegment(changeId, "change_id", SAFE_ID_RE)
+      return client.post<{ promotion: Record<string, unknown> }>(
+        `/api/plans/${encodeURIComponent(safeChangeId)}/git/promote`,
         gen
-      ),
+      )
+    },
 
-    abandonGit: (changeId: string, gen: PlanGeneration) =>
-      client.post<{ abandonment: Record<string, unknown> }>(
-        `/api/plans/${encodeURIComponent(changeId)}/git/abandon`,
+    abandonGit: (changeId: string, gen: PlanGeneration) => {
+      const safeChangeId = requireSafeSegment(changeId, "change_id", SAFE_ID_RE)
+      return client.post<{ abandonment: Record<string, unknown> }>(
+        `/api/plans/${encodeURIComponent(safeChangeId)}/git/abandon`,
         gen
-      ),
+      )
+    },
 
-    getRunContract: (runId: string, signal?: AbortSignal) =>
-      client.get<{
+    getRunContract: (runId: string, signal?: AbortSignal) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      return client.get<{
         contract: Record<string, unknown> | null
         contract_sha256: string | null
-      }>(`/api/runs/${runId}/contract`, signal),
+      }>(`/api/runs/${safeRunId}/contract`, signal)
+    },
 
     registerRunContract: (
       runId: string,
       expectedRevision: number,
       contract: Record<string, unknown>
-    ) =>
-      client.post<Record<string, unknown>>(`/api/runs/${runId}/contract`, {
-        expected_revision: expectedRevision,
-        contract,
-      }),
+    ) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      assertSafeRevision(expectedRevision)
+      return client.post<Record<string, unknown>>(
+        `/api/runs/${safeRunId}/contract`,
+        {
+          expected_revision: expectedRevision,
+          contract,
+        }
+      )
+    },
 
-    getRunHandoffContext: (runId: string, signal?: AbortSignal) =>
-      client.get<{ context: Record<string, unknown> }>(
-        `/api/runs/${runId}/handoff-context`,
+    getRunHandoffContext: (runId: string, signal?: AbortSignal) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      return client.get<{ context: Record<string, unknown> }>(
+        `/api/runs/${safeRunId}/handoff-context`,
         signal
-      ),
+      )
+    },
 
     getRunAttempts: (
       runId: string,
       runRevision?: number,
       signal?: AbortSignal
     ) => {
+      const safeRunId = requireUuid(runId, "run_id")
       const q = runRevision !== undefined ? `?run_revision=${runRevision}` : ""
       return client.get<{ attempts: Array<Record<string, unknown>> }>(
-        `/api/runs/${runId}/attempts${q}`,
+        `/api/runs/${safeRunId}/attempts${q}`,
         signal
       )
     },
@@ -206,11 +259,13 @@ export function createPlansApi(client: Client) {
         stack_profile?: string
         queries?: Array<Record<string, unknown>>
       } = {}
-    ) =>
-      client.post<{ context: Record<string, unknown> }>(
-        `/api/runs/${runId}/review-context`,
+    ) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      return client.post<{ context: Record<string, unknown> }>(
+        `/api/runs/${safeRunId}/review-context`,
         params
-      ),
+      )
+    },
 
     recordReview: (
       runId: string,
@@ -223,14 +278,19 @@ export function createPlansApi(client: Client) {
         findings: unknown[]
         request_id?: string
       }
-    ) =>
-      client.post<{ review: Record<string, unknown> }>(
-        `/api/runs/${runId}/reviews`,
+    ) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      assertSafeRevision(params.expected_revision)
+      const safeAtId = requireUuid(params.at_evidence_id, "at_evidence_id")
+      return client.post<{ review: Record<string, unknown> }>(
+        `/api/runs/${safeRunId}/reviews`,
         {
           ...params,
+          at_evidence_id: safeAtId,
           request_id: params.request_id ?? createRequestId("review"),
         }
-      ),
+      )
+    },
 
     acceptTicket: (
       runId: string,
@@ -240,13 +300,23 @@ export function createPlansApi(client: Client) {
         review_evidence_id: string
         request_id?: string
       }
-    ) =>
-      client.post<{ acceptance: Record<string, unknown> }>(
-        `/api/runs/${runId}/accept`,
+    ) => {
+      const safeRunId = requireUuid(runId, "run_id")
+      assertSafeRevision(params.expected_revision)
+      const safeAtId = requireUuid(params.at_evidence_id, "at_evidence_id")
+      const safeRevId = requireUuid(
+        params.review_evidence_id,
+        "review_evidence_id"
+      )
+      return client.post<{ acceptance: Record<string, unknown> }>(
+        `/api/runs/${safeRunId}/accept`,
         {
           ...params,
+          at_evidence_id: safeAtId,
+          review_evidence_id: safeRevId,
           request_id: params.request_id ?? createRequestId("accept"),
         }
-      ),
+      )
+    },
   }
 }

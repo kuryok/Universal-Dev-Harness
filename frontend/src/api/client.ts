@@ -9,7 +9,24 @@ import type {
 
 export type { Detail, Explanation, Health, OverviewFull, Page, RunSummary }
 
-const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+export const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+export const HEX24_RE = /^[0-9a-f]{24}$/
+export const SAFE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+export const APP_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/
+export const SKILL_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
+export const PROVIDER_ID_RE = /^[a-z0-9_-]{1,64}$/
+
+const SAFE_PATH_SEGMENT_RE = /^[A-Za-z0-9._:@-]+$/
+const REASON_CODE_RE = /^[A-Z][A-Z0-9_]{0,95}$/
+const SESSION_REFUSED_403_CODES = new Set([
+  "TOKEN_REQUIRED",
+  "TOKEN_INVALID",
+  "ORIGIN_DENIED",
+  "CROSS_SITE_DENIED",
+  "FORBIDDEN",
+])
+
 const EXPLANATION_FIELDS = [
   "what_happened",
   "why_it_matters",
@@ -17,22 +34,46 @@ const EXPLANATION_FIELDS = [
   "safe_next_action",
 ] as const
 
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code < 0x20 || code === 0x7f) return true
+  }
+  return false
+}
+
 export class ApiError extends Error {
   readonly status: number | null
   readonly reasonCode: string | null
   readonly explanation: Explanation
+  readonly isAbort: boolean
+  readonly isTimeout: boolean
 
   constructor(
     status: number | null,
     explanation: Explanation = {},
     message = "Falha na consulta ao UDH.",
-    reasonCode: string | null = null
+    reasonCode: string | null = null,
+    meta: { isAbort?: boolean; isTimeout?: boolean } = {}
   ) {
     super(message)
     this.status = status
     this.reasonCode = reasonCode
     this.explanation = explanation
+    this.isAbort = Boolean(meta.isAbort)
+    this.isTimeout = Boolean(meta.isTimeout)
   }
+}
+
+export function isSessionRefusalError(error: ApiError): boolean {
+  if (error.status === 401) return true
+  if (error.status === 403) {
+    return (
+      error.reasonCode === null ||
+      SESSION_REFUSED_403_CODES.has(error.reasonCode)
+    )
+  }
+  return false
 }
 
 export function record(value: unknown): value is Record<string, unknown> {
@@ -43,11 +84,60 @@ export function natural(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 }
 
+export function requireUuid(value: string, label = "identificador"): string {
+  if (typeof value !== "string" || !UUID_RE.test(value)) {
+    throw new ApiError(null, {}, `${label} inválido (UUID esperado).`)
+  }
+  return value
+}
+
+export function requireHex24(value: string, label = "identificador"): string {
+  if (typeof value !== "string" || !HEX24_RE.test(value)) {
+    throw new ApiError(
+      null,
+      {},
+      `${label} inválido (24 dígitos hexadecimais esperados).`
+    )
+  }
+  return value
+}
+
+export function requireSafeSegment(
+  value: string,
+  label = "identificador",
+  pattern: RegExp = SAFE_ID_RE
+): string {
+  if (
+    typeof value !== "string" ||
+    !value ||
+    hasControlChars(value) ||
+    value.includes("..") ||
+    value.includes("/") ||
+    value.includes("\\") ||
+    value.includes("%") ||
+    !pattern.test(value)
+  ) {
+    throw new ApiError(null, {}, `${label} inválido.`)
+  }
+  return value
+}
+
+export function assertSafeRevision(value: number, label = "revisão"): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+    throw new ApiError(
+      null,
+      {},
+      `${label} inválida (inteiro não negativo esperado).`
+    )
+  }
+  return value
+}
+
 function isRun(value: unknown): value is RunSummary {
   return (
     record(value) &&
     typeof value.run_id === "string" &&
-    RUN_ID.test(value.run_id) &&
+    UUID_RE.test(value.run_id) &&
     typeof value.spec_id === "string" &&
     typeof value.spec_version === "string" &&
     typeof value.created_at === "string" &&
@@ -72,8 +162,73 @@ export function createRequestId(prefix = "ui"): string {
 }
 
 export function createClient(token: string) {
+  const encodedToken = token ? encodeURIComponent(token) : ""
+
+  function containsToken(value: string): boolean {
+    if (!token || typeof value !== "string" || !value) return false
+    return (
+      value.includes(token) ||
+      (encodedToken !== "" && value.includes(encodedToken))
+    )
+  }
+
   function redact(text: string): string {
-    return token ? text.replaceAll(token, "[oculto]") : text
+    if (!token) return text
+    let out = text.replaceAll(token, "[oculto]")
+    if (encodedToken && encodedToken !== token) {
+      out = out.replaceAll(encodedToken, "[oculto]")
+    }
+    return out
+  }
+
+  function sanitizeReasonCode(value: unknown): string | null {
+    if (typeof value !== "string") return null
+    const trimmed = value.trim()
+    if (!REASON_CODE_RE.test(trimmed) || containsToken(trimmed)) {
+      return null
+    }
+    return trimmed
+  }
+
+  function assertSafeApiPath(path: string): void {
+    if (
+      typeof path !== "string" ||
+      !path.startsWith("/api/") ||
+      path.includes("#") ||
+      path.includes("\\") ||
+      hasControlChars(path) ||
+      containsToken(path)
+    ) {
+      throw new ApiError(null, {}, "Caminho de API inválido.")
+    }
+
+    const qIdx = path.indexOf("?")
+    const pathname = qIdx === -1 ? path : path.slice(0, qIdx)
+
+    if (
+      pathname.includes("//") ||
+      pathname.includes("%") ||
+      pathname.endsWith("/")
+    ) {
+      throw new ApiError(null, {}, "Caminho de API inválido.")
+    }
+
+    const segments = pathname.slice("/api/".length).split("/")
+    if (segments.length === 0) {
+      throw new ApiError(null, {}, "Caminho de API inválido.")
+    }
+
+    for (const seg of segments) {
+      if (
+        !seg ||
+        seg === "." ||
+        seg === ".." ||
+        seg.includes("..") ||
+        !SAFE_PATH_SEGMENT_RE.test(seg)
+      ) {
+        throw new ApiError(null, {}, "Caminho de API inválido.")
+      }
+    }
   }
 
   function explanation(value: unknown): Explanation {
@@ -85,16 +240,27 @@ export function createClient(token: string) {
         result[field] = redact(text)
       }
     }
-    if (typeof value.category === "string") result.category = value.category
-    if (typeof value.category_label === "string") {
-      result.category_label = value.category_label
+    if (typeof value.category === "string" && value.category.trim()) {
+      result.category = redact(value.category)
     }
-    if (typeof value.reason_code === "string") {
-      result.reason_code = value.reason_code
+    if (
+      typeof value.category_label === "string" &&
+      value.category_label.trim()
+    ) {
+      result.category_label = redact(value.category_label)
     }
-    if (typeof value.severity === "string") result.severity = value.severity
+    const safeCode = sanitizeReasonCode(value.reason_code)
+    if (safeCode) {
+      result.reason_code = safeCode
+    }
+    if (typeof value.severity === "string" && value.severity.trim()) {
+      result.severity = redact(value.severity)
+    }
     if (typeof value.allows_bypass === "boolean") {
       result.allows_bypass = value.allows_bypass
+    }
+    if (typeof value.unblock_note === "string" && value.unblock_note.trim()) {
+      result.unblock_note = redact(value.unblock_note)
     }
     return result
   }
@@ -108,9 +274,7 @@ export function createClient(token: string) {
       timeoutMs?: number
     } = {}
   ): Promise<{ status: number; data: T }> {
-    if (!path.startsWith("/api/")) {
-      throw new ApiError(null, {}, "Caminho de API inválido.")
-    }
+    assertSafeApiPath(path)
 
     const headers: Record<string, string> = {
       Accept: "application/json",
@@ -122,7 +286,7 @@ export function createClient(token: string) {
       credentials: "omit",
       redirect: "error",
       cache: "no-store",
-      referrerPolicy: "same-origin",
+      referrerPolicy: method === "GET" ? "no-referrer" : "same-origin",
       headers,
     }
 
@@ -139,7 +303,30 @@ export function createClient(token: string) {
     let response: Response
     try {
       response = await fetch(path, init)
-    } catch {
+    } catch (err) {
+      const errName =
+        err instanceof Error || err instanceof DOMException ? err.name : ""
+      if (
+        options.signal?.aborted ||
+        (errName === "AbortError" && !timeoutSignal.aborted)
+      ) {
+        throw new ApiError(null, {}, "Operação cancelada.", "REQUEST_ABORTED", {
+          isAbort: true,
+        })
+      }
+      if (timeoutSignal.aborted || errName === "TimeoutError") {
+        const timeoutMsg =
+          method === "GET"
+            ? "Tempo limite esgotado ao consultar o UDH. Tente novamente."
+            : "Tempo limite esgotado durante a operação. O resultado no Core é desconhecido — atualize o estado antes de repetir."
+        throw new ApiError(
+          null,
+          {},
+          timeoutMsg,
+          method === "GET" ? "REQUEST_TIMEOUT" : "MUTATION_TIMEOUT_UNKNOWN",
+          { isTimeout: true }
+        )
+      }
       throw new ApiError(null)
     }
 
@@ -150,10 +337,7 @@ export function createClient(token: string) {
         errObj && typeof errObj.error === "string"
           ? redact(errObj.error)
           : "Falha na consulta ao UDH."
-      const code =
-        errObj && typeof errObj.reason_code === "string"
-          ? errObj.reason_code
-          : null
+      const code = errObj ? sanitizeReasonCode(errObj.reason_code) : null
       throw new ApiError(
         response.status,
         explanation(errObj ? errObj.explanation : null),
@@ -202,7 +386,7 @@ export function createClient(token: string) {
   }
 
   return {
-    token,
+    containsToken,
     redact,
     explanation,
     request,
@@ -315,12 +499,12 @@ export function createClient(token: string) {
     },
 
     async detail(id: string, signal?: AbortSignal): Promise<Detail> {
-      if (!RUN_ID.test(id)) throw new ApiError(null)
-      const body = await get<unknown>("/api/runs/" + id, signal)
+      const safeId = requireUuid(id, "run_id")
+      const body = await get<unknown>("/api/runs/" + safeId, signal)
       if (
         !record(body) ||
         !isRun(body.run) ||
-        body.run.run_id !== id ||
+        body.run.run_id !== safeId ||
         !record(body.delivery) ||
         typeof body.delivery.delivery_stage !== "string"
       ) {

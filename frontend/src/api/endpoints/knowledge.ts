@@ -1,4 +1,4 @@
-import type { Client } from "../client"
+import { requireSafeSegment, SKILL_ID_RE, type Client } from "../client"
 import type {
   DocCatalogEntry,
   DocExcerpt,
@@ -23,11 +23,15 @@ export function createKnowledgeApi(client: Client) {
         signal
       ),
 
-    readDoc: (query: DocQuery) =>
-      client.post<{ excerpt: DocExcerpt }>("/api/docs/read", query),
+    readDoc: (query: DocQuery, signal?: AbortSignal) =>
+      client.post<{ excerpt: DocExcerpt }>("/api/docs/read", query, signal),
 
-    readDocsBatch: (queries: DocQuery[]) =>
-      client.post<Record<string, unknown>>("/api/docs/read-batch", { queries }),
+    readDocsBatch: (queries: DocQuery[], signal?: AbortSignal) =>
+      client.post<Record<string, unknown>>(
+        "/api/docs/read-batch",
+        { queries },
+        signal
+      ),
 
     listSkills: (
       phase: "DISCOVER" | "SPEC" | "PLAN" | "REVIEW",
@@ -50,6 +54,7 @@ export function createKnowledgeApi(client: Client) {
       stackProfile?: string,
       signal?: AbortSignal
     ) => {
+      const safeSkillId = requireSafeSegment(skillId, "skill_id", SKILL_ID_RE)
       const q = new URLSearchParams({ phase })
       if (stackProfile) q.set("stack_profile", stackProfile)
       return client.get<{
@@ -68,7 +73,10 @@ export function createKnowledgeApi(client: Client) {
             trust_boundary: TrustBoundary
           }>
         }
-      }>(`/api/skills/${encodeURIComponent(skillId)}?${q.toString()}`, signal)
+      }>(
+        `/api/skills/${encodeURIComponent(safeSkillId)}?${q.toString()}`,
+        signal
+      )
     },
   }
 }

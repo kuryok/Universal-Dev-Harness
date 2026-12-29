@@ -1,14 +1,19 @@
 import { afterEach, expect, it, vi } from "vitest"
 
-import { createClient } from "./client"
+import { ApiError, createClient } from "./client"
 import { createUdhApi } from "./endpoints"
 import { validateOpenRouterAuthorizeUrl } from "./endpoints/core"
+import {
+  validatePreviewLaunchUrl,
+  validateProtectedAccessUrl,
+} from "./endpoints/delivery"
 
 const token = "b".repeat(64)
 const runId = "00000000-0000-4000-8000-000000000010"
 const sessionId = "00000000-0000-4000-8000-000000000020"
 const deliveryId = "00000000-0000-4000-8000-000000000030"
 const jobId = "00000000-0000-4000-8000-000000000040"
+const hex24 = "0123456789abcdef01234567"
 const request = vi.fn<typeof fetch>()
 
 afterEach(() => {
@@ -237,4 +242,156 @@ it("strictly validates OpenRouter OAuth authorize_url and rejects forged or secr
     })
     expect(result.ok, `expected rejection for ${String(candidate)}`).toBe(false)
   }
+})
+
+it("strictly validates preview launch_url (B3.6) and rejects adversarial or secret-bearing URLs", () => {
+  const client = createClient(token)
+  const grant = "G".repeat(32)
+  const opts = {
+    expectedOrigin: "http://127.0.0.1:8787",
+    containsSecret: client.containsToken,
+  }
+
+  const validUrl = `http://p-${hex24}.localhost:8787/_udh_preview_auth?grant=${grant}`
+  expect(validatePreviewLaunchUrl(validUrl, opts)).toEqual({
+    ok: true,
+    url: validUrl,
+  })
+
+  const invalidCases = [
+    null,
+    "",
+    ` ${validUrl}`,
+    "javascript:alert(1)",
+    `https://p-${hex24}.localhost:8787/_udh_preview_auth?grant=${grant}`,
+    `http://127.0.0.1:8787/_udh_preview_auth?grant=${grant}`,
+    `http://a-${hex24}.localhost:8787/_udh_preview_auth?grant=${grant}`,
+    `http://p-1234.localhost:8787/_udh_preview_auth?grant=${grant}`,
+    `http://p-0123456789abcdef0123456z.localhost:8787/_udh_preview_auth?grant=${grant}`,
+    `http://p-${hex24}0.localhost:8787/_udh_preview_auth?grant=${grant}`,
+    `http://p-${hex24}.localhost.evil.test:8787/_udh_preview_auth?grant=${grant}`,
+    `http://p-${hex24}.localhost/_udh_preview_auth?grant=${grant}`,
+    `http://p-${hex24}.localhost:9999/_udh_preview_auth?grant=${grant}`,
+    `http://user:pass@p-${hex24}.localhost:8787/_udh_preview_auth?grant=${grant}`,
+    `http://@p-${hex24}.localhost:8787/_udh_preview_auth?grant=${grant}`,
+    `${validUrl}#frag`,
+    `${validUrl}#`,
+    `http://p-${hex24}.localhost:8787\\_udh_preview_auth?grant=${grant}`,
+    `http://p-${hex24}.localhost:8787/_udh/auth?grant=${grant}`,
+    `${validUrl}&extra=1`,
+    `${validUrl}&grant=${grant}`,
+    `http://p-${hex24}.localhost:8787/_udh_preview_auth?grant=short`,
+    `${validUrl}\r\n`,
+    `http://p-${hex24}.localhost:8787/_udh_preview_auth?grant=${token}`,
+  ]
+
+  for (const candidate of invalidCases) {
+    const res = validatePreviewLaunchUrl(candidate, opts)
+    expect(res.ok, `expected preview rejection for ${String(candidate)}`).toBe(
+      false
+    )
+  }
+})
+
+it("strictly validates protected app access_url (B3.8) and rejects adversarial or secret-bearing URLs", () => {
+  const client = createClient(token)
+  const grant = "A".repeat(32)
+  const opts = {
+    expectedOrigin: "http://127.0.0.1:8787",
+    containsSecret: client.containsToken,
+  }
+
+  const validUrl = `http://a-${hex24}.localhost:8787/_udh/auth?grant=${grant}`
+  expect(validateProtectedAccessUrl(validUrl, opts)).toEqual({
+    ok: true,
+    url: validUrl,
+  })
+
+  const invalidCases = [
+    null,
+    "",
+    `${validUrl} `,
+    "javascript:alert(1)",
+    `https://a-${hex24}.localhost:8787/_udh/auth?grant=${grant}`,
+    `http://127.0.0.1:8787/_udh/auth?grant=${grant}`,
+    `http://p-${hex24}.localhost:8787/_udh/auth?grant=${grant}`,
+    `http://a-short.localhost:8787/_udh/auth?grant=${grant}`,
+    `http://a-${hex24}.localhost.evil.test:8787/_udh/auth?grant=${grant}`,
+    `http://a-${hex24}.localhost/_udh/auth?grant=${grant}`,
+    `http://a-${hex24}.localhost:9999/_udh/auth?grant=${grant}`,
+    `http://user:pass@a-${hex24}.localhost:8787/_udh/auth?grant=${grant}`,
+    `http://@a-${hex24}.localhost:8787/_udh/auth?grant=${grant}`,
+    `${validUrl}#frag`,
+    `http://a-${hex24}.localhost:8787\\_udh/auth?grant=${grant}`,
+    `http://a-${hex24}.localhost:8787/_udh_preview_auth?grant=${grant}`,
+    `${validUrl}&extra=1`,
+    `${validUrl}&grant=${grant}`,
+    `http://a-${hex24}.localhost:8787/_udh/auth?grant=short`,
+    `${validUrl}\u0000`,
+    `http://a-${hex24}.localhost:8787/_udh/auth?grant=${token}`,
+  ]
+
+  for (const candidate of invalidCases) {
+    const res = validateProtectedAccessUrl(candidate, opts)
+    expect(
+      res.ok,
+      `expected protected access rejection for ${String(candidate)}`
+    ).toBe(false)
+  }
+})
+
+it("rejects invalid UUIDs, hex24 preview IDs, traversal segments, and unsafe revisions before calling fetch", async () => {
+  vi.stubGlobal("fetch", request)
+  const api = createUdhApi(createClient(token))
+
+  const calls: Array<() => unknown> = [
+    // runId
+    () => api.core.startRun("../../settings/providers", 0),
+    () => api.core.verifyRun("not-a-uuid"),
+    () => api.dependencies.get("../runs"),
+    () => api.delivery.startPreview("bad/run"),
+    () =>
+      api.delivery.exportDelivery("../../settings/providers", "a".repeat(64)),
+    () => api.plans.getRunContract("00000000-0000-4000-8000-INVALID00001"),
+    // sessionId
+    () => api.discovery.getSession("../../settings/providers"),
+    () => api.discovery.startRound("bad-session", 0),
+    () => api.core.getProviderOAuthSession("openrouter", "../bad"),
+    () =>
+      api.plans.approveInput({
+        session_id: "not-uuid",
+        tasks: {},
+        task_details: {},
+      }),
+    // deliveryId
+    () => api.delivery.getDelivery("../../settings/providers"),
+    () => api.delivery.getDeliveryEvents("bad-delivery"),
+    () => api.delivery.getDeliveryGuide("a/b"),
+    () =>
+      api.delivery.markDeliveryStale("bad-id", {
+        expected_revision: 1,
+        reason_code: "STALE",
+        detail: "d",
+      }),
+    // jobId
+    () => api.jobs.getJob("../../settings/providers"),
+    () => api.jobs.cancelJob("not-a-job-uuid"),
+    () => api.jobs.createJob({ kind: "VERIFY_RUN", run_id: "../bad" }),
+    // previewId (must be 24 lowercase hex)
+    () => api.delivery.issuePreviewGrant("../../settings/providers"),
+    () => api.delivery.stopPreview(runId),
+    () => api.delivery.issuePreviewGrant("0123456789abcdef0123456"),
+    () => api.delivery.stopPreview(hex24.toUpperCase()),
+    // segments & revisions
+    () => api.delivery.getProtectedApp("../escape"),
+    () => api.plans.getHead("../../escape"),
+    () => api.knowledge.getSkill("../skill", "DISCOVER"),
+    () => api.core.startRun(runId, -1),
+    () => api.delivery.removeProtectedApp("my-app", 1.5),
+  ]
+
+  for (const invoke of calls) {
+    expect(() => invoke()).toThrow(ApiError)
+  }
+  expect(request).not.toHaveBeenCalled()
 })

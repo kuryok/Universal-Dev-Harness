@@ -1,4 +1,9 @@
-import { createRequestId, type Client } from "../client"
+import {
+  assertSafeRevision,
+  createRequestId,
+  requireUuid,
+  type Client,
+} from "../client"
 import type { DiscoverySessionRecord, JobRecord } from "../types"
 
 export function createDiscoveryApi(client: Client) {
@@ -41,95 +46,115 @@ export function createDiscoveryApi(client: Client) {
         }
       ),
 
-    getSession: (sessionId: string, signal?: AbortSignal) =>
-      client.get<{ session: DiscoverySessionRecord }>(
-        `/api/discovery/sessions/${sessionId}`,
+    getSession: (sessionId: string, signal?: AbortSignal) => {
+      const safeId = requireUuid(sessionId, "session_id")
+      return client.get<{ session: DiscoverySessionRecord }>(
+        `/api/discovery/sessions/${safeId}`,
         signal
-      ),
+      )
+    },
 
     startRound: (
       sessionId: string,
       expectedRevision: number,
       requestId?: string
-    ) =>
-      client.post<{ job: JobRecord }>(
-        `/api/discovery/sessions/${sessionId}/discover`,
+    ) => {
+      const safeId = requireUuid(sessionId, "session_id")
+      assertSafeRevision(expectedRevision)
+      return client.post<{ job: JobRecord }>(
+        `/api/discovery/sessions/${safeId}/discover`,
         {
           expected_revision: expectedRevision,
           request_id: requestId ?? createRequestId("disc-round"),
         }
-      ),
+      )
+    },
 
     answerGap: (
       sessionId: string,
       expectedRevision: number,
       gapId: string,
       answer: string
-    ) =>
-      client.post<{ session: DiscoverySessionRecord }>(
-        `/api/discovery/sessions/${sessionId}/answers`,
+    ) => {
+      const safeId = requireUuid(sessionId, "session_id")
+      assertSafeRevision(expectedRevision)
+      return client.post<{ session: DiscoverySessionRecord }>(
+        `/api/discovery/sessions/${safeId}/answers`,
         {
           expected_revision: expectedRevision,
           gap_id: gapId,
           answer,
         }
-      ),
+      )
+    },
 
     confirmGap: (
       sessionId: string,
       expectedRevision: number,
       gapId: string,
       answerSha256: string
-    ) =>
-      client.post<{ session: DiscoverySessionRecord }>(
-        `/api/discovery/sessions/${sessionId}/confirm`,
+    ) => {
+      const safeId = requireUuid(sessionId, "session_id")
+      assertSafeRevision(expectedRevision)
+      return client.post<{ session: DiscoverySessionRecord }>(
+        `/api/discovery/sessions/${safeId}/confirm`,
         {
           expected_revision: expectedRevision,
           gap_id: gapId,
           answer_sha256: answerSha256,
         }
-      ),
+      )
+    },
 
     startDraft: (
       sessionId: string,
       expectedRevision: number,
       requestId?: string
-    ) =>
-      client.post<{ job: JobRecord }>(
-        `/api/discovery/sessions/${sessionId}/draft`,
+    ) => {
+      const safeId = requireUuid(sessionId, "session_id")
+      assertSafeRevision(expectedRevision)
+      return client.post<{ job: JobRecord }>(
+        `/api/discovery/sessions/${safeId}/draft`,
         {
           expected_revision: expectedRevision,
           request_id: requestId ?? createRequestId("disc-draft"),
         }
-      ),
+      )
+    },
 
     approveDraft: (
       sessionId: string,
       expectedRevision: number,
       snapshotSha256: string,
       approvalRef: string
-    ) =>
-      client.post<{ session: DiscoverySessionRecord }>(
-        `/api/discovery/sessions/${sessionId}/approve`,
+    ) => {
+      const safeId = requireUuid(sessionId, "session_id")
+      assertSafeRevision(expectedRevision)
+      return client.post<{ session: DiscoverySessionRecord }>(
+        `/api/discovery/sessions/${safeId}/approve`,
         {
           expected_revision: expectedRevision,
           snapshot_sha256: snapshotSha256,
           approval_ref: approvalRef,
         }
-      ),
+      )
+    },
 
     startHandoff: (
       sessionId: string,
       expectedRevision: number,
       requestId?: string
-    ) =>
-      client.post<{ job: JobRecord }>(
-        `/api/discovery/sessions/${sessionId}/handoff`,
+    ) => {
+      const safeId = requireUuid(sessionId, "session_id")
+      assertSafeRevision(expectedRevision)
+      return client.post<{ job: JobRecord }>(
+        `/api/discovery/sessions/${safeId}/handoff`,
         {
           expected_revision: expectedRevision,
           request_id: requestId ?? createRequestId("disc-handoff"),
         }
-      ),
+      )
+    },
 
     validateSpec: (params: {
       change_id: string

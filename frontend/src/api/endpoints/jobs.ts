@@ -1,4 +1,4 @@
-import { createRequestId, type Client } from "../client"
+import { createRequestId, requireUuid, type Client } from "../client"
 import type { JobEventRecord, JobRecord } from "../types"
 
 export function createJobsApi(client: Client) {
@@ -38,15 +38,21 @@ export function createJobsApi(client: Client) {
       client.post<{ job: JobRecord }>("/api/jobs", {
         kind: params.kind,
         request_id: params.request_id ?? createRequestId("job"),
-        ...(params.run_id ? { run_id: params.run_id } : {}),
+        ...(params.run_id
+          ? { run_id: requireUuid(params.run_id, "run_id") }
+          : {}),
         ...(params.payload ? { payload: params.payload } : {}),
       }),
 
-    getJob: (jobId: string, signal?: AbortSignal) =>
-      client.get<{ job: JobRecord }>(`/api/jobs/${jobId}`, signal),
+    getJob: (jobId: string, signal?: AbortSignal) => {
+      const safeId = requireUuid(jobId, "job_id")
+      return client.get<{ job: JobRecord }>(`/api/jobs/${safeId}`, signal)
+    },
 
-    cancelJob: (jobId: string) =>
-      client.post<{ job: JobRecord }>(`/api/jobs/${jobId}/cancel`, {}),
+    cancelJob: (jobId: string) => {
+      const safeId = requireUuid(jobId, "job_id")
+      return client.post<{ job: JobRecord }>(`/api/jobs/${safeId}/cancel`, {})
+    },
 
     listEvents: (
       params: { since_seq?: number; limit?: number } = {},
