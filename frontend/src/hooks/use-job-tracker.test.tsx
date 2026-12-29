@@ -60,6 +60,73 @@ afterEach(() => {
 })
 
 describe("useJobTracker", () => {
+  it.each(["feed paginado", "evento após a primeira consulta"])(
+    "anuncia a conclusão de um job externo na mesma atualização: %s",
+    async (scenario) => {
+      const external = makeJob(jobA, "FAILED")
+      const recentEvents = deferred<void>()
+      const firstEventsRead = deferred<void>()
+      const onSettled = vi.fn()
+      let startedRefresh = false
+      let finished = false
+      const historySize = scenario === "feed paginado" ? 210 : 0
+      const event = (seq: number, job: JobRecord) => ({
+        seq,
+        event_type: `JOB_${job.status}`,
+        job_id: job.job_id,
+        job_kind: job.kind,
+        job_status: job.status,
+        created_at: job.created_at,
+        run_id: job.run_id,
+        reason_code: null,
+        summary: job.status,
+      })
+      const history = Array.from({ length: historySize }, (_, index) =>
+        event(index + 1, makeJob(jobB, "SUCCEEDED"))
+      )
+      vi.stubGlobal(
+        "fetch",
+        vi.fn<typeof fetch>(async (input) => {
+          const url = String(input)
+          if (url.startsWith("/api/events?")) {
+            const since = Number(
+              new URLSearchParams(url.split("?")[1]).get("since_seq")
+            )
+            const events = finished
+              ? [...history, event(historySize + 1, external)]
+              : history
+            const page = events.filter((item) => item.seq > since).slice(0, 100)
+            if (startedRefresh) firstEventsRead.resolve()
+            return ok({
+              events: page,
+              latest_seq: events.length,
+              has_more: since + page.length < events.length,
+            })
+          }
+          if (startedRefresh && scenario !== "feed paginado")
+            await recentEvents.promise
+          return ok({ jobs: finished ? [external] : [], has_more: false })
+        })
+      )
+      const api = createUdhApi(createClient(token1))
+      const { result } = renderHook(() => useJobTracker(api, onSettled))
+      await act(async () => result.current.refreshJobs())
+
+      startedRefresh = true
+      finished = scenario === "feed paginado"
+      await act(async () => {
+        const refresh = result.current.refreshJobs()
+        await firstEventsRead.promise
+        finished = true
+        recentEvents.resolve()
+        await refresh
+      })
+      expect(result.current.jobs).toEqual([external])
+      expect(result.current.polling).toBe(false)
+      expect(onSettled).toHaveBeenCalledExactlyOnceWith(external)
+    }
+  )
+
   it("não anuncia como recém-concluído um job histórico que reaparece na primeira página", async () => {
     const onSettled = vi.fn()
     let firstSync = true

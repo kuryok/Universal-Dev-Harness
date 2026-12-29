@@ -102,32 +102,23 @@ export function useJobTracker(
     const updatesAtStart = new Map(localUpdatesRef.current)
     const isNewLocalUpdate = (id: string) =>
       localUpdatesRef.current.get(id) !== updatesAtStart.get(id)
+    const listEvents = (since: number) =>
+      currentApi.jobs.listEvents(
+        { since_seq: since, limit: 100 },
+        controller.signal
+      )
 
     let runPromise: Promise<void> | null = null
     const run = (async () => {
       try {
         const [jobsRes, eventsRes] = await Promise.all([
           currentApi.jobs.listJobs({ limit: 30, offset: 0 }, controller.signal),
-          currentApi.jobs.listEvents(
-            { since_seq: seqRef.current, limit: 100 },
-            controller.signal
-          ),
+          listEvents(seqRef.current),
         ])
 
         if (controller.signal.aborted || apiRef.current !== currentApi) return
 
         const firstSync = !syncedOnceRef.current
-        const newTerminalIds = new Set(
-          firstSync
-            ? []
-            : eventsRes.events
-                .filter(
-                  (event) =>
-                    event.seq > initialEventSeqRef.current &&
-                    TERMINAL_STATES.has(event.job_status)
-                )
-                .map((event) => event.job_id)
-        )
         const jobsById = new Map(jobsRes.jobs.map((job) => [job.job_id, job]))
         if (jobsRes.has_more) {
           // O limite da API cobre toda a fila ativa. Consultar QUEUED antes de
@@ -142,6 +133,61 @@ export function useJobTracker(
             for (const job of page.jobs) jobsById.set(job.job_id, job)
           }
         }
+        const polledEvents = [...eventsRes.events]
+        let cursor = Math.max(
+          seqRef.current,
+          ...polledEvents.map((event) => event.seq)
+        )
+        async function readNextEvents() {
+          const page = await listEvents(cursor)
+          const next = page.events.filter((event) => event.seq > cursor)
+          polledEvents.push(...next)
+          cursor = Math.max(cursor, ...next.map((event) => event.seq))
+          return page
+        }
+
+        // Um resultado terminal pode ter sido publicado entre a leitura dos
+        // eventos e a da fila. Confirme os terminais ainda desconhecidos no feed.
+        const hasUnconfirmedTerminal =
+          !firstSync &&
+          [...jobsById.values()].some(
+            (job) =>
+              isTerminal(job) &&
+              !settledRef.current.has(job.job_id) &&
+              !activeSeenRef.current.has(job.job_id) &&
+              !polledEvents.some(
+                (event) =>
+                  event.job_id === job.job_id &&
+                  TERMINAL_STATES.has(event.job_status)
+              )
+          )
+        let eventPage = hasUnconfirmedTerminal
+          ? await readNextEvents()
+          : eventsRes
+        // Drene até o limite observado nesta leitura, sem perseguir produtores.
+        const eventHorizon = eventPage.latest_seq
+        while (
+          eventPage.has_more &&
+          cursor < eventHorizon &&
+          !controller.signal.aborted
+        ) {
+          const previousCursor = cursor
+          eventPage = await readNextEvents()
+          if (cursor === previousCursor) break
+        }
+        if (controller.signal.aborted || apiRef.current !== currentApi) return
+
+        const newTerminalIds = new Set(
+          firstSync
+            ? []
+            : polledEvents
+                .filter(
+                  (event) =>
+                    event.seq > initialEventSeqRef.current &&
+                    TERMINAL_STATES.has(event.job_status)
+                )
+                .map((event) => event.job_id)
+        )
         const idsToVerify = new Set(
           activeAtStart.filter(
             (id) => !jobsById.has(id) && !isNewLocalUpdate(id)
@@ -230,10 +276,9 @@ export function useJobTracker(
           }
         }
 
-        if (eventsRes.events.length > 0) {
-          const maxSeq = Math.max(...eventsRes.events.map((e) => e.seq))
-          seqRef.current = Math.max(seqRef.current, maxSeq)
-          const incoming = [...eventsRes.events].reverse()
+        if (polledEvents.length > 0) {
+          seqRef.current = cursor
+          const incoming = polledEvents.reverse()
           setEvents((prev) => {
             const seen = new Set(prev.map((e) => e.seq))
             const uniqueIncoming = incoming.filter((e) => !seen.has(e.seq))
