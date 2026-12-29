@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "change": "frontend-guided-openspec-review-v1",
+  "feature_id": "FE-25",
+  "date": "2026-12-29",
+  "status": "READY_FOR_GATE_2",
+  "branch": "feat/frontend-guided-openspec-review-v1",
+  "base": "db68785",
+  "delta_commit": "8c70a4d",
+  "candidate": "5b403608ca21b7a8ae007cbe5ed4ff59e79e46db",
+  "approval": {
+    "gate1": "APPROVED",
+    "gate1_date": "2026-12-29",
+    "gate2": "PENDING",
+    "integrated": false
+  },
+  "scope": {
+    "candidate_files": 12,
+    "core_and_contract_files": [
+      "udh/discovery/discovery_flow.py",
+      "udh/web/routes_discovery.py",
+      "contracts/udh-api.openapi.json"
+    ],
+    "frontend_files": [
+      "frontend/src/api/types.ts",
+      "frontend/src/api/endpoints/discovery.ts",
+      "frontend/src/features/discovery/DiscoveryView.tsx"
+    ],
+    "complementary_test_files": [
+      "tests/test_discovery_flow.py",
+      "tests/test_web_discovery_and_specs_api.py",
+      "tests/test_openapi_contract.py",
+      "frontend/src/api/endpoints.test.ts",
+      "frontend/src/features/coupled-hardening.test.tsx",
+      "frontend/tests/backend-live.test.ts"
+    ],
+    "matches_delta_allowlist": true,
+    "protected_files_changed": false,
+    "new_dependencies": 0,
+    "sqlite_migration_changed": false,
+    "policy_v2_changed": false,
+    "openapi_version": "1.3.0",
+    "openapi_paths": 93,
+    "openapi_operations": 100
+  },
+  "frontend": {
+    "status": "PASS",
+    "lint": "PASS",
+    "format_check": "PASS",
+    "typecheck": "PASS",
+    "build": "PASS",
+    "test_files_passed": 13,
+    "tests_passed": 93,
+    "skipped": 0,
+    "includes_real_core_backend_live": true,
+    "openapi_operations_covered": 100,
+    "openapi_operations_total": 100
+  },
+  "browser": {
+    "status": "PASS",
+    "browser": "Mozilla Firefox 153.8.0esr",
+    "environment": "Firefox headless via WebDriver BiDi (100% Python stdlib), Core v13 real, build de produção e estado descartável em /tmp.",
+    "viewport_widths_px": [1280, 360],
+    "horizontal_overflows": 0,
+    "xss_executed": false,
+    "reload_persistence_verified": true,
+    "withdraw_re_enabled_approval": true,
+    "console_errors": [],
+    "csp_violations": 0,
+    "http_404": 0,
+    "favicon_http_status": 200,
+    "keyboard_verified": {
+      "document_has_focus_headless": false,
+      "opened_by_enter": false,
+      "checkbox_toggled_by_space": false,
+      "tab_stays_inside_modal": true,
+      "escape_closes_modal": true,
+      "focus_restored_after_escape": true
+    },
+    "limitation_note": "No ambiente headless sem Xvfb, document.hasFocus() retornou false; Enter para abrir o modal e Space para alternar o checkbox não dispararam eventos nativos de ativação e foram acionados por pointer/click com asserção explícita. Tab dentro do modal, Escape e restauração de foco foram verificados via teclado."
+  },
+  "core": {
+    "status": "PASS",
+    "candidate": "5b403608ca21b7a8ae007cbe5ed4ff59e79e46db",
+    "structure": { "passed": 24, "skipped": 0, "elapsed_seconds": 18.712 },
+    "focused_tests": { "passed": 39, "skipped": 3, "note": "Rodada local sem UDH_TEST_OPENSPEC/UDH_TEST_DISCOVERY_PI." },
+    "conformance": {
+      "status": "READY",
+      "adapters": ["pi", "opencode"],
+      "policy_sha256": "d06d749702fccfa89015fdb807b15667a46e0770188b1259e210c92db7645478"
+    },
+    "pocs": { "passed": 4, "elapsed_seconds": 23.677 },
+    "complementary": {
+      "passed": 621,
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "elapsed_seconds": 283.984,
+      "modules": 56,
+      "order": "tests.test_repo_structure e tests.test_app_cli primeiro, seguidos pelos demais módulos ordenados",
+      "env": "TMPDIR=/tmp PYTHONDONTWRITEBYTECODE=1 UDH_TEST_OPENSPEC=/home/debian/.config/nvm/versions/node/v26.13.0/bin/openspec UDH_TEST_DISCOVERY_PI=1"
+    }
+  },
+  "sealed_acceptance": {
+    "status": "PASS",
+    "candidate": "5b403608ca21b7a8ae007cbe5ed4ff59e79e46db",
+    "passed": 50,
+    "total": 50,
+    "audit_calls": 714,
+    "infrastructure_failures": 0,
+    "temporary_clones_removed": true,
+    "seals": {
+      "v1": { "status": "PASS", "at_version": "sha256:e6056d5bec095d4023b1a30286dc978d000e3d0b3e8ab19f4642da8c84bab704", "passed": 10, "total": 10, "audit_calls": 49, "infrastructure_failures": 0, "temporary_removed": true, "elapsed_seconds": 33.599 },
+      "v2": { "status": "PASS", "at_version": "sha256:438ce43f70e0137115f2c30920623eabf5bfd042035958951fdaafa151e41f3f", "passed": 11, "total": 11, "audit_calls": 55, "infrastructure_failures": 0, "temporary_removed": true, "elapsed_seconds": 29.053 },
+      "v5": { "status": "PASS", "at_version": "sha256:182d2ba72a7b5dfb5648e650577dcc3bbbbd67048c72a3bf959406ce7dd89ac6", "passed": 13, "total": 13, "audit_calls": 171, "infrastructure_failures": 0, "temporary_removed": true, "elapsed_seconds": 109.987 },
+      "v6": { "status": "PASS", "at_version": "sha256:7196e5f4eea1fc78806efcdbd2b1e231446b2632937d5aff69c4f2f8bf0d9b37", "passed": 16, "total": 16, "audit_calls": 439, "infrastructure_failures": 0, "temporary_removed": true, "elapsed_seconds": 274.65 }
+    }
+  },
+  "independent_review_r2_f02": {
+    "reviewer_conversation_id": "fbb7afd2-f00b-4198-933e-ee49ffc98066",
+    "candidate": "5b403608ca21b7a8ae007cbe5ed4ff59e79e46db",
+    "verdict": "PASS",
+    "blocker": 0,
+    "major": 0,
+    "minor": 6,
+    "nit": 3,
+    "non_blocking_findings": [
+      "tests/test_discovery_flow.py:956: confirm usa digest sem acento em vez de answer.encode() (ainda valida guarda OPEN com ConflictError).",
+      "tests/test_discovery_flow.py e tests/test_web_discovery_and_specs_api.py: faltam subtestes isolados de expected_revision obsoleta/snapshot_sha256 divergente em create_change_request e before_cli na 2a transação de handoff.",
+      "udh/discovery/discovery_flow.py:374: _change_requests_raw trata change_requests: null explícito como [] em vez de falhar fechado.",
+      "frontend/src/features/discovery/DiscoveryView.tsx:313-319: activeWithdrawTarget não fecha automaticamente se atualização em segundo plano remover o estado OPEN.",
+      "frontend/src/features/discovery/DiscoveryView.tsx:691: textarea de resposta da lacuna permanece editável enquanto OPEN (botões desabilitados e Core recusa 409).",
+      "frontend/src/features/discovery/DiscoveryView.tsx:1018,1113: gera novo request_id a cada submit (mesma convenção existente em startRound/startDraft/startHandoff)."
+    ]
+  },
+  "cleanup": {
+    "removed_accidental_storage_dir": "bootstrap/slice1/storage-run-1000",
+    "removed_poc_oom_marker": true
+  }
+}

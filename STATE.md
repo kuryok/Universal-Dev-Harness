@@ -1,15 +1,15 @@
 # Estado do projeto
 
-29/12/2026. **`frontend-coupled-hardening-v1` integrado e publicado no GitHub** após aprovação do Portão 2. Candidato `6bf10c4`; publicação de `main` e `fix/frontend-coupled-hardening-v1` em `579e7f0`. [Proposta](openspec/changes/frontend-coupled-hardening-v1/proposal.md) · [Tarefas](openspec/changes/frontend-coupled-hardening-v1/tasks.md) · [Evidências](openspec/changes/frontend-coupled-hardening-v1/verification-summary.json).
+29/12/2026. **FE-25 T1 (`frontend-guided-openspec-review-v1`) verificado na branch `feat/frontend-guided-openspec-review-v1` — aguardando Portão 2.** Delta `8c70a4d`; candidato isolado `5b40360`. [Proposta](openspec/changes/frontend-guided-openspec-review-v1/proposal.md) · [Delta](openspec/changes/frontend-guided-openspec-review-v1/t1-draft-change-request.md) · [Tarefas](openspec/changes/frontend-guided-openspec-review-v1/tasks.md) · [Evidências](openspec/changes/frontend-guided-openspec-review-v1/verification-summary.json).
 
-Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). O hardening contém correções de segurança, contratos, concorrência e layout.
+Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). `main` permanece em `579e7f0` (OpenAPI `1.2.0`, `91/98`) com `frontend-coupled-hardening-v1` integrado e publicado.
 
 ## Confirmado
 
-- **Base anterior `6066224`:** Changes 1–11, Core `758135d` (OpenAPI `1.2.0`, `91` rotas / `98` operações), workspace acoplado `5abc6f2` e FE-28 `b2f4126`. [Evidências do FE-28](openspec/changes/frontend-provider-settings-v1/verification-summary.json).
-- **Hardening `6bf10c4`:** frontend `91/91` (13 arquivos, `0` skips), Firefox ESR offline no Core real e revisão independente R2/F-02 `PASS` (`0/0/1/0`). Emenda aprovada: conclusão exige AT vigente na transação e a raiz React não registra erros brutos.
-- **Gates do Core em `d917cf3`, idêntico a `6bf10c4` fora do frontend:** estrutura `24/24`, conformance `READY`, POCs `4/4`, suíte complementar `616/616` (`0` skips), `50/50` ATs selados (`714` auditorias, `0` falhas de infraestrutura nas rodadas válidas).
+- **`main` (`579e7f0`):** Changes 1–11, Core `758135d`, workspace acoplado `5abc6f2`, FE-28 `b2f4126` e hardening `6bf10c4`. [Evidências do hardening](openspec/changes/frontend-coupled-hardening-v1/verification-summary.json).
+- **FE-25 T1 (`5b40360`, OpenAPI `1.3.0`, `93` rotas / `100` operações):** pedidos de alteração em `payload_json` da sessão de Descoberta (sem migração SQLite, 0 deps novas), bloqueio `409` enquanto `OPEN` em `approve`/`answers`/`confirm`/`handoff`, retirada explícita com confirmação e UI em Modo Guiado/Engenharia.
+- **Gates de `5b40360`:** estrutura `24/24`, conformance `READY` (`pi`, `opencode`, `policy_sha256` preservado), POCs `4/4`, suíte complementar `621/621` (`0` skips), `50/50` ATs selados (`714` auditorias, `0` infra), frontend `93/93` (`13` arquivos, `100/100` OpenAPI), Firefox `153.8.0esr` `PASS` (`1280/360` px, `0` CSP/404/overflow/XSS; limitação headless de `document.hasFocus()` documentada) e revisão independente R2/F-02 `PASS` (`0/0/6/3`).
 
 ## Próxima tarefa
 
-- [Revisão guiada de rascunhos OpenSpec (FE-25)](openspec/changes/frontend-guided-openspec-review-v1/proposal.md): proposta registrada na branch `feat/frontend-guided-openspec-review-v1`. Aguardar Portão 1; após aprovação, iniciar T1.1 no Core.
+- **Portão 2 de FE-25 T1:** aguardar aprovação humana explícita para integrar `feat/frontend-guided-openspec-review-v1` em `main` e publicar.
