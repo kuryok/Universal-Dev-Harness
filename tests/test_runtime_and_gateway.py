@@ -3,6 +3,7 @@ from io import BytesIO
 import json
 import os
 from pathlib import Path
+from select import select
 import socket
 import stat
 import tempfile
@@ -871,15 +872,17 @@ class RuntimeAndGatewayTests(unittest.TestCase):
                     prompt='hi', model='zen-tune-free', allowed_tools=('read',), max_output_tokens=512,
                 )
 
-    def _infer_openai(self, gateway):
+    def _openai_request(self, gateway):
         body = b'{"model":"model-x","stream":true,"messages":[{"role":"user","content":"oi"}]}'
-        request = (
+        return (
             'POST /v1/chat/completions HTTP/1.1\r\n'
             f'Authorization: Bearer {gateway.capability_token}\r\n'
             'X-UDH-Purpose: inference\r\n'
             f'Content-Length: {len(body)}\r\n\r\n'
         ).encode() + body
-        return _raw_uds(gateway.socket_path, request)
+
+    def _infer_openai(self, gateway):
+        return _raw_uds(gateway.socket_path, self._openai_request(gateway))
 
     def _request_openai_sse(self, payload):
         audit = self.root / 'sse-events.jsonl'
@@ -1047,6 +1050,59 @@ class RuntimeAndGatewayTests(unittest.TestCase):
             self.assertEqual(status, 403)
             self.assertIn('provider_authorization_revoked', response)
         self.assertEqual(len(calls), 1)
+
+    def test_paid_revocation_before_dispatch_audits_and_releases_reservation_first(self):
+        from udh.execution.providers import ProviderCredentialStore
+
+        store = ProviderCredentialStore(self.root / 'provider-revocation-vault')
+        store.configure_provider('openai', {'api_key': 'MARCADOR_DE_TESTE_123', 'allow_paid_usage': True})
+        closing, release = threading.Event(), threading.Event()
+        cancelled = None
+        audit = self.root / 'before-dispatch.jsonl'
+
+        class ObservedConnection(_FakeHTTPSConnection):
+            def close(self):
+                closing.set()
+                if not release.wait(timeout=5):
+                    raise TimeoutError()
+
+        def revoke_before_dispatch():
+            nonlocal cancelled
+            store.configure_provider('openai', {'allow_paid_usage': False})
+            cancelled = ObservedConnection([])
+            return cancelled
+
+        def config(factory):
+            return GatewayConfig(
+                run_id='revocation-before-dispatch', policy_sha256=policy_v2_sha256(), audit_path=audit,
+                budget_path=self.root / 'before-dispatch.sqlite3', backend='openai', allowed_models=('model-x',),
+                allow_paid_inference=True, max_calls=1, max_total_tokens=1000,
+                secret_resolver=store.secret_resolver('openai'), upstream_connection_factory=factory,
+            )
+
+        with InferenceGateway(config(revoke_before_dispatch)) as gateway:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                client.settimeout(5)
+                client.connect(str(gateway.socket_path))
+                client.sendall(self._openai_request(gateway))
+                try:
+                    self.assertTrue(closing.wait(timeout=5))
+                    self.assertFalse(select([client], [], [], 0)[0])
+                finally:
+                    release.set()
+                with client.makefile('rb') as response:
+                    self.assertIn(b'403 Forbidden', response.readline())
+                    self.assertIn(b'provider_authorization_revoked', response.read())
+            record = json.loads(audit.read_text(encoding='utf-8').splitlines()[-1])
+            self.assertEqual((record['status'], record['verdict']), (403, 'provider_authorization_revoked'))
+        self.assertEqual(cancelled.requests, [])
+
+        store.configure_provider('openai', {'allow_paid_usage': True})
+        payload = b'data: {"choices":[],"usage":{"total_tokens":10}}\n\ndata: [DONE]\n\n'
+        connection = _FakeHTTPSConnection([_FakeHTTPResponse(200, payload, {'Content-Type': 'text/event-stream'})])
+        with InferenceGateway(config(lambda: connection)) as retry:
+            self.assertIn('[DONE]', self._infer_openai(retry)[1])
+        self.assertEqual(len(connection.requests), 1)
 
     def test_paid_backends_fail_closed_payloads_secret_scan_and_cumulative_budgets(self):
         # 1. Validações de GatewayConfig para novos campos

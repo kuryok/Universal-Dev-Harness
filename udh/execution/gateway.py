@@ -1603,7 +1603,6 @@ class InferenceGateway:
                     secret = self._resolve_paid_secret()
                 except GatewayError:
                     verdict, status_out = 'provider_authorization_revoked', 403
-                    _send_json_response(conn, 403, 'Forbidden', {'error': verdict})
                     return
             raw_scanner = SecretWindowScanner(secret)
             timer = threading.Timer(self.config.call_timeout_seconds, _abort_http_connection, args=(upstream,))
@@ -1623,11 +1622,9 @@ class InferenceGateway:
             resp = upstream.getresponse()
             if resp.status != 200:
                 verdict = f'provider_http_{resp.status}'
-                _send_json_response(conn, 502, 'Bad Gateway', {'error': verdict})
                 return
             if 'text/event-stream' not in resp.getheader('Content-Type', ''):
                 verdict = 'provider_not_streaming'
-                _send_json_response(conn, 502, 'Bad Gateway', {'error': verdict})
                 return
 
             conn.sendall(
@@ -1736,8 +1733,6 @@ class InferenceGateway:
         except (OSError, ValueError, CoreError, http.client.HTTPException):
             verdict = 'upstream_or_client_error'
             status_out = 502
-            if not sent_headers:
-                _send_json_response(conn, 502, 'Bad Gateway', {'error': 'upstream_unavailable'})
         finally:
             if timer is not None:
                 timer.cancel()
@@ -1781,3 +1776,7 @@ class InferenceGateway:
                     conn.shutdown(socket.SHUT_RDWR)
                 except OSError:
                     pass
+            elif not sent_headers:
+                # A resposta pode fazer o cliente encerrar o Gateway imediatamente.
+                error = 'upstream_unavailable' if verdict == 'upstream_or_client_error' else verdict
+                _send_json_response(conn, status_out, http.HTTPStatus(status_out).phrase, {'error': error})
