@@ -92,9 +92,12 @@ describe("useJobTracker", () => {
             const since = Number(
               new URLSearchParams(url.split("?")[1]).get("since_seq")
             )
-            const events = finished
-              ? [...history, event(historySize + 1, external)]
-              : history
+            const events = startedRefresh
+              ? [
+                  ...history,
+                  ...(finished ? [event(historySize + 1, external)] : []),
+                ]
+              : []
             const page = events.filter((item) => item.seq > since).slice(0, 100)
             if (startedRefresh) firstEventsRead.resolve()
             return ok({
@@ -123,6 +126,50 @@ describe("useJobTracker", () => {
       })
       expect(result.current.jobs).toEqual([external])
       expect(result.current.polling).toBe(false)
+      expect(onSettled).toHaveBeenCalledExactlyOnceWith(external)
+    }
+  )
+
+  it.each([0, 210])(
+    "notifica na montagem a conclusão posterior ao primeiro snapshot de %i eventos",
+    async (historySize) => {
+      let eventReads = 0
+      const onSettled = vi.fn()
+      const external = makeJob(jobA, "SUCCEEDED")
+      const events = Array.from({ length: historySize + 1 }, (_, index) => ({
+        seq: index + 1,
+        event_type: "JOB_SUCCEEDED",
+        job_id: index < historySize ? jobB : jobA,
+        job_kind: external.kind,
+        job_status: external.status,
+        created_at: external.created_at,
+        run_id: null,
+        reason_code: null,
+        summary: "Concluído",
+      }))
+      vi.stubGlobal(
+        "fetch",
+        vi.fn<typeof fetch>((input) => {
+          const url = String(input)
+          if (!url.startsWith("/api/events?")) {
+            return Promise.resolve(ok({ jobs: [external], has_more: false }))
+          }
+          const since = Number(
+            new URLSearchParams(url.split("?")[1]).get("since_seq")
+          )
+          const latest = eventReads++ === 0 ? historySize : historySize + 1
+          const page = events
+            .filter(({ seq }) => seq > since && seq <= latest)
+            .slice(0, 100)
+          const last = page.at(-1)?.seq ?? since
+          return Promise.resolve(
+            ok({ events: page, latest_seq: latest, has_more: last < latest })
+          )
+        })
+      )
+      const api = createUdhApi(createClient(token1))
+      const { result } = renderHook(() => useJobTracker(api, onSettled))
+      await act(async () => result.current.refreshJobs())
       expect(onSettled).toHaveBeenCalledExactlyOnceWith(external)
     }
   )

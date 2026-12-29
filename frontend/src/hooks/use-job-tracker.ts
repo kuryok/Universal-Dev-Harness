@@ -119,6 +119,9 @@ export function useJobTracker(
         if (controller.signal.aborted || apiRef.current !== currentApi) return
 
         const firstSync = !syncedOnceRef.current
+        const initialEventBoundary = firstSync
+          ? eventsRes.latest_seq
+          : initialEventSeqRef.current
         const jobsById = new Map(jobsRes.jobs.map((job) => [job.job_id, job]))
         if (jobsRes.has_more) {
           // O limite da API cobre toda a fila ativa. Consultar QUEUED antes de
@@ -148,19 +151,17 @@ export function useJobTracker(
 
         // Um resultado terminal pode ter sido publicado entre a leitura dos
         // eventos e a da fila. Confirme os terminais ainda desconhecidos no feed.
-        const hasUnconfirmedTerminal =
-          !firstSync &&
-          [...jobsById.values()].some(
-            (job) =>
-              isTerminal(job) &&
-              !settledRef.current.has(job.job_id) &&
-              !activeSeenRef.current.has(job.job_id) &&
-              !polledEvents.some(
-                (event) =>
-                  event.job_id === job.job_id &&
-                  TERMINAL_STATES.has(event.job_status)
-              )
-          )
+        const hasUnconfirmedTerminal = [...jobsById.values()].some(
+          (job) =>
+            isTerminal(job) &&
+            !settledRef.current.has(job.job_id) &&
+            !activeSeenRef.current.has(job.job_id) &&
+            !polledEvents.some(
+              (event) =>
+                event.job_id === job.job_id &&
+                TERMINAL_STATES.has(event.job_status)
+            )
+        )
         let eventPage = hasUnconfirmedTerminal
           ? await readNextEvents()
           : eventsRes
@@ -178,15 +179,13 @@ export function useJobTracker(
         if (controller.signal.aborted || apiRef.current !== currentApi) return
 
         const newTerminalIds = new Set(
-          firstSync
-            ? []
-            : polledEvents
-                .filter(
-                  (event) =>
-                    event.seq > initialEventSeqRef.current &&
-                    TERMINAL_STATES.has(event.job_status)
-                )
-                .map((event) => event.job_id)
+          polledEvents
+            .filter(
+              (event) =>
+                event.seq > initialEventBoundary &&
+                TERMINAL_STATES.has(event.job_status)
+            )
+            .map((event) => event.job_id)
         )
         const idsToVerify = new Set(
           activeAtStart.filter(
@@ -216,7 +215,7 @@ export function useJobTracker(
         )
         if (controller.signal.aborted || apiRef.current !== currentApi) return
 
-        if (firstSync) initialEventSeqRef.current = eventsRes.latest_seq
+        if (firstSync) initialEventSeqRef.current = initialEventBoundary
         syncedOnceRef.current = true
         pollStoppedRef.current = false
         setPollStopped(false)
