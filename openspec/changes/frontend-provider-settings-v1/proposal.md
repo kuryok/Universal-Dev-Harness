@@ -1,8 +1,12 @@
 # Provedores, modelos e OpenRouter OAuth no frontend
 
-**Estado:** `PROPOSED` — aguarda Portão 1 humano. **Branch:** `feat/frontend-provider-settings-v1`.
+**Estado:** `APPROVED` — Portão 1 humano em 29/12/2026: “aprovado, tudo em subagentes limpos! quando estiver verde me avise”. **Branch:** `feat/frontend-provider-settings-v1`.
 
-**Base do Core:** `main` local `1557a1a`, candidato `758135d`, [OpenAPI 1.2.0](../../../contracts/udh-api.openapi.json), 91 rotas e 98 operações. **Base do frontend:** o painel `RuntimeView` e o cliente `api.core` estão em trabalho local na worktree `feat/frontend-coupled-workspace-v1`. A implementação depende de um commit revisável dessa base; a preparação deste change preserva as alterações ainda não commitadas.
+**Base do Core:** `main` local `1557a1a`, candidato `758135d`, [OpenAPI 1.2.0](../../../contracts/udh-api.openapi.json), 91 rotas e 98 operações.
+
+**Base do frontend (T0):** `5abc6f210e05f7777e0e27bec432eb807ba889d6`, referência local em `prep/frontend-provider-settings-base`, incorporada à branch da feature por fast-forward. O commit preserva os deltas selecionados da worktree `feat/frontend-coupled-workspace-v1` sobre `3b6c958`: `RuntimeView`, `api.core`, a estrutura acoplada da aplicação, testes e configurações TS/Vite/Vitest. O Core e o contrato permanecem idênticos a `1557a1a`. A branch de preparação serve apenas como referência.
+
+**Delta da feature:** as mudanças de produto de T1–T3 serão revisadas em relação a `5abc6f2` e obedecem à lista fechada abaixo. A [evidência de T0](tasks.md#verificação-da-base-t0) registra a diferença herdada de paridade com o OpenAPI 1.2.0.
 
 ## Objetivo
 

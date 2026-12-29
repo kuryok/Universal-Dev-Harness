@@ -11,5 +11,6 @@ Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). Critérios e e
 
 ## Pendente
 
-- Frontend: [FE-28 — provedores, modelos e OAuth](openspec/changes/frontend-provider-settings-v1/proposal.md) em rascunho na branch `feat/frontend-provider-settings-v1`. Portão 1 e commit revisável do painel da worktree `feat/frontend-coupled-workspace-v1` precedem a implementação.
+- Frontend: [FE-28 — provedores, modelos e OAuth](openspec/changes/frontend-provider-settings-v1/proposal.md) com Portão 1 aprovado e T0 concluído na branch `feat/frontend-provider-settings-v1`. Referência local do painel `RuntimeView`/`api.core`: `5abc6f2`, separada do delta da feature. Próximo: T1, em sessão limpa.
+- [Gates da base](openspec/changes/frontend-provider-settings-v1/tasks.md#verificação-da-base-t0): lint, formato, tipos, build e estrutura 24/24 passaram; testes 34/35. A asserção herdada de paridade espera 95 operações e o OpenAPI 1.2.0 tem 98; as três operações ausentes estão no recorte de T1.
 - Publicação de `main` em `origin/main` aguarda comando explícito do usuário; `UX-04`, terceiro agente, Memorix, Judge e instalador seguem fora do recorte entregue.
