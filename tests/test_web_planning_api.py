@@ -1014,3 +1014,166 @@ class WebPlanningApiTests(unittest.TestCase):
         self.assertEqual(self.request('GET', f'{base2}/git?{q2}', status=409)['reason_code'], 'PLAN_SCHEMA_REQUIRED')
         self.assertEqual(self.request('POST', f'{base2}/git/promote', body2, status=409)['reason_code'], 'PLAN_SCHEMA_REQUIRED')
         self.assertEqual(self.request('POST', f'{base2}/git/abandon', body2, status=409)['reason_code'], 'PLAN_SCHEMA_REQUIRED')
+
+    def test_plan_gateway_openrouter_free_cli_factory_validation_and_fail_closed(self):
+        import argparse
+        from dataclasses import replace
+        from tests.test_runtime_and_gateway import _FakeHTTPResponse, _FakeHTTPSConnection
+        from udh.core.policy import policy_v2_sha256
+        from udh.execution.gateway import GatewayConfig, GatewayError, InferenceGateway
+        from udh.execution.providers import ProviderCredentialStore
+        from udh.execution.runtime import ResourceLimits
+        from udh.planning.plan_orchestrator import PlanOrchestrator
+        from udh.web.routes_planning import add_planning_flags, planning_cli_options
+
+        def parse_cli(*argv):
+            p = argparse.ArgumentParser()
+            add_planning_flags(p)
+            return p.parse_args(list(argv))
+
+        vault = ProviderCredentialStore(self.root / 'vault-plan')
+        normalize = lambda raw: Path(raw)
+
+        # --plan-gateway-model sem --plan-gateway-backend openrouter_free é recusado
+        for bad_argv in (
+            ('--plan-gateway-model', 'acme/coder:free'),
+            ('--plan-gateway-backend', 'stub', '--plan-gateway-model', 'acme/coder:free'),
+        ):
+            with self.subTest(bad_argv=bad_argv), self.assertRaises(CoreError):
+                planning_cli_options(parse_cli(*bad_argv), normalize, provider_store=vault)
+
+        # openrouter_free exige provider_store
+        with self.assertRaises(CoreError):
+            planning_cli_options(
+                parse_cli('--plan-gateway-backend', 'openrouter_free', '--plan-gateway-model', 'acme/coder:free'),
+                normalize,
+                provider_store=None,
+            )
+
+        # Modelos inválidos ou pagos (sem sufixo :free) são recusados
+        for bad_model in ('openai/gpt-4o', ':free', 'acme/coder:free ', '', 'acme/coder-free'):
+            with self.subTest(bad_model=bad_model), self.assertRaises(CoreError):
+                planning_cli_options(
+                    parse_cli('--plan-gateway-backend', 'openrouter_free', '--plan-gateway-model', bad_model),
+                    normalize,
+                    provider_store=vault,
+                )
+
+        # Sem --plan-gateway-model e sem default_model no cofre falha fechado
+        with self.assertRaises(CoreError):
+            planning_cli_options(
+                parse_cli('--plan-gateway-backend', 'openrouter_free'),
+                normalize,
+                provider_store=vault,
+            )
+
+        # Configuração explícita válida mesmo antes de salvar credencial -> produz GatewayConfig esperado
+        opts = planning_cli_options(
+            parse_cli('--plan-gateway-backend', 'openrouter_free', '--plan-gateway-model', 'acme/coder:free'),
+            normalize,
+            provider_store=vault,
+        )
+        factory = opts['plan_gateway_config_factory']
+        self.assertTrue(callable(factory))
+        audit_path = self.trust.audit_path_for('plan-or-test')
+        gw_cfg = factory(
+            run_id='run-or-1',
+            policy_sha256=policy_v2_sha256(),
+            audit_path=audit_path,
+            allowed_tools=('read', 'write', 'edit'),
+        )
+        self.assertIsInstance(gw_cfg, GatewayConfig)
+        self.assertEqual(gw_cfg.backend, 'openrouter_free')
+        self.assertEqual(gw_cfg.allowed_models, ('acme/coder:free',))
+        self.assertTrue(gw_cfg.allow_tools)
+        self.assertEqual(gw_cfg.allowed_tool_names, ('read', 'write', 'edit'))
+        self.assertEqual(gw_cfg.max_output_tokens, 4096)
+        self.assertEqual(gw_cfg.call_timeout_seconds, 60.0)
+        self.assertTrue(callable(gw_cfg.secret_resolver))
+        self.assertIsNone(gw_cfg.secret_resolver())
+
+        gw_no_tools = factory(
+            run_id='run-or-2',
+            policy_sha256=policy_v2_sha256(),
+            audit_path=audit_path,
+            allowed_tools=(),
+        )
+        self.assertFalse(gw_no_tools.allow_tools)
+        self.assertEqual(gw_no_tools.allowed_tool_names, ())
+
+        # Sem credencial no cofre B1.5: InferenceGateway e PlanOrchestrator falham fechados
+        catalog = json.dumps({
+            'data': [{'id': 'acme/coder:free', 'pricing': {'prompt': '0', 'completion': '0'}}],
+        }).encode('utf-8')
+        with self.assertRaises(GatewayError):
+            with InferenceGateway(replace(
+                gw_cfg, openrouter_connection_factory=lambda: _FakeHTTPSConnection([_FakeHTTPResponse(200, catalog)]),
+            )):
+                pass
+
+        ws, git_dir = self.planning_server()
+        orchestrator = PlanOrchestrator(
+            core_service=self.core, trust_store=self.trust, workspace=ws, git_dir=git_dir,
+        )
+        with patch('udh.planning.plan_orchestrator.PiAdapter.run') as pi_mock:
+            attempt_out = orchestrator._run_adapter_once(
+                adapter_name='pi', run_id='run-or-1', run_revision=1, ticket_id='T1', attempt=1,
+                prompt='Implemente.', effective_tools=('read', 'write', 'edit'),
+                step_limits=ResourceLimits(memory_mb=512, pids_limit=96, cpus=1.0, timeout_seconds=30.0),
+                previous_failure=None, gateway_config_factory=factory,
+            )
+            pi_mock.assert_not_called()
+        self.assertEqual(attempt_out['status'], 'POLICY_VIOLATION')
+
+        # Com credencial salva no cofre B1.5: segredo resolvido dinamicamente e Gateway inicia com catálogo gratuito
+        secret = 'SK_OR_PLAN_SECRET_0123456789'
+        vault.configure_provider('openrouter_free', {'api_key': secret})
+        self.assertEqual(gw_cfg.secret_resolver(), secret)
+        with InferenceGateway(replace(
+            gw_cfg, openrouter_connection_factory=lambda: _FakeHTTPSConnection([_FakeHTTPResponse(200, catalog)]),
+        )) as started_gw:
+            self.assertIsNotNone(started_gw.socket_path)
+            self.assertNotEqual(started_gw.capability_token, secret)
+
+        # Sem default_model no cofre continua rejeitando omissão de --plan-gateway-model
+        with self.assertRaises(CoreError):
+            planning_cli_options(
+                parse_cli('--plan-gateway-backend', 'openrouter_free'),
+                normalize,
+                provider_store=vault,
+            )
+
+        # Fallback dinâmico ao default_model salvo no cofre quando --plan-gateway-model é omitido
+        vault.configure_provider('openrouter_free', {'default_model': 'acme/default-v1:free'})
+        opts_fb = planning_cli_options(
+            parse_cli('--plan-gateway-backend', 'openrouter_free'),
+            normalize,
+            provider_store=vault,
+        )
+        fb_factory = opts_fb['plan_gateway_config_factory']
+        cfg_v1 = fb_factory(
+            run_id='run-fb-1', policy_sha256=policy_v2_sha256(),
+            audit_path=audit_path, allowed_tools=('read',),
+        )
+        self.assertEqual(cfg_v1.allowed_models, ('acme/default-v1:free',))
+
+        vault.configure_provider('openrouter_free', {'default_model': 'acme/default-v2:free'})
+        cfg_v2 = fb_factory(
+            run_id='run-fb-2', policy_sha256=policy_v2_sha256(),
+            audit_path=audit_path, allowed_tools=('read',),
+        )
+        self.assertEqual(cfg_v2.allowed_models, ('acme/default-v2:free',))
+
+        # Se provedor for desabilitado após o startup, fallback falha fechado
+        vault.configure_provider('openrouter_free', {'enabled': False})
+        with self.assertRaises(CoreError):
+            fb_factory(
+                run_id='run-fb-3', policy_sha256=policy_v2_sha256(),
+                audit_path=audit_path, allowed_tools=('read',),
+            )
+        with self.assertRaises(CoreError):
+            planning_cli_options(
+                parse_cli('--plan-gateway-backend', 'openrouter_free'),
+                normalize,
+                provider_store=vault,
+            )

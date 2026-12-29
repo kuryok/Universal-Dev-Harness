@@ -230,3 +230,78 @@ class ProtectedProxyTests(unittest.TestCase):
         content_types = [line for line in headers.split('\r\n') if line.lower().startswith('content-type:')]
         self.assertEqual(content_types, ['Content-Type: text/html; charset=utf-8'])
         self.assertNotIn('X-App-Hop:', headers)
+
+    def _fresh_grant_path(self):
+        from urllib.parse import urlsplit
+        parsed = urlsplit(self.api.request('POST', '/api/protected-apps/notes/access-grant', {})['access_url'])
+        self.assertEqual(parsed.netloc, self.host)
+        return parsed.path + '?' + parsed.query
+
+    def test_auth_grant_accepts_top_level_browser_navigation_and_blocks_subresources(self):
+        from unittest.mock import patch
+        # Navegadores reais (nova aba direta, link da UI em 127.0.0.1 ou same-origin)
+        for extra_headers in (
+            (('Sec-Fetch-Site', 'none'), ('Sec-Fetch-Mode', 'navigate'), ('Sec-Fetch-Dest', 'document')),
+            (('Sec-Fetch-Site', 'cross-site'), ('Sec-Fetch-Mode', 'navigate'), ('Sec-Fetch-Dest', 'document')),
+            (('Sec-Fetch-Site', 'same-origin'), ('Sec-Fetch-Mode', 'navigate'), ('Sec-Fetch-Dest', 'document')),
+            (('Sec-Fetch-Site', ' Cross-Site '), ('Sec-Fetch-Mode', ' Navigate '), ('Sec-Fetch-Dest', ' Document ')),
+            (('Origin', f'http://{self.host}'), ('Sec-Fetch-Site', 'same-origin'),
+             ('Sec-Fetch-Mode', 'navigate'), ('Sec-Fetch-Dest', 'document')),
+        ):
+            with self.subTest(allowed_headers=extra_headers):
+                auth_path = self._fresh_grant_path()
+                code, headers, _ = self.proxy(path=auth_path, headers=extra_headers)
+                self.assertEqual(code, 303, headers)
+                self.assertNotIn('Domain=', headers)
+                self.assertIn('HttpOnly; SameSite=Lax; Max-Age=600', headers)
+                cookie = next(line.split(': ', 1)[1].split(';')[0] for line in headers.split('\r\n')
+                              if line.startswith('Set-Cookie:'))
+                self.assertEqual(self.proxy(headers=(('Cookie', cookie),))[0], 200)
+
+        # Bloqueios em GET /_udh/auth antes de consumir o grant ou tocar no UDS
+        pending_auth = self._fresh_grant_path()
+        with patch('udh.delivery.protected_app.uds_http_request') as upstream:
+            for blocked_headers in (
+                (('Sec-Fetch-Site', 'cross-site'), ('Sec-Fetch-Mode', 'no-cors'), ('Sec-Fetch-Dest', 'image')),
+                (('Sec-Fetch-Site', 'cross-site'), ('Sec-Fetch-Mode', 'cors'), ('Sec-Fetch-Dest', 'empty')),
+                (('Sec-Fetch-Site', 'cross-site'), ('Sec-Fetch-Mode', 'navigate'), ('Sec-Fetch-Dest', 'iframe')),
+                (('Sec-Fetch-Dest', 'script'),),
+                (('Sec-Fetch-Mode', 'cors'),),
+                (('Sec-Fetch-Site', 'same-site'), ('Sec-Fetch-Mode', 'navigate'), ('Sec-Fetch-Dest', 'document')),
+                (('Sec-Fetch-Site', 'cross-site'),),
+                (('Sec-Fetch-Site', 'cross-site'), ('Sec-Fetch-Dest', 'document')),
+                (('Sec-Fetch-Site', 'cross-site'), ('Sec-Fetch-Mode', 'navigate')),
+                (('Sec-Fetch-Site', 'invalid'), ('Sec-Fetch-Mode', 'navigate'), ('Sec-Fetch-Dest', 'document')),
+                (('Origin', 'http://127.0.0.1:8000'), ('Sec-Fetch-Site', 'cross-site'),
+                 ('Sec-Fetch-Mode', 'navigate'), ('Sec-Fetch-Dest', 'document')),
+                (('Origin', 'http://evil.example'), ('Sec-Fetch-Site', 'cross-site'),
+                 ('Sec-Fetch-Mode', 'navigate'), ('Sec-Fetch-Dest', 'document')),
+                (('Sec-Fetch-Site', 'cross-site'), ('Sec-Fetch-Mode', 'navigate'),
+                 ('Sec-Fetch-Dest', 'document'), ('Sec-Fetch-Dest', 'image')),
+                (('Sec-Fetch-Site', 'cross-site'), ('Sec-Fetch-Dest', 'document'),
+                 ('Sec-Fetch-Mode', 'navigate'), ('Sec-Fetch-Mode', 'cors')),
+            ):
+                with self.subTest(blocked_headers=blocked_headers):
+                    self.assertEqual(self.proxy(path=pending_auth, headers=blocked_headers)[0], 403)
+            upstream.assert_not_called()
+
+        # O grant não foi consumido pelas tentativas bloqueadas
+        code, headers, _ = self.proxy(
+            path=pending_auth,
+            headers=(('Sec-Fetch-Site', 'cross-site'), ('Sec-Fetch-Mode', 'navigate'), ('Sec-Fetch-Dest', 'document')),
+        )
+        self.assertEqual(code, 303, headers)
+        cookie = next(line.split(': ', 1)[1].split(';')[0] for line in headers.split('\r\n')
+                      if line.startswith('Set-Cookie:'))
+
+        # Requisições mutantes preservam bloqueio estrito de Origin e Sec-Fetch-Site == same-origin
+        with patch('udh.delivery.protected_app.uds_http_request') as upstream:
+            for method in ('POST', 'PUT', 'PATCH', 'DELETE'):
+                for bad_headers in (
+                    (('Sec-Fetch-Site', 'cross-site'), ('Sec-Fetch-Mode', 'navigate'), ('Sec-Fetch-Dest', 'document')),
+                    (('Sec-Fetch-Site', 'none'), ('Sec-Fetch-Mode', 'navigate'), ('Sec-Fetch-Dest', 'document')),
+                    (('Origin', 'http://127.0.0.1:8000'), ('Sec-Fetch-Site', 'same-origin')),
+                ):
+                    with self.subTest(method=method, bad_headers=bad_headers):
+                        self.assertEqual(self.proxy(method, '/', headers=(('Cookie', cookie), *bad_headers))[0], 403)
+            upstream.assert_not_called()

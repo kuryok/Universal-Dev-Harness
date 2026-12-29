@@ -37,7 +37,7 @@ _SLUG = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 def add_discovery_flags(parser):
     parser.add_argument('--openspec-cli', help='caminho confiável do executável OpenSpec')
     parser.add_argument('--node-dir', help='diretório confiável do executável Node')
-    parser.add_argument('--discovery-backend', choices=('local_discovery', 'opencode_zen_free'))
+    parser.add_argument('--discovery-backend', choices=('local_discovery', 'opencode_zen_free', 'openrouter_free'))
     parser.add_argument('--discovery-model', help='modelo de descoberta')
     parser.add_argument('--discovery-port', type=int, help='porta do serviço local de descoberta')
     parser.add_argument('--discovery-skill', help='caminho confiável da skill de descoberta')
@@ -58,20 +58,33 @@ def build_cli_discovery_config(args, trust_store, provider_store):
                 args.discovery_model, args.discovery_port, args.discovery_skill, args.discovery_timeout)):
             raise CoreError('As opções de descoberta exigem --discovery-backend.')
         return {'openspec_cli_path': cli, 'openspec_node_dir': node}
-    if cli is None or not args.discovery_model:
+    if cli is None:
+        raise CoreError('O backend de descoberta exige --openspec-cli e --discovery-model.')
+    if args.discovery_backend != 'local_discovery' and args.discovery_port is not None:
+        raise CoreError('--discovery-port só é aceito com local_discovery.')
+    if args.discovery_backend == 'openrouter_free' and provider_store is None:
+        raise CoreError('O backend openrouter_free exige cofre de credenciais configurado.')
+    model = args.discovery_model
+    if model is None and args.discovery_backend == 'openrouter_free':
+        provider_status = provider_store.get_provider('openrouter_free')
+        model = provider_status.get('default_model') if provider_status.get('enabled') else None
+    if not model:
         raise CoreError('O backend de descoberta exige --openspec-cli e --discovery-model.')
     skill = (_cli_path(args.discovery_skill) if args.discovery_skill is not None else
              skill_catalog._catalog_path(skill_catalog._select_entry('grill-with-docs-udh', phase='DISCOVER')))
-    options = dict(skill_path=skill, model=args.discovery_model, trust_store=trust_store,
+    options = dict(skill_path=skill, model=model, trust_store=trust_store,
                    cli_path=cli, node_dir=node if node is not None else cli.parent)
     timeout = args.discovery_timeout
     if args.discovery_backend == 'local_discovery':
         config = DiscoveryConfig(**options, port=11434 if args.discovery_port is None else args.discovery_port,
                                  timeout_seconds=30 if timeout is None else timeout)
+    elif args.discovery_backend == 'openrouter_free':
+        config = DiscoveryConfig.for_openrouter_free(
+            **options,
+            secret_resolver=provider_store.secret_resolver('openrouter_free'),
+            timeout_seconds=60 if timeout is None else timeout,
+        )
     else:
-        if args.discovery_port is not None:
-            raise CoreError('--discovery-port só é aceito com local_discovery.')
-
         def resolve_zen():
             if provider_store.get_provider('opencode_zen_free')['availability'] == 'NOT_CONFIGURED':
                 return OPENCODE_ZEN_PUBLIC_TOKEN

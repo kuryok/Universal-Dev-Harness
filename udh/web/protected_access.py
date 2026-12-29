@@ -109,6 +109,13 @@ class ProtectedAccess:
             self._hosts.clear()
 
 
+def _single_header(headers, name):
+    values = headers.get_all(name) or ()
+    if len(values) > 1:
+        raise ProtectedAccessError()
+    return values[0].strip().lower() if values else None
+
+
 def handle_protected_request(handler, host):
     """Mantém validação da geração e delegação UDS na mesma seção crítica."""
     from urllib.parse import unquote, urlsplit
@@ -129,12 +136,29 @@ def handle_protected_request(handler, host):
         reserved_auth = unquote(parsed.path) == PROTECTED_AUTH_PATH
         if parsed.scheme or parsed.netloc:
             raise ProtectedAccessError()
-        if handler.command in MUTATING_HTTP_METHODS or reserved_auth:
-            supplied_origin = handler.headers.get('Origin')
-            if supplied_origin is not None and supplied_origin != origin:
+        if handler.command in MUTATING_HTTP_METHODS:
+            supplied_origin = _single_header(handler.headers, 'Origin')
+            if supplied_origin is not None and supplied_origin != origin.lower():
                 raise ProtectedAccessError()
-            site = handler.headers.get('Sec-Fetch-Site')
+            site = _single_header(handler.headers, 'Sec-Fetch-Site')
             if site is not None and site != 'same-origin':
+                raise ProtectedAccessError()
+        elif reserved_auth:
+            supplied_origin = _single_header(handler.headers, 'Origin')
+            if supplied_origin is not None and supplied_origin != origin.lower():
+                raise ProtectedAccessError()
+            site = _single_header(handler.headers, 'Sec-Fetch-Site')
+            dest = _single_header(handler.headers, 'Sec-Fetch-Dest')
+            mode = _single_header(handler.headers, 'Sec-Fetch-Mode')
+            if dest is not None and dest != 'document':
+                raise ProtectedAccessError()
+            if mode is not None and mode != 'navigate':
+                raise ProtectedAccessError()
+            if site is not None and (
+                site not in ('same-origin', 'none', 'cross-site')
+                or dest != 'document'
+                or mode != 'navigate'
+            ):
                 raise ProtectedAccessError()
         if handler.headers.get_all('X-UDH-Token'):
             raise ProtectedAccessError()

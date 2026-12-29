@@ -539,6 +539,80 @@ class AppCliTests(unittest.TestCase):
                         proc.kill()
                         proc.communicate(timeout=5)
 
+    def test_both_web_entrypoints_wire_openrouter_free_plan_and_discovery_flags(self):
+        from udh.execution.providers import ProviderCredentialStore
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            db_path = root / 'or-cli.sqlite'
+            store_dir = root / 'trust'
+            tools_dir = root / 'tools'
+            tools_dir.mkdir()
+            fake_openspec = tools_dir / 'openspec'
+            fake_openspec.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+            CoreService(SQLiteStore(db_path)).initialize(schema_version=13)
+
+            for module in ('udh.app', 'udh.web.server'):
+                with self.subTest(module=module):
+                    base_cmd = [sys.executable, '-m', module]
+                    if module == 'udh.app':
+                        base_cmd.append('web')
+
+                    help_res = subprocess.run([*base_cmd, '--help'], cwd=REPO_ROOT, text=True, capture_output=True)
+                    self.assertEqual(help_res.returncode, 0, help_res.stderr)
+                    self.assertIn('--plan-gateway-model', help_res.stdout)
+                    self.assertIn('openrouter_free', help_res.stdout)
+
+                    # Rejeições fail-closed antes de subir o servidor
+                    for bad_args in (
+                        ['--plan-gateway-model', 'acme/coder:free'],
+                        ['--plan-gateway-backend', 'stub', '--plan-gateway-model', 'acme/coder:free'],
+                        ['--plan-gateway-backend', 'openrouter_free', '--plan-gateway-model', 'openai/gpt-4o'],
+                        ['--plan-gateway-backend', 'openrouter_free'],
+                        ['--openspec-cli', str(fake_openspec), '--discovery-backend', 'openrouter_free',
+                         '--discovery-model', 'openai/gpt-4o'],
+                        ['--openspec-cli', str(fake_openspec), '--discovery-backend', 'openrouter_free',
+                         '--discovery-model', 'acme/coder:free', '--discovery-port', '11434'],
+                    ):
+                        res = subprocess.run(
+                            [*base_cmd, '--db', str(db_path), '--store', str(store_dir), *bad_args],
+                            cwd=REPO_ROOT, text=True, capture_output=True, timeout=5,
+                        )
+                        self.assertEqual(res.returncode, 1, f'Esperado exit 1 para {module} {bad_args}: {res.stderr}')
+
+            # Com default_model salvo no cofre B1.5, ambos os entrypoints encaminham provider_store e sobem limpos
+            vault = ProviderCredentialStore(store_dir / 'credentials')
+            vault.configure_provider('openrouter_free', {
+                'api_key': 'SK_OR_CLI_SYNTHETIC_0123456789',
+                'default_model': 'acme/vault-default:free',
+            })
+            for module in ('udh.app', 'udh.web.server'):
+                with self.subTest(startup_module=module):
+                    cmd = [sys.executable, '-m', module]
+                    if module == 'udh.app':
+                        cmd.append('web')
+                    cmd.extend([
+                        '--db', str(db_path),
+                        '--store', str(store_dir),
+                        '--port', '0',
+                        '--openspec-cli', str(fake_openspec),
+                        '--discovery-backend', 'openrouter_free',
+                        '--plan-gateway-backend', 'openrouter_free',
+                    ])
+                    with subprocess.Popen(
+                        cmd, cwd=REPO_ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                    ) as proc:
+                        try:
+                            line = proc.stdout.readline()
+                            self.assertIsNotNone(_READY_URL_RE.search(line), f'URL não emitida ({module}): {line!r}')
+                            proc.send_signal(signal.SIGTERM)
+                            _, err = proc.communicate(timeout=10)
+                            self.assertEqual(proc.returncode, 0, f'stderr inesperado ({module}): {err}')
+                        finally:
+                            if proc.poll() is None:
+                                proc.kill()
+                                proc.communicate(timeout=5)
+
 
 if __name__ == '__main__':
     unittest.main()

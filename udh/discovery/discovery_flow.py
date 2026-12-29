@@ -1,4 +1,4 @@
-"""Orquestra descoberta e encaminhamento de um snapshot para SPEC (local ou OpenCode Zen gratuito)."""
+"""Orquestra descoberta e encaminhamento de um snapshot para SPEC (local, OpenCode Zen ou OpenRouter gratuito)."""
 
 import argparse
 from collections.abc import Callable
@@ -77,7 +77,7 @@ class DiscoveryConfig:
     validate_public: Callable[[dict], None] | None = None
 
     def __post_init__(self):
-        if (self.backend not in ('local_discovery', 'opencode_zen_free')
+        if (self.backend not in ('local_discovery', 'opencode_zen_free', 'openrouter_free')
                 or type(self.model) is not str
                 or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}', self.model)
                 or not isinstance(self.trust_store, TrustStore)
@@ -90,12 +90,18 @@ class DiscoveryConfig:
                     or self.secret_resolver is not None or self.connection_factory is not None
                     or not 1 <= self.timeout_seconds <= 60):
                 raise DiscoveryFlowError('Configuração local de descoberta inválida.')
-        else:
+        elif self.backend == 'opencode_zen_free':
             if (self.port is not None or not self.model.endswith('-free')
                     or not callable(self.secret_resolver)
                     or (self.connection_factory is not None and not callable(self.connection_factory))
                     or not 1 <= self.timeout_seconds <= 90):
                 raise DiscoveryFlowError('Configuração opencode_zen_free de descoberta inválida.')
+        else:
+            if (self.port is not None or not self.model.endswith(':free')
+                    or not callable(self.secret_resolver)
+                    or (self.connection_factory is not None and not callable(self.connection_factory))
+                    or not 1 <= self.timeout_seconds <= 90):
+                raise DiscoveryFlowError('Configuração openrouter_free de descoberta inválida.')
         for name in ('skill_path', 'cli_path', 'node_dir'):
             path = Path(getattr(self, name))
             if not path.is_absolute():
@@ -126,6 +132,33 @@ class DiscoveryConfig:
             node_dir=node_dir,
             backend='opencode_zen_free',
             secret_resolver=resolver,
+            connection_factory=connection_factory,
+            timeout_seconds=timeout_seconds,
+        )
+
+    @classmethod
+    def for_openrouter_free(
+        cls,
+        *,
+        skill_path: Path,
+        model: str,
+        trust_store: TrustStore,
+        cli_path: Path,
+        node_dir: Path,
+        secret_resolver: Callable[[], str | None],
+        connection_factory: Callable[[], http.client.HTTPConnection] | None = None,
+        timeout_seconds: int = 60,
+    ) -> 'DiscoveryConfig':
+        """Construtor explícito para o backend endurecido openrouter_free (exige secret_resolver)."""
+        return cls(
+            skill_path=skill_path,
+            port=None,
+            model=model,
+            trust_store=trust_store,
+            cli_path=cli_path,
+            node_dir=node_dir,
+            backend='openrouter_free',
+            secret_resolver=secret_resolver,
             connection_factory=connection_factory,
             timeout_seconds=timeout_seconds,
         )
@@ -333,17 +366,21 @@ class DiscoveryFlow:
         config = self._config
         invocation_id = f'discovery-{sid}-{key}'
         is_zen = config.backend == 'opencode_zen_free'
+        is_remote = config.backend in ('opencode_zen_free', 'openrouter_free')
         max_tokens = 2048 if (is_zen or phase == 'draft') else 512
-        call_timeout = config.timeout_seconds if is_zen else max(1, config.timeout_seconds - 1)
-        container_timeout = (config.timeout_seconds + 15) if is_zen else config.timeout_seconds
+        call_timeout = config.timeout_seconds if is_remote else max(1, config.timeout_seconds - 1)
+        container_timeout = (config.timeout_seconds + 15) if is_remote else config.timeout_seconds
         gateway_config = GatewayConfig(
             run_id=invocation_id, policy_sha256=policy_v2_sha256(),
             audit_path=config.trust_store.audit_path_for(invocation_id), backend=config.backend,
-            allowed_models=(config.model,), local_discovery_port=config.port, max_calls=1, max_concurrency=1,
+            allowed_models=(config.model,), allow_tools=False,
+            local_discovery_port=config.port, max_calls=1, max_concurrency=1,
             call_timeout_seconds=call_timeout, max_response_bytes=262144,
             local_discovery_max_tokens=max_tokens,
+            max_output_tokens=max_tokens,
             secret_resolver=config.secret_resolver,
-            opencode_zen_connection_factory=config.connection_factory,
+            opencode_zen_connection_factory=config.connection_factory if is_zen else None,
+            openrouter_connection_factory=config.connection_factory if config.backend == 'openrouter_free' else None,
         )
         try:
             with tempfile.TemporaryDirectory(prefix='udh-discovery-') as workspace, InferenceGateway(gateway_config) as gw:

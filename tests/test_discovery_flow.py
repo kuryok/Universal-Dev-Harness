@@ -147,14 +147,21 @@ class DiscoveryFlowTests(unittest.TestCase):
 
     def test_verified_skill_reaches_pi_unchanged_in_both_phases(self):
         self.core.migrate(9)
-        for backend in ('local_discovery', 'opencode_zen_free'):
+        for backend in ('local_discovery', 'opencode_zen_free', 'openrouter_free'):
             with self.subTest(backend=backend):
                 if backend == 'local_discovery':
                     flow = self.flow()
-                else:
+                elif backend == 'opencode_zen_free':
                     catalog = b'{"data":[{"id":"test-free"}]}'
                     flow = self.flow(backend=backend, port=None, model='test-free',
                                      secret_resolver=lambda: 'public',
+                                     connection_factory=lambda: _FakeHTTPSConnection(
+                                         [_FakeHTTPResponse(200, catalog)]
+                                     ))
+                else:
+                    catalog = b'{"data":[{"id":"acme/test:free","pricing":{"prompt":"0","completion":"0"}}]}'
+                    flow = self.flow(backend=backend, port=None, model='acme/test:free',
+                                     secret_resolver=lambda: 'sk-or-synthetic-secret-1234',
                                      connection_factory=lambda: _FakeHTTPSConnection(
                                          [_FakeHTTPResponse(200, catalog)]
                                      ))
@@ -604,3 +611,212 @@ class DiscoveryFlowTests(unittest.TestCase):
                 connection_factory=lambda: _FakeHTTPSConnection([trial_responses_alt.pop(0)]),
             )
         self.assertEqual(summary_alt['verdict'], 'PASS')
+
+    def test_discovery_flow_openrouter_free_backend(self):
+        self.core.migrate(9)
+        cli = Path(os.environ.get('UDH_TEST_OPENSPEC', '/missing/openspec'))
+        secret = 'SK_OR_SYNTHETIC_DISC_SECRET_0123456789'
+
+        # 1. Validações fail-closed de DiscoveryConfig para openrouter_free
+        for bad_kwargs in (
+            dict(skill_path=SKILL, port=11434, model='acme/model:free', trust_store=self.trust,
+                 cli_path=cli, node_dir=cli.parent, backend='openrouter_free', secret_resolver=lambda: secret),
+            dict(skill_path=SKILL, port=None, model='acme/paid-model', trust_store=self.trust,
+                 cli_path=cli, node_dir=cli.parent, backend='openrouter_free', secret_resolver=lambda: secret),
+            dict(skill_path=SKILL, port=None, model=':free', trust_store=self.trust,
+                 cli_path=cli, node_dir=cli.parent, backend='openrouter_free', secret_resolver=lambda: secret),
+            dict(skill_path=SKILL, port=None, model='acme/model:free', trust_store=self.trust,
+                 cli_path=cli, node_dir=cli.parent, backend='openrouter_free', secret_resolver=None),
+            dict(skill_path=SKILL, port=None, model='acme/model:free', trust_store=self.trust,
+                 cli_path=cli, node_dir=cli.parent, backend='openrouter_free', secret_resolver=lambda: secret,
+                 timeout_seconds=0),
+            dict(skill_path=SKILL, port=None, model='acme/model:free', trust_store=self.trust,
+                 cli_path=cli, node_dir=cli.parent, backend='openrouter_free', secret_resolver=lambda: secret,
+                 timeout_seconds=91),
+            dict(skill_path=SKILL, port=None, model='acme/model:free', trust_store=self.trust,
+                 cli_path=cli, node_dir=cli.parent, backend='openrouter_free', secret_resolver=lambda: secret,
+                 connection_factory='not-callable'),
+        ):
+            with self.subTest(bad_kwargs=bad_kwargs), self.assertRaises(DiscoveryFlowError):
+                DiscoveryConfig(**bad_kwargs)
+
+        # 2. Fluxo completo discovery -> draft -> approve -> handoff via InferenceGateway openrouter_free
+        catalog = json.dumps({
+            'data': [{'id': 'acme/coder:free', 'pricing': {'prompt': '0', 'completion': '0'}}],
+        }).encode('utf-8')
+
+        def sse_reply(payload_obj):
+            chunk = {'choices': [{'index': 0, 'delta': {'content': json.dumps(payload_obj)}, 'finish_reason': None}]}
+            end = {'choices': [{'index': 0, 'delta': {}, 'finish_reason': 'stop'}], 'usage': {'cost': 0}}
+            return (
+                f'data: {json.dumps(chunk)}\n\n'
+                f'data: {json.dumps(end)}\n\n'
+                'data: [DONE]\n\n'
+            ).encode('utf-8')
+
+        responses = [
+            _FakeHTTPResponse(200, catalog),
+            _FakeHTTPResponse(200, sse_reply({'gaps': []}), {'Content-Type': 'text/event-stream'}),
+            _FakeHTTPResponse(200, catalog),
+            _FakeHTTPResponse(200, sse_reply(DRAFT), {'Content-Type': 'text/event-stream'}),
+        ]
+        upstream_conns = []
+
+        def make_conn():
+            conn = _FakeHTTPSConnection([responses.pop(0)])
+            upstream_conns.append(conn)
+            return conn
+
+        seen_pi = []
+
+        def fake_pi(**kwargs):
+            gw = kwargs['gateway']
+            self.assertNotEqual(gw.capability_token, secret)
+            self.assertFalse(gw.config.allow_tools)
+            self.assertEqual(gw.config.max_calls, 1)
+            self.assertIsNone(gw.config.opencode_zen_connection_factory)
+            self.assertIsNotNone(gw.config.openrouter_connection_factory)
+            seen_pi.append((
+                kwargs['max_output_tokens'],
+                gw.config.max_output_tokens,
+                kwargs['limits'].timeout_seconds,
+                gw.config.backend,
+            ))
+            return self.pi_boundary(**kwargs)
+
+        cfg = DiscoveryConfig.for_openrouter_free(
+            skill_path=SKILL,
+            model='acme/coder:free',
+            trust_store=self.trust,
+            cli_path=cli,
+            node_dir=cli.parent,
+            secret_resolver=lambda: secret,
+            connection_factory=make_conn,
+            timeout_seconds=60,
+        )
+        flow = self.core.discovery_flow(cfg)
+        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=fake_pi):
+            s = flow.create('or-sample', 'Restaurar a última tela ao reiniciar o app.')
+            s = flow.discover(s['session_id'], s['revision'])
+            self.assertTrue(s['ready_for_document_review'])
+            s = flow.draft(s['session_id'], s['revision'])
+            s = flow.approve(s['session_id'], s['revision'], s['snapshot_sha256'], 'human-or')
+            if os.environ.get('UDH_TEST_OPENSPEC'):
+                ready = flow.handoff(s['session_id'], s['revision'], 'req-or-ready')
+                self.assertEqual(ready['status'], 'SPEC_READY')
+            else:
+                with patch('udh.discovery.discovery_flow.validate_spec_snapshot', return_value=SpecValidationResult(
+                    'or-sample', s['approval']['revision'], s['snapshot_sha256'], 'VALIDATED', '2.1.1',
+                )):
+                    ready = flow.handoff(s['session_id'], s['revision'], 'req-or-ready')
+                    self.assertEqual(ready['status'], 'SPEC_READY')
+
+        self.assertEqual(seen_pi, [
+            (512, 512, 75, 'openrouter_free'),
+            (2048, 2048, 75, 'openrouter_free'),
+        ])
+        chat_reqs = [req for conn in upstream_conns for req in conn.requests if req[0] == 'POST']
+        self.assertEqual(len(chat_reqs), 2)
+        for idx, (_method, path, body_bytes, headers) in enumerate(chat_reqs):
+            self.assertEqual(path, '/api/v1/chat/completions')
+            self.assertEqual(headers.get('Authorization'), 'Bearer ' + secret)
+            sent = json.loads(body_bytes.decode('utf-8'))
+            self.assertEqual(sent['model'], 'acme/coder:free')
+            self.assertEqual(sent['provider'], {'max_price': {'prompt': 0, 'completion': 0}})
+            self.assertNotIn('tools', sent)
+            self.assertEqual(sent['max_tokens'], 512 if idx == 0 else 2048)
+        for audit_file in (self.trust.root / 'audit').glob('*.jsonl'):
+            self.assertNotIn(secret, audit_file.read_text(encoding='utf-8'))
+
+        # 3. Falha fechada sem credencial no cofre ou com modelo pago no catálogo
+        missing_cfg = DiscoveryConfig.for_openrouter_free(
+            skill_path=SKILL, model='acme/coder:free', trust_store=self.trust,
+            cli_path=cli, node_dir=cli.parent, secret_resolver=lambda: None,
+            connection_factory=lambda: _FakeHTTPSConnection([_FakeHTTPResponse(200, catalog)]),
+        )
+        missing_flow = self.core.discovery_flow(missing_cfg)
+        s_miss = missing_flow.create('or-missing', 'Uma ideia.')
+        with patch('udh.discovery.discovery_flow.PiAdapter.run') as pi_mock:
+            with self.assertRaisesRegex(DiscoveryFlowError, 'GatewayError'):
+                missing_flow.discover(s_miss['session_id'], s_miss['revision'])
+            pi_mock.assert_not_called()
+
+        paid_catalog = json.dumps({
+            'data': [{'id': 'acme/coder:free', 'pricing': {'prompt': '0.001', 'completion': '0'}}],
+        }).encode('utf-8')
+        paid_cfg = DiscoveryConfig.for_openrouter_free(
+            skill_path=SKILL, model='acme/coder:free', trust_store=self.trust,
+            cli_path=cli, node_dir=cli.parent, secret_resolver=lambda: secret,
+            connection_factory=lambda: _FakeHTTPSConnection([_FakeHTTPResponse(200, paid_catalog)]),
+        )
+        paid_flow = self.core.discovery_flow(paid_cfg)
+        s_paid = paid_flow.create('or-paid', 'Uma ideia.')
+        with patch('udh.discovery.discovery_flow.PiAdapter.run') as pi_mock:
+            with self.assertRaisesRegex(DiscoveryFlowError, 'GatewayError'):
+                paid_flow.discover(s_paid['session_id'], s_paid['revision'])
+            pi_mock.assert_not_called()
+
+        # 4. PiAdapter inclui openrouter_free no discovery_mode somente quando allowed_tools == ()
+        from udh.adapters.pi import PiAdapter
+        from udh.execution.runtime import ContainerResult
+
+        captured_pi = {}
+
+        class _CaptureRuntime:
+            def load_manifest(self):
+                return SimpleNamespace(
+                    node_bin='/opt/udh/bin/node', pi_entrypoint='/opt/pi/cli.js',
+                    bridge_path='/opt/udh/bridge.mjs', image_ref='localhost/udh-runtime@sha256:' + 'e' * 64,
+                )
+
+            def run_developer(self, *, mounts, env, **kwargs):
+                settings_mount = next(m for m in mounts if m.destination == '/udh/agent-config/settings.json')
+                captured_pi['settings'] = json.loads(Path(settings_mount.source).read_text(encoding='utf-8'))
+                captured_pi['env'] = dict(env)
+                return ContainerResult(
+                    container_name='cap', profile='developer', image_ref=kwargs['image_ref'], returncode=0,
+                    stdout=(
+                        '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"{\\"gaps\\":[]}"}],"stopReason":"stop"}}\n'
+                        '{"type":"agent_end","messages":[{"role":"assistant","stopReason":"stop"}]}\n'
+                    ),
+                    stderr='', outcome=None, elapsed_seconds=0.01, inspection={}, cleanup_verified=True,
+                )
+
+        pi_gw_cfg = GatewayConfig(
+            run_id='or-pi-check', policy_sha256='0' * 64, audit_path=self.root / 'pi-or.jsonl',
+            backend='openrouter_free', allowed_models=('acme/coder:free',),
+            secret_resolver=lambda: secret, call_timeout_seconds=60,
+            openrouter_connection_factory=lambda: _FakeHTTPSConnection([_FakeHTTPResponse(200, catalog)]),
+        )
+        ws_pi = self.root / 'ws-pi-or'
+        ws_pi.mkdir()
+        with InferenceGateway(pi_gw_cfg) as pi_gw:
+            pi_res = PiAdapter(runtime_manager=_CaptureRuntime()).run(
+                workspace=ws_pi, gateway=pi_gw, prompt='hi', model='acme/coder:free',
+                allowed_tools=(), max_output_tokens=2048,
+            )
+            self.assertTrue(pi_res.ok)
+            self.assertEqual(captured_pi['settings']['httpIdleTimeoutMs'], 70000)
+            self.assertEqual(captured_pi['env']['UDH_GATEWAY_TIMEOUT_MS'], '70000')
+
+            # Com ferramentas, max_output_tokens permanece limitado a 512 (sem relaxar para 2048)
+            with self.assertRaises(CoreError):
+                PiAdapter(runtime_manager=_CaptureRuntime()).run(
+                    workspace=ws_pi, gateway=pi_gw, profile='developer_python_stdlib',
+                    prompt='hi', model='acme/coder:free',
+                    allowed_tools=('read', 'write', 'edit'), max_output_tokens=2048,
+                )
+            with self.assertRaises(CoreError):
+                PiAdapter(runtime_manager=_CaptureRuntime()).run(
+                    workspace=ws_pi, gateway=pi_gw, profile='developer_python_stdlib',
+                    prompt='hi', model='acme/coder:free',
+                    allowed_tools=None, max_output_tokens=513,
+                )
+            pi_dev = PiAdapter(runtime_manager=_CaptureRuntime()).run(
+                workspace=ws_pi, gateway=pi_gw, profile='developer_python_stdlib',
+                prompt='hi', model='acme/coder:free',
+                allowed_tools=('read', 'write', 'edit'), max_output_tokens=512,
+            )
+            self.assertTrue(pi_dev.ok)
+            self.assertEqual(captured_pi['settings']['httpIdleTimeoutMs'], 8000)
+            self.assertEqual(captured_pi['env']['UDH_GATEWAY_TIMEOUT_MS'], '15000')

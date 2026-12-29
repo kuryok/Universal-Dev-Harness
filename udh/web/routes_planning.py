@@ -66,6 +66,9 @@ class PlanningHttpError(CoreError):
         self.reason_code = reason_code
 
 
+_OPENROUTER_FREE_MODEL = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}')
+
+
 def add_planning_flags(parser):
     parser.add_argument('--git-dir', help='diretório Git externo do workspace')
     parser.add_argument(
@@ -73,16 +76,79 @@ def add_planning_flags(parser):
         action='store_true',
         help='ativar isolamento em branch local gerenciada pelo Core (opt-in)',
     )
-    parser.add_argument('--plan-gateway-backend', choices=('stub',), help='Gateway de execução offline do plano')
+    parser.add_argument(
+        '--plan-gateway-backend',
+        choices=('stub', 'openrouter_free'),
+        help='Gateway de execução do plano (stub offline ou openrouter_free)',
+    )
+    parser.add_argument(
+        '--plan-gateway-model',
+        help='modelo gratuito (:free) para --plan-gateway-backend openrouter_free',
+    )
     parser.add_argument('--integrated-at-version', help='versão selada dos testes de integração F-05')
     parser.add_argument('--integrated-at-manifest-sha256', help='SHA-256 do manifesto dos testes F-05')
 
 
-def planning_cli_options(args, normalize_dir):
+def _validate_openrouter_free_model(model):
+    if (type(model) is not str
+            or not _OPENROUTER_FREE_MODEL.fullmatch(model)
+            or not model.endswith(':free')):
+        raise CoreError('O backend openrouter_free do plano exige modelo gratuito com sufixo :free.')
+    return model
+
+
+def _openrouter_gateway_factory(provider_store, configured_model=None):
+    if provider_store is None:
+        raise CoreError('O backend openrouter_free do plano exige cofre de credenciais configurado.')
+    explicit_model = _validate_openrouter_free_model(configured_model) if configured_model is not None else None
+    if explicit_model is None:
+        status = provider_store.get_provider('openrouter_free')
+        fallback = status.get('default_model') if status.get('enabled') else None
+        if fallback is None:
+            raise CoreError('Informe --plan-gateway-model <modelo:free> ou configure default_model no cofre openrouter_free.')
+        _validate_openrouter_free_model(fallback)
+    secret_resolver = provider_store.secret_resolver('openrouter_free')
+
+    def _factory(*, run_id, policy_sha256, audit_path, allowed_tools, **_):
+        if explicit_model is not None:
+            model = explicit_model
+        else:
+            status = provider_store.get_provider('openrouter_free')
+            fallback = status.get('default_model') if status.get('enabled') else None
+            if fallback is None:
+                raise CoreError('default_model do cofre openrouter_free ausente ou desabilitado.')
+            model = _validate_openrouter_free_model(fallback)
+        tools = tuple(allowed_tools)
+        return GatewayConfig(
+            run_id=run_id,
+            policy_sha256=policy_sha256,
+            audit_path=audit_path,
+            backend='openrouter_free',
+            allowed_models=(model,),
+            allow_tools=bool(tools),
+            allowed_tool_names=tools,
+            max_output_tokens=4096,
+            call_timeout_seconds=60.0,
+            secret_resolver=secret_resolver,
+        )
+
+    return _factory
+
+
+def planning_cli_options(args, normalize_dir, *, provider_store=None):
+    plan_model = getattr(args, 'plan_gateway_model', None)
+    if plan_model is not None and args.plan_gateway_backend != 'openrouter_free':
+        raise CoreError('--plan-gateway-model só é aceito com --plan-gateway-backend openrouter_free.')
+    if args.plan_gateway_backend == 'stub':
+        factory = _stub_gateway
+    elif args.plan_gateway_backend == 'openrouter_free':
+        factory = _openrouter_gateway_factory(provider_store, plan_model)
+    else:
+        factory = None
     return {
         'git_dir': normalize_dir(args.git_dir) if args.git_dir is not None else None,
         'managed_local_git': bool(args.managed_local_git),
-        'plan_gateway_config_factory': _stub_gateway if args.plan_gateway_backend == 'stub' else None,
+        'plan_gateway_config_factory': factory,
         'integrated_at_version': args.integrated_at_version,
         'integrated_at_manifest_sha256': args.integrated_at_manifest_sha256,
     }

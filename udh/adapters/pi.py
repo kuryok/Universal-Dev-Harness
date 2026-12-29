@@ -134,9 +134,12 @@ class PiAdapter:
             raise CoreError(f'Perfil não suportado pelo adaptador Pi: {profile}.')
         if gateway.ipc_dir is None or gateway.socket_path is None:
             raise CoreError('Gateway de inferência deve estar iniciado antes de executar o PiAdapter.')
-        discovery_mode = gateway.config.backend in ('local_discovery', 'opencode_zen_free')
+        local_or_zen_discovery = gateway.config.backend in ('local_discovery', 'opencode_zen_free')
+        discovery_mode = local_or_zen_discovery or (
+            gateway.config.backend == 'openrouter_free' and allowed_tools == ()
+        )
         if (type(max_output_tokens) is not int or not 1 <= max_output_tokens <= (2048 if discovery_mode else 512)
-                or (discovery_mode and allowed_tools != ())):
+                or (local_or_zen_discovery and allowed_tools != ())):
             raise CoreError('Configuração de geração inválida para o adaptador Pi.')
         discovery_timeout_ms = (
             min(120000, max(30000, int(round((gateway.config.call_timeout_seconds + 10) * 1000))))

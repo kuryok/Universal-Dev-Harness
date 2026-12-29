@@ -241,7 +241,7 @@ def _cmd_web(args: argparse.Namespace) -> int:
         docs_root=_normalize_cli_dir_path(args.docs_root) if args.docs_root is not None else None,
         provider_store=provider_store,
         **discovery_options,
-        **planning_cli_options(args, _normalize_cli_dir_path),
+        **planning_cli_options(args, _normalize_cli_dir_path, provider_store=provider_store),
         **delivery_cli_options(args, _normalize_cli_dir_path),
         enable_dependency_packages=args.enable_dependency_packages,
     )

@@ -394,3 +394,154 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
                            'request_id': 'real-handoff'}, app=handoff_app, status=202)['job']
         result = self.terminal(job, app=handoff_app, timeout=50)
         self.assertEqual(result['result']['session']['status'], 'SPEC_READY', result)
+
+    def test_cli_and_http_discovery_openrouter_free_wiring_and_fail_closed(self):
+        import argparse
+        from dataclasses import replace
+        from tests.test_discovery_flow import _UDSConnection
+        from tests.test_runtime_and_gateway import _FakeHTTPResponse, _FakeHTTPSConnection
+        from udh.execution.providers import ProviderCredentialStore
+        from udh.web.routes_discovery import add_discovery_flags, build_cli_discovery_config
+
+        def parse_cli(*argv):
+            p = argparse.ArgumentParser()
+            add_discovery_flags(p)
+            return p.parse_args(list(argv))
+
+        vault = ProviderCredentialStore(self.root / 'vault-or')
+        # --discovery-port proibido para openrouter_free
+        with self.assertRaises(CoreError):
+            build_cli_discovery_config(
+                parse_cli('--openspec-cli', str(self.cli), '--discovery-backend', 'openrouter_free',
+                          '--discovery-model', 'acme/coder:free', '--discovery-port', '11434'),
+                self.trust, vault,
+            )
+        # Modelo sem :free recusado
+        with self.assertRaises(CoreError):
+            build_cli_discovery_config(
+                parse_cli('--openspec-cli', str(self.cli), '--discovery-backend', 'openrouter_free',
+                          '--discovery-model', 'acme/paid-model'),
+                self.trust, vault,
+            )
+        # Sem --discovery-model e sem default_model no cofre falha fechado
+        with self.assertRaises(CoreError):
+            build_cli_discovery_config(
+                parse_cli('--openspec-cli', str(self.cli), '--discovery-backend', 'openrouter_free'),
+                self.trust, vault,
+            )
+        # Sem cofre configurado falha fechado
+        with self.assertRaises(CoreError):
+            build_cli_discovery_config(
+                parse_cli('--openspec-cli', str(self.cli), '--discovery-backend', 'openrouter_free',
+                          '--discovery-model', 'acme/coder:free'),
+                self.trust, None,
+            )
+
+        # Config CLI válida sem credencial ainda salva: resolve dinamicamente via cofre B1.5 e falha fechado na execução
+        opts = build_cli_discovery_config(
+            parse_cli('--openspec-cli', str(self.cli), '--discovery-backend', 'openrouter_free',
+                      '--discovery-model', 'acme/coder:free', '--discovery-skill', str(SKILL)),
+            self.trust, vault,
+        )
+        cfg = opts['discovery_config']
+        self.assertEqual(cfg.backend, 'openrouter_free')
+        self.assertIsNone(cfg.port)
+        self.assertEqual(cfg.model, 'acme/coder:free')
+        self.assertEqual(cfg.timeout_seconds, 60)
+        self.assertIsNone(cfg.secret_resolver())
+
+        catalog = json.dumps({
+            'data': [{'id': 'acme/coder:free', 'pricing': {'prompt': '0', 'completion': '0'}}],
+        }).encode('utf-8')
+        sse_body = (
+            'data: {"choices":[{"index":0,"delta":{"content":"{\\"gaps\\":[]}"},"finish_reason":null}]}\n\n'
+            'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"cost":0}}\n\n'
+            'data: [DONE]\n\n'
+        ).encode('utf-8')
+        responses = []
+        app = self.make_server(
+            openspec_cli_path=self.cli,
+            provider_store=vault,
+            discovery_config=replace(cfg, connection_factory=lambda: _FakeHTTPSConnection([responses.pop(0)])),
+        )
+        session = self.request('POST', SESSIONS, {'change_id': 'or-http', 'idea': 'App mínimo.'},
+                               app=app, status=201)['session']
+        base = f"{SESSIONS}/{session['session_id']}"
+
+        # Sem credencial no cofre -> job falha fechado antes de abrir PiAdapter
+        with patch('udh.discovery.discovery_flow.PiAdapter.run') as pi_mock:
+            failed = self.terminal(
+                self.request('POST', base + '/discover', {'expected_revision': 0, 'request_id': 'no-secret'},
+                             app=app, status=202)['job'],
+                app=app,
+            )
+            pi_mock.assert_not_called()
+        self.assertEqual(failed['status'], 'FAILED')
+        self.assertEqual(failed['error']['reason_code'], 'DISCOVERY_FLOW_ERROR')
+
+        # Após salvar credencial no cofre B1.5, a mesma configuração passa a resolver o segredo dinamicamente
+        secret = 'SK_OR_HTTP_VAULT_SECRET_987654321'
+        vault.configure_provider('openrouter_free', {'api_key': secret, 'default_model': 'acme/default:free'})
+        self.assertEqual(cfg.secret_resolver(), secret)
+
+        # Fallback de default_model do cofre quando --discovery-model é omitido
+        opts_default = build_cli_discovery_config(
+            parse_cli('--openspec-cli', str(self.cli), '--discovery-backend', 'openrouter_free',
+                      '--discovery-skill', str(SKILL)),
+            self.trust, vault,
+        )
+        self.assertEqual(opts_default['discovery_config'].model, 'acme/default:free')
+
+        # Execução HTTP de rodada passa pelo InferenceGateway openrouter_free sem vazar o segredo
+        responses.extend([
+            _FakeHTTPResponse(200, catalog),
+            _FakeHTTPResponse(200, sse_body, {'Content-Type': 'text/event-stream'}),
+        ])
+
+        def fake_pi(*, gateway, model, prompt, system_prompt, allowed_tools, **_kwargs):
+            self.assertEqual(allowed_tools, ())
+            self.assertNotEqual(gateway.capability_token, secret)
+            client = _UDSConnection(gateway.socket_path)
+            try:
+                body = {'model': model, 'stream': True, 'messages': [
+                    {'role': 'system', 'content': system_prompt}, {'role': 'user', 'content': prompt}]}
+                client.request('POST', '/v1/chat/completions', json.dumps(body).encode(),
+                               {'Authorization': 'Bearer ' + gateway.capability_token,
+                                'Content-Type': 'application/json', 'X-UDH-Purpose': 'inference'})
+                resp = client.getresponse()
+                raw = resp.read().decode()
+            finally:
+                client.close()
+            self.assertNotIn(secret, raw)
+            text = ''.join(json.loads(line[6:])['choices'][0]['delta'].get('content', '')
+                           for line in raw.splitlines() if line.startswith('data: {'))
+            return SimpleNamespace(ok=resp.status == 200 and '[DONE]' in raw, assistant_text=text)
+
+        cur_rev = self.request('GET', base, app=app)['session']['revision']
+        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=fake_pi):
+            ok_job = self.terminal(
+                self.request('POST', base + '/discover', {'expected_revision': cur_rev, 'request_id': 'with-secret'},
+                             app=app, status=202)['job'],
+                app=app,
+            )
+        self.assertEqual(ok_job['status'], 'SUCCEEDED', ok_job)
+        self.assertTrue(ok_job['result']['session']['ready_for_document_review'])
+        self.assertNotIn(secret, json.dumps(ok_job))
+
+        # Provedor desabilitado ou default_model adulterado sem :free no cofre falha fechado
+        vault.configure_provider('openrouter_free', {'enabled': False})
+        with self.assertRaises(CoreError):
+            build_cli_discovery_config(
+                parse_cli('--openspec-cli', str(self.cli), '--discovery-backend', 'openrouter_free'),
+                self.trust, vault,
+            )
+        vault.configure_provider('openrouter_free', {'enabled': True})
+        vault_file = vault.root / 'providers.v1.json'
+        raw_vault = json.loads(vault_file.read_text(encoding='utf-8'))
+        raw_vault['providers']['openrouter_free']['default_model'] = 'acme/paid-tampered'
+        vault_file.write_text(json.dumps(raw_vault), encoding='utf-8')
+        with self.assertRaises(CoreError):
+            build_cli_discovery_config(
+                parse_cli('--openspec-cli', str(self.cli), '--discovery-backend', 'openrouter_free'),
+                self.trust, vault,
+            )
