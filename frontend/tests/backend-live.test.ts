@@ -17,6 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import { ApiError, createClient } from "../src/api/client"
 import { createUdhApi, type UdhApi } from "../src/api/endpoints"
+import { validateOpenRouterAuthorizeUrl } from "../src/api/endpoints/core"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, "..", "..")
@@ -376,6 +377,7 @@ describe("Live Backend <-> Frontend Coupling (real Python GuidedWebServer over l
         "utf-8"
       )
     ) as {
+      info: { version: string }
       paths: Record<string, Record<string, { operationId?: string }>>
     }
 
@@ -437,7 +439,8 @@ describe("Live Backend <-> Frontend Coupling (real Python GuidedWebServer over l
       }
     }
 
-    expect(totalOps).toBe(95)
+    expect(spec.info.version).toBe("1.2.0")
+    expect(totalOps).toBe(98)
     expect(uncovered).toEqual([])
   })
 
@@ -581,9 +584,18 @@ describe("Live Backend <-> Frontend Coupling (real Python GuidedWebServer over l
     )
     expect(loadedSkill.skill.text.length).toBeGreaterThan(0)
 
-    // Providers vault (B1.5): list -> configure -> test -> delete
+    // Providers vault (B1.5): list 7 providers -> configure free & paid -> models offline -> OAuth PKCE start/get -> delete
     const provs = await api.core.listProviders()
     expect(provs.vault_status).toBe("READY")
+    expect(provs.providers.map((p) => p.provider_id)).toEqual([
+      "local_discovery",
+      "openrouter_free",
+      "opencode_zen_free",
+      "openrouter",
+      "openai",
+      "anthropic",
+      "gemini",
+    ])
     const cfg = await api.core.configureProvider("local_discovery", {
       port: 11434,
     })
@@ -592,6 +604,61 @@ describe("Live Backend <-> Frontend Coupling (real Python GuidedWebServer over l
       use_public_token: true,
     })
     expect(cfgZen.provider.provider_id).toBe("opencode_zen_free")
+    const cfgPaid = await api.core.configureProvider("openrouter", {
+      api_key: "sk-or-live-test-12345678",
+      allow_paid_usage: true,
+      max_calls_per_run: 8,
+      max_output_tokens: 2048,
+      max_total_tokens_per_run: 50000,
+      max_cost_usd_per_run: 2.5,
+    })
+    expect(cfgPaid.provider.has_secret).toBe(true)
+    expect(cfgPaid.provider.allow_paid_usage).toBe(true)
+    expect(cfgPaid.provider.budget?.max_cost_usd_per_run).toBe(2.5)
+    const updatedPaid = await api.core.configureProvider("openrouter", {
+      default_model: "openai/gpt-4o-mini",
+    })
+    expect(updatedPaid.provider.has_secret).toBe(true)
+    expect(updatedPaid.provider.default_model).toBe("openai/gpt-4o-mini")
+
+    const unconfiguredModels = await api.core.listModels("anthropic")
+    expect(unconfiguredModels.provider_id).toBe("anthropic")
+    expect(unconfiguredModels.mode).toBe("cloud_paid")
+    expect(unconfiguredModels.ok).toBe(false)
+    expect(unconfiguredModels.reason_code).toBe("PROVIDER_NOT_CONFIGURED")
+
+    const unconfiguredFree = await api.core.freeModels("openrouter_free")
+    expect(unconfiguredFree.provider_id).toBe("openrouter_free")
+    expect(unconfiguredFree.ok).toBe(false)
+    expect(unconfiguredFree.reason_code).toBe("PROVIDER_NOT_CONFIGURED")
+
+    const oauthFree = await api.core.startProviderOAuth("openrouter_free")
+    expect(oauthFree.status).toBe("PENDING")
+    expect(
+      validateOpenRouterAuthorizeUrl(oauthFree.authorize_url, {
+        expectedOrigin: backend.baseUrl,
+        forbiddenSecrets: [backend.token],
+      }).ok
+    ).toBe(true)
+    const oauthPoll = await api.core.getProviderOAuthSession(
+      "openrouter_free",
+      oauthFree.session_id
+    )
+    expect(oauthPoll.status).toBe("PENDING")
+    expect(oauthPoll.authorize_url).toBeNull()
+
+    const oauthPaid = await api.core.startProviderOAuth("openrouter", true)
+    expect(oauthPaid.status).toBe("PENDING")
+    expect(oauthPaid.provider_id).toBe("openrouter")
+    expect(
+      validateOpenRouterAuthorizeUrl(oauthPaid.authorize_url, {
+        expectedOrigin: backend.baseUrl,
+        forbiddenSecrets: [backend.token],
+      }).ok
+    ).toBe(true)
+
+    const delPaid = await api.core.deleteProvider("openrouter")
+    expect(delPaid.deleted).toBe(true)
     await api.core.deleteProvider("opencode_zen_free")
     await api.core.deleteProvider("local_discovery")
 

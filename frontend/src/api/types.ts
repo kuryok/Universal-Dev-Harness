@@ -167,20 +167,165 @@ export type AdaptersResponse = {
   selection_error: { reason_code: string; message: string } | null
 }
 
+export type FreeProviderId =
+  "local_discovery" | "openrouter_free" | "opencode_zen_free"
+
+export type PaidProviderId = "openrouter" | "openai" | "anthropic" | "gemini"
+
+export type ProviderId = FreeProviderId | PaidProviderId
+
+export type OAuthProviderId = "openrouter_free" | "openrouter"
+
+export type ProviderMode = "local" | "cloud_free" | "cloud_paid"
+
+export type ProviderAuthMode = "none" | "public" | "api_key" | "oauth_pkce"
+
+export type ProviderAvailability =
+  "NOT_CONFIGURED" | "UNVERIFIED" | "AVAILABLE" | "INDISPONÍVEL"
+
+export type ProviderBudget = {
+  max_calls_per_run: number
+  max_output_tokens: number
+  max_total_tokens_per_run: number
+  max_cost_usd_per_run: number | null
+}
+
 export type ProviderRecord = {
-  provider_id: string
+  provider_id: ProviderId
   label?: string
-  mode?: string
+  mode?: ProviderMode
   host?: string
   configured?: boolean
   enabled?: boolean
-  auth_mode?: string
-  availability: string
+  auth_mode?: ProviderAuthMode
+  has_secret?: boolean
   port?: number | null
   default_model?: string | null
-  has_secret?: boolean
+  availability: ProviderAvailability
+  updated_at?: string | null
+  last_tested_at?: string | null
   last_reason_code?: string | null
-  [key: string]: unknown
+  last_verified_models_count?: number | null
+  oauth_supported?: boolean
+  allow_paid_usage?: boolean
+  budget?: ProviderBudget | null
+}
+
+export type ProviderListResponse = {
+  providers: ProviderRecord[]
+  vault_status: "READY" | string
+}
+
+export type ConfigureLocalDiscoveryRequest = {
+  port?: number
+  default_model?: string | null
+  enabled?: boolean
+}
+
+export type ConfigureOpenRouterFreeRequest = {
+  api_key?: string
+  default_model?: string | null
+  enabled?: boolean
+}
+
+export type ConfigureOpenCodeZenFreeRequest =
+  | {
+      api_key: string
+      use_public_token?: false
+      default_model?: string | null
+      enabled?: boolean
+    }
+  | {
+      api_key?: never
+      use_public_token?: boolean
+      default_model?: string | null
+      enabled?: boolean
+    }
+
+export type ConfigureOpenRouterPaidRequest = {
+  api_key?: string
+  default_model?: string | null
+  enabled?: boolean
+  allow_paid_usage?: boolean
+  max_calls_per_run?: number
+  max_output_tokens?: number
+  max_total_tokens_per_run?: number
+  max_cost_usd_per_run?: number | null
+}
+
+export type ConfigureNonMeteredPaidRequest = {
+  api_key?: string
+  default_model?: string | null
+  enabled?: boolean
+  allow_paid_usage?: boolean
+  max_calls_per_run?: number
+  max_output_tokens?: number
+  max_total_tokens_per_run?: number
+  max_cost_usd_per_run?: null
+}
+
+export type ConfigureProviderRequestMap = {
+  local_discovery: ConfigureLocalDiscoveryRequest
+  openrouter_free: ConfigureOpenRouterFreeRequest
+  opencode_zen_free: ConfigureOpenCodeZenFreeRequest
+  openrouter: ConfigureOpenRouterPaidRequest
+  openai: ConfigureNonMeteredPaidRequest
+  anthropic: ConfigureNonMeteredPaidRequest
+  gemini: ConfigureNonMeteredPaidRequest
+}
+
+export type ConfigureProviderRequest<P extends ProviderId = ProviderId> =
+  ConfigureProviderRequestMap[P]
+
+export type ProviderResponse = {
+  provider: ProviderRecord
+}
+
+export type DeleteProviderResponse = {
+  provider: ProviderRecord
+  deleted: boolean
+}
+
+export type ProviderTestResponse = {
+  provider: ProviderRecord
+  ok: boolean
+  availability: ProviderAvailability
+  reason_code: string
+  checked_model: string | null
+  models_count: number
+  sample_models: string[]
+  explanation: Explanation | null
+}
+
+export type ModelsResponse = {
+  provider_id: ProviderId
+  mode: ProviderMode
+  ok: boolean
+  reason_code: string
+  models: string[]
+  models_count: number
+  explanation: Explanation | null
+}
+
+export type FreeModelsResponse = {
+  provider_id: FreeProviderId
+  ok: boolean
+  reason_code: string
+  models: string[]
+  models_count: number
+  explanation: Explanation | null
+}
+
+export type ProviderOAuthStatus = "PENDING" | "COMPLETED" | "FAILED" | "EXPIRED"
+
+export type ProviderOAuthSessionResponse = {
+  session_id: string
+  provider_id: OAuthProviderId
+  status: ProviderOAuthStatus
+  authorize_url: string | null
+  expires_in_seconds: number
+  reason_code: string | null
+  provider: ProviderRecord
 }
 
 export type JobRecord = {

@@ -437,6 +437,128 @@ it("RuntimeView configures opencode_zen_free with use_public_token=true when api
   ).toBeInTheDocument()
 })
 
+it("RuntimeView integrates ProviderSettings for paid providers and catalog lookup without breaking Doctor or Jobs", async () => {
+  request.mockImplementation((input, init) => {
+    const url = String(input)
+    const method = init?.method ?? "GET"
+    if (url.startsWith("/api/doctor")) {
+      return Promise.resolve(
+        ok({
+          raw: {
+            overall_status: "READY",
+            checks: [
+              {
+                id: "podman",
+                status: "READY",
+                reason_code: "PODMAN_ROOTLESS_READY",
+                message: "Podman rootless operacional.",
+              },
+            ],
+          },
+          health: {
+            overall_status: "READY",
+            status_label: "Pronto",
+            checks_total: 1,
+            checks_ready: 1,
+            alerts: [],
+          },
+        })
+      )
+    }
+    if (url === "/api/adapters") {
+      return Promise.resolve(
+        ok({
+          overall_status: "READY",
+          canonical_order: ["pi"],
+          conformant_adapters: ["pi"],
+          adapters: [
+            {
+              adapter: "pi",
+              conformant: true,
+              preferred_default: true,
+              conformance_details: {},
+            },
+          ],
+          selected_adapter: "pi",
+          selection_error: null,
+        })
+      )
+    }
+    if (url === "/api/settings/providers" && method === "GET") {
+      return Promise.resolve(
+        ok({
+          vault_status: "READY",
+          providers: [
+            {
+              provider_id: "openrouter",
+              label: "OpenRouter",
+              mode: "cloud_paid",
+              host: "openrouter.ai",
+              configured: true,
+              enabled: true,
+              auth_mode: "api_key",
+              has_secret: true,
+              port: null,
+              default_model: "openai/gpt-4o-mini",
+              availability: "AVAILABLE",
+              updated_at: "2026-12-29T10:00:00Z",
+              last_tested_at: null,
+              last_reason_code: "PROVIDER_READY",
+              last_verified_models_count: 1,
+              oauth_supported: true,
+              allow_paid_usage: true,
+              budget: {
+                max_calls_per_run: 16,
+                max_output_tokens: 4096,
+                max_total_tokens_per_run: 200000,
+                max_cost_usd_per_run: 1,
+              },
+            },
+          ],
+        })
+      )
+    }
+    if (url === "/api/models?provider=openrouter" && method === "GET") {
+      return Promise.resolve(
+        ok({
+          provider_id: "openrouter",
+          mode: "cloud_paid",
+          ok: true,
+          reason_code: "PROVIDER_READY",
+          models: ["openai/gpt-4o-mini", "anthropic/claude-3.5-sonnet"],
+          models_count: 2,
+          explanation: null,
+        })
+      )
+    }
+    return Promise.resolve(ok({}))
+  })
+
+  render(
+    <RuntimeView
+      api={makeApi()}
+      jobs={[]}
+      events={[]}
+      onTrackJob={vi.fn()}
+      onRefreshJobs={vi.fn().mockResolvedValue(undefined)}
+      onCancelJob={vi.fn().mockResolvedValue(undefined)}
+    />
+  )
+
+  expect(await screen.findByText("OpenRouter")).toBeInTheDocument()
+  expect(screen.getByText(/Podman rootless operacional/i)).toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText("Provedor"), {
+    target: { value: "openrouter" },
+  })
+  expect(
+    screen.getByRole("button", { name: /Conectar OpenRouter/i })
+  ).toBeDisabled()
+  fireEvent.click(screen.getByRole("button", { name: "Consultar catálogo" }))
+  expect(
+    await screen.findByRole("button", { name: "anthropic/claude-3.5-sonnet" })
+  ).toBeInTheDocument()
+})
+
 it("RunDetailPanel picks TRUSTED_EXECUTOR evidence for completeRun and renders KnowledgeView relative_path", async () => {
   request.mockImplementation((input, init) => {
     const url = String(input)

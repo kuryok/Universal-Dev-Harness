@@ -1,12 +1,263 @@
 import { createRequestId, type Client } from "../client"
 import type {
   AdaptersResponse,
+  ConfigureProviderRequest,
+  DeleteProviderResponse,
   DoctorResponse,
   EvidenceRef,
+  FreeModelsResponse,
+  FreeProviderId,
   JobRecord,
-  ProviderRecord,
+  ModelsResponse,
+  OAuthProviderId,
+  PaidProviderId,
+  ProviderId,
+  ProviderListResponse,
+  ProviderOAuthSessionResponse,
+  ProviderResponse,
+  ProviderTestResponse,
   RunFull,
 } from "../types"
+
+export const FREE_PROVIDER_IDS: readonly FreeProviderId[] = [
+  "local_discovery",
+  "openrouter_free",
+  "opencode_zen_free",
+] as const
+
+export const PAID_PROVIDER_IDS: readonly PaidProviderId[] = [
+  "openrouter",
+  "openai",
+  "anthropic",
+  "gemini",
+] as const
+
+export const PROVIDER_IDS: readonly ProviderId[] = [
+  ...FREE_PROVIDER_IDS,
+  ...PAID_PROVIDER_IDS,
+] as const
+
+export const OAUTH_PROVIDER_IDS: readonly OAuthProviderId[] = [
+  "openrouter_free",
+  "openrouter",
+] as const
+
+export function isFreeProvider(id: ProviderId): id is FreeProviderId {
+  return (FREE_PROVIDER_IDS as readonly string[]).includes(id)
+}
+
+export function isPaidProvider(id: ProviderId): id is PaidProviderId {
+  return (PAID_PROVIDER_IDS as readonly string[]).includes(id)
+}
+
+export function isOAuthProvider(id: ProviderId): id is OAuthProviderId {
+  return (OAUTH_PROVIDER_IDS as readonly string[]).includes(id)
+}
+
+const OPENROUTER_AUTHORIZE_ORIGIN = "https://openrouter.ai"
+const OPENROUTER_AUTHORIZE_PATH = "/auth"
+const OAUTH_CODE_CHALLENGE_RE = /^[A-Za-z0-9_-]{43,128}$/
+const OAUTH_CALLBACK_URL_RE =
+  /^http:\/\/127\.0\.0\.1:(\d{1,5})\/auth\/openrouter\/callback\/([0-9a-f]{64})$/
+const LOOPBACK_ORIGIN_RE = /^http:\/\/127\.0\.0\.1(?::\d{1,5})?$/
+
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code < 0x20 || code === 0x7f) return true
+  }
+  return false
+}
+
+export type AuthorizeUrlValidationResult =
+  { ok: true; url: string } | { ok: false; error: string }
+
+export function validateOpenRouterAuthorizeUrl(
+  rawUrl: string | null | undefined,
+  options: {
+    expectedOrigin?: string
+    forbiddenSecrets?: ReadonlyArray<string | null | undefined>
+  } = {}
+): AuthorizeUrlValidationResult {
+  if (typeof rawUrl !== "string" || !rawUrl || rawUrl !== rawUrl.trim()) {
+    return {
+      ok: false,
+      error: "URL de autorização ausente ou malformada.",
+    }
+  }
+  if (hasControlChars(rawUrl)) {
+    return {
+      ok: false,
+      error: "URL de autorização contém caracteres inválidos.",
+    }
+  }
+  if (rawUrl.includes("#")) {
+    return {
+      ok: false,
+      error: "URL de autorização recusada: fragmento não permitido.",
+    }
+  }
+
+  const authorityPrefix = rawUrl.split("?")[0] ?? ""
+  if (authorityPrefix.includes("@")) {
+    return {
+      ok: false,
+      error: "URL de autorização recusada: credenciais na URL não permitidas.",
+    }
+  }
+
+  const secrets = (options.forbiddenSecrets ?? [])
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter((item) => item.length >= 8)
+
+  for (const secret of secrets) {
+    if (
+      rawUrl.includes(secret) ||
+      rawUrl.includes(encodeURIComponent(secret))
+    ) {
+      return {
+        ok: false,
+        error:
+          "URL de autorização recusada por conter dado sensível da sessão ou chave.",
+      }
+    }
+  }
+
+  let parsed: URL
+  try {
+    parsed = new URL(rawUrl)
+  } catch {
+    return {
+      ok: false,
+      error: "URL de autorização inválida.",
+    }
+  }
+
+  if (
+    parsed.protocol !== "https:" ||
+    parsed.origin !== OPENROUTER_AUTHORIZE_ORIGIN ||
+    parsed.pathname !== OPENROUTER_AUTHORIZE_PATH ||
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    parsed.hash !== ""
+  ) {
+    return {
+      ok: false,
+      error:
+        "URL de autorização recusada: origem, caminho ou credenciais fora do permitido (esperado https://openrouter.ai/auth).",
+    }
+  }
+
+  const entries = Array.from(parsed.searchParams.entries())
+  if (entries.length !== 3) {
+    return {
+      ok: false,
+      error:
+        "URL de autorização recusada: parâmetros divergentes do fluxo OAuth PKCE S256.",
+    }
+  }
+
+  const callbackValues = parsed.searchParams.getAll("callback_url")
+  const challengeValues = parsed.searchParams.getAll("code_challenge")
+  const methodValues = parsed.searchParams.getAll("code_challenge_method")
+  if (
+    callbackValues.length !== 1 ||
+    challengeValues.length !== 1 ||
+    methodValues.length !== 1
+  ) {
+    return {
+      ok: false,
+      error:
+        "URL de autorização recusada: parâmetros obrigatórios ausentes, extras ou duplicados.",
+    }
+  }
+
+  const callbackUrl = callbackValues[0]
+  const codeChallenge = challengeValues[0]
+  const method = methodValues[0]
+
+  if (method !== "S256") {
+    return {
+      ok: false,
+      error:
+        "URL de autorização recusada: code_challenge_method deve ser S256.",
+    }
+  }
+
+  if (!OAUTH_CODE_CHALLENGE_RE.test(codeChallenge)) {
+    return {
+      ok: false,
+      error: "URL de autorização recusada: code_challenge inválido.",
+    }
+  }
+
+  const cbMatch = OAUTH_CALLBACK_URL_RE.exec(callbackUrl)
+  if (!cbMatch) {
+    return {
+      ok: false,
+      error:
+        "URL de autorização recusada: callback_url deve apontar para o loopback local do UDH.",
+    }
+  }
+
+  const cbPort = Number(cbMatch[1])
+  if (!Number.isInteger(cbPort) || cbPort < 1 || cbPort > 65535) {
+    return {
+      ok: false,
+      error: "URL de autorização recusada: porta de callback inválida.",
+    }
+  }
+
+  let parsedCallback: URL
+  try {
+    parsedCallback = new URL(callbackUrl)
+  } catch {
+    return {
+      ok: false,
+      error: "URL de autorização recusada: callback_url malformada.",
+    }
+  }
+
+  if (
+    parsedCallback.protocol !== "http:" ||
+    parsedCallback.hostname !== "127.0.0.1" ||
+    parsedCallback.username !== "" ||
+    parsedCallback.password !== "" ||
+    parsedCallback.search !== "" ||
+    parsedCallback.hash !== ""
+  ) {
+    return {
+      ok: false,
+      error:
+        "URL de autorização recusada: callback_url contém credenciais, query ou fragmento não permitidos.",
+    }
+  }
+
+  if (
+    options.expectedOrigin &&
+    LOOPBACK_ORIGIN_RE.test(options.expectedOrigin) &&
+    parsedCallback.origin !== options.expectedOrigin
+  ) {
+    return {
+      ok: false,
+      error:
+        "URL de autorização recusada: origem do callback diverge da origem loopback atual do UDH.",
+    }
+  }
+
+  for (const secret of secrets) {
+    if (callbackUrl.includes(secret) || codeChallenge.includes(secret)) {
+      return {
+        ok: false,
+        error:
+          "URL de autorização recusada por conter dado sensível da sessão ou chave.",
+      }
+    }
+  }
+
+  return { ok: true, url: parsed.toString() }
+}
 
 export function createCoreApi(client: Client) {
   return {
@@ -41,41 +292,80 @@ export function createCoreApi(client: Client) {
       return client.get<AdaptersResponse>(`/api/adapters${q}`, signal)
     },
 
-    freeModels: (
-      provider:
-        | "local_discovery"
-        | "openrouter_free"
-        | "opencode_zen_free" = "opencode_zen_free",
+    listModels: (
+      provider: ProviderId = "opencode_zen_free",
       signal?: AbortSignal
     ) =>
-      client.get<{
-        provider_id?: string
-        models: Array<Record<string, unknown>>
-        [key: string]: unknown
-      }>(`/api/models/free?provider=${encodeURIComponent(provider)}`, signal),
-
-    listProviders: (signal?: AbortSignal) =>
-      client.get<{ providers: ProviderRecord[]; vault_status: string }>(
-        "/api/settings/providers",
+      client.get<ModelsResponse>(
+        `/api/models?provider=${encodeURIComponent(provider)}`,
         signal
       ),
 
-    configureProvider: (providerId: string, body: Record<string, unknown>) =>
-      client.put<{ provider: ProviderRecord }>(
-        `/api/settings/providers/${encodeURIComponent(providerId)}`,
-        body
+    freeModels: (
+      provider: FreeProviderId = "opencode_zen_free",
+      signal?: AbortSignal
+    ) =>
+      client.get<FreeModelsResponse>(
+        `/api/models/free?provider=${encodeURIComponent(provider)}`,
+        signal
       ),
 
-    deleteProvider: (providerId: string) =>
-      client.del<Record<string, unknown>>(
+    listProviders: (signal?: AbortSignal) =>
+      client.get<ProviderListResponse>("/api/settings/providers", signal),
+
+    configureProvider: <P extends ProviderId>(
+      providerId: P,
+      body: ConfigureProviderRequest<P>,
+      signal?: AbortSignal
+    ) =>
+      client.put<ProviderResponse>(
         `/api/settings/providers/${encodeURIComponent(providerId)}`,
-        {}
+        body,
+        signal
       ),
 
-    testProvider: (providerId: string, model?: string) =>
-      client.post<Record<string, unknown>>(
+    deleteProvider: (providerId: ProviderId, signal?: AbortSignal) =>
+      client.del<DeleteProviderResponse>(
+        `/api/settings/providers/${encodeURIComponent(providerId)}`,
+        {},
+        signal
+      ),
+
+    testProvider: (
+      providerId: ProviderId,
+      model?: string,
+      signal?: AbortSignal
+    ) =>
+      client.post<ProviderTestResponse>(
         `/api/settings/providers/${encodeURIComponent(providerId)}/test`,
-        model ? { model } : {}
+        model ? { model } : {},
+        signal
+      ),
+
+    startProviderOAuth: (
+      providerId: OAuthProviderId,
+      confirmPaidUsage?: boolean,
+      signal?: AbortSignal
+    ) => {
+      const body: { confirm_paid_usage?: true } =
+        providerId === "openrouter" && confirmPaidUsage === true
+          ? { confirm_paid_usage: true }
+          : {}
+      return client.post<ProviderOAuthSessionResponse>(
+        `/api/settings/providers/${encodeURIComponent(providerId)}/oauth/start`,
+        body,
+        signal
+      )
+    },
+
+    getProviderOAuthSession: (
+      providerId: OAuthProviderId,
+      sessionId: string,
+      signal?: AbortSignal
+    ) =>
+      client.get<ProviderOAuthSessionResponse>(
+        `/api/settings/providers/${encodeURIComponent(providerId)}/oauth/${encodeURIComponent(sessionId)}`,
+        signal
       ),
 
     createRun: (params: {
