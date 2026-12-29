@@ -141,7 +141,7 @@ class ProviderVaultUnitTests(unittest.TestCase):
         vault_dir = self.root / 'never_created' / 'creds'
         store = ProviderCredentialStore(vault_dir)
         self.assertFalse(store.has_vault_on_disk())
-        self.assertEqual(len(store.list_providers()), 3)
+        self.assertEqual(len(store.list_providers()), 7)
         self.assertEqual(store.get_provider('openrouter_free')['availability'], 'NOT_CONFIGURED')
         self.assertIsNone(store.secret_resolver('openrouter_free')())
         self.assertEqual(store.delete_provider('openrouter_free')['deleted'], False)
@@ -249,7 +249,7 @@ class ProviderVaultUnitTests(unittest.TestCase):
         zen_secret = 'SK_SYNTH_OPENCODEZEN_123456789'
 
         with self.assertRaises(ProviderNotFoundError):
-            store.configure_provider('openai', {'api_key': secret})
+            store.configure_provider('unknown_cloud', {'api_key': secret})
 
         # local_discovery
         with self.assertRaises(CoreError):
@@ -621,11 +621,11 @@ class WebProvidersHTTPEndpointsTests(unittest.TestCase):
         self.assertEqual(st_doc_off, 200)
         self.assertEqual(json.loads(b_doc_off.decode())['health']['checks_total'], 6)
 
-        # 3. 404 PROVIDER_NOT_FOUND para provedor nao suportado (ex.: openai)
+        # 3. 404 PROVIDER_NOT_FOUND para provedor nao suportado (ex.: unknown_cloud)
         for m, p, bd in (
-            ('PUT', '/api/settings/providers/openai', b'{}'),
+            ('PUT', '/api/settings/providers/unknown_cloud', b'{}'),
             ('DELETE', '/api/settings/providers/open-ai', b'{}'),
-            ('POST', '/api/settings/providers/openai/test', b'{}'),
+            ('POST', '/api/settings/providers/unknown_cloud/test', b'{}'),
         ):
             st_404, _, b_404 = _http_req(self.server.port, m, p, headers=self.hdr, body=bd)
             self.assertEqual(st_404, 404, p)
@@ -670,6 +670,539 @@ class WebProvidersHTTPEndpointsTests(unittest.TestCase):
         )
         self.assertEqual(st_dup, 400)
         self.assertEqual(json.loads(b_dup.decode())['reason_code'], 'INVALID_JSON')
+
+    def test_paid_providers_backwards_compat_catalog_headers_gemini_norm_and_budgets(self):
+        # 1. Retrocompatibilidade com cofre providers.v1.json legado (apenas 2 provedores antigos)
+        legacy_dir = self.root / 'legacy-vault'
+        legacy_dir.mkdir(mode=0o700)
+        legacy_file = legacy_dir / PROVIDER_VAULT_FILENAME
+        legacy_file.write_text(json.dumps({
+            'schema_version': 1,
+            'providers': {
+                'local_discovery': {
+                    'enabled': True, 'auth_mode': 'none', 'port': 11434, 'default_model': 'llama3',
+                    'availability': 'AVAILABLE', 'updated_at': '2026-01-01T00:00:00.000000Z',
+                    'last_tested_at': None, 'last_reason_code': None, 'last_verified_models_count': 1,
+                },
+                'openrouter_free': {
+                    'enabled': True, 'auth_mode': 'api_key', 'api_key': 'SK_LEGACY_KEY_1234',
+                    'default_model': 'acme/m:free', 'availability': 'UNVERIFIED',
+                    'updated_at': '2026-01-01T00:00:00.000000Z', 'last_tested_at': None,
+                    'last_reason_code': None, 'last_verified_models_count': None,
+                },
+            },
+        }), encoding='utf-8')
+        os.chmod(legacy_file, 0o600)
+        legacy_store = ProviderCredentialStore(legacy_dir)
+        listed = {p['provider_id']: p for p in legacy_store.list_providers()}
+        self.assertEqual(len(listed), 7)
+        self.assertTrue(listed['openrouter_free']['oauth_supported'])
+        self.assertTrue(listed['openrouter']['oauth_supported'])
+        self.assertFalse(listed['openai']['oauth_supported'])
+        self.assertIsNone(listed['openrouter_free']['budget'])
+        self.assertEqual(listed['openrouter']['budget']['max_cost_usd_per_run'], 1.0)
+        self.assertIsNone(listed['openai']['budget']['max_cost_usd_per_run'])
+        self.assertEqual(listed['openai']['budget']['max_calls_per_run'], 16)
+        self.assertEqual(listed['openai']['budget']['max_output_tokens'], 4096)
+        self.assertEqual(listed['openai']['budget']['max_total_tokens_per_run'], 200000)
+        self.assertIsNone(legacy_store.runtime_budget('openai'))
+        self.assertIsNone(legacy_store.runtime_budget('openrouter_free'))
+
+        # 2. Configuração, orçamento, allow_paid_usage e secret_resolver dos 4 provedores pagos
+        store = ProviderCredentialStore(self.root / 'paid-vault')
+        for bad_cfg in (
+            {'api_key': 'SK_PAID_12345678', 'allow_paid_usage': 'yes'},
+            {'api_key': 'SK_PAID_12345678', 'max_calls_per_run': True},
+            {'api_key': 'SK_PAID_12345678', 'max_calls_per_run': 0},
+            {'api_key': 'SK_PAID_12345678', 'max_calls_per_run': 65},
+            {'api_key': 'SK_PAID_12345678', 'max_output_tokens': 63},
+            {'api_key': 'SK_PAID_12345678', 'max_output_tokens': 16385},
+            {'api_key': 'SK_PAID_12345678', 'max_total_tokens_per_run': 999},
+            {'api_key': 'SK_PAID_12345678', 'max_total_tokens_per_run': 1000001},
+            {'api_key': 'SK_PAID_12345678', 'max_cost_usd_per_run': True},
+            {'api_key': 'SK_PAID_12345678', 'max_cost_usd_per_run': 0.005},
+            {'api_key': 'SK_PAID_12345678', 'max_cost_usd_per_run': 25.1},
+            {'api_key': 'SK_PAID_12345678', 'max_cost_usd_per_run': float('nan')},
+            {'api_key': 'SK_PAID_12345678', 'max_cost_usd_per_run': float('inf')},
+        ):
+            with self.subTest(bad_cfg=bad_cfg), self.assertRaises(CoreError):
+                store.configure_provider('openai', bad_cfg)
+
+        oa_sec = 'SK_OPENAI_SYNTH_123456'
+        oa = store.configure_provider('openai', {
+            'api_key': oa_sec, 'default_model': 'gpt-4.1-mini',
+            'max_calls_per_run': 10, 'max_output_tokens': 8192,
+            'max_total_tokens_per_run': 150000, 'max_cost_usd_per_run': 2.5,
+        })
+        self.assertFalse(oa['allow_paid_usage'])
+        self.assertEqual(oa['budget'], {
+            'max_calls_per_run': 10, 'max_output_tokens': 8192,
+            'max_total_tokens_per_run': 150000, 'max_cost_usd_per_run': 2.5,
+        })
+        self.assertEqual(store.runtime_budget('openai'), oa['budget'])
+        # Enquanto allow_paid_usage=False, secret_resolver falha fechado (None)
+        self.assertIsNone(store.secret_resolver('openai')())
+        store.configure_provider('openai', {'allow_paid_usage': True})
+        self.assertEqual(store.secret_resolver('openai')(), oa_sec)
+        store.configure_provider('openai', {'enabled': False})
+        self.assertIsNone(store.secret_resolver('openai')())
+
+        # 3. Cabeçalhos oficiais Anthropic (x-api-key + anthropic-version) e normalização models/ do Gemini
+        anth_sec = 'SK_ANTHROPIC_SYNTH_123456'
+        anth_conn = _FakeCatalogConn(200, json.dumps({'data': [{'id': 'claude-sonnet-4-20250514'}]}).encode())
+        store.configure_provider('anthropic', {'api_key': anth_sec, 'default_model': 'claude-sonnet-4-20250514'})
+        anth_res = store.test_provider('anthropic', connection_factory=lambda: anth_conn)
+        self.assertTrue(anth_res['ok'])
+        self.assertEqual(anth_conn.requests[0][1], '/v1/models')
+        self.assertEqual(anth_conn.requests[0][2].get('x-api-key'), anth_sec)
+        self.assertEqual(anth_conn.requests[0][2].get('anthropic-version'), '2023-06-01')
+        self.assertNotIn('Authorization', anth_conn.requests[0][2])
+
+        gem_sec = 'SK_GEMINI_SYNTH_123456'
+        gem_conn = _FakeCatalogConn(200, json.dumps({
+            'data': [{'id': 'models/gemini-2.5-flash'}, {'id': 'gemini-2.5-pro'}],
+        }).encode())
+        gem_cfg = store.configure_provider('gemini', {'api_key': gem_sec, 'default_model': 'models/gemini-2.5-flash'})
+        self.assertEqual(gem_cfg['default_model'], 'gemini-2.5-flash')
+        gem_res = store.test_provider('gemini', model='models/gemini-2.5-flash', connection_factory=lambda: gem_conn)
+        self.assertTrue(gem_res['ok'])
+        self.assertEqual(gem_res['checked_model'], 'gemini-2.5-flash')
+        self.assertEqual(gem_res['sample_models'], ['gemini-2.5-flash', 'gemini-2.5-pro'])
+        self.assertEqual(gem_conn.requests[0][1], '/v1beta/openai/models')
+        self.assertEqual(gem_conn.requests[0][2].get('Authorization'), 'Bearer ' + gem_sec)
+
+        # 4. list_models aceita os 7 provedores; list_free_models permanece restrita aos 3 gratuitos/locais
+        gem_list = store.list_models('gemini', connection_factory=lambda: _FakeCatalogConn(
+            200, json.dumps({'data': [{'id': 'models/gemini-2.5-flash'}]}).encode(),
+        ))
+        self.assertTrue(gem_list['ok'])
+        self.assertEqual(gem_list['mode'], 'cloud_paid')
+        self.assertEqual(gem_list['models'], ['gemini-2.5-flash'])
+        with self.assertRaises(CoreError):
+            store.list_free_models('gemini')
+
+        # 5. store_oauth_pkce_credential grava 0600, preserva default_model e orçamento
+        store.configure_provider('openrouter', {
+            'api_key': 'SK_OR_OLD_12345678', 'default_model': 'openai/gpt-4.1-mini', 'max_cost_usd_per_run': 3.5,
+        })
+        oauth_st = store.store_oauth_pkce_credential('openrouter', 'SK_OR_OAUTH_99887766', confirm_paid_usage=True)
+        self.assertEqual(oauth_st['auth_mode'], 'oauth_pkce')
+        self.assertTrue(oauth_st['has_secret'])
+        self.assertTrue(oauth_st['allow_paid_usage'])
+        self.assertEqual(oauth_st['default_model'], 'openai/gpt-4.1-mini')
+        self.assertEqual(oauth_st['budget']['max_cost_usd_per_run'], 3.5)
+        self.assertEqual(store.secret_resolver('openrouter')(), 'SK_OR_OAUTH_99887766')
+        with self.assertRaises(CoreError):
+            store.store_oauth_pkce_credential('openai', 'SK_NO_OAUTH_123456')
+        with self.assertRaises(CoreError):
+            store.store_oauth_pkce_credential('openrouter_free', 'SK_FREE_OAUTH_123456', confirm_paid_usage=True)
+
+        # 6. Cofre adulterado em disco com orçamento inválido falha fechado (409 PROVIDER_VAULT_CORRUPT)
+        vfile = store.root / PROVIDER_VAULT_FILENAME
+        raw_v = json.loads(vfile.read_text(encoding='utf-8'))
+        raw_v['providers']['openrouter']['max_calls_per_run'] = 999
+        vfile.write_text(json.dumps(raw_v), encoding='utf-8')
+        with self.assertRaises(ProviderVaultError) as ctx_corrupt:
+            store.list_providers()
+        self.assertEqual(ctx_corrupt.exception.reason_code, 'PROVIDER_VAULT_CORRUPT')
+        self.assertEqual(ctx_corrupt.exception.status_code, 409)
+
+    def test_openrouter_oauth_pkce_full_flow_security_and_error_paths(self):
+        import base64
+        import hashlib
+        from urllib.parse import parse_qs, urlsplit
+
+        exchange_requests: list[tuple[str, str, dict, bytes]] = []
+        exchange_behavior = {'status': 200, 'body': json.dumps({'key': 'SK_OR_PKCE_ISSUED_0123456789'}).encode(), 'exc': None}
+
+        class _ExchangeConn:
+            def __init__(self):
+                self.sock = None
+
+            def request(self, method, path, body=None, headers=None):
+                exchange_requests.append((method, path, dict(headers or {}), body or b''))
+                if exchange_behavior['exc'] is not None:
+                    raise exchange_behavior['exc']
+
+            def getresponse(self):
+                return _FakeModelResponse(exchange_behavior['status'], exchange_behavior['body'])
+
+            def close(self):
+                pass
+
+        now_clock = [1000.0]
+        srv = GuidedWebServer(
+            core_service=self.core,
+            trust_store=self.trust,
+            credentials_dir=self.root / 'oauth-creds',
+            session_token=self.token,
+            doctor_env_probes=_healthy_fake_probes(),
+            openrouter_oauth_connection_factory=lambda: _ExchangeConn(),
+        )
+        srv.openrouter_oauth._clock = lambda: now_clock[0]
+        srv.start()
+        try:
+            hdr = {
+                'X-UDH-Token': self.token,
+                'Origin': f'http://127.0.0.1:{srv.port}',
+                'Sec-Fetch-Site': 'same-origin',
+            }
+
+            # 1. Start OAuth em openrouter_free (corpo fechado; sem confirm_paid_usage)
+            st_bad, _, _ = _http_req(
+                srv.port, 'POST', '/api/settings/providers/openrouter_free/oauth/start',
+                headers=hdr, body=json.dumps({'confirm_paid_usage': True}).encode(),
+            )
+            self.assertEqual(st_bad, 400)
+
+            st_unsup, _, b_unsup = _http_req(
+                srv.port, 'POST', '/api/settings/providers/openai/oauth/start', headers=hdr, body=b'{}',
+            )
+            self.assertEqual(st_unsup, 400)
+            self.assertEqual(json.loads(b_unsup.decode())['reason_code'], 'OAUTH_NOT_SUPPORTED')
+
+            st_404, _, b_404 = _http_req(
+                srv.port, 'POST', '/api/settings/providers/unknown_cloud/oauth/start', headers=hdr, body=b'{}',
+            )
+            self.assertEqual(st_404, 404)
+            self.assertEqual(json.loads(b_404.decode())['reason_code'], 'PROVIDER_NOT_FOUND')
+
+            st_start, _, b_start = _http_req(
+                srv.port, 'POST', '/api/settings/providers/openrouter_free/oauth/start', headers=hdr, body=b'{}',
+            )
+            self.assertEqual(st_start, 200, b_start.decode())
+            start_data = json.loads(b_start.decode())
+            self.assertEqual(start_data['status'], 'PENDING')
+            self.assertEqual(start_data['provider_id'], 'openrouter_free')
+            self.assertNotIn('code_verifier', b_start.decode())
+            auth_parsed = urlsplit(start_data['authorize_url'])
+            self.assertEqual(auth_parsed.scheme, 'https')
+            self.assertEqual(auth_parsed.netloc, 'openrouter.ai')
+            self.assertEqual(auth_parsed.path, '/auth')
+            auth_qs = parse_qs(auth_parsed.query)
+            self.assertEqual(auth_qs['code_challenge_method'], ['S256'])
+            cb_url = auth_qs['callback_url'][0]
+            cb_parsed = urlsplit(cb_url)
+            self.assertEqual(cb_parsed.netloc, f'127.0.0.1:{srv.port}')
+            state_val = cb_parsed.path.rsplit('/', 1)[1]
+
+            # 2. Bloqueios anti-CSRF / sub-recurso / iframe / método no callback
+            for bad_hdrs in (
+                {'Sec-Fetch-Dest': 'iframe', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Site': 'cross-site'},
+                {'Sec-Fetch-Dest': 'empty', 'Sec-Fetch-Mode': 'cors', 'Sec-Fetch-Site': 'cross-site'},
+                {'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Mode': 'no-cors', 'Sec-Fetch-Site': 'cross-site'},
+                {'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Site': 'same-site'},
+                {'Origin': 'http://evil.example'},
+            ):
+                st_cb_bad, _, _ = _http_req(srv.port, 'GET', f'{cb_parsed.path}?code=AUTH_CODE_OK', headers=bad_hdrs)
+                self.assertEqual(st_cb_bad, 403, bad_hdrs)
+            self.assertEqual(_http_req(srv.port, 'POST', f'{cb_parsed.path}?code=AUTH_CODE_OK', body=b'')[0], 405)
+            self.assertEqual(
+                _http_req(srv.port, 'GET', f'{cb_parsed.path}?code=AUTH_CODE_OK', host='evil.example:9999')[0], 421,
+            )
+
+            # 3. Callback top-level válido completa troca PKCE S256 e grava no cofre 0600 sem vazar segredos
+            cb_hdrs = {'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Site': 'cross-site'}
+            st_cb, res_hdrs, b_cb = _http_req(srv.port, 'GET', f'{cb_parsed.path}?code=AUTH_CODE_OK', headers=cb_hdrs)
+            self.assertEqual(st_cb, 200, b_cb.decode())
+            csp_val = ' '.join(res_hdrs.get('content-security-policy', []))
+            self.assertIn("default-src 'none'", csp_val)
+            self.assertIn("frame-ancestors 'none'", csp_val)
+            self.assertEqual(res_hdrs.get('cache-control'), ['no-store'])
+            self.assertEqual(res_hdrs.get('referrer-policy'), ['no-referrer'])
+            html_body = b_cb.decode('utf-8')
+            self.assertNotIn('AUTH_CODE_OK', html_body)
+            self.assertNotIn('SK_OR_PKCE_ISSUED_0123456789', html_body)
+            self.assertNotIn(state_val, html_body)
+            self.assertNotIn(self.token, html_body)
+
+            # Verifica prova criptográfica S256 enviada para POST /api/v1/auth/keys
+            self.assertEqual(len(exchange_requests), 1)
+            ex_method, ex_path, _ex_h, ex_body = exchange_requests[0]
+            self.assertEqual((ex_method, ex_path), ('POST', '/api/v1/auth/keys'))
+            ex_json = json.loads(ex_body.decode('utf-8'))
+            self.assertEqual(ex_json['code'], 'AUTH_CODE_OK')
+            self.assertEqual(ex_json['code_challenge_method'], 'S256')
+            computed_challenge = base64.urlsafe_b64encode(
+                hashlib.sha256(ex_json['code_verifier'].encode('ascii')).digest()
+            ).rstrip(b'=').decode('ascii')
+            self.assertEqual(computed_challenge, auth_qs['code_challenge'][0])
+
+            # Polling GET status -> COMPLETED + provider atualizado (auth_mode='oauth_pkce', 0600)
+            st_poll, _, b_poll = _http_req(
+                srv.port, 'GET', f"/api/settings/providers/openrouter_free/oauth/{start_data['session_id']}", headers=hdr,
+            )
+            self.assertEqual(st_poll, 200, b_poll.decode())
+            poll_data = json.loads(b_poll.decode())
+            self.assertEqual(poll_data['status'], 'COMPLETED')
+            self.assertEqual(poll_data['reason_code'], 'OAUTH_CONNECTED')
+            self.assertEqual(poll_data['provider']['auth_mode'], 'oauth_pkce')
+            self.assertTrue(poll_data['provider']['has_secret'])
+            self.assertNotIn('SK_OR_PKCE_ISSUED_0123456789', b_poll.decode())
+            self.assertEqual(stat.S_IMODE(os.stat(srv.provider_store.root / PROVIDER_VAULT_FILENAME).st_mode), 0o600)
+
+            # 4. Replay single-use do mesmo state falha fechado com 400
+            st_replay, _, _ = _http_req(srv.port, 'GET', f'{cb_parsed.path}?code=AUTH_CODE_OK', headers=cb_hdrs)
+            self.assertEqual(st_replay, 400)
+
+            # 5. Cancelamento (?error=access_denied) -> FAILED / OAUTH_CANCELLED
+            st_c, _, b_c = _http_req(
+                srv.port, 'POST', '/api/settings/providers/openrouter/oauth/start',
+                headers=hdr, body=json.dumps({'confirm_paid_usage': True}).encode(),
+            )
+            self.assertEqual(st_c, 200)
+            c_data = json.loads(b_c.decode())
+            c_cb_path = urlsplit(parse_qs(urlsplit(c_data['authorize_url']).query)['callback_url'][0]).path
+            st_cancel, _, _ = _http_req(srv.port, 'GET', f'{c_cb_path}?error=access_denied', headers=cb_hdrs)
+            self.assertEqual(st_cancel, 200)
+            poll_c = json.loads(
+                _http_req(srv.port, 'GET', f"/api/settings/providers/openrouter/oauth/{c_data['session_id']}", headers=hdr)[2].decode()
+            )
+            self.assertEqual(poll_c['status'], 'FAILED')
+            self.assertEqual(poll_c['reason_code'], 'OAUTH_CANCELLED')
+
+            # 6. Falha upstream na troca -> 502 e sessão FAILED
+            exchange_behavior['status'] = 500
+            st_u, _, b_u = _http_req(
+                srv.port, 'POST', '/api/settings/providers/openrouter/oauth/start', headers=hdr, body=b'{}',
+            )
+            u_data = json.loads(b_u.decode())
+            u_cb_path = urlsplit(parse_qs(urlsplit(u_data['authorize_url']).query)['callback_url'][0]).path
+            st_u_cb, _, _ = _http_req(srv.port, 'GET', f'{u_cb_path}?code=AUTH_FAIL_500', headers=cb_hdrs)
+            self.assertEqual(st_u_cb, 502)
+            poll_u = json.loads(
+                _http_req(srv.port, 'GET', f"/api/settings/providers/openrouter/oauth/{u_data['session_id']}", headers=hdr)[2].decode()
+            )
+            self.assertEqual(poll_u['status'], 'FAILED')
+            self.assertEqual(poll_u['reason_code'], 'OAUTH_EXCHANGE_HTTP_ERROR')
+            exchange_behavior['status'] = 200
+
+            # 7. Expiração TTL (300s) e limite de 8 sessões pendentes (503 OAUTH_SESSION_LIMIT)
+            pending_ids = []
+            for _ in range(8):
+                st_p, _, b_p = _http_req(
+                    srv.port, 'POST', '/api/settings/providers/openrouter/oauth/start', headers=hdr, body=b'{}',
+                )
+                self.assertEqual(st_p, 200)
+                pending_ids.append(json.loads(b_p.decode())['session_id'])
+            st_lim, _, b_lim = _http_req(
+                srv.port, 'POST', '/api/settings/providers/openrouter/oauth/start', headers=hdr, body=b'{}',
+            )
+            self.assertEqual(st_lim, 503)
+            self.assertEqual(json.loads(b_lim.decode())['reason_code'], 'OAUTH_SESSION_LIMIT')
+
+            now_clock[0] += 301.0
+            poll_exp = json.loads(
+                _http_req(srv.port, 'GET', f'/api/settings/providers/openrouter/oauth/{pending_ids[0]}', headers=hdr)[2].decode()
+            )
+            self.assertEqual(poll_exp['status'], 'EXPIRED')
+            self.assertEqual(poll_exp['reason_code'], 'OAUTH_SESSION_EXPIRED')
+
+            # 8. Resposta upstream > 64 KiB e timeout na troca falham fechado (502); sessão cruzada/desconhecida -> 404
+            exchange_behavior['body'] = b'x' * 70000
+            st_big, _, b_big = _http_req(
+                srv.port, 'POST', '/api/settings/providers/openrouter/oauth/start', headers=hdr, body=b'{}',
+            )
+            big_data = json.loads(b_big.decode())
+            big_cb_path = urlsplit(parse_qs(urlsplit(big_data['authorize_url']).query)['callback_url'][0]).path
+            self.assertEqual(_http_req(srv.port, 'GET', f'{big_cb_path}?code=AUTH_BIG', headers=cb_hdrs)[0], 502)
+            big_poll = json.loads(
+                _http_req(srv.port, 'GET', f"/api/settings/providers/openrouter/oauth/{big_data['session_id']}", headers=hdr)[2].decode()
+            )
+            self.assertEqual(big_poll['reason_code'], 'OAUTH_EXCHANGE_TOO_LARGE')
+
+            exchange_behavior['body'] = json.dumps({'key': 'SK_OR_PKCE_ISSUED_0123456789'}).encode()
+            exchange_behavior['exc'] = TimeoutError('timed out')
+            st_to, _, b_to = _http_req(
+                srv.port, 'POST', '/api/settings/providers/openrouter/oauth/start', headers=hdr, body=b'{}',
+            )
+            to_data = json.loads(b_to.decode())
+            to_cb_path = urlsplit(parse_qs(urlsplit(to_data['authorize_url']).query)['callback_url'][0]).path
+            self.assertEqual(_http_req(srv.port, 'GET', f'{to_cb_path}?code=AUTH_TIMEOUT', headers=cb_hdrs)[0], 502)
+            to_poll = json.loads(
+                _http_req(srv.port, 'GET', f"/api/settings/providers/openrouter/oauth/{to_data['session_id']}", headers=hdr)[2].decode()
+            )
+            self.assertEqual(to_poll['reason_code'], 'OAUTH_EXCHANGE_TIMEOUT')
+            exchange_behavior['exc'] = None
+
+            # Sessão de outro provider_id -> 404 OAUTH_SESSION_NOT_FOUND
+            st_cross, _, b_cross = _http_req(
+                srv.port, 'GET', f"/api/settings/providers/openrouter_free/oauth/{to_data['session_id']}", headers=hdr,
+            )
+            self.assertEqual(st_cross, 404)
+            self.assertEqual(json.loads(b_cross.decode())['reason_code'], 'OAUTH_SESSION_NOT_FOUND')
+
+            # B1.7 e 405 nas rotas OAuth
+            for method, path in (
+                ('POST', '/api/settings/providers/openrouter/oauth/start'),
+                ('GET', f"/api/settings/providers/openrouter/oauth/{to_data['session_id']}"),
+            ):
+                self.assertEqual(_http_req(srv.port, method, path)[0], 401)
+                self.assertEqual(_http_req(srv.port, method, path, headers={'X-UDH-Token': 'wrong-token-123456'})[0], 403)
+                self.assertEqual(_http_req(srv.port, method, path, host='evil.example:9999', headers=hdr)[0], 421)
+            self.assertEqual(
+                _http_req(srv.port, 'GET', '/api/settings/providers/openrouter/oauth/start', headers=hdr)[0], 405,
+            )
+            self.assertEqual(
+                _http_req(
+                    srv.port, 'POST', f"/api/settings/providers/openrouter/oauth/{to_data['session_id']}",
+                    headers=hdr, body=b'{}',
+                )[0],
+                405,
+            )
+
+            # 9. [R2 Achados 1 e 3] Query estrita no callback e Sec-Fetch-* duplicados NÃO consomem state
+            st_q, _, b_q = _http_req(
+                srv.port, 'POST', '/api/settings/providers/openrouter_free/oauth/start', headers=hdr, body=b'{}',
+            )
+            self.assertEqual(st_q, 200)
+            q_data = json.loads(b_q.decode())
+            q_cb_path = urlsplit(parse_qs(urlsplit(q_data['authorize_url']).query)['callback_url'][0]).path
+
+            for bad_qs in (
+                '',
+                '?code=VALID_1234&evil=1',
+                '?code=VALID_1234&&',
+                '?code=VALID_1234&code=OTHER_5678',
+                '?error=access_denied&error=other',
+                '?code=VALID_1234&error=access_denied',
+                '?code=',
+                '?code=%20%20',
+                '?malformed_segment_no_equals',
+            ):
+                st_b, _, b_b = _http_req(srv.port, 'GET', f'{q_cb_path}{bad_qs}', headers=cb_hdrs)
+                self.assertEqual(st_b, 400, f'Esperado 400 para query {bad_qs!r}: {b_b.decode()}')
+                self.assertIn('OAUTH_CODE_INVALID', b_b.decode())
+                # state permanece pendente (não consumido)
+                poll_q = json.loads(
+                    _http_req(srv.port, 'GET', f"/api/settings/providers/openrouter_free/oauth/{q_data['session_id']}", headers=hdr)[2].decode()
+                )
+                self.assertEqual(poll_q['status'], 'PENDING', bad_qs)
+
+            # Cabeçalhos Sec-Fetch-Dest / Sec-Fetch-Mode duplicados no fio -> 403 sem consumir state
+            for dup_headers in (
+                'Sec-Fetch-Dest: document\r\nSec-Fetch-Dest: iframe\r\nSec-Fetch-Mode: navigate\r\n',
+                'Sec-Fetch-Dest: document\r\nSec-Fetch-Mode: navigate\r\nSec-Fetch-Mode: cors\r\n',
+            ):
+                raw_req = (
+                    f'GET {q_cb_path}?code=VALID_1234 HTTP/1.1\r\n'
+                    f'Host: 127.0.0.1:{srv.port}\r\n'
+                    f'{dup_headers}'
+                    'Sec-Fetch-Site: cross-site\r\n'
+                    'Connection: close\r\n\r\n'
+                ).encode('ascii')
+                with socket.create_connection(('127.0.0.1', srv.port), timeout=4.0) as raw_sock:
+                    raw_sock.sendall(raw_req)
+                    raw_resp = bytearray()
+                    while True:
+                        chunk = raw_sock.recv(4096)
+                        if not chunk:
+                            break
+                        raw_resp.extend(chunk)
+                status_line = raw_resp.split(b'\r\n', 1)[0].decode('ascii')
+                self.assertIn(' 403 ', status_line, dup_headers)
+                self.assertIn(b'OAUTH_CALLBACK_FORBIDDEN', raw_resp)
+                poll_dup = json.loads(
+                    _http_req(srv.port, 'GET', f"/api/settings/providers/openrouter_free/oauth/{q_data['session_id']}", headers=hdr)[2].decode()
+                )
+                self.assertEqual(poll_dup['status'], 'PENDING')
+
+            # Após todas as rejeições acima, o mesmo state ainda conclui normalmente com ?code válido
+            st_ok_after, _, _ = _http_req(srv.port, 'GET', f'{q_cb_path}?code=VALID_AFTER_BAD_QS', headers=cb_hdrs)
+            self.assertEqual(st_ok_after, 200)
+            poll_q_done = json.loads(
+                _http_req(srv.port, 'GET', f"/api/settings/providers/openrouter_free/oauth/{q_data['session_id']}", headers=hdr)[2].decode()
+            )
+            self.assertEqual(poll_q_done['status'], 'COMPLETED')
+        finally:
+            srv.stop()
+
+    def test_oauth_in_flight_ttl_pruning_race_and_vault_error_slot_leak_guard(self):
+        from urllib.parse import parse_qs, urlsplit
+        from udh.web.routes_providers import OAUTH_MAX_PENDING_SESSIONS, OAUTH_MAX_RETAINED_SESSIONS, OpenRouterOAuthManager
+
+        store = ProviderCredentialStore(self.root / 'oauth-race-vault')
+
+        # 1. [R2 Achado 4] ProviderVaultError em start_session() não consome slots de OAUTH_MAX_PENDING_SESSIONS
+        now_t = [500.0]
+        mgr_err = OpenRouterOAuthManager(provider_store=store, clock=lambda: now_t[0])
+        with patch.object(
+            store, 'get_provider',
+            side_effect=ProviderVaultError('cofre corrompido', reason_code='PROVIDER_VAULT_CORRUPT', status_code=409),
+        ):
+            for _ in range(OAUTH_MAX_PENDING_SESSIONS + 2):
+                with self.assertRaises(ProviderVaultError):
+                    mgr_err.start_session('openrouter_free', callback_port=8000)
+        # Após restaurar o cofre, todos os 8 slots continuam disponíveis
+        for _ in range(OAUTH_MAX_PENDING_SESSIONS):
+            created = mgr_err.start_session('openrouter_free', callback_port=8000)
+            self.assertEqual(created['status'], 'PENDING')
+
+        # 2. [R2 Achado 2] Troca em voo não sofre KeyError nem expiração prematura com avanço de TTL + >64 sessões retidas
+        for upstream_status, expected_final_status, expected_http in (
+            (200, 'COMPLETED', 200),
+            (500, 'FAILED', 502),
+        ):
+            with self.subTest(upstream_status=upstream_status):
+                entered = threading.Event()
+                release = threading.Event()
+                race_clock = [1000.0]
+
+                class _SlowExchangeConn:
+                    def __init__(self):
+                        self.sock = None
+
+                    def request(self, method, path, body=None, headers=None):
+                        entered.set()
+                        release.wait(timeout=5.0)
+
+                    def getresponse(self):
+                        body = json.dumps({'key': 'SK_OR_RACE_ISSUED_12345678'}).encode()
+                        return _FakeModelResponse(upstream_status, body)
+
+                    def close(self):
+                        pass
+
+                mgr = OpenRouterOAuthManager(
+                    provider_store=store,
+                    connection_factory=lambda: _SlowExchangeConn(),
+                    clock=lambda: race_clock[0],
+                )
+                first = mgr.start_session('openrouter_free', callback_port=8000)
+                first_state = urlsplit(parse_qs(urlsplit(first['authorize_url']).query)['callback_url'][0]).path.rsplit('/', 1)[1]
+
+                outcome_holder: list[tuple[int, str, str]] = []
+                exc_holder: list[BaseException] = []
+
+                def _run_cb():
+                    try:
+                        outcome_holder.append(mgr.complete_callback(first_state, code='AUTH_IN_FLIGHT_1234'))
+                    except BaseException as exc:  # pragma: no cover
+                        exc_holder.append(exc)
+
+                t = threading.Thread(target=_run_cb)
+                t.start()
+                self.assertTrue(entered.wait(timeout=5.0))
+
+                # Avança relógio > TTL (300s) e cria/expira > 64 sessões para forçar expiração + pruning concorrente
+                for batch in range(10):
+                    race_clock[0] += 350.0
+                    for _ in range(7):
+                        mgr.start_session('openrouter', callback_port=8000)
+                race_clock[0] += 350.0
+                mid_poll = mgr.get_session('openrouter_free', first['session_id'])
+                self.assertEqual(mid_poll['status'], 'PENDING')
+                self.assertGreaterEqual(len(mgr._sessions), OAUTH_MAX_RETAINED_SESSIONS)
+
+                release.set()
+                t.join(timeout=5.0)
+                self.assertEqual(exc_holder, [])
+                self.assertEqual(len(outcome_holder), 1)
+                self.assertEqual(outcome_holder[0][0], expected_http)
+
+                after_poll = mgr.get_session('openrouter_free', first['session_id'])
+                self.assertEqual(after_poll['status'], expected_final_status)
+                self.assertFalse(mgr._sessions[first['session_id']]['in_flight'])
 
 
 if __name__ == '__main__':

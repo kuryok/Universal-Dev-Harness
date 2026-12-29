@@ -11,6 +11,7 @@ import time
 import unittest
 
 from udh.adapters.pi import PiAdapter, parse_pi_jsonl
+from udh.core.domain import CoreError
 from udh.execution.gateway import (
     DEFAULT_STUB_MODEL,
     GatewayConfig,
@@ -18,13 +19,14 @@ from udh.execution.gateway import (
     InferenceGateway,
     OPENCODE_ZEN_PUBLIC_TOKEN,
     SecretWindowScanner,
+    build_openai_compatible_payload,
     build_openrouter_payload,
     list_opencode_zen_free_models,
     verify_opencode_zen_free_model,
     verify_openrouter_free_model,
 )
 from udh.core.policy import policy_v2_sha256
-from udh.execution.runtime import BindMount, RuntimeIsolationError, RuntimeManager, _validate_mounts
+from udh.execution.runtime import BindMount, ContainerResult, RuntimeIsolationError, RuntimeManager, _validate_mounts
 from udh.core.trust_store import TrustStore
 
 
@@ -742,6 +744,450 @@ class RuntimeAndGatewayTests(unittest.TestCase):
                 ).encode('utf-8') + req_body
                 _raw_uds(gw.socket_path, req)
             self.assertIn('nonzero_cost_blocked', or_audit.read_text(encoding='utf-8'))
+
+    def test_pi_adapter_remote_tuning_preserves_conformance_and_stub_bounds(self):
+        from types import SimpleNamespace
+
+        captured = {}
+
+        class _CaptureRuntime:
+            def load_manifest(self):
+                return SimpleNamespace(
+                    node_bin='/opt/udh/bin/node',
+                    pi_entrypoint='/opt/pi/cli.js',
+                    bridge_path='/opt/udh/bridge.mjs',
+                    image_ref='localhost/udh-runtime@sha256:' + 'a' * 64,
+                )
+
+            def run_developer(self, *, mounts, env, **kwargs):
+                models_m = next(m for m in mounts if m.destination == '/udh/agent-config/models.json')
+                settings_m = next(m for m in mounts if m.destination == '/udh/agent-config/settings.json')
+                captured['models'] = json.loads(Path(models_m.source).read_text(encoding='utf-8'))
+                captured['settings'] = json.loads(Path(settings_m.source).read_text(encoding='utf-8'))
+                captured['env'] = dict(env)
+                return ContainerResult(
+                    container_name='cap', profile='developer', image_ref=kwargs['image_ref'], returncode=0,
+                    stdout=(
+                        '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"OK"}],"stopReason":"stop"}}\n'
+                        '{"type":"agent_end","messages":[{"role":"assistant","stopReason":"stop"}]}\n'
+                    ),
+                    stderr='', outcome=None, elapsed_seconds=0.01, inspection={}, cleanup_verified=True,
+                )
+
+        ws = self.root / 'ws-pi-tune'
+        ws.mkdir()
+        adapter = PiAdapter(runtime_manager=_CaptureRuntime())
+
+        # 1. Stub em conformance e developer_python_stdlib mantém limites 512 / 16000 / 8000 / 15000
+        stub_cfg = GatewayConfig(
+            run_id='pi-stub-tune', policy_sha256=policy_v2_sha256(), audit_path=self.root / 'pi-stub.jsonl',
+            backend='stub', allowed_models=(DEFAULT_STUB_MODEL,), call_timeout_seconds=60.0, max_output_tokens=4096,
+        )
+        with InferenceGateway(stub_cfg) as gw_stub:
+            for prof in ('conformance', 'developer_python_stdlib'):
+                with self.assertRaises(CoreError):
+                    adapter.run(workspace=ws, gateway=gw_stub, profile=prof, prompt='hi', max_output_tokens=513)
+                res = adapter.run(workspace=ws, gateway=gw_stub, profile=prof, prompt='hi', max_output_tokens=512)
+                self.assertTrue(res.ok)
+                model_entry = captured['models']['providers']['udh']['models'][0]
+                self.assertEqual(model_entry['contextWindow'], 16000)
+                self.assertEqual(model_entry['maxTokens'], 512)
+                self.assertEqual(captured['settings']['httpIdleTimeoutMs'], 8000)
+                self.assertEqual(captured['settings']['retry']['provider']['timeoutMs'], 8000)
+                self.assertEqual(captured['env']['UDH_GATEWAY_TIMEOUT_MS'], '15000')
+
+        # 2. Backend remoto em developer_python_stdlib: maxTokens até min(gw, 16384), contextWindow 128000, timeout [15000, 120000]
+        for call_timeout, gw_max_out, req_tokens, expected_ms in (
+            (1.0, 4096, 4096, 15000),
+            (60.0, 8192, 8192, 70000),
+            (150.0, 20000, 16384, 120000),
+        ):
+            with self.subTest(call_timeout=call_timeout, gw_max_out=gw_max_out):
+                rem_cfg = GatewayConfig(
+                    run_id=f'pi-rem-{int(call_timeout)}', policy_sha256=policy_v2_sha256(),
+                    audit_path=self.root / f'pi-rem-{int(call_timeout)}.jsonl',
+                    backend='openai', allowed_models=('gpt-4.1-mini',), allow_paid_inference=True,
+                    secret_resolver=lambda: 'SK_OPENAI_SYNTHETIC_123456',
+                    call_timeout_seconds=call_timeout, max_output_tokens=gw_max_out,
+                    allow_tools=True, allowed_tool_names=('read', 'write', 'edit'),
+                )
+                with InferenceGateway(rem_cfg) as gw_rem:
+                    res = adapter.run(
+                        workspace=ws, gateway=gw_rem, profile='developer_python_stdlib',
+                        prompt='hi', model='gpt-4.1-mini', allowed_tools=('read', 'write', 'edit'),
+                        max_output_tokens=req_tokens,
+                    )
+                    self.assertTrue(res.ok)
+                    model_entry = captured['models']['providers']['udh']['models'][0]
+                    self.assertEqual(model_entry['contextWindow'], 128000)
+                    self.assertEqual(model_entry['maxTokens'], req_tokens)
+                    self.assertEqual(captured['settings']['httpIdleTimeoutMs'], expected_ms)
+                    self.assertEqual(captured['settings']['retry']['provider']['timeoutMs'], expected_ms)
+                    self.assertEqual(captured['env']['UDH_GATEWAY_TIMEOUT_MS'], str(expected_ms))
+                    with self.assertRaises(CoreError):
+                        adapter.run(
+                            workspace=ws, gateway=gw_rem, profile='developer_python_stdlib',
+                            prompt='hi', model='gpt-4.1-mini', allowed_tools=('read',),
+                            max_output_tokens=min(gw_max_out, 16384) + 1,
+                        )
+
+        # 3. [R2 Achado 7] opencode_zen_free mantém discovery_mode (<= 2048, contextWindow=16000) mesmo em developer_python_stdlib
+        zen_catalog = json.dumps({'data': [{'id': 'zen-tune-free'}]}).encode('utf-8')
+        zen_cfg = GatewayConfig(
+            run_id='pi-zen-tune', policy_sha256=policy_v2_sha256(), audit_path=self.root / 'pi-zen-tune.jsonl',
+            backend='opencode_zen_free', allowed_models=('zen-tune-free',),
+            secret_resolver=lambda: OPENCODE_ZEN_PUBLIC_TOKEN,
+            call_timeout_seconds=60.0, max_output_tokens=4096,
+            opencode_zen_connection_factory=lambda: _FakeHTTPSConnection([_FakeHTTPResponse(200, zen_catalog)]),
+        )
+        with InferenceGateway(zen_cfg) as gw_zen:
+            res_zen = adapter.run(
+                workspace=ws, gateway=gw_zen, profile='developer_python_stdlib',
+                prompt='hi', model='zen-tune-free', allowed_tools=(), max_output_tokens=2048,
+            )
+            self.assertTrue(res_zen.ok)
+            zen_model_entry = captured['models']['providers']['udh']['models'][0]
+            self.assertEqual(zen_model_entry['contextWindow'], 16000)
+            self.assertEqual(zen_model_entry['maxTokens'], 2048)
+            with self.assertRaises(CoreError):
+                adapter.run(
+                    workspace=ws, gateway=gw_zen, profile='developer_python_stdlib',
+                    prompt='hi', model='zen-tune-free', allowed_tools=(), max_output_tokens=2049,
+                )
+            with self.assertRaises(CoreError):
+                adapter.run(
+                    workspace=ws, gateway=gw_zen, profile='developer_python_stdlib',
+                    prompt='hi', model='zen-tune-free', allowed_tools=('read',), max_output_tokens=512,
+                )
+
+    def test_paid_backends_fail_closed_payloads_secret_scan_and_cumulative_budgets(self):
+        # 1. Validações de GatewayConfig para novos campos
+        for bad_kw in (
+            {'allow_paid_inference': 1},
+            {'max_total_tokens': 0},
+            {'max_total_tokens': True},
+            {'max_total_tokens': 1_000_001},
+            {'max_cost_usd': 0.0},
+            {'max_cost_usd': -1.0},
+            {'max_cost_usd': True},
+            {'max_cost_usd': float('nan')},
+            {'max_cost_usd': float('inf')},
+            {'max_cost_usd': 25.5},
+            {'upstream_connection_factory': 'not-callable'},
+        ):
+            with self.subTest(bad_kw=bad_kw), self.assertRaises(GatewayError):
+                GatewayConfig(run_id='bad', policy_sha256='0' * 64, audit_path=self.root / 'bad.jsonl', **bad_kw)
+
+        # 2. start() falha fechado se backend pago sem allow_paid_inference=True ou sem segredo válido
+        for backend in ('openrouter', 'openai', 'anthropic', 'gemini'):
+            with self.subTest(fail_closed_backend=backend):
+                with self.assertRaises(GatewayError):
+                    with InferenceGateway(GatewayConfig(
+                        run_id=f'no-optin-{backend}', policy_sha256=policy_v2_sha256(),
+                        audit_path=self.root / f'no-optin-{backend}.jsonl',
+                        backend=backend, allowed_models=('m1',),
+                        allow_paid_inference=False, secret_resolver=lambda: 'SK_SYNTHETIC_PAID_1234',
+                    )):
+                        pass
+                with self.assertRaises(GatewayError):
+                    with InferenceGateway(GatewayConfig(
+                        run_id=f'no-secret-{backend}', policy_sha256=policy_v2_sha256(),
+                        audit_path=self.root / f'no-secret-{backend}.jsonl',
+                        backend=backend, allowed_models=('m1',),
+                        allow_paid_inference=True, secret_resolver=None,
+                    )):
+                        pass
+                with self.assertRaises(GatewayError):
+                    with InferenceGateway(GatewayConfig(
+                        run_id=f'bad-secret-{backend}', policy_sha256=policy_v2_sha256(),
+                        audit_path=self.root / f'bad-secret-{backend}.jsonl',
+                        backend=backend, allowed_models=('m1',),
+                        allow_paid_inference=True, secret_resolver=lambda: None,
+                    )):
+                        pass
+
+        # 3. build_openai_compatible_payload: allowlist estrita por provedor
+        dirty_body = {
+            'messages': [{'role': 'user', 'content': 'hi'}],
+            'max_tokens': 8000,
+            'provider': {'max_price': {'prompt': 999}},
+            'route': 'fallback',
+            'temperature': 0.9,
+            'tools': [{'type': 'function', 'function': {'name': 'read', 'parameters': {'type': 'object'}}}],
+        }
+        p_openai = build_openai_compatible_payload(
+            dirty_body, backend='openai', allowed_model='gpt-4.1-mini',
+            max_tokens_cap=4096, allow_tools=True, allowed_tool_names=('read',),
+        )
+        self.assertEqual(p_openai['max_completion_tokens'], 4096)
+        self.assertNotIn('max_tokens', p_openai)
+        self.assertEqual(p_openai['stream_options'], {'include_usage': True})
+        self.assertNotIn('provider', p_openai)
+        self.assertNotIn('route', p_openai)
+        self.assertNotIn('temperature', p_openai)
+        self.assertEqual(len(p_openai['tools']), 1)
+
+        p_or = build_openai_compatible_payload(
+            dirty_body, backend='openrouter', allowed_model='anthropic/claude-sonnet-4', max_tokens_cap=2048,
+        )
+        self.assertEqual(p_or['max_tokens'], 2048)
+        self.assertEqual(p_or['stream_options'], {'include_usage': True})
+        self.assertNotIn('provider', p_or)
+
+        p_gem = build_openai_compatible_payload(
+            dirty_body, backend='gemini', allowed_model='gemini-2.5-flash', max_tokens_cap=2048,
+        )
+        self.assertEqual(p_gem['max_tokens'], 2048)
+        self.assertEqual(p_gem['stream_options'], {'include_usage': True})
+
+        p_anth = build_openai_compatible_payload(
+            dirty_body, backend='anthropic', allowed_model='claude-sonnet-4-20250514', max_tokens_cap=2048,
+        )
+        self.assertEqual(p_anth['max_tokens'], 2048)
+        self.assertNotIn('stream_options', p_anth)
+
+        p_or_free = build_openai_compatible_payload(
+            dirty_body, backend='openrouter_free', allowed_model='acme/m:free', max_tokens_cap=1024,
+        )
+        self.assertEqual(p_or_free['provider'], {'max_price': {'prompt': 0, 'completion': 0}})
+        self.assertNotIn('stream_options', p_or_free)
+
+        # 4. Streaming nos 4 provedores pagos + paths oficiais + bloqueio de segredo fatiado em tool_calls
+        expected_paths = {
+            'openrouter': '/api/v1/chat/completions',
+            'openai': '/v1/chat/completions',
+            'anthropic': '/v1/chat/completions',
+            'gemini': '/v1beta/openai/chat/completions',
+        }
+        for backend, expected_path in expected_paths.items():
+            with self.subTest(stream_backend=backend):
+                secret = f'SK_{backend.upper()}_SYNTHETIC_987654'
+                conns = []
+                sse_ok = (
+                    'data: {"choices":[{"index":0,"delta":{"content":"HELLO"}}]}\n'
+                    'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15,"cost":0.01}}\n'
+                    'data: [DONE]\n'
+                ).encode('utf-8')
+
+                def make_conn(payload=sse_ok, bucket=conns):
+                    c = _FakeHTTPSConnection([_FakeHTTPResponse(200, payload, {'Content-Type': 'text/event-stream'})])
+                    bucket.append(c)
+                    return c
+
+                aud = self.root / f'paid-{backend}.jsonl'
+                cfg = GatewayConfig(
+                    run_id=f'paid-{backend}', policy_sha256=policy_v2_sha256(), audit_path=aud,
+                    backend=backend, allowed_models=('model-x',), allow_paid_inference=True,
+                    secret_resolver=lambda s=secret: s, upstream_connection_factory=make_conn,
+                )
+                with InferenceGateway(cfg) as gw:
+                    assert gw.socket_path is not None
+                    body = json.dumps({'model': 'model-x', 'stream': True, 'messages': [{'role': 'user', 'content': 'hi'}]}).encode()
+                    req = (
+                        f'POST /v1/chat/completions HTTP/1.1\r\n'
+                        f'Authorization: Bearer {gw.capability_token}\r\n'
+                        f'X-UDH-Purpose: inference\r\n'
+                        f'Content-Length: {len(body)}\r\n\r\n'
+                    ).encode() + body
+                    st, txt = _raw_uds(gw.socket_path, req)
+                    self.assertEqual(st, 200)
+                    self.assertIn('HELLO', txt)
+                    self.assertEqual(conns[0].requests[0][1], expected_path)
+                    self.assertEqual(conns[0].requests[0][3].get('Authorization'), 'Bearer ' + secret)
+                rec = json.loads(aud.read_text(encoding='utf-8').splitlines()[-1])
+                self.assertEqual(rec['verdict'], 'real_stream_complete')
+                self.assertEqual(rec['cumulative_total_tokens'], 15)
+                self.assertAlmostEqual(rec['cumulative_cost_usd'], 0.01)
+                self.assertNotIn(secret, aud.read_text(encoding='utf-8'))
+
+        # 5. Vazamento de segredo fatiado em tool_calls.function.arguments é bloqueado
+        tc_secret = 'SK_TOOLCALL_LEAK_SECRET_5555'
+        sse_tc_leak = (
+            'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"write","arguments":"{\\"a\\":\\"SK_TOOLCALL_"}}]}}]}\n'
+            'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"LEAK_SECRET_5555\\"}"}}]}}]}\n'
+            'data: [DONE]\n'
+        ).encode('utf-8')
+        aud_tc = self.root / 'tc-leak.jsonl'
+        with InferenceGateway(GatewayConfig(
+            run_id='tc-leak', policy_sha256=policy_v2_sha256(), audit_path=aud_tc,
+            backend='openai', allowed_models=('gpt-4.1-mini',), allow_paid_inference=True,
+            allow_tools=True, allowed_tool_names=('write',),
+            secret_resolver=lambda: tc_secret,
+            upstream_connection_factory=lambda: _FakeHTTPSConnection([
+                _FakeHTTPResponse(200, sse_tc_leak, {'Content-Type': 'text/event-stream'}),
+            ]),
+        )) as gw:
+            assert gw.socket_path is not None
+            body = json.dumps({
+                'model': 'gpt-4.1-mini', 'stream': True,
+                'messages': [{'role': 'user', 'content': 'hi'}],
+                'tools': [{'type': 'function', 'function': {'name': 'write'}}],
+            }).encode()
+            req = (
+                f'POST /v1/chat/completions HTTP/1.1\r\n'
+                f'Authorization: Bearer {gw.capability_token}\r\n'
+                f'X-UDH-Purpose: inference\r\n'
+                f'Content-Length: {len(body)}\r\n\r\n'
+            ).encode() + body
+            _st, txt = _raw_uds(gw.socket_path, req)
+            self.assertNotIn(tc_secret, txt)
+        aud_tc_text = aud_tc.read_text(encoding='utf-8')
+        self.assertIn('secret_in_response_blocked', aud_tc_text)
+        self.assertNotIn(tc_secret, aud_tc_text)
+
+        # 6. Orçamento cumulativo por tokens bloqueia chamada subsequente com 429 sem acionar upstream
+        tok_calls = []
+
+        def tok_factory():
+            tok_calls.append(1)
+            sse = (
+                'data: {"choices":[{"index":0,"delta":{"content":"T"}}]}\n'
+                'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":60,"completion_tokens":45,"total_tokens":105}}\n'
+                'data: [DONE]\n'
+            ).encode('utf-8')
+            return _FakeHTTPSConnection([_FakeHTTPResponse(200, sse, {'Content-Type': 'text/event-stream'})])
+
+        aud_tok = self.root / 'budget-tok.jsonl'
+        with InferenceGateway(GatewayConfig(
+            run_id='budget-tok', policy_sha256=policy_v2_sha256(), audit_path=aud_tok,
+            backend='openai', allowed_models=('gpt-4.1-mini',), allow_paid_inference=True,
+            max_calls=10, max_total_tokens=100,
+            secret_resolver=lambda: 'SK_BUDGET_TOK_123456',
+            upstream_connection_factory=tok_factory,
+        )) as gw:
+            assert gw.socket_path is not None
+            body = json.dumps({'model': 'gpt-4.1-mini', 'stream': True, 'messages': [{'role': 'user', 'content': 'hi'}]}).encode()
+            req = (
+                f'POST /v1/chat/completions HTTP/1.1\r\n'
+                f'Authorization: Bearer {gw.capability_token}\r\n'
+                f'X-UDH-Purpose: inference\r\n'
+                f'Content-Length: {len(body)}\r\n\r\n'
+            ).encode() + body
+            st1, _ = _raw_uds(gw.socket_path, req)
+            self.assertEqual(st1, 200)
+            st2, txt2 = _raw_uds(gw.socket_path, req)
+            self.assertEqual(st2, 429)
+            self.assertIn('run_budget_exceeded', txt2)
+        self.assertEqual(len(tok_calls), 1)
+        tok_records = [json.loads(ln) for ln in aud_tok.read_text(encoding='utf-8').splitlines() if ln.strip()]
+        self.assertEqual(tok_records[-1]['verdict'], 'run_budget_exceeded')
+        self.assertEqual(tok_records[-1]['cumulative_total_tokens'], 105)
+
+        # 7. Orçamento cumulativo por custo USD bloqueia chamada subsequente com 429 sem acionar upstream
+        cost_calls = []
+
+        def cost_factory():
+            cost_calls.append(1)
+            sse = (
+                'data: {"choices":[{"index":0,"delta":{"content":"C"}}]}\n'
+                'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"total_tokens":50,"cost":"0.60"}}\n'
+                'data: [DONE]\n'
+            ).encode('utf-8')
+            return _FakeHTTPSConnection([_FakeHTTPResponse(200, sse, {'Content-Type': 'text/event-stream'})])
+
+        aud_cost = self.root / 'budget-cost.jsonl'
+        with InferenceGateway(GatewayConfig(
+            run_id='budget-cost', policy_sha256=policy_v2_sha256(), audit_path=aud_cost,
+            backend='openrouter', allowed_models=('openai/gpt-4.1-mini',), allow_paid_inference=True,
+            max_calls=10, max_cost_usd=1.0,
+            secret_resolver=lambda: 'SK_BUDGET_COST_123456',
+            upstream_connection_factory=cost_factory,
+        )) as gw:
+            assert gw.socket_path is not None
+            body = json.dumps({'model': 'openai/gpt-4.1-mini', 'stream': True, 'messages': [{'role': 'user', 'content': 'hi'}]}).encode()
+            req = (
+                f'POST /v1/chat/completions HTTP/1.1\r\n'
+                f'Authorization: Bearer {gw.capability_token}\r\n'
+                f'X-UDH-Purpose: inference\r\n'
+                f'Content-Length: {len(body)}\r\n\r\n'
+            ).encode() + body
+            self.assertEqual(_raw_uds(gw.socket_path, req)[0], 200)
+            self.assertEqual(_raw_uds(gw.socket_path, req)[0], 200)
+            st3, txt3 = _raw_uds(gw.socket_path, req)
+            self.assertEqual(st3, 429)
+            self.assertIn('run_budget_exceeded', txt3)
+        self.assertEqual(len(cost_calls), 2)
+        cost_records = [json.loads(ln) for ln in aud_cost.read_text(encoding='utf-8').splitlines() if ln.strip()]
+        self.assertEqual(cost_records[-1]['verdict'], 'run_budget_exceeded')
+        self.assertAlmostEqual(cost_records[-1]['cumulative_cost_usd'], 1.2)
+
+        # 8. [R2 Achado 5] Sem deriva de float: 10 chamadas de '0.10' com max_cost_usd=1.0 bloqueiam a 11ª chamada com 429
+        dec_calls = []
+
+        def dec_factory():
+            dec_calls.append(1)
+            sse = (
+                'data: {"choices":[{"index":0,"delta":{"content":"D"}}]}\n'
+                'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"total_tokens":10,"cost":"0.10"}}\n'
+                'data: [DONE]\n'
+            ).encode('utf-8')
+            return _FakeHTTPSConnection([_FakeHTTPResponse(200, sse, {'Content-Type': 'text/event-stream'})])
+
+        aud_dec = self.root / 'budget-decimal.jsonl'
+        with InferenceGateway(GatewayConfig(
+            run_id='budget-decimal', policy_sha256=policy_v2_sha256(), audit_path=aud_dec,
+            backend='openrouter', allowed_models=('openai/gpt-4.1-mini',), allow_paid_inference=True,
+            max_calls=20, max_cost_usd=1.0,
+            secret_resolver=lambda: 'SK_BUDGET_DEC_123456',
+            upstream_connection_factory=dec_factory,
+        )) as gw:
+            assert gw.socket_path is not None
+            body = json.dumps({'model': 'openai/gpt-4.1-mini', 'stream': True, 'messages': [{'role': 'user', 'content': 'hi'}]}).encode()
+            req = (
+                f'POST /v1/chat/completions HTTP/1.1\r\n'
+                f'Authorization: Bearer {gw.capability_token}\r\n'
+                f'X-UDH-Purpose: inference\r\n'
+                f'Content-Length: {len(body)}\r\n\r\n'
+            ).encode() + body
+            for i in range(10):
+                st_i, _ = _raw_uds(gw.socket_path, req)
+                self.assertEqual(st_i, 200, f'chamada {i + 1}')
+            st_11, txt_11 = _raw_uds(gw.socket_path, req)
+            self.assertEqual(st_11, 429)
+            self.assertIn('run_budget_exceeded', txt_11)
+        self.assertEqual(len(dec_calls), 10)
+        dec_records = [json.loads(ln) for ln in aud_dec.read_text(encoding='utf-8').splitlines() if ln.strip()]
+        self.assertEqual(dec_records[-1]['verdict'], 'run_budget_exceeded')
+        self.assertEqual(dec_records[-1]['cumulative_cost_usd'], 1.0)
+
+        # 9. [R2 Achado 6] Dois tool_calls intercalados (index 0 e index 1) fatiando segredo em arguments do index 0 -> bloqueado
+        interleaved_secret = 'SK_INTERLEAVED_TC_SECRET_4242'
+        sse_interleaved = (
+            'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"c0","type":"function","function":{"name":"write","arguments":"{\\"v\\":\\"SK_INTERLEAVED_"}}]}}]}\n'
+            'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"id":"c1","type":"function","function":{"name":"read","arguments":"{\\"path\\":\\"benign.py\\"}"}}]}}]}\n'
+            'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"TC_SECRET_4242\\"}"}}]}}]}\n'
+            'data: [DONE]\n'
+        ).encode('utf-8')
+        aud_inter = self.root / 'tc-interleaved-leak.jsonl'
+        with InferenceGateway(GatewayConfig(
+            run_id='tc-interleaved-leak', policy_sha256=policy_v2_sha256(), audit_path=aud_inter,
+            backend='openai', allowed_models=('gpt-4.1-mini',), allow_paid_inference=True,
+            allow_tools=True, allowed_tool_names=('read', 'write'),
+            secret_resolver=lambda: interleaved_secret,
+            upstream_connection_factory=lambda: _FakeHTTPSConnection([
+                _FakeHTTPResponse(200, sse_interleaved, {'Content-Type': 'text/event-stream'}),
+            ]),
+        )) as gw:
+            assert gw.socket_path is not None
+            body = json.dumps({
+                'model': 'gpt-4.1-mini', 'stream': True,
+                'messages': [{'role': 'user', 'content': 'hi'}],
+                'tools': [
+                    {'type': 'function', 'function': {'name': 'read'}},
+                    {'type': 'function', 'function': {'name': 'write'}},
+                ],
+            }).encode()
+            req = (
+                f'POST /v1/chat/completions HTTP/1.1\r\n'
+                f'Authorization: Bearer {gw.capability_token}\r\n'
+                f'X-UDH-Purpose: inference\r\n'
+                f'Content-Length: {len(body)}\r\n\r\n'
+            ).encode() + body
+            _st, txt = _raw_uds(gw.socket_path, req)
+            self.assertNotIn(interleaved_secret, txt)
+        aud_inter_text = aud_inter.read_text(encoding='utf-8')
+        self.assertIn('secret_in_response_blocked', aud_inter_text)
+        self.assertNotIn(interleaved_secret, aud_inter_text)
 
 
 if __name__ == '__main__':

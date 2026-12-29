@@ -165,7 +165,7 @@ class OpenApiContractTests(unittest.TestCase):
         self.assertTrue(OPENAPI_PATH.is_file(), 'contracts/udh-api.openapi.json ausente')
         doc = _load_json_strict(OPENAPI_PATH)
         self.assertEqual(doc.get('openapi'), '3.1.0')
-        self.assertEqual(doc.get('info', {}).get('version'), '1.1.0')
+        self.assertEqual(doc.get('info', {}).get('version'), '1.2.0')
 
         schemes = doc.get('components', {}).get('securitySchemes', {})
         self.assertEqual(
@@ -188,8 +188,8 @@ class OpenApiContractTests(unittest.TestCase):
             for route, methods in API_ROUTE_SPECS
             for method in methods
         }
-        self.assertEqual(len(doc.get('paths', {})), 88)
-        self.assertEqual(len(openapi_pairs), 95)
+        self.assertEqual(len(doc.get('paths', {})), 91)
+        self.assertEqual(len(openapi_pairs), 98)
         self.assertEqual(
             doc['components']['schemas']['SmokeResponse'].get('additionalProperties'),
             False,
@@ -266,7 +266,15 @@ class OpenApiContractTests(unittest.TestCase):
                         200,
                         json.dumps({'data': [{'id': 'glm-4.5-free'}]}).encode(),
                     ),
+                    'openai': lambda: _FakeCatalogConn(
+                        200,
+                        json.dumps({'data': [{'id': 'gpt-4.1-mini'}]}).encode(),
+                    ),
                 },
+                openrouter_oauth_connection_factory=lambda: _FakeCatalogConn(
+                    200,
+                    json.dumps({'key': 'SK_OA_PKCE_CONTRACT_998877'}).encode(),
+                ),
             )
             srv.start()
             try:
@@ -579,7 +587,58 @@ class OpenApiContractTests(unittest.TestCase):
                 self.assertEqual(st, 200)
                 validate_response('/api/settings/providers/{provider_id}', 'DELETE', 200, b)
 
-                st, _, b = _http_req(srv.port, 'PUT', '/api/settings/providers/openai', headers=hdr, body=b'{}')
+                # Change 2: provedores pagos, GET /api/models e OAuth 2.0 PKCE OpenRouter
+                st, _, b = _http_req(
+                    srv.port, 'PUT', '/api/settings/providers/openai', headers=hdr,
+                    body=json.dumps({
+                        'api_key': 'SK_OA_OPENAI_CONTRACT_1234',
+                        'default_model': 'gpt-4.1-mini',
+                        'allow_paid_usage': True,
+                        'max_calls_per_run': 8,
+                        'max_output_tokens': 4096,
+                        'max_total_tokens_per_run': 100000,
+                        'max_cost_usd_per_run': 2.0,
+                    }).encode(),
+                )
+                self.assertEqual(st, 200, b.decode())
+                validate_response('/api/settings/providers/{provider_id}', 'PUT', 200, b)
+
+                st, _, b = _http_req(srv.port, 'GET', '/api/models?provider=openai', headers=hdr)
+                self.assertEqual(st, 200, b.decode())
+                validate_response('/api/models', 'GET', 200, b)
+
+                st, _, b = _http_req(
+                    srv.port, 'POST', '/api/settings/providers/openrouter_free/oauth/start', headers=hdr, body=b'{}',
+                )
+                self.assertEqual(st, 200, b.decode())
+                oauth_start = validate_response('/api/settings/providers/{provider_id}/oauth/start', 'POST', 200, b)
+                st, _, b = _http_req(
+                    srv.port, 'GET', f"/api/settings/providers/openrouter_free/oauth/{oauth_start['session_id']}",
+                    headers=hdr,
+                )
+                self.assertEqual(st, 200, b.decode())
+                validate_response('/api/settings/providers/{provider_id}/oauth/{session_id}', 'GET', 200, b)
+
+                from urllib.parse import parse_qs, urlsplit
+                cb_path = urlsplit(parse_qs(urlsplit(oauth_start['authorize_url']).query)['callback_url'][0]).path
+                st, _, _ = _http_req(
+                    srv.port, 'GET', f'{cb_path}?code=OA_CONTRACT_CODE_1234',
+                    headers={'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Site': 'cross-site'},
+                )
+                self.assertEqual(st, 200)
+                st, _, b = _http_req(
+                    srv.port, 'GET', f"/api/settings/providers/openrouter_free/oauth/{oauth_start['session_id']}",
+                    headers=hdr,
+                )
+                self.assertEqual(st, 200, b.decode())
+                oauth_done = validate_response('/api/settings/providers/{provider_id}/oauth/{session_id}', 'GET', 200, b)
+                self.assertEqual(oauth_done['status'], 'COMPLETED')
+
+                st, _, b = _http_req(srv.port, 'DELETE', '/api/settings/providers/openai', headers=hdr, body=b'{}')
+                self.assertEqual(st, 200)
+                validate_response('/api/settings/providers/{provider_id}', 'DELETE', 200, b)
+
+                st, _, b = _http_req(srv.port, 'PUT', '/api/settings/providers/unknown_cloud', headers=hdr, body=b'{}')
                 self.assertEqual(st, 404)
                 validate_response('/api/settings/providers/{provider_id}', 'PUT', 404, b)
 

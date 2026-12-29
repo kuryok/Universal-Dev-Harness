@@ -195,7 +195,9 @@ def _build_opencode_config(
     return payload, effective_tools
 
 
-def _base_opencode_env() -> dict[str, str]:
+def _base_opencode_env(*, gateway_timeout_ms: int = 15000) -> dict[str, str]:
+    if type(gateway_timeout_ms) is not int or not 1000 <= gateway_timeout_ms <= 120000:
+        raise CoreError('gateway_timeout_ms inválido para o adaptador OpenCode.')
     return {
         'HOME': '/run/udh-scratch/home',
         'XDG_CONFIG_HOME': '/run/udh-scratch/config',
@@ -211,7 +213,7 @@ def _base_opencode_env() -> dict[str, str]:
         'OPENCODE_DISABLE_LSP_DOWNLOAD': 'true',
         'OPENCODE_DISABLE_EXTERNAL_SKILLS': 'true',
         'OPENCODE_DISABLE_CLAUDE_CODE': 'true',
-        'UDH_GATEWAY_TIMEOUT_MS': '15000',
+        'UDH_GATEWAY_TIMEOUT_MS': str(gateway_timeout_ms),
     }
 
 
@@ -363,13 +365,18 @@ class OpenCodeAdapter:
                 BindMount(scratch_dir, '/run/udh-scratch', readonly=False),
                 BindMount(gateway.ipc_dir, '/ipc', readonly=True),
             )
+            bridge_timeout_ms = (
+                min(120000, max(15000, int(round((gateway.config.call_timeout_seconds + 10) * 1000))))
+                if (profile == 'developer_python_stdlib' and gateway.config.backend != 'stub')
+                else 15000
+            )
             container_res = self.runtime_manager.run_developer(
                 command=[
                     'sh', '-c', _BRIDGE_BOOTSTRAP_SCRIPT, 'udh-opencode-bootstrap',
                     manifest.node_bin, manifest.bridge_path, *oc_cmd,
                 ],
                 mounts=mounts,
-                env=_base_opencode_env(),
+                env=_base_opencode_env(gateway_timeout_ms=bridge_timeout_ms),
                 workdir='/workspace',
                 limits=limits or DEFAULT_OPENCODE_LIMITS,
                 image_ref=manifest.image_ref,

@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Universal Dev Harness Core HTTP API",
-    "version": "1.1.0",
-    "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (Change 10). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
+    "version": "1.2.0",
+    "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (OpenAPI 1.2.0: provedores externos oficiais, OAuth 2.0 PKCE OpenRouter e catálogo de modelos). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
   },
   "servers": [
     {
@@ -1090,7 +1090,7 @@
     "/api/settings/providers": {
       "get": {
         "operationId": "listProviders",
-        "summary": "Lista o estado seguro dos 3 provedores suportados (zero segredos em texto claro).",
+        "summary": "Lista o estado seguro dos 7 provedores suportados (zero segredos em texto claro).",
         "responses": {
           "200": {
             "description": "Lista de provedores configurados/padrão.",
@@ -1211,6 +1211,70 @@
           "405": { "$ref": "#/components/responses/MethodNotAllowed" },
           "409": { "$ref": "#/components/responses/Conflict" },
           "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/settings/providers/{provider_id}/oauth/start": {
+      "parameters": [
+        { "$ref": "#/components/parameters/ProviderIdPath" }
+      ],
+      "post": {
+        "operationId": "startProviderOAuth",
+        "summary": "Inicia sessão OAuth 2.0 + PKCE (S256) oficial para openrouter_free ou openrouter.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ProviderOAuthStartRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sessão OAuth iniciada com authorize_url S256 (sem expor code_verifier).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ProviderOAuthSessionResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/settings/providers/{provider_id}/oauth/{session_id}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/ProviderIdPath" },
+        { "$ref": "#/components/parameters/OAuthSessionIdPath" }
+      ],
+      "get": {
+        "operationId": "getProviderOAuthSession",
+        "summary": "Consulta o estado da sessão OAuth 2.0 PKCE e a projeção pública do provedor.",
+        "responses": {
+          "200": {
+            "description": "Estado atual da sessão OAuth (PENDING, COMPLETED, FAILED ou EXPIRED).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ProviderOAuthSessionResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
           "421": { "$ref": "#/components/responses/Misdirected" },
           "503": { "$ref": "#/components/responses/ServiceUnavailable" }
         }
@@ -1433,6 +1497,40 @@
         }
       }
     },
+    "/api/models": {
+      "get": {
+        "operationId": "listModels",
+        "summary": "Consulta somente leitura de modelos disponíveis para qualquer um dos 7 provedores suportados.",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ProviderId",
+              "default": "opencode_zen_free"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista verificada de modelos do provedor ou diagnóstico estruturado.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ModelsResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
     "/api/models/free": {
       "get": {
         "operationId": "listFreeModels",
@@ -1443,7 +1541,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/ProviderId",
+              "$ref": "#/components/schemas/FreeProviderId",
               "default": "opencode_zen_free"
             }
           }
@@ -5439,6 +5537,15 @@
           "pattern": "^[a-z0-9_-]{1,64}$"
         }
       },
+      "OAuthSessionIdPath": {
+        "name": "session_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f-]{36}$"
+        }
+      },
       "EvidenceIdPath": {
         "name": "evidence_id",
         "in": "path",
@@ -6656,9 +6763,21 @@
         },
         "additionalProperties": false
       },
-      "ProviderId": {
+      "FreeProviderId": {
         "type": "string",
         "enum": ["local_discovery", "openrouter_free", "opencode_zen_free"]
+      },
+      "ProviderId": {
+        "type": "string",
+        "enum": [
+          "local_discovery",
+          "openrouter_free",
+          "opencode_zen_free",
+          "openrouter",
+          "openai",
+          "anthropic",
+          "gemini"
+        ]
       },
       "ProviderAvailability": {
         "type": "string",
@@ -6666,7 +6785,28 @@
       },
       "ProviderAuthMode": {
         "type": "string",
-        "enum": ["none", "public", "api_key"]
+        "enum": ["none", "public", "api_key", "oauth_pkce"]
+      },
+      "ProviderBudget": {
+        "type": "object",
+        "required": [
+          "max_calls_per_run",
+          "max_output_tokens",
+          "max_total_tokens_per_run",
+          "max_cost_usd_per_run"
+        ],
+        "properties": {
+          "max_calls_per_run": { "type": "integer", "minimum": 1, "maximum": 64 },
+          "max_output_tokens": { "type": "integer", "minimum": 64, "maximum": 16384 },
+          "max_total_tokens_per_run": { "type": "integer", "minimum": 1000, "maximum": 1000000 },
+          "max_cost_usd_per_run": {
+            "anyOf": [
+              { "type": "number", "minimum": 0.01, "maximum": 25.0 },
+              { "type": "null" }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "ProviderStatus": {
         "type": "object",
@@ -6685,12 +6825,15 @@
           "updated_at",
           "last_tested_at",
           "last_reason_code",
-          "last_verified_models_count"
+          "last_verified_models_count",
+          "oauth_supported",
+          "allow_paid_usage",
+          "budget"
         ],
         "properties": {
           "provider_id": { "$ref": "#/components/schemas/ProviderId" },
           "label": { "type": "string" },
-          "mode": { "type": "string", "enum": ["local", "cloud_free"] },
+          "mode": { "type": "string", "enum": ["local", "cloud_free", "cloud_paid"] },
           "host": { "type": "string" },
           "configured": { "type": "boolean" },
           "enabled": { "type": "boolean" },
@@ -6702,7 +6845,15 @@
           "updated_at": { "type": ["string", "null"] },
           "last_tested_at": { "type": ["string", "null"] },
           "last_reason_code": { "type": ["string", "null"] },
-          "last_verified_models_count": { "type": ["integer", "null"] }
+          "last_verified_models_count": { "type": ["integer", "null"] },
+          "oauth_supported": { "type": "boolean" },
+          "allow_paid_usage": { "type": "boolean" },
+          "budget": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/ProviderBudget" },
+              { "type": "null" }
+            ]
+          }
         },
         "additionalProperties": false
       },
@@ -6725,7 +6876,55 @@
           "default_model": { "type": ["string", "null"] },
           "enabled": { "type": "boolean" },
           "api_key": { "type": "string", "minLength": 8 },
-          "use_public_token": { "type": "boolean" }
+          "use_public_token": { "type": "boolean" },
+          "allow_paid_usage": { "type": "boolean" },
+          "max_calls_per_run": { "type": "integer", "minimum": 1, "maximum": 64 },
+          "max_output_tokens": { "type": "integer", "minimum": 64, "maximum": 16384 },
+          "max_total_tokens_per_run": { "type": "integer", "minimum": 1000, "maximum": 1000000 },
+          "max_cost_usd_per_run": {
+            "anyOf": [
+              { "type": "number", "minimum": 0.01, "maximum": 25.0 },
+              { "type": "null" }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProviderOAuthStartRequest": {
+        "type": "object",
+        "properties": {
+          "confirm_paid_usage": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      },
+      "ProviderOAuthSessionResponse": {
+        "type": "object",
+        "required": [
+          "session_id",
+          "provider_id",
+          "status",
+          "authorize_url",
+          "expires_in_seconds",
+          "reason_code",
+          "provider"
+        ],
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "provider_id": {
+            "type": "string",
+            "enum": ["openrouter_free", "openrouter"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["PENDING", "COMPLETED", "FAILED", "EXPIRED"]
+          },
+          "authorize_url": { "type": ["string", "null"] },
+          "expires_in_seconds": { "type": "integer", "minimum": 0 },
+          "reason_code": { "type": ["string", "null"] },
+          "provider": { "$ref": "#/components/schemas/ProviderStatus" }
         },
         "additionalProperties": false
       },
@@ -7019,11 +7218,30 @@
         },
         "additionalProperties": false
       },
+      "ModelsResponse": {
+        "type": "object",
+        "required": ["provider_id", "mode", "ok", "reason_code", "models", "models_count", "explanation"],
+        "properties": {
+          "provider_id": { "$ref": "#/components/schemas/ProviderId" },
+          "mode": { "type": "string", "enum": ["local", "cloud_free", "cloud_paid"] },
+          "ok": { "type": "boolean" },
+          "reason_code": { "type": "string" },
+          "models": { "type": "array", "items": { "type": "string" } },
+          "models_count": { "type": "integer", "minimum": 0 },
+          "explanation": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/ExplanationCard" },
+              { "type": "null" }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "FreeModelsResponse": {
         "type": "object",
         "required": ["provider_id", "ok", "reason_code", "models", "models_count", "explanation"],
         "properties": {
-          "provider_id": { "$ref": "#/components/schemas/ProviderId" },
+          "provider_id": { "$ref": "#/components/schemas/FreeProviderId" },
           "ok": { "type": "boolean" },
           "reason_code": { "type": "string" },
           "models": { "type": "array", "items": { "type": "string" } },

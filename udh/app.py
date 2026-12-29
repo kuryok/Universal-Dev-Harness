@@ -17,6 +17,7 @@ from .web.routes_discovery import add_discovery_flags, build_cli_discovery_confi
 from .web.routes_delivery import add_delivery_flags, delivery_cli_options
 from .web.routes_dependencies import add_dependency_flags
 from .web.routes_planning import add_planning_flags, planning_cli_options
+from .web.routes_providers import add_provider_flags
 from .web.server import GuidedWebServer, _normalize_cli_dir_path, load_smoke_checks_file
 
 APP_NAME = 'universal-dev-harness'
@@ -146,6 +147,7 @@ def parser() -> argparse.ArgumentParser:
         help='diretório docs/ do projeto',
     )
 
+    add_provider_flags(web_cmd)
     add_discovery_flags(web_cmd)
     add_planning_flags(web_cmd)
     add_delivery_flags(web_cmd)

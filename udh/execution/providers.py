@@ -1,7 +1,7 @@
-"""Cofre local seguro de provedores e credenciais (B1.5, §21.2, Change 9 T3 C9-03).
+"""Cofre local seguro de provedores e credenciais (B1.5, §21.2, Change 9 T3 C9-03 + Change 2).
 
 Segregação estrita fora do SQLite, workspace e Git (0700/0600, O_NOFOLLOW, escrita atômica),
-restrito aos 3 backends reais do InferenceGateway (local_discovery, openrouter_free, opencode_zen_free).
+suportando os 7 provedores oficiais do InferenceGateway (local, cloud_free e cloud_paid).
 100% Python 3 stdlib; redação estrita DEF-04 sem expor segredos em texto claro.
 """
 from collections.abc import Callable, Mapping, Sequence
@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 import errno
 import http.client
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -22,6 +23,13 @@ import time
 from ..core.domain import CoreError
 from ..core.explanations import make_explanation
 from .gateway import (
+    ANTHROPIC_API_VERSION,
+    ANTHROPIC_HOST,
+    ANTHROPIC_MODELS_PATH,
+    GEMINI_HOST,
+    GEMINI_MODELS_PATH,
+    OPENAI_HOST,
+    OPENAI_MODELS_PATH,
     OPENCODE_ZEN_HOST,
     OPENCODE_ZEN_MODELS_PATH,
     OPENCODE_ZEN_PUBLIC_TOKEN,
@@ -32,9 +40,13 @@ from .gateway import (
     _is_zero_decimal,
 )
 
-VALID_PROVIDER_IDS = ('local_discovery', 'openrouter_free', 'opencode_zen_free')
+FREE_PROVIDER_IDS = ('local_discovery', 'openrouter_free', 'opencode_zen_free')
+PAID_PROVIDER_IDS = ('openrouter', 'openai', 'anthropic', 'gemini')
+VALID_PROVIDER_IDS = (*FREE_PROVIDER_IDS, *PAID_PROVIDER_IDS)
+CLOUD_PROVIDER_IDS = ('openrouter_free', 'opencode_zen_free', *PAID_PROVIDER_IDS)
+OAUTH_PKCE_PROVIDER_IDS = ('openrouter_free', 'openrouter')
 VALID_PROVIDER_AVAILABILITY = ('NOT_CONFIGURED', 'UNVERIFIED', 'AVAILABLE', 'INDISPONÍVEL')
-VALID_AUTH_MODES = ('none', 'public', 'api_key')
+VALID_AUTH_MODES = ('none', 'public', 'api_key', 'oauth_pkce')
 PROVIDER_VAULT_FILENAME = 'providers.v1.json'
 PROVIDER_VAULT_SCHEMA_VERSION = 1
 MAX_VAULT_BYTES = 65536
@@ -43,27 +55,80 @@ MAX_SAMPLE_MODELS = 50
 MAX_ERROR_TEXT_CHARS = 500
 DEFAULT_LOCAL_DISCOVERY_PORT = 11434
 DEFAULT_TEST_TIMEOUT_SECONDS = 5.0
+DEFAULT_PAID_MAX_CALLS = 16
+DEFAULT_PAID_MAX_OUTPUT_TOKENS = 4096
+DEFAULT_PAID_MAX_TOTAL_TOKENS = 200000
+DEFAULT_OPENROUTER_MAX_COST_USD = 1.0
 SECRET_RE = re.compile(r'^[A-Za-z0-9._~+/-]{8,1024}=*$')
-MODEL_ID_RE = re.compile(r'^[A-Za-z0-9._:/-]{1,128}$')
+MODEL_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$')
+
+_PAID_ALLOWED_CONFIG_KEYS = frozenset({
+    'api_key',
+    'default_model',
+    'enabled',
+    'allow_paid_usage',
+    'max_calls_per_run',
+    'max_output_tokens',
+    'max_total_tokens_per_run',
+    'max_cost_usd_per_run',
+})
 
 _PROVIDER_META = {
     'local_discovery': {
         'label': 'Descoberta Local (Ollama loopback)',
         'mode': 'local',
         'host': '127.0.0.1',
+        'models_path': '/v1/models',
+        'oauth_supported': False,
         'allowed_config_keys': frozenset({'port', 'default_model', 'enabled'}),
     },
     'openrouter_free': {
         'label': 'OpenRouter Free',
         'mode': 'cloud_free',
         'host': OPENROUTER_HOST,
+        'models_path': OPENROUTER_MODELS_PATH,
+        'oauth_supported': True,
         'allowed_config_keys': frozenset({'api_key', 'default_model', 'enabled'}),
     },
     'opencode_zen_free': {
         'label': 'OpenCode Zen Free',
         'mode': 'cloud_free',
         'host': OPENCODE_ZEN_HOST,
+        'models_path': OPENCODE_ZEN_MODELS_PATH,
+        'oauth_supported': False,
         'allowed_config_keys': frozenset({'api_key', 'use_public_token', 'default_model', 'enabled'}),
+    },
+    'openrouter': {
+        'label': 'OpenRouter',
+        'mode': 'cloud_paid',
+        'host': OPENROUTER_HOST,
+        'models_path': OPENROUTER_MODELS_PATH,
+        'oauth_supported': True,
+        'allowed_config_keys': _PAID_ALLOWED_CONFIG_KEYS,
+    },
+    'openai': {
+        'label': 'OpenAI',
+        'mode': 'cloud_paid',
+        'host': OPENAI_HOST,
+        'models_path': OPENAI_MODELS_PATH,
+        'oauth_supported': False,
+        'allowed_config_keys': _PAID_ALLOWED_CONFIG_KEYS,
+    },
+    'anthropic': {
+        'label': 'Anthropic',
+        'mode': 'cloud_paid',
+        'host': ANTHROPIC_HOST,
+        'models_path': ANTHROPIC_MODELS_PATH,
+        'oauth_supported': False,
+        'allowed_config_keys': _PAID_ALLOWED_CONFIG_KEYS,
+    },
+    'gemini': {
+        'label': 'Google Gemini',
+        'mode': 'cloud_paid',
+        'host': GEMINI_HOST,
+        'models_path': GEMINI_MODELS_PATH,
+        'oauth_supported': False,
+        'allowed_config_keys': _PAID_ALLOWED_CONFIG_KEYS,
     },
 }
 
@@ -154,14 +219,85 @@ def _require_valid_provider_id(provider_id) -> str:
     return provider_id
 
 
-def _validate_model_id(provider_id: str, model_id, *, field: str = 'Modelo') -> str:
-    if not isinstance(model_id, str) or not MODEL_ID_RE.fullmatch(model_id):
-        raise CoreError(f'{field} inválido (esperado identificador ASCII curto sem espaços).')
-    if provider_id == 'openrouter_free' and not model_id.endswith(':free'):
-        raise CoreError(f'{field} do OpenRouter exige modelo gratuito com sufixo :free.')
-    if provider_id == 'opencode_zen_free' and not model_id.endswith('-free'):
-        raise CoreError(f'{field} do OpenCode Zen exige modelo gratuito com sufixo -free.')
+def _normalize_model_id(provider_id: str, model_id: str) -> str:
+    if provider_id == 'gemini' and model_id.startswith('models/'):
+        return model_id[len('models/'):]
     return model_id
+
+
+def _validate_model_id(provider_id: str, model_id, *, field: str = 'Modelo') -> str:
+    if not isinstance(model_id, str):
+        raise CoreError(f'{field} inválido (esperado identificador ASCII curto sem espaços).')
+    normalized = _normalize_model_id(provider_id, model_id)
+    if not MODEL_ID_RE.fullmatch(normalized):
+        raise CoreError(f'{field} inválido (esperado identificador ASCII curto sem espaços).')
+    if provider_id == 'openrouter_free' and not normalized.endswith(':free'):
+        raise CoreError(f'{field} do OpenRouter exige modelo gratuito com sufixo :free.')
+    if provider_id == 'opencode_zen_free' and not normalized.endswith('-free'):
+        raise CoreError(f'{field} do OpenCode Zen exige modelo gratuito com sufixo -free.')
+    return normalized
+
+
+def _default_paid_budget(provider_id: str) -> dict:
+    return {
+        'max_calls_per_run': DEFAULT_PAID_MAX_CALLS,
+        'max_output_tokens': DEFAULT_PAID_MAX_OUTPUT_TOKENS,
+        'max_total_tokens_per_run': DEFAULT_PAID_MAX_TOTAL_TOKENS,
+        'max_cost_usd_per_run': DEFAULT_OPENROUTER_MAX_COST_USD if provider_id == 'openrouter' else None,
+    }
+
+
+def _validate_budget_int(value, *, low: int, high: int, field: str, for_vault: bool = False) -> int:
+    if type(value) is not int or not (low <= value <= high):
+        if for_vault:
+            raise ProviderVaultError(
+                f'{field} inválido no cofre de credenciais.',
+                reason_code='PROVIDER_VAULT_CORRUPT',
+                status_code=409,
+            )
+        raise CoreError(f'{field} deve ser inteiro entre {low} e {high}.')
+    return value
+
+
+def _validate_budget_cost(value, *, field: str = 'max_cost_usd_per_run', for_vault: bool = False) -> float | None:
+    if value is None:
+        return None
+    if (isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            or not (0.01 <= float(value) <= 25.0)):
+        if for_vault:
+            raise ProviderVaultError(
+                f'{field} inválido no cofre de credenciais.',
+                reason_code='PROVIDER_VAULT_CORRUPT',
+                status_code=409,
+            )
+        raise CoreError(f'{field} deve ser null ou número finito entre 0.01 e 25.0.')
+    return float(value)
+
+
+def _extract_paid_budget(provider_id: str, entry: Mapping[str, object] | None, *, for_vault: bool = False) -> dict:
+    defaults = _default_paid_budget(provider_id)
+    if entry is None:
+        return defaults
+    return {
+        'max_calls_per_run': _validate_budget_int(
+            entry.get('max_calls_per_run', defaults['max_calls_per_run']),
+            low=1, high=64, field='max_calls_per_run', for_vault=for_vault,
+        ),
+        'max_output_tokens': _validate_budget_int(
+            entry.get('max_output_tokens', defaults['max_output_tokens']),
+            low=64, high=16384, field='max_output_tokens', for_vault=for_vault,
+        ),
+        'max_total_tokens_per_run': _validate_budget_int(
+            entry.get('max_total_tokens_per_run', defaults['max_total_tokens_per_run']),
+            low=1000, high=1000000, field='max_total_tokens_per_run', for_vault=for_vault,
+        ),
+        'max_cost_usd_per_run': _validate_budget_cost(
+            entry.get('max_cost_usd_per_run', defaults['max_cost_usd_per_run']),
+            field='max_cost_usd_per_run', for_vault=for_vault,
+        ),
+    }
 
 
 def _path_has_forbidden_location(candidate: Path, resolved_forbidden: tuple[Path, ...]) -> bool:
@@ -477,7 +613,8 @@ class ProviderCredentialStore:
                     reason_code='PROVIDER_VAULT_CORRUPT',
                     status_code=409,
                 )
-            if entry.get('auth_mode') not in VALID_AUTH_MODES:
+            auth_mode = entry.get('auth_mode')
+            if auth_mode not in VALID_AUTH_MODES:
                 raise ProviderVaultError(
                     'auth_mode inválido no cofre.',
                     reason_code='PROVIDER_VAULT_CORRUPT',
@@ -489,7 +626,7 @@ class ProviderCredentialStore:
                     reason_code='PROVIDER_VAULT_CORRUPT',
                     status_code=409,
                 )
-            if not isinstance(entry.get('enabled'), bool):
+            if type(entry.get('enabled')) is not bool:
                 raise ProviderVaultError(
                     'enabled inválido no cofre.',
                     reason_code='PROVIDER_VAULT_CORRUPT',
@@ -510,19 +647,41 @@ class ProviderCredentialStore:
                 )
             if pid == 'local_discovery':
                 port = entry.get('port')
-                if entry.get('auth_mode') != 'none' or type(port) is not int or not (1 <= port <= 65535):
+                if auth_mode != 'none' or type(port) is not int or not (1 <= port <= 65535):
                     raise ProviderVaultError(
                         'Configuração de local_discovery inválida no cofre.',
                         reason_code='PROVIDER_VAULT_CORRUPT',
                         status_code=409,
                     )
             elif pid == 'openrouter_free':
-                if entry.get('auth_mode') != 'api_key':
+                if auth_mode not in ('api_key', 'oauth_pkce'):
                     raise ProviderVaultError(
                         'auth_mode inválido para openrouter_free no cofre.',
                         reason_code='PROVIDER_VAULT_CORRUPT',
                         status_code=409,
                     )
+            elif pid == 'opencode_zen_free':
+                if auth_mode not in ('public', 'api_key'):
+                    raise ProviderVaultError(
+                        'auth_mode inválido para opencode_zen_free no cofre.',
+                        reason_code='PROVIDER_VAULT_CORRUPT',
+                        status_code=409,
+                    )
+            elif pid in PAID_PROVIDER_IDS:
+                allowed_modes = ('api_key', 'oauth_pkce') if pid == 'openrouter' else ('api_key',)
+                if auth_mode not in allowed_modes:
+                    raise ProviderVaultError(
+                        f'auth_mode inválido para {pid} no cofre.',
+                        reason_code='PROVIDER_VAULT_CORRUPT',
+                        status_code=409,
+                    )
+                if 'allow_paid_usage' in entry and type(entry.get('allow_paid_usage')) is not bool:
+                    raise ProviderVaultError(
+                        f'allow_paid_usage inválido para {pid} no cofre.',
+                        reason_code='PROVIDER_VAULT_CORRUPT',
+                        status_code=409,
+                    )
+                _extract_paid_budget(pid, entry, for_vault=True)
 
     def _write_vault_locked(self, data: dict) -> None:
         payload = json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False).encode('utf-8')
@@ -575,6 +734,7 @@ class ProviderCredentialStore:
     @staticmethod
     def _public_status(provider_id: str, entry: dict | None) -> dict:
         meta = _PROVIDER_META[provider_id]
+        is_paid = provider_id in PAID_PROVIDER_IDS
         if entry is None:
             return {
                 'provider_id': provider_id,
@@ -592,10 +752,13 @@ class ProviderCredentialStore:
                 'last_tested_at': None,
                 'last_reason_code': None,
                 'last_verified_models_count': None,
+                'oauth_supported': bool(meta['oauth_supported']),
+                'allow_paid_usage': False,
+                'budget': _default_paid_budget(provider_id) if is_paid else None,
             }
         auth_mode = entry['auth_mode']
         api_key = entry.get('api_key')
-        has_secret = (auth_mode == 'api_key') and isinstance(api_key, str) and bool(api_key)
+        has_secret = (auth_mode in ('api_key', 'oauth_pkce')) and isinstance(api_key, str) and bool(api_key)
         return {
             'provider_id': provider_id,
             'label': meta['label'],
@@ -612,6 +775,9 @@ class ProviderCredentialStore:
             'last_tested_at': entry.get('last_tested_at'),
             'last_reason_code': entry.get('last_reason_code'),
             'last_verified_models_count': entry.get('last_verified_models_count'),
+            'oauth_supported': bool(meta['oauth_supported']),
+            'allow_paid_usage': bool(entry.get('allow_paid_usage', False)) if is_paid else False,
+            'budget': _extract_paid_budget(provider_id, entry, for_vault=True) if is_paid else None,
         }
 
     # ------------------------------------------------------------------ operações públicas
@@ -679,13 +845,15 @@ class ProviderCredentialStore:
                     api_key = config['api_key']
                     if not isinstance(api_key, str) or not SECRET_RE.fullmatch(api_key):
                         raise CoreError('api_key do OpenRouter ausente ou em formato inválido.')
+                    auth_mode = 'api_key'
                 elif existing is not None and isinstance(existing.get('api_key'), str) and existing['api_key']:
                     api_key = existing['api_key']
+                    auth_mode = existing.get('auth_mode', 'api_key')
                 else:
                     raise CoreError('api_key é obrigatória na configuração inicial do OpenRouter Free.')
                 new_entry = {
                     'enabled': enabled,
-                    'auth_mode': 'api_key',
+                    'auth_mode': auth_mode,
                     'api_key': api_key,
                     'default_model': default_model,
                     'availability': 'UNVERIFIED',
@@ -694,7 +862,7 @@ class ProviderCredentialStore:
                     'last_reason_code': None,
                     'last_verified_models_count': None,
                 }
-            else:  # opencode_zen_free
+            elif pid == 'opencode_zen_free':
                 has_use_pub = 'use_public_token' in config
                 has_api_key = 'api_key' in config
                 if has_use_pub and type(config['use_public_token']) is not bool:
@@ -735,7 +903,96 @@ class ProviderCredentialStore:
                 }
                 if stored_secret is not None:
                     new_entry['api_key'] = stored_secret
+            else:  # cloud_paid: openrouter, openai, anthropic, gemini
+                if 'api_key' in config:
+                    api_key = config['api_key']
+                    if not isinstance(api_key, str) or not SECRET_RE.fullmatch(api_key):
+                        raise CoreError(f'api_key de {pid} ausente ou em formato inválido.')
+                    auth_mode = 'api_key'
+                elif existing is not None and isinstance(existing.get('api_key'), str) and existing['api_key']:
+                    api_key = existing['api_key']
+                    auth_mode = existing.get('auth_mode', 'api_key')
+                else:
+                    raise CoreError(f'api_key é obrigatória na configuração inicial de {pid}.')
 
+                if 'allow_paid_usage' in config:
+                    allow_paid_usage = config['allow_paid_usage']
+                    if type(allow_paid_usage) is not bool:
+                        raise CoreError('allow_paid_usage deve ser booleano estrito.')
+                else:
+                    allow_paid_usage = bool(existing.get('allow_paid_usage', False)) if existing is not None else False
+
+                base_budget = _extract_paid_budget(pid, existing, for_vault=False)
+                merged_budget_input = {
+                    'max_calls_per_run': config['max_calls_per_run'] if 'max_calls_per_run' in config else base_budget['max_calls_per_run'],
+                    'max_output_tokens': config['max_output_tokens'] if 'max_output_tokens' in config else base_budget['max_output_tokens'],
+                    'max_total_tokens_per_run': (
+                        config['max_total_tokens_per_run']
+                        if 'max_total_tokens_per_run' in config
+                        else base_budget['max_total_tokens_per_run']
+                    ),
+                    'max_cost_usd_per_run': (
+                        config['max_cost_usd_per_run']
+                        if 'max_cost_usd_per_run' in config
+                        else base_budget['max_cost_usd_per_run']
+                    ),
+                }
+                validated_budget = _extract_paid_budget(pid, merged_budget_input, for_vault=False)
+                new_entry = {
+                    'enabled': enabled,
+                    'auth_mode': auth_mode,
+                    'api_key': api_key,
+                    'default_model': default_model,
+                    'allow_paid_usage': allow_paid_usage,
+                    **validated_budget,
+                    'availability': 'UNVERIFIED',
+                    'updated_at': _utc_now(),
+                    'last_tested_at': None,
+                    'last_reason_code': None,
+                    'last_verified_models_count': None,
+                }
+
+            vault['providers'][pid] = new_entry
+            self._write_vault_locked(vault)
+            return self._public_status(pid, new_entry)
+
+    def store_oauth_pkce_credential(
+        self,
+        provider_id: str,
+        api_key: str,
+        *,
+        confirm_paid_usage: bool = False,
+    ) -> dict:
+        """Grava atomicamente (0600) chave emitida via OAuth 2.0 PKCE preservando default_model/orçamentos."""
+        pid = _require_valid_provider_id(provider_id)
+        if pid not in OAUTH_PKCE_PROVIDER_IDS:
+            raise CoreError(f'OAuth PKCE não é suportado para {pid}.')
+        if not isinstance(api_key, str) or not SECRET_RE.fullmatch(api_key):
+            raise CoreError('Chave emitida por OAuth PKCE em formato inválido.')
+        if type(confirm_paid_usage) is not bool:
+            raise CoreError('confirm_paid_usage deve ser booleano estrito.')
+        if pid == 'openrouter_free' and confirm_paid_usage:
+            raise CoreError('confirm_paid_usage não é aceito para openrouter_free.')
+
+        with self._lock:
+            vault, _ = self._read_vault_locked()
+            existing = vault['providers'].get(pid)
+            default_model = existing.get('default_model') if existing is not None else None
+            new_entry: dict = {
+                'enabled': True,
+                'auth_mode': 'oauth_pkce',
+                'api_key': api_key,
+                'default_model': default_model,
+                'availability': 'UNVERIFIED',
+                'updated_at': _utc_now(),
+                'last_tested_at': None,
+                'last_reason_code': None,
+                'last_verified_models_count': None,
+            }
+            if pid == 'openrouter':
+                prev_paid = bool(existing.get('allow_paid_usage', False)) if existing is not None else False
+                new_entry['allow_paid_usage'] = True if confirm_paid_usage else prev_paid
+                new_entry.update(_extract_paid_budget(pid, existing, for_vault=False))
             vault['providers'][pid] = new_entry
             self._write_vault_locked(vault)
             return self._public_status(pid, new_entry)
@@ -754,8 +1011,10 @@ class ProviderCredentialStore:
 
     def secret_resolver(self, provider_id: str) -> Callable[[], str | None]:
         """Retorna resolvedor dinâmico compatível com GatewayConfig.secret_resolver."""
-        if provider_id not in ('openrouter_free', 'opencode_zen_free'):
-            raise CoreError('secret_resolver aceita apenas openrouter_free ou opencode_zen_free.')
+        if provider_id not in CLOUD_PROVIDER_IDS:
+            raise CoreError(
+                f'secret_resolver aceita apenas provedores cloud: {", ".join(CLOUD_PROVIDER_IDS)}.'
+            )
 
         def _resolve() -> str | None:
             with self._lock:
@@ -763,14 +1022,28 @@ class ProviderCredentialStore:
                 entry = vault['providers'].get(provider_id)
                 if not isinstance(entry, dict) or not entry.get('enabled', True):
                     return None
+                if provider_id in PAID_PROVIDER_IDS and entry.get('allow_paid_usage') is not True:
+                    return None
                 if entry.get('auth_mode') == 'public' and provider_id == 'opencode_zen_free':
                     return OPENCODE_ZEN_PUBLIC_TOKEN
-                if entry.get('auth_mode') == 'api_key':
+                if entry.get('auth_mode') in ('api_key', 'oauth_pkce'):
                     secret = entry.get('api_key')
                     return secret if isinstance(secret, str) and secret else None
                 return None
 
         return _resolve
+
+    def runtime_budget(self, provider_id: str) -> dict | None:
+        """Retorna limites validados de orçamento para provedor pago configurado, ou None."""
+        pid = _require_valid_provider_id(provider_id)
+        if pid not in PAID_PROVIDER_IDS:
+            return None
+        with self._lock:
+            vault, _ = self._read_vault_locked()
+            entry = vault['providers'].get(pid)
+            if entry is None:
+                return None
+            return _extract_paid_budget(pid, entry, for_vault=True)
 
     # ------------------------------------------------------------------ teste offline/injetável
 
@@ -808,22 +1081,20 @@ class ProviderCredentialStore:
         started = time.monotonic()
         deadline = started + timeout_seconds
         timed_out = threading.Event()
+        meta = _PROVIDER_META[pid]
         if connection_factory is not None:
             conn = connection_factory()
         elif pid == 'local_discovery':
             conn = http.client.HTTPConnection('127.0.0.1', port or DEFAULT_LOCAL_DISCOVERY_PORT, timeout=timeout_seconds)
-        elif pid == 'openrouter_free':
-            conn = http.client.HTTPSConnection(OPENROUTER_HOST, timeout=timeout_seconds, context=ssl.create_default_context())
         else:
-            conn = http.client.HTTPSConnection(OPENCODE_ZEN_HOST, timeout=timeout_seconds, context=ssl.create_default_context())
+            conn = http.client.HTTPSConnection(meta['host'], timeout=timeout_seconds, context=ssl.create_default_context())
 
-        path = {
-            'local_discovery': '/v1/models',
-            'openrouter_free': OPENROUTER_MODELS_PATH,
-            'opencode_zen_free': OPENCODE_ZEN_MODELS_PATH,
-        }[pid]
+        path = meta['models_path']
         headers = {'Accept': 'application/json', 'Accept-Encoding': 'identity', 'Connection': 'close'}
-        if pid != 'local_discovery' and secret:
+        if pid == 'anthropic' and secret:
+            headers['x-api-key'] = secret
+            headers['anthropic-version'] = ANTHROPIC_API_VERSION
+        elif pid != 'local_discovery' and secret:
             headers['Authorization'] = f'Bearer {secret}'
 
         def _on_timeout():
@@ -874,6 +1145,8 @@ class ProviderCredentialStore:
 
             verified = self._extract_verified_models(pid, parsed['data'])
             if not verified:
+                if pid in PAID_PROVIDER_IDS:
+                    return 'PROVIDER_NO_MODELS', 'Nenhum modelo compatível verificado no catálogo.', 0, []
                 return 'PROVIDER_NO_FREE_MODELS', 'Nenhum modelo compatível/gratuito verificado no catálogo.', 0, []
             return None, '', len(verified), verified
         except (TimeoutError, socket.timeout):
@@ -895,12 +1168,13 @@ class ProviderCredentialStore:
         for item in entries:
             if not isinstance(item, dict):
                 continue
-            mid = item.get('id')
-            if not isinstance(mid, str) or not MODEL_ID_RE.fullmatch(mid):
+            raw_mid = item.get('id')
+            if not isinstance(raw_mid, str):
                 continue
-            if pid == 'local_discovery':
-                valid.add(mid)
-            elif pid == 'openrouter_free':
+            mid = _normalize_model_id(pid, raw_mid)
+            if not MODEL_ID_RE.fullmatch(mid):
+                continue
+            if pid == 'openrouter_free':
                 if not mid.endswith(':free'):
                     continue
                 pricing = item.get('pricing')
@@ -909,13 +1183,15 @@ class ProviderCredentialStore:
                         or not all(_is_zero_decimal(v) for v in pricing.values())):
                     continue
                 valid.add(mid)
-            else:  # opencode_zen_free
+            elif pid == 'opencode_zen_free':
                 if not mid.endswith('-free'):
                     continue
                 if 'pricing' in item and item['pricing'] is not None:
                     pricing = item['pricing']
                     if not isinstance(pricing, dict) or not all(_is_zero_decimal(v) for v in pricing.values()):
                         continue
+                valid.add(mid)
+            else:  # local_discovery, openrouter, openai, anthropic, gemini
                 valid.add(mid)
         return sorted(valid)
 
@@ -953,7 +1229,8 @@ class ProviderCredentialStore:
                 }
             snapshot = dict(entry)
 
-        target_model = explicit_model if explicit_model is not None else snapshot.get('default_model')
+        raw_target = explicit_model if explicit_model is not None else snapshot.get('default_model')
+        target_model = _normalize_model_id(pid, raw_target) if isinstance(raw_target, str) else None
         expected_updated_at = snapshot['updated_at']
         redact: tuple[str, ...] = (
             (snapshot['api_key'],) if isinstance(snapshot.get('api_key'), str) and snapshot['api_key'] else ()
@@ -979,7 +1256,7 @@ class ProviderCredentialStore:
         if pid != 'local_discovery':
             if snapshot.get('auth_mode') == 'public' and pid == 'opencode_zen_free':
                 secret = OPENCODE_ZEN_PUBLIC_TOKEN
-            elif snapshot.get('auth_mode') == 'api_key':
+            elif snapshot.get('auth_mode') in ('api_key', 'oauth_pkce'):
                 secret = snapshot.get('api_key')
             if not isinstance(secret, str) or not secret:
                 updated = self._persist_test_outcome(
@@ -1009,8 +1286,12 @@ class ProviderCredentialStore:
         sample = verified[:MAX_SAMPLE_MODELS]
 
         if err_code is None and target_model is not None and target_model not in verified:
-            err_code = 'PROVIDER_MODEL_NOT_FREE_OR_MISSING'
-            err_detail = f'Modelo {target_model} ausente ou não comprovado como compatível/gratuito no catálogo.'
+            if pid in PAID_PROVIDER_IDS:
+                err_code = 'PROVIDER_MODEL_MISSING'
+                err_detail = f'Modelo {target_model} ausente no catálogo oficial do provedor.'
+            else:
+                err_code = 'PROVIDER_MODEL_NOT_FREE_OR_MISSING'
+                err_detail = f'Modelo {target_model} ausente ou não comprovado como compatível/gratuito no catálogo.'
 
         if err_code is not None:
             safe_detail = _sanitize_text(err_detail, redact_tokens=redact) or f'Falha ao testar {pid}.'
@@ -1044,15 +1325,16 @@ class ProviderCredentialStore:
             'explanation': None,
         }
 
-    def list_free_models(
+    def list_models(
         self,
         provider_id: str,
         *,
         connection_factory: Callable[[], http.client.HTTPConnection] | None = None,
         timeout_seconds: float = DEFAULT_TEST_TIMEOUT_SECONDS,
     ) -> dict:
-        """Consulta somente leitura de modelos gratuitos disponíveis no provedor (sem gravar no cofre)."""
+        """Consulta somente leitura de modelos disponíveis para qualquer um dos 7 provedores (sem gravar no cofre)."""
         pid = _require_valid_provider_id(provider_id)
+        mode = _PROVIDER_META[pid]['mode']
         if (isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float))
                 or not (0.05 <= timeout_seconds <= 10.0)):
             raise CoreError('timeout_seconds deve estar entre 0.05 e 10.0 segundos.')
@@ -1066,6 +1348,7 @@ class ProviderCredentialStore:
         if snapshot is not None and not snapshot.get('enabled', True):
             return {
                 'provider_id': pid,
+                'mode': mode,
                 'ok': False,
                 'reason_code': 'PROVIDER_DISABLED',
                 'models': [],
@@ -1087,6 +1370,7 @@ class ProviderCredentialStore:
                 if not isinstance(raw_secret, str) or not raw_secret:
                     return {
                         'provider_id': pid,
+                        'mode': mode,
                         'ok': False,
                         'reason_code': 'PROVIDER_SECRET_MISSING',
                         'models': [],
@@ -1097,10 +1381,11 @@ class ProviderCredentialStore:
                     }
                 secret = raw_secret
                 redact = (raw_secret,)
-        else:  # openrouter_free
+        else:  # openrouter_free + cloud_paid
             if snapshot is None:
                 return {
                     'provider_id': pid,
+                    'mode': mode,
                     'ok': False,
                     'reason_code': 'PROVIDER_NOT_CONFIGURED',
                     'models': [],
@@ -1110,9 +1395,10 @@ class ProviderCredentialStore:
                     ),
                 }
             raw_secret = snapshot.get('api_key')
-            if not isinstance(raw_secret, str) or not raw_secret:
+            if snapshot.get('auth_mode') not in ('api_key', 'oauth_pkce') or not isinstance(raw_secret, str) or not raw_secret:
                 return {
                     'provider_id': pid,
+                    'mode': mode,
                     'ok': False,
                     'reason_code': 'PROVIDER_SECRET_MISSING',
                     'models': [],
@@ -1135,6 +1421,7 @@ class ProviderCredentialStore:
             safe_detail = _sanitize_text(err_detail, redact_tokens=redact) or f'Falha ao consultar modelos de {pid}.'
             return {
                 'provider_id': pid,
+                'mode': mode,
                 'ok': False,
                 'reason_code': err_code,
                 'models': [],
@@ -1144,9 +1431,30 @@ class ProviderCredentialStore:
 
         return {
             'provider_id': pid,
+            'mode': mode,
             'ok': True,
             'reason_code': 'PROVIDER_READY',
             'models': list(verified),
             'models_count': models_count,
             'explanation': None,
         }
+
+    def list_free_models(
+        self,
+        provider_id: str,
+        *,
+        connection_factory: Callable[[], http.client.HTTPConnection] | None = None,
+        timeout_seconds: float = DEFAULT_TEST_TIMEOUT_SECONDS,
+    ) -> dict:
+        """Consulta somente leitura de modelos gratuitos disponíveis nos 3 provedores gratuitos/locais."""
+        if not isinstance(provider_id, str) or provider_id not in FREE_PROVIDER_IDS:
+            raise CoreError(
+                'list_free_models aceita apenas local_discovery, openrouter_free ou opencode_zen_free.'
+            )
+        result = self.list_models(
+            provider_id,
+            connection_factory=connection_factory,
+            timeout_seconds=timeout_seconds,
+        )
+        result.pop('mode', None)
+        return result

@@ -613,6 +613,81 @@ class AppCliTests(unittest.TestCase):
                                 proc.kill()
                                 proc.communicate(timeout=5)
 
+    def test_both_web_entrypoints_enforce_allow_paid_llm_double_optin(self):
+        from udh.execution.providers import ProviderCredentialStore
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            db_path = root / 'paid-cli.sqlite'
+            store_dir = root / 'trust'
+            tools_dir = root / 'tools'
+            tools_dir.mkdir()
+            fake_openspec = tools_dir / 'openspec'
+            fake_openspec.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+            CoreService(SQLiteStore(db_path)).initialize(schema_version=13)
+
+            vault = ProviderCredentialStore(store_dir / 'credentials')
+            vault.configure_provider('openai', {
+                'api_key': 'SK_OPENAI_CLI_SYNTH_012345',
+                'default_model': 'gpt-4.1-mini',
+                'allow_paid_usage': False,
+            })
+
+            for module in ('udh.app', 'udh.web.server'):
+                with self.subTest(module=module):
+                    base_cmd = [sys.executable, '-m', module]
+                    if module == 'udh.app':
+                        base_cmd.append('web')
+
+                    help_res = subprocess.run([*base_cmd, '--help'], cwd=REPO_ROOT, text=True, capture_output=True)
+                    self.assertEqual(help_res.returncode, 0, help_res.stderr)
+                    self.assertIn('--allow-paid-llm', help_res.stdout)
+                    for pid in ('openrouter', 'openai', 'anthropic', 'gemini'):
+                        self.assertIn(pid, help_res.stdout)
+
+                    # Sem --allow-paid-llm ou com allow_paid_usage=False falha fechado (exit 1)
+                    for bad_args in (
+                        ['--plan-gateway-backend', 'openai'],
+                        ['--plan-gateway-backend', 'openai', '--allow-paid-llm'],
+                        ['--openspec-cli', str(fake_openspec), '--discovery-backend', 'openai'],
+                        ['--openspec-cli', str(fake_openspec), '--discovery-backend', 'openai', '--allow-paid-llm'],
+                    ):
+                        res = subprocess.run(
+                            [*base_cmd, '--db', str(db_path), '--store', str(store_dir), *bad_args],
+                            cwd=REPO_ROOT, text=True, capture_output=True, timeout=5,
+                        )
+                        self.assertEqual(res.returncode, 1, f'Esperado exit 1 para {module} {bad_args}: {res.stderr}')
+
+            # Com duplo opt-in ativo (--allow-paid-llm + allow_paid_usage=True), ambos sobem limpos
+            vault.configure_provider('openai', {'allow_paid_usage': True})
+            for module in ('udh.app', 'udh.web.server'):
+                with self.subTest(startup_module=module):
+                    cmd = [sys.executable, '-m', module]
+                    if module == 'udh.app':
+                        cmd.append('web')
+                    cmd.extend([
+                        '--db', str(db_path),
+                        '--store', str(store_dir),
+                        '--port', '0',
+                        '--allow-paid-llm',
+                        '--openspec-cli', str(fake_openspec),
+                        '--discovery-backend', 'openai',
+                        '--plan-gateway-backend', 'openai',
+                    ])
+                    with subprocess.Popen(
+                        cmd, cwd=REPO_ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                    ) as proc:
+                        try:
+                            line = proc.stdout.readline()
+                            self.assertIsNotNone(_READY_URL_RE.search(line), f'URL não emitida ({module}): {line!r}')
+                            proc.send_signal(signal.SIGTERM)
+                            _, err = proc.communicate(timeout=10)
+                            self.assertEqual(proc.returncode, 0, f'stderr inesperado ({module}): {err}')
+                        finally:
+                            if proc.poll() is None:
+                                proc.kill()
+                                proc.communicate(timeout=5)
+
 
 if __name__ == '__main__':
     unittest.main()

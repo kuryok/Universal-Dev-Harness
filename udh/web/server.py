@@ -104,6 +104,14 @@ from .routes_delivery import (
     DELIVERY_ROUTE_SPECS, DeliveryHttpError, ProtectedAppError, ExportDeliveryError,
     add_delivery_flags, configure_delivery, delivery_cli_options, route_delivery_api, status_for_delivery_error,
 )
+from .routes_providers import (
+    OAuthError,
+    OpenRouterOAuthManager,
+    PROVIDER_ROUTE_SPECS,
+    add_provider_flags,
+    handle_openrouter_oauth_callback,
+    route_providers_api,
+)
 from .protected_access import handle_protected_request, ProtectedAccessError
 from .ui import APP_CSS, APP_JS, INDEX_HTML
 from .jobs import (
@@ -162,9 +170,7 @@ API_ROUTE_SPECS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ('/api/jobs/{job_id}', ('GET',)),
     ('/api/jobs/{job_id}/cancel', ('POST',)),
     ('/api/events', ('GET',)),
-    ('/api/settings/providers', ('GET',)),
-    ('/api/settings/providers/{provider_id}', ('PUT', 'DELETE')),
-    ('/api/settings/providers/{provider_id}/test', ('POST',)),
+    *PROVIDER_ROUTE_SPECS,
     *CORE_EXTRA_ROUTE_SPECS,
     *KNOWLEDGE_ROUTE_SPECS,
     *DISCOVERY_ROUTE_SPECS,
@@ -193,8 +199,6 @@ RUN_ACTION_RE = re.compile(
 PREVIEW_ACTION_RE = re.compile(r'^/api/previews/([0-9a-f]{24})/(grant|stop)$')
 JOB_DETAIL_RE = re.compile(r'^/api/jobs/([0-9a-f-]{36})$')
 JOB_CANCEL_RE = re.compile(r'^/api/jobs/([0-9a-f-]{36})/cancel$')
-PROVIDER_ITEM_RE = re.compile(r'^/api/settings/providers/([a-z0-9_-]{1,64})$')
-PROVIDER_TEST_RE = re.compile(r'^/api/settings/providers/([a-z0-9_-]{1,64})/test$')
 
 
 class _InvalidQueryError(CoreError):
@@ -721,8 +725,10 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
             self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Método OPTIONS não habilitado.')
             return
 
-        # Assets estáticos (somente GET/HEAD, sem expor dados ou tokens)
+        # Assets estáticos (somente GET/HEAD, sem expor dados ou tokens) e callback OAuth loopback dedicado
         if not route.startswith('/api/'):
+            if handle_openrouter_oauth_callback(self, route, parsed.query):
+                return
             if self.app.frontend_dist_dir is not None:
                 if self.command not in ('GET', 'HEAD'):
                     self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Método não permitido para recurso estático.')
@@ -784,6 +790,8 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
                                 'A operação de entrega não pôde ser concluída.', category=exc.category)
         except PreviewError as exc:
             self._send_ui_error(exc.status_code, exc.reason_code, str(exc), category='POLICY_VIOLATION')
+        except OAuthError as exc:
+            self._send_ui_error(exc.status_code, exc.reason_code, str(exc), category='FUNCTIONAL_FAILURE')
         except ProviderNotFoundError as exc:
             self._send_ui_error(404, 'PROVIDER_NOT_FOUND', str(exc), category='FUNCTIONAL_FAILURE')
         except ProviderVaultError as exc:
@@ -1149,62 +1157,6 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
 
         return False
 
-    def _route_providers_api(self, route: str, query: str) -> bool:
-        """Roteia /api/settings/providers*; retorna False se não casar."""
-        if route == '/api/settings/providers':
-            if self.command != 'GET':
-                self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Use GET em /api/settings/providers.')
-                return True
-            _parse_strict_query(query, frozenset())
-            providers = self.app.provider_store.list_providers()
-            self._send_json(200, {'providers': providers, 'vault_status': 'READY'})
-            return True
-
-        m_test = PROVIDER_TEST_RE.fullmatch(route)
-        if m_test:
-            if self.command != 'POST':
-                self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Teste de provedor exige POST.')
-                return True
-            _parse_strict_query(query, frozenset())
-            provider_id = m_test.group(1)
-            body = self._read_json_body()
-            if body is None:
-                return True
-            _require_closed_keys(body, frozenset({'model'}), 'Corpo de teste do provedor')
-            if 'model' in body and not isinstance(body['model'], str):
-                raise CoreError('model deve ser texto não vazio quando informado.')
-            factory = self.app.provider_connection_factories.get(provider_id)
-            res = self.app.provider_store.test_provider(
-                provider_id,
-                model=body.get('model'),
-                connection_factory=factory,
-            )
-            self._send_json(200, res)
-            return True
-
-        m_item = PROVIDER_ITEM_RE.fullmatch(route)
-        if m_item:
-            if self.command not in ('PUT', 'DELETE'):
-                self._send_ui_error(
-                    405, 'METHOD_NOT_ALLOWED', 'Use PUT ou DELETE em /api/settings/providers/{provider_id}.',
-                )
-                return True
-            _parse_strict_query(query, frozenset())
-            provider_id = m_item.group(1)
-            body = self._read_json_body()
-            if body is None:
-                return True
-            if self.command == 'PUT':
-                updated = self.app.provider_store.configure_provider(provider_id, body)
-                self._send_json(200, {'provider': updated})
-                return True
-            _require_closed_keys(body, frozenset(), 'Corpo da remoção de provedor')
-            res = self.app.provider_store.delete_provider(provider_id)
-            self._send_json(200, res)
-            return True
-
-        return False
-
     def _route_api(self, route: str, query: str = '') -> None:
         if route_dependencies_api(self, route, query):
             return
@@ -1212,7 +1164,7 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
             return
         if self._route_jobs_api(route, query):
             return
-        if self._route_providers_api(route, query):
+        if route_providers_api(self, route, query):
             return
         if route_core_extra_api(self, route, query):
             return
@@ -1645,6 +1597,7 @@ class GuidedWebServer:
         provider_store: ProviderCredentialStore | None = None,
         credentials_dir: str | Path | None = None,
         provider_connection_factories: Mapping[str, Callable[[], object]] | None = None,
+        openrouter_oauth_connection_factory: Callable[[], object] | None = None,
         workspace_dir: str | Path | None = None,
         docs_root: str | Path | None = None,
         openspec_cli_path: str | Path | None = None,
@@ -1723,6 +1676,10 @@ class GuidedWebServer:
                     raise CoreError('provider_connection_factories contém provedor inválido ou fábrica não chamável.')
                 factories[pid] = factory
         self.provider_connection_factories = factories
+        self.openrouter_oauth = OpenRouterOAuthManager(
+            provider_store=self.provider_store,
+            connection_factory=openrouter_oauth_connection_factory,
+        )
         if workspace_dir is not None:
             resolved_ws = _validate_absolute_real_dir(workspace_dir, 'workspace_dir')
             _assert_disjoint_from_core_paths(
@@ -1910,6 +1867,7 @@ def main(argv=None) -> int:
     parser.add_argument('--frontend-dist', default=None, help='diretório estático compilado do frontend')
     parser.add_argument('--workspace', default=None, help='diretório do workspace do projeto')
     parser.add_argument('--docs-root', default=None, help='diretório docs/ do projeto')
+    add_provider_flags(parser)
     add_discovery_flags(parser)
     add_planning_flags(parser)
     add_delivery_flags(parser)

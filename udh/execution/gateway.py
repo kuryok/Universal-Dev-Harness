@@ -6,6 +6,7 @@ from decimal import Decimal, InvalidOperation
 import hmac
 import http.client
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -39,7 +40,60 @@ OPENCODE_ZEN_HOST = 'opencode.ai'
 OPENCODE_ZEN_MODELS_PATH = '/zen/v1/models'
 OPENCODE_ZEN_CHAT_PATH = '/zen/v1/chat/completions'
 OPENCODE_ZEN_PUBLIC_TOKEN = 'public'
+OPENAI_HOST = 'api.openai.com'
+OPENAI_MODELS_PATH = '/v1/models'
+OPENAI_CHAT_PATH = '/v1/chat/completions'
+ANTHROPIC_HOST = 'api.anthropic.com'
+ANTHROPIC_MODELS_PATH = '/v1/models'
+ANTHROPIC_CHAT_PATH = '/v1/chat/completions'
+ANTHROPIC_API_VERSION = '2023-06-01'
+GEMINI_HOST = 'generativelanguage.googleapis.com'
+GEMINI_MODELS_PATH = '/v1beta/openai/models'
+GEMINI_CHAT_PATH = '/v1beta/openai/chat/completions'
+PAID_BACKENDS = ('openrouter', 'openai', 'anthropic', 'gemini')
+VALID_GATEWAY_BACKENDS = ('stub', 'local_discovery', 'opencode_zen_free', 'openrouter_free', *PAID_BACKENDS)
+MAX_TOTAL_TOKENS_LIMIT = 1_000_000
+MAX_COST_USD_LIMIT = 25.0
 MAX_UNIX_SOCKET_BYTES = 100
+_SECRET_RE = re.compile(r'^[A-Za-z0-9._~+/-]{8,1024}=*$')
+
+_OPENAI_COMPAT_SPECS: dict[str, dict] = {
+    'openrouter_free': {
+        'host': OPENROUTER_HOST,
+        'chat_path': OPENROUTER_CHAT_PATH,
+        'token_param': 'max_tokens',
+        'include_stream_usage': False,
+        'enforce_zero_cost': True,
+    },
+    'openrouter': {
+        'host': OPENROUTER_HOST,
+        'chat_path': OPENROUTER_CHAT_PATH,
+        'token_param': 'max_tokens',
+        'include_stream_usage': True,
+        'enforce_zero_cost': False,
+    },
+    'openai': {
+        'host': OPENAI_HOST,
+        'chat_path': OPENAI_CHAT_PATH,
+        'token_param': 'max_completion_tokens',
+        'include_stream_usage': True,
+        'enforce_zero_cost': False,
+    },
+    'anthropic': {
+        'host': ANTHROPIC_HOST,
+        'chat_path': ANTHROPIC_CHAT_PATH,
+        'token_param': 'max_tokens',
+        'include_stream_usage': False,
+        'enforce_zero_cost': False,
+    },
+    'gemini': {
+        'host': GEMINI_HOST,
+        'chat_path': GEMINI_CHAT_PATH,
+        'token_param': 'max_tokens',
+        'include_stream_usage': True,
+        'enforce_zero_cost': False,
+    },
+}
 
 
 class GatewayError(CoreError):
@@ -76,6 +130,24 @@ def _is_zero_decimal(raw_value) -> bool:
     except (InvalidOperation, ValueError):
         return False
     return dec.is_finite() and dec == Decimal(0)
+
+
+def _parse_nonneg_decimal(raw_value) -> Decimal | None:
+    if isinstance(raw_value, bool) or raw_value is None:
+        return None
+    try:
+        dec = Decimal(str(raw_value))
+    except (InvalidOperation, ValueError):
+        return None
+    if not dec.is_finite() or dec < Decimal(0):
+        return None
+    return dec
+
+
+def _parse_nonneg_int(raw_value) -> int | None:
+    if type(raw_value) is int and raw_value >= 0:
+        return raw_value
+    return None
 
 
 def _abort_http_connection(conn: http.client.HTTPConnection) -> None:
@@ -302,6 +374,56 @@ def build_openrouter_payload(
     return rebuilt
 
 
+def build_openai_compatible_payload(
+    body: dict,
+    *,
+    backend: str,
+    allowed_model: str,
+    max_tokens_cap: int = DEFAULT_MAX_OUTPUT_TOKENS,
+    allow_tools: bool = False,
+    allowed_tool_names: tuple[str, ...] = (),
+) -> dict:
+    """Reconstrói payload upstream por allowlist estrita para backends OpenAI-compatíveis."""
+    if backend == 'openrouter_free':
+        return build_openrouter_payload(
+            body,
+            allowed_model=allowed_model,
+            max_tokens_cap=max_tokens_cap,
+            allow_tools=allow_tools,
+            allowed_tool_names=allowed_tool_names,
+        )
+    spec = _OPENAI_COMPAT_SPECS.get(backend)
+    if spec is None:
+        raise GatewayError(f'Backend não suportado em build_openai_compatible_payload: {backend}.')
+    sanitized_tools: list[dict] = []
+    if allow_tools:
+        err_status, err_code, _tool_names, sanitized_tools = _validate_tools_payload(
+            body, allow_tools=True, allowed_tool_names=allowed_tool_names,
+        )
+        if err_status is not None:
+            raise GatewayError(f'Payload de ferramentas recusado ({err_status} {err_code}).')
+    if type(max_tokens_cap) is not int or not 1 <= max_tokens_cap <= MAX_OUTPUT_TOKENS_LIMIT:
+        raise GatewayError('max_tokens_cap inválido para payload upstream.')
+    req_max = body.get('max_tokens')
+    if type(req_max) is not int or req_max < 1:
+        req_max = body.get('max_completion_tokens')
+    if type(req_max) is int and req_max >= 1:
+        max_tokens = min(req_max, max_tokens_cap)
+    else:
+        max_tokens = max_tokens_cap
+    rebuilt: dict = {
+        'model': allowed_model,
+        'stream': True,
+        'messages': body['messages'],
+        spec['token_param']: max_tokens,
+    }
+    if spec['include_stream_usage']:
+        rebuilt['stream_options'] = {'include_usage': True}
+    if sanitized_tools:
+        rebuilt['tools'] = sanitized_tools
+    return rebuilt
+
+
 @dataclass(frozen=True)
 class GatewayConfig:
     run_id: str
@@ -329,10 +451,29 @@ class GatewayConfig:
     local_discovery_port: int | None = None
     local_discovery_max_tokens: int = 2048
     max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS
+    allow_paid_inference: bool = False
+    max_total_tokens: int | None = None
+    max_cost_usd: float | None = None
+    upstream_connection_factory: Callable[[], http.client.HTTPConnection] | None = None
 
     def __post_init__(self):
         if type(self.max_output_tokens) is not int or not 1 <= self.max_output_tokens <= MAX_OUTPUT_TOKENS_LIMIT:
             raise GatewayError(f'max_output_tokens deve ser inteiro entre 1 e {MAX_OUTPUT_TOKENS_LIMIT}.')
+        if type(self.max_calls) is not int or self.max_calls < 1:
+            raise GatewayError('max_calls deve ser inteiro positivo.')
+        if type(self.allow_paid_inference) is not bool:
+            raise GatewayError('allow_paid_inference deve ser booleano estrito.')
+        if self.max_total_tokens is not None and (
+                type(self.max_total_tokens) is not int or not 1 <= self.max_total_tokens <= MAX_TOTAL_TOKENS_LIMIT):
+            raise GatewayError(f'max_total_tokens deve ser inteiro entre 1 e {MAX_TOTAL_TOKENS_LIMIT}.')
+        if self.max_cost_usd is not None:
+            if (isinstance(self.max_cost_usd, bool)
+                    or not isinstance(self.max_cost_usd, (int, float))
+                    or not math.isfinite(self.max_cost_usd)
+                    or not (0.0 < float(self.max_cost_usd) <= MAX_COST_USD_LIMIT)):
+                raise GatewayError(f'max_cost_usd deve ser número finito positivo até {MAX_COST_USD_LIMIT}.')
+        if self.upstream_connection_factory is not None and not callable(self.upstream_connection_factory):
+            raise GatewayError('upstream_connection_factory deve ser chamável.')
         if not isinstance(self.allowed_tool_names, tuple):
             raise GatewayError('allowed_tool_names deve ser uma tupla imutável de nomes de ferramentas.')
         for tool_name in self.allowed_tool_names:
@@ -521,7 +662,7 @@ class InferenceGateway:
     """Gateway de inferência UDS (função do Core, sem microserviço permanente)."""
 
     def __init__(self, config: GatewayConfig):
-        if config.backend not in ('stub', 'openrouter_free', 'local_discovery', 'opencode_zen_free'):
+        if config.backend not in VALID_GATEWAY_BACKENDS:
             raise GatewayError(f'Backend de gateway inválido: {config.backend}.')
         if config.backend == 'local_discovery' and (
                 type(config.local_discovery_port) is not int or not 1 <= config.local_discovery_port <= 65535
@@ -546,6 +687,8 @@ class InferenceGateway:
         self._stub_turn_lock = threading.Lock()
         self._stub_remaining_turns: list[dict] = [dict(t) for t in config.stub_turns]
         self._calls = 0
+        self._cumulative_total_tokens = 0
+        self._cumulative_cost_usd: Decimal = Decimal('0')
         self._secret: str | None = None
         self.ipc_dir: Path | None = None
         self.socket_path: Path | None = None
@@ -583,12 +726,11 @@ class InferenceGateway:
             if self.config.secret_resolver is None:
                 raise GatewayError('Backend openrouter_free exige resolvedor explícito de credencial.')
             secret = self.config.secret_resolver()
-            if not isinstance(secret, str) or not re.fullmatch(r'[A-Za-z0-9._~+/-]{8,1024}=*', secret):
+            if not isinstance(secret, str) or not _SECRET_RE.fullmatch(secret):
                 raise GatewayError('Credencial OpenRouter ausente ou inválida.')
+            conn_factory = self.config.upstream_connection_factory or self.config.openrouter_connection_factory
             for model in self.config.allowed_models:
-                if not verify_openrouter_free_model(
-                    model, connection_factory=self.config.openrouter_connection_factory
-                ):
+                if not verify_openrouter_free_model(model, connection_factory=conn_factory):
                     raise GatewayError(f'Modelo {model} não comprovado como gratuito (:free, preço zero).')
             self._secret = secret
         elif self.config.backend == 'opencode_zen_free':
@@ -597,17 +739,29 @@ class InferenceGateway:
             secret = self.config.secret_resolver()
             if not isinstance(secret, str) or (
                 secret != OPENCODE_ZEN_PUBLIC_TOKEN
-                and not re.fullmatch(r'[A-Za-z0-9._~+/-]{8,1024}=*', secret)
+                and not _SECRET_RE.fullmatch(secret)
             ):
                 raise GatewayError('Credencial OpenCode Zen ausente ou inválida.')
             cat_timeout = min(15.0, float(self.config.call_timeout_seconds))
+            conn_factory = self.config.upstream_connection_factory or self.config.opencode_zen_connection_factory
             for model in self.config.allowed_models:
                 if not verify_opencode_zen_free_model(
                     model,
-                    connection_factory=self.config.opencode_zen_connection_factory,
+                    connection_factory=conn_factory,
                     timeout_seconds=cat_timeout,
                 ):
                     raise GatewayError(f'Modelo {model} não comprovado como gratuito (-free) no catálogo OpenCode Zen.')
+            self._secret = secret
+        elif self.config.backend in PAID_BACKENDS:
+            if self.config.allow_paid_inference is not True:
+                raise GatewayError(
+                    f'Backend pago {self.config.backend} recusado sem allow_paid_inference=True explícito.'
+                )
+            if self.config.secret_resolver is None:
+                raise GatewayError(f'Backend {self.config.backend} exige resolvedor explícito de credencial.')
+            secret = self.config.secret_resolver()
+            if not isinstance(secret, str) or not _SECRET_RE.fullmatch(secret):
+                raise GatewayError(f'Credencial para {self.config.backend} ausente ou inválida.')
             self._secret = secret
 
         self.ipc_dir = self._choose_ipc_dir()
@@ -652,8 +806,18 @@ class InferenceGateway:
         response_bytes: int = 0,
         stream_events: int = 0,
         usage: dict | None = None,
+        cumulative_total_tokens: int | None = None,
+        cumulative_cost_usd: Decimal | float | None = None,
         elapsed_seconds: float = 0.0,
     ) -> None:
+        if cumulative_total_tokens is None or cumulative_cost_usd is None:
+            with self._budget_lock:
+                snap_tokens = self._cumulative_total_tokens
+                snap_cost = self._cumulative_cost_usd
+            if cumulative_total_tokens is None:
+                cumulative_total_tokens = snap_tokens
+            if cumulative_cost_usd is None:
+                cumulative_cost_usd = snap_cost
         record = {
             'timestamp': _utc_now(),
             'run_id': self.config.run_id,
@@ -670,6 +834,8 @@ class InferenceGateway:
             'response_bytes': response_bytes,
             'stream_events': stream_events,
             'usage': usage or {},
+            'cumulative_total_tokens': cumulative_total_tokens,
+            'cumulative_cost_usd': round(float(cumulative_cost_usd), 8),
             'elapsed_seconds': round(elapsed_seconds, 4),
         }
         line = json.dumps(record, sort_keys=True, separators=(',', ':'), ensure_ascii=False) + '\n'
@@ -749,16 +915,33 @@ class InferenceGateway:
             )
             return
 
+        max_cost_dec = Decimal(str(self.config.max_cost_usd)) if self.config.max_cost_usd is not None else None
         with self._budget_lock:
-            if self._calls >= self.config.max_calls:
-                _send_json_response(conn, 429, 'Too Many Requests', {'error': 'run_budget_exceeded'})
-                self._audit(
-                    status=429, verdict='run_budget_exceeded', peer_uid=peer_uid, model=model,
-                    has_tools=has_tools, tool_names=tool_names, request_bytes=req_bytes,
-                    elapsed_seconds=time.monotonic() - started,
+            budget_exceeded = (
+                self._calls >= self.config.max_calls
+                or (
+                    self.config.max_total_tokens is not None
+                    and self._cumulative_total_tokens >= self.config.max_total_tokens
                 )
-                return
-            self._calls += 1
+                or (
+                    max_cost_dec is not None
+                    and self._cumulative_cost_usd >= max_cost_dec
+                )
+            )
+            snap_tokens = self._cumulative_total_tokens
+            snap_cost = self._cumulative_cost_usd
+            if not budget_exceeded:
+                self._calls += 1
+
+        if budget_exceeded:
+            _send_json_response(conn, 429, 'Too Many Requests', {'error': 'run_budget_exceeded'})
+            self._audit(
+                status=429, verdict='run_budget_exceeded', peer_uid=peer_uid, model=model,
+                has_tools=has_tools, tool_names=tool_names, request_bytes=req_bytes,
+                cumulative_total_tokens=snap_tokens, cumulative_cost_usd=snap_cost,
+                elapsed_seconds=time.monotonic() - started,
+            )
+            return
 
         if self.config.backend == 'stub':
             self._serve_stub(
@@ -772,7 +955,7 @@ class InferenceGateway:
             self._serve_opencode_zen_free(conn, body=body, peer_uid=peer_uid, model=model,
                                           req_bytes=req_bytes, started=started)
         else:
-            self._serve_openrouter_free(
+            self._serve_openai_compatible_stream(
                 conn, body=body, peer_uid=peer_uid, model=model,
                 has_tools=has_tools, tool_names=tool_names, req_bytes=req_bytes, started=started,
             )
@@ -812,9 +995,10 @@ class InferenceGateway:
             {'model': model, 'stream': False, 'max_tokens': min(requested, cap), 'messages': messages},
             separators=(',', ':'), ensure_ascii=False,
         ).encode('utf-8')
+        zen_factory = self.config.upstream_connection_factory or self.config.opencode_zen_connection_factory
         upstream = (
-            self.config.opencode_zen_connection_factory()
-            if self.config.opencode_zen_connection_factory is not None
+            zen_factory()
+            if zen_factory is not None
             else http.client.HTTPSConnection(
                 OPENCODE_ZEN_HOST, timeout=self.config.call_timeout_seconds,
                 context=ssl.create_default_context(),
@@ -940,8 +1124,10 @@ class InferenceGateway:
         except OSError:
             status, verdict = 499, 'client_disconnected'
         finally:
+            cum_tokens, cum_cost = self._record_usage_totals(usage)
             self._audit(status=status, verdict=verdict, peer_uid=peer_uid, model=model,
                         request_bytes=req_bytes, response_bytes=resp_bytes, usage=usage,
+                        cumulative_total_tokens=cum_tokens, cumulative_cost_usd=cum_cost,
                         elapsed_seconds=time.monotonic() - started)
 
     def _serve_local_discovery(self, conn, *, body, peer_uid, model, req_bytes, started):
@@ -1139,7 +1325,80 @@ class InferenceGateway:
                 elapsed_seconds=time.monotonic() - started,
             )
 
-    def _serve_openrouter_free(
+    def _record_usage_totals(
+        self,
+        usage: dict,
+        *,
+        cost_decimal: Decimal | None = None,
+    ) -> tuple[int, Decimal]:
+        call_tokens = 0
+        raw_total = _parse_nonneg_int(usage.get('total_tokens'))
+        if raw_total is not None:
+            call_tokens = raw_total
+        else:
+            p_tok = _parse_nonneg_int(usage.get('prompt_tokens')) or 0
+            c_tok = _parse_nonneg_int(usage.get('completion_tokens')) or 0
+            call_tokens = p_tok + c_tok
+        call_cost = cost_decimal if cost_decimal is not None else (_parse_nonneg_decimal(usage.get('cost')) or Decimal('0'))
+        with self._budget_lock:
+            self._cumulative_total_tokens += call_tokens
+            self._cumulative_cost_usd += call_cost
+            return self._cumulative_total_tokens, self._cumulative_cost_usd
+
+    @staticmethod
+    def _scan_sse_delta(
+        parsed: dict,
+        *,
+        secret: str,
+        content_scanner: SecretWindowScanner,
+        reasoning_scanner: SecretWindowScanner,
+        tool_id_scanner: SecretWindowScanner,
+        tool_name_scanner: SecretWindowScanner,
+        tool_arg_scanners: dict[int, SecretWindowScanner],
+    ) -> bool:
+        choices = parsed.get('choices')
+        if not isinstance(choices, list):
+            return False
+        for choice in choices:
+            if not isinstance(choice, dict):
+                continue
+            delta = choice.get('delta')
+            if not isinstance(delta, dict):
+                continue
+            piece = delta.get('content')
+            if isinstance(piece, str) and content_scanner.contains_secret(piece.encode('utf-8')):
+                return True
+            for rkey in ('reasoning', 'reasoning_content'):
+                rpiece = delta.get(rkey)
+                if isinstance(rpiece, str) and reasoning_scanner.contains_secret(rpiece.encode('utf-8')):
+                    return True
+            raw_tcs = delta.get('tool_calls')
+            if isinstance(raw_tcs, list):
+                for tc in raw_tcs:
+                    if not isinstance(tc, dict):
+                        continue
+                    tc_id = tc.get('id')
+                    if isinstance(tc_id, str) and tool_id_scanner.contains_secret(tc_id.encode('utf-8')):
+                        return True
+                    fn = tc.get('function')
+                    if isinstance(fn, dict):
+                        fn_name = fn.get('name')
+                        if isinstance(fn_name, str) and tool_name_scanner.contains_secret(fn_name.encode('utf-8')):
+                            return True
+                        fn_args = fn.get('arguments')
+                        if isinstance(fn_args, str):
+                            raw_idx = tc.get('index', 0)
+                            tc_idx = raw_idx if type(raw_idx) is int else 0
+                            arg_scanner = tool_arg_scanners.get(tc_idx)
+                            if arg_scanner is None:
+                                arg_scanner = SecretWindowScanner(secret)
+                                if len(tool_arg_scanners) < 64:
+                                    tool_arg_scanners[tc_idx] = arg_scanner
+                            if arg_scanner.contains_secret(fn_args.encode('utf-8')):
+                                return True
+        return False
+
+    def _serve_openai_compatible_stream(
         self,
         conn: socket.socket,
         *,
@@ -1152,9 +1411,12 @@ class InferenceGateway:
         started: float,
     ) -> None:
         assert self._secret is not None
+        backend = self.config.backend
+        spec = _OPENAI_COMPAT_SPECS[backend]
         upstream_payload = json.dumps(
-            build_openrouter_payload(
+            build_openai_compatible_payload(
                 body,
+                backend=backend,
                 allowed_model=model,
                 max_tokens_cap=self.config.max_output_tokens,
                 allow_tools=self.config.allow_tools,
@@ -1162,42 +1424,44 @@ class InferenceGateway:
             ),
             separators=(',', ':'), ensure_ascii=False,
         ).encode('utf-8')
+        conn_factory = self.config.upstream_connection_factory
+        if conn_factory is None and backend in ('openrouter_free', 'openrouter'):
+            conn_factory = self.config.openrouter_connection_factory
         upstream = (
-            self.config.openrouter_connection_factory()
-            if self.config.openrouter_connection_factory is not None
-            else http.client.HTTPSConnection(OPENROUTER_HOST, timeout=30, context=ssl.create_default_context())
+            conn_factory()
+            if conn_factory is not None
+            else http.client.HTTPSConnection(
+                spec['host'],
+                timeout=float(self.config.call_timeout_seconds),
+                context=ssl.create_default_context(),
+            )
         )
         scanner = SecretWindowScanner(self._secret)
         content_scanner = SecretWindowScanner(self._secret)
+        reasoning_scanner = SecretWindowScanner(self._secret)
+        tool_id_scanner = SecretWindowScanner(self._secret)
+        tool_name_scanner = SecretWindowScanner(self._secret)
+        tool_arg_scanners: dict[int, SecretWindowScanner] = {}
         sent_headers = False
         resp_bytes = 0
         events = 0
         usage: dict = {}
+        call_cost_dec: Decimal | None = None
         verdict = 'upstream_incomplete'
         status_out = 502
 
-        def _abort_upstream():
-            sock = upstream.sock
-            if sock is not None:
-                try:
-                    sock.shutdown(socket.SHUT_RDWR)
-                except OSError:
-                    pass
-            try:
-                upstream.close()
-            except OSError:
-                pass
-
-        timer = threading.Timer(self.config.call_timeout_seconds, _abort_upstream)
+        timer = threading.Timer(self.config.call_timeout_seconds, _abort_http_connection, args=(upstream,))
         timer.daemon = True
         timer.start()
         try:
             upstream.request(
-                'POST', OPENROUTER_CHAT_PATH, body=upstream_payload,
+                'POST', spec['chat_path'], body=upstream_payload,
                 headers={
                     'Authorization': 'Bearer ' + self._secret,
                     'Content-Type': 'application/json',
                     'Accept': 'text/event-stream',
+                    'Accept-Encoding': 'identity',
+                    'Connection': 'close',
                 },
             )
             resp = upstream.getresponse()
@@ -1245,31 +1509,38 @@ class InferenceGateway:
                     if self._secret in json.dumps(parsed, ensure_ascii=False):
                         verdict = 'secret_in_response_blocked'
                         break
-                    for choice in parsed.get('choices', []) if isinstance(parsed.get('choices'), list) else ():
-                        if isinstance(choice, dict) and isinstance(choice.get('delta'), dict):
-                            for text_key in ('content', 'reasoning', 'reasoning_content'):
-                                piece = choice['delta'].get(text_key)
-                                if isinstance(piece, str) and content_scanner.contains_secret(piece.encode('utf-8')):
-                                    verdict = 'secret_in_response_blocked'
-                                    break
-                        if verdict == 'secret_in_response_blocked':
-                            break
-                    if verdict == 'secret_in_response_blocked':
+                    if self._scan_sse_delta(
+                        parsed,
+                        secret=self._secret,
+                        content_scanner=content_scanner,
+                        reasoning_scanner=reasoning_scanner,
+                        tool_id_scanner=tool_id_scanner,
+                        tool_name_scanner=tool_name_scanner,
+                        tool_arg_scanners=tool_arg_scanners,
+                    ):
+                        verdict = 'secret_in_response_blocked'
                         break
                     if 'error' in parsed:
                         verdict = 'provider_stream_error'
                         break
                     cand_usage = parsed.get('usage')
                     if isinstance(cand_usage, dict):
-                        if 'cost' in cand_usage and cand_usage['cost'] is not None:
+                        if spec['enforce_zero_cost'] and 'cost' in cand_usage and cand_usage['cost'] is not None:
                             if not _is_zero_decimal(cand_usage['cost']):
                                 verdict = 'nonzero_cost_blocked'
                                 break
-                        usage = {
-                            k: cand_usage[k]
-                            for k in ('prompt_tokens', 'completion_tokens', 'total_tokens', 'cost')
-                            if isinstance(cand_usage.get(k), (int, float)) and not isinstance(cand_usage.get(k), bool)
-                        }
+                        extracted: dict = {}
+                        for k in ('prompt_tokens', 'completion_tokens', 'total_tokens'):
+                            iv = _parse_nonneg_int(cand_usage.get(k))
+                            if iv is not None:
+                                extracted[k] = iv
+                        if 'cost' in cand_usage and cand_usage['cost'] is not None:
+                            cv = _parse_nonneg_decimal(cand_usage['cost'])
+                            if cv is not None:
+                                call_cost_dec = cv
+                                extracted['cost'] = round(float(cv), 8)
+                        if extracted:
+                            usage.update(extracted)
                     events += 1
                 self._write_chunk(conn, line)
 
@@ -1292,6 +1563,7 @@ class InferenceGateway:
         finally:
             timer.cancel()
             upstream.close()
+            cum_tokens, cum_cost = self._record_usage_totals(usage, cost_decimal=call_cost_dec)
             self._audit(
                 status=status_out,
                 verdict=verdict,
@@ -1303,5 +1575,7 @@ class InferenceGateway:
                 response_bytes=resp_bytes,
                 stream_events=events,
                 usage=usage,
+                cumulative_total_tokens=cum_tokens,
+                cumulative_cost_usd=cum_cost,
                 elapsed_seconds=time.monotonic() - started,
             )

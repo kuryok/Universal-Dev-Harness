@@ -10,7 +10,7 @@ from ..core.domain import (
 from ..core.transitions import ConflictError
 from ..core.trust_store import TrustStoreError
 from ..execution.handoff import CANONICAL_ADAPTER_ORDER, HandoffError, select_adapter
-from ..execution.providers import VALID_PROVIDER_IDS
+from ..execution.providers import FREE_PROVIDER_IDS
 
 VALID_POLICY_ACTIONS = (
     'READ_RUN',
@@ -297,7 +297,7 @@ def route_core_extra_api(handler, route: str, query: str) -> bool:
             return True
         params = handler._parse_query(query, frozenset({'provider'}))
         provider_id = params.get('provider', 'opencode_zen_free')
-        if provider_id not in VALID_PROVIDER_IDS:
+        if provider_id not in FREE_PROVIDER_IDS:
             handler._invalid_query(
                 'Parâmetro provider inválido; use local_discovery, openrouter_free ou opencode_zen_free.'
             )

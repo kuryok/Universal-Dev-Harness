@@ -1,12 +1,13 @@
 """Orquestra descoberta e encaminhamento de um snapshot para SPEC (local, OpenCode Zen ou OpenRouter gratuito)."""
 
 import argparse
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 import hashlib
 import http.client
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -29,10 +30,11 @@ from ..execution.gateway import (
     GatewayConfig,
     InferenceGateway,
     OPENCODE_ZEN_PUBLIC_TOKEN,
+    PAID_BACKENDS,
     list_opencode_zen_free_models,
 )
 from ..core.policy import policy_v2_sha256
-from ..execution.providers import ProviderVaultError
+from ..execution.providers import ProviderVaultError, _validate_model_id
 from ..execution.runtime import ResourceLimits
 from .spec_handoff import snapshot_digest, validate_spec_snapshot
 from ..core.transitions import ConflictError
@@ -44,6 +46,7 @@ _CHANGE_ID = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 _REASON_CODE_RE = re.compile(r'^[A-Z][A-Z0-9_]{1,63}$')
 _GATEWAY_VERDICT_RE = re.compile(r'^[a-z0-9_]{1,64}$')
 VALID_DISCOVERY_STATUSES = ('DISCOVERY', 'DRAFT', 'SPEC_READY')
+VALID_DISCOVERY_BACKENDS = ('local_discovery', 'opencode_zen_free', 'openrouter_free', *PAID_BACKENDS)
 _CONTEXT_LIMIT = 8192
 _SUMMARY_MAX_BYTES = 32768
 _FORBIDDEN_SUMMARY_DIRS = ('udh', 'runtime', 'tests', 'bootstrap', '.git')
@@ -75,33 +78,75 @@ class DiscoveryConfig:
     timeout_seconds: int = 30
     before_cli: Callable[[], bool] | None = None
     validate_public: Callable[[dict], None] | None = None
+    allow_paid_inference: bool = False
+    max_output_tokens: int | None = None
+    max_total_tokens: int | None = None
+    max_cost_usd: float | None = None
+    model_resolver: Callable[[], str] | None = None
+    budget_resolver: Callable[[], Mapping[str, object] | None] | None = None
 
     def __post_init__(self):
-        if (self.backend not in ('local_discovery', 'opencode_zen_free', 'openrouter_free')
-                or type(self.model) is not str
-                or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}', self.model)
+        if self.backend not in VALID_DISCOVERY_BACKENDS or type(self.model) is not str:
+            raise DiscoveryFlowError('Configuração de descoberta inválida.')
+        normalized_model = self.model[len('models/'):] if (
+            self.backend == 'gemini' and self.model.startswith('models/')
+        ) else self.model
+        if normalized_model != self.model:
+            object.__setattr__(self, 'model', normalized_model)
+        if (not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}', self.model)
                 or not isinstance(self.trust_store, TrustStore)
                 or type(self.timeout_seconds) is not int
+                or type(self.allow_paid_inference) is not bool
                 or (self.before_cli is not None and not callable(self.before_cli))
-                or (self.validate_public is not None and not callable(self.validate_public))):
+                or (self.validate_public is not None and not callable(self.validate_public))
+                or (self.model_resolver is not None and not callable(self.model_resolver))
+                or (self.budget_resolver is not None and not callable(self.budget_resolver))):
             raise DiscoveryFlowError('Configuração de descoberta inválida.')
         if self.backend == 'local_discovery':
             if (type(self.port) is not int or not 1 <= self.port <= 65535
                     or self.secret_resolver is not None or self.connection_factory is not None
+                    or self.allow_paid_inference or self.budget_resolver is not None
+                    or self.max_output_tokens is not None or self.max_total_tokens is not None
+                    or self.max_cost_usd is not None
                     or not 1 <= self.timeout_seconds <= 60):
                 raise DiscoveryFlowError('Configuração local de descoberta inválida.')
         elif self.backend == 'opencode_zen_free':
             if (self.port is not None or not self.model.endswith('-free')
                     or not callable(self.secret_resolver)
+                    or self.allow_paid_inference or self.budget_resolver is not None
+                    or self.max_output_tokens is not None or self.max_total_tokens is not None
+                    or self.max_cost_usd is not None
                     or (self.connection_factory is not None and not callable(self.connection_factory))
                     or not 1 <= self.timeout_seconds <= 90):
                 raise DiscoveryFlowError('Configuração opencode_zen_free de descoberta inválida.')
-        else:
+        elif self.backend == 'openrouter_free':
             if (self.port is not None or not self.model.endswith(':free')
                     or not callable(self.secret_resolver)
+                    or self.allow_paid_inference or self.budget_resolver is not None
+                    or self.max_output_tokens is not None or self.max_total_tokens is not None
+                    or self.max_cost_usd is not None
                     or (self.connection_factory is not None and not callable(self.connection_factory))
                     or not 1 <= self.timeout_seconds <= 90):
                 raise DiscoveryFlowError('Configuração openrouter_free de descoberta inválida.')
+        else:  # PAID_BACKENDS
+            if (self.port is not None
+                    or self.allow_paid_inference is not True
+                    or not callable(self.secret_resolver)
+                    or (self.connection_factory is not None and not callable(self.connection_factory))
+                    or not 1 <= self.timeout_seconds <= 90):
+                raise DiscoveryFlowError(f'Configuração {self.backend} de descoberta inválida.')
+            if self.max_output_tokens is not None and (
+                    type(self.max_output_tokens) is not int or not 64 <= self.max_output_tokens <= 16384):
+                raise DiscoveryFlowError('max_output_tokens de descoberta pago fora da faixa permitida (64..16384).')
+            if self.max_total_tokens is not None and (
+                    type(self.max_total_tokens) is not int or not 1000 <= self.max_total_tokens <= 1000000):
+                raise DiscoveryFlowError('max_total_tokens de descoberta pago fora da faixa permitida (1000..1000000).')
+            if self.max_cost_usd is not None and (
+                    isinstance(self.max_cost_usd, bool)
+                    or not isinstance(self.max_cost_usd, (int, float))
+                    or not math.isfinite(self.max_cost_usd)
+                    or not (0.01 <= float(self.max_cost_usd) <= 25.0)):
+                raise DiscoveryFlowError('max_cost_usd de descoberta pago fora da faixa permitida (0.01..25.0).')
         for name in ('skill_path', 'cli_path', 'node_dir'):
             path = Path(getattr(self, name))
             if not path.is_absolute():
@@ -120,6 +165,7 @@ class DiscoveryConfig:
         secret_resolver: Callable[[], str | None] | None = None,
         connection_factory: Callable[[], http.client.HTTPConnection] | None = None,
         timeout_seconds: int = 60,
+        model_resolver: Callable[[], str] | None = None,
     ) -> 'DiscoveryConfig':
         """Construtor explícito para o backend endurecido opencode_zen_free (padrão: token 'public')."""
         resolver = secret_resolver if secret_resolver is not None else (lambda: OPENCODE_ZEN_PUBLIC_TOKEN)
@@ -134,6 +180,7 @@ class DiscoveryConfig:
             secret_resolver=resolver,
             connection_factory=connection_factory,
             timeout_seconds=timeout_seconds,
+            model_resolver=model_resolver,
         )
 
     @classmethod
@@ -148,6 +195,7 @@ class DiscoveryConfig:
         secret_resolver: Callable[[], str | None],
         connection_factory: Callable[[], http.client.HTTPConnection] | None = None,
         timeout_seconds: int = 60,
+        model_resolver: Callable[[], str] | None = None,
     ) -> 'DiscoveryConfig':
         """Construtor explícito para o backend endurecido openrouter_free (exige secret_resolver)."""
         return cls(
@@ -161,6 +209,49 @@ class DiscoveryConfig:
             secret_resolver=secret_resolver,
             connection_factory=connection_factory,
             timeout_seconds=timeout_seconds,
+            model_resolver=model_resolver,
+        )
+
+    @classmethod
+    def for_paid_provider(
+        cls,
+        *,
+        backend: str,
+        skill_path: Path,
+        model: str,
+        trust_store: TrustStore,
+        cli_path: Path,
+        node_dir: Path,
+        secret_resolver: Callable[[], str | None],
+        allow_paid_inference: bool = False,
+        connection_factory: Callable[[], http.client.HTTPConnection] | None = None,
+        timeout_seconds: int = 60,
+        max_output_tokens: int | None = None,
+        max_total_tokens: int | None = None,
+        max_cost_usd: float | None = None,
+        model_resolver: Callable[[], str] | None = None,
+        budget_resolver: Callable[[], Mapping[str, object] | None] | None = None,
+    ) -> 'DiscoveryConfig':
+        """Construtor explícito para provedor externo pago (exige allow_paid_inference=True e secret_resolver)."""
+        if backend not in PAID_BACKENDS:
+            raise DiscoveryFlowError(f'Backend pago não suportado na descoberta: {backend}.')
+        return cls(
+            skill_path=skill_path,
+            port=None,
+            model=model,
+            trust_store=trust_store,
+            cli_path=cli_path,
+            node_dir=node_dir,
+            backend=backend,
+            secret_resolver=secret_resolver,
+            connection_factory=connection_factory,
+            timeout_seconds=timeout_seconds,
+            allow_paid_inference=allow_paid_inference,
+            max_output_tokens=max_output_tokens,
+            max_total_tokens=max_total_tokens,
+            max_cost_usd=max_cost_usd,
+            model_resolver=model_resolver,
+            budget_resolver=budget_resolver,
         )
 
 
@@ -366,27 +457,66 @@ class DiscoveryFlow:
         config = self._config
         invocation_id = f'discovery-{sid}-{key}'
         is_zen = config.backend == 'opencode_zen_free'
-        is_remote = config.backend in ('opencode_zen_free', 'openrouter_free')
-        max_tokens = 2048 if (is_zen or phase == 'draft') else 512
+        is_paid = config.backend in PAID_BACKENDS
+        is_remote = config.backend != 'local_discovery'
+
+        active_model = config.model
+        if config.model_resolver is not None:
+            try:
+                raw_resolved = config.model_resolver()
+                active_model = _validate_model_id(config.backend, raw_resolved, field='Modelo de descoberta')
+            except ProviderVaultError:
+                raise
+            except CoreError as error:
+                raise DiscoveryFlowError(f'Não foi possível resolver o modelo de descoberta ({type(error).__name__}).') from None
+
+        base_max_tokens = 2048 if (is_zen or phase == 'draft') else 512
+        eff_max_output = config.max_output_tokens
+        eff_max_total = config.max_total_tokens
+        eff_max_cost = config.max_cost_usd
+        if is_paid and config.budget_resolver is not None:
+            try:
+                dyn_budget = config.budget_resolver()
+            except ProviderVaultError:
+                raise
+            except CoreError:
+                raise DiscoveryFlowError('Não foi possível resolver o orçamento do provedor pago.') from None
+            if isinstance(dyn_budget, Mapping):
+                if dyn_budget.get('max_output_tokens') is not None:
+                    eff_max_output = dyn_budget['max_output_tokens']
+                if dyn_budget.get('max_total_tokens_per_run') is not None:
+                    eff_max_total = dyn_budget['max_total_tokens_per_run']
+                if 'max_cost_usd_per_run' in dyn_budget:
+                    eff_max_cost = dyn_budget['max_cost_usd_per_run']
+
+        max_tokens = (
+            min(base_max_tokens, eff_max_output)
+            if (is_paid and type(eff_max_output) is int)
+            else base_max_tokens
+        )
         call_timeout = config.timeout_seconds if is_remote else max(1, config.timeout_seconds - 1)
         container_timeout = (config.timeout_seconds + 15) if is_remote else config.timeout_seconds
         gateway_config = GatewayConfig(
             run_id=invocation_id, policy_sha256=policy_v2_sha256(),
             audit_path=config.trust_store.audit_path_for(invocation_id), backend=config.backend,
-            allowed_models=(config.model,), allow_tools=False,
+            allowed_models=(active_model,), allow_tools=False,
             local_discovery_port=config.port, max_calls=1, max_concurrency=1,
             call_timeout_seconds=call_timeout, max_response_bytes=262144,
             local_discovery_max_tokens=max_tokens,
             max_output_tokens=max_tokens,
+            allow_paid_inference=config.allow_paid_inference,
+            max_total_tokens=eff_max_total if is_paid else None,
+            max_cost_usd=eff_max_cost if is_paid else None,
             secret_resolver=config.secret_resolver,
             opencode_zen_connection_factory=config.connection_factory if is_zen else None,
             openrouter_connection_factory=config.connection_factory if config.backend == 'openrouter_free' else None,
+            upstream_connection_factory=config.connection_factory if is_paid else None,
         )
         try:
             with tempfile.TemporaryDirectory(prefix='udh-discovery-') as workspace, InferenceGateway(gateway_config) as gw:
                 response = PiAdapter().run(
                     workspace=Path(workspace), gateway=gw, prompt=prompt, system_prompt=skill,
-                    model=config.model, allowed_tools=(), max_output_tokens=max_tokens,
+                    model=active_model, allowed_tools=(), max_output_tokens=max_tokens,
                     limits=ResourceLimits(memory_mb=512, pids_limit=96, cpus=1, timeout_seconds=container_timeout),
                     forbidden_rw_roots=(config.trust_store.root,),
                 )

@@ -545,3 +545,87 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
                 parse_cli('--openspec-cli', str(self.cli), '--discovery-backend', 'openrouter_free'),
                 self.trust, vault,
             )
+
+    def test_cli_discovery_paid_providers_double_optin_and_dynamic_default_model(self):
+        import argparse
+        from udh.execution.providers import ProviderCredentialStore
+        from udh.web.routes_discovery import add_discovery_flags, build_cli_discovery_config
+        from udh.web.routes_providers import add_provider_flags
+
+        def parse_cli(*argv):
+            p = argparse.ArgumentParser()
+            add_provider_flags(p)
+            add_discovery_flags(p)
+            return p.parse_args(list(argv))
+
+        vault = ProviderCredentialStore(self.root / 'vault-paid-disc')
+        vault.configure_provider('openai', {
+            'api_key': 'SK_OPENAI_CLI_DISC_12345',
+            'default_model': 'gpt-4.1-mini',
+            'allow_paid_usage': False,
+            'max_output_tokens': 2048,
+            'max_total_tokens_per_run': 80000,
+            'max_cost_usd_per_run': 2.0,
+        })
+
+        # 1. Sem --allow-paid-llm falha fechado
+        with self.assertRaises(CoreError):
+            build_cli_discovery_config(
+                parse_cli('--openspec-cli', str(self.cli), '--discovery-backend', 'openai',
+                          '--discovery-model', 'gpt-4.1-mini'),
+                self.trust, vault,
+            )
+
+        # 2. Com --allow-paid-llm mas allow_paid_usage=False no cofre falha fechado
+        with self.assertRaises(CoreError):
+            build_cli_discovery_config(
+                parse_cli('--openspec-cli', str(self.cli), '--discovery-backend', 'openai',
+                          '--discovery-model', 'gpt-4.1-mini', '--allow-paid-llm'),
+                self.trust, vault,
+            )
+
+        # 3. Com duplo opt-in ativo, monta DiscoveryConfig com orçamento e model_resolver dinâmico (MINOR 2)
+        vault.configure_provider('openai', {'allow_paid_usage': True})
+        opts = build_cli_discovery_config(
+            parse_cli('--openspec-cli', str(self.cli), '--discovery-backend', 'openai',
+                      '--discovery-skill', str(SKILL), '--allow-paid-llm'),
+            self.trust, vault,
+        )
+        cfg = opts['discovery_config']
+        self.assertEqual(cfg.backend, 'openai')
+        self.assertTrue(cfg.allow_paid_inference)
+        self.assertEqual(cfg.model, 'gpt-4.1-mini')
+        self.assertEqual(cfg.max_output_tokens, 2048)
+        self.assertEqual(cfg.max_total_tokens, 80000)
+        self.assertAlmostEqual(cfg.max_cost_usd, 2.0)
+        self.assertTrue(callable(cfg.model_resolver))
+        self.assertEqual(cfg.model_resolver(), 'gpt-4.1-mini')
+
+        # Atualização pós-inicialização do default_model reflete dinamicamente sem reiniciar servidor
+        vault.configure_provider('openai', {'default_model': 'gpt-4.1'})
+        self.assertEqual(cfg.model_resolver(), 'gpt-4.1')
+
+        # Revogar allow_paid_usage pós-inicialização faz model_resolver e secret_resolver falharem fechados
+        vault.configure_provider('openai', {'allow_paid_usage': False})
+        self.assertIsNone(cfg.secret_resolver())
+        with self.assertRaises(CoreError):
+            cfg.model_resolver()
+
+        # Adulteração pós-inicialização em openrouter_free para modelo sem :free falha fechado no model_resolver dinâmico
+        vault.configure_provider('openrouter_free', {
+            'api_key': 'SK_OR_FREE_DYN_123456', 'default_model': 'acme/v1:free',
+        })
+        opts_or = build_cli_discovery_config(
+            parse_cli('--openspec-cli', str(self.cli), '--discovery-backend', 'openrouter_free',
+                      '--discovery-skill', str(SKILL)),
+            self.trust, vault,
+        )
+        or_cfg = opts_or['discovery_config']
+        self.assertTrue(callable(or_cfg.model_resolver))
+        self.assertEqual(or_cfg.model_resolver(), 'acme/v1:free')
+        vault_file = vault.root / 'providers.v1.json'
+        raw_vault = json.loads(vault_file.read_text(encoding='utf-8'))
+        raw_vault['providers']['openrouter_free']['default_model'] = 'acme/paid-after-start'
+        vault_file.write_text(json.dumps(raw_vault), encoding='utf-8')
+        with self.assertRaises(CoreError):
+            or_cfg.model_resolver()

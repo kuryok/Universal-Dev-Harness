@@ -9,10 +9,12 @@ import stat
 from ..core.domain import CoreError, require_canonical_uuid, require_sha256, require_text
 from ..discovery.discovery_flow import (
     DiscoveryConfig,
+    VALID_DISCOVERY_BACKENDS,
     VALID_DISCOVERY_STATUSES,
 )
 from ..discovery.spec_handoff import SnapshotError, diagnose_spec_snapshot, spec_snapshot_identity
-from ..execution.gateway import OPENCODE_ZEN_PUBLIC_TOKEN
+from ..execution.gateway import OPENCODE_ZEN_PUBLIC_TOKEN, PAID_BACKENDS
+from ..execution.providers import _validate_model_id
 from ..knowledge import skill_catalog
 from .jobs import JobCancelledError, MAX_INT64, _validate_request_id
 from .routes_core import ServerContextUnconfiguredError
@@ -37,7 +39,7 @@ _SLUG = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 def add_discovery_flags(parser):
     parser.add_argument('--openspec-cli', help='caminho confiável do executável OpenSpec')
     parser.add_argument('--node-dir', help='diretório confiável do executável Node')
-    parser.add_argument('--discovery-backend', choices=('local_discovery', 'opencode_zen_free', 'openrouter_free'))
+    parser.add_argument('--discovery-backend', choices=VALID_DISCOVERY_BACKENDS)
     parser.add_argument('--discovery-model', help='modelo de descoberta')
     parser.add_argument('--discovery-port', type=int, help='porta do serviço local de descoberta')
     parser.add_argument('--discovery-skill', help='caminho confiável da skill de descoberta')
@@ -53,45 +55,102 @@ def _cli_path(raw):
 def build_cli_discovery_config(args, trust_store, provider_store):
     cli = _cli_path(args.openspec_cli) if args.openspec_cli is not None else None
     node = _cli_path(args.node_dir) if args.node_dir is not None else None
-    if args.discovery_backend is None:
+    backend = args.discovery_backend
+    if backend is None:
         if any(value is not None for value in (
                 args.discovery_model, args.discovery_port, args.discovery_skill, args.discovery_timeout)):
             raise CoreError('As opções de descoberta exigem --discovery-backend.')
         return {'openspec_cli_path': cli, 'openspec_node_dir': node}
     if cli is None:
         raise CoreError('O backend de descoberta exige --openspec-cli e --discovery-model.')
-    if args.discovery_backend != 'local_discovery' and args.discovery_port is not None:
+    if backend != 'local_discovery' and args.discovery_port is not None:
         raise CoreError('--discovery-port só é aceito com local_discovery.')
-    if args.discovery_backend == 'openrouter_free' and provider_store is None:
+
+    allow_paid_llm = bool(getattr(args, 'allow_paid_llm', False))
+    is_paid = backend in PAID_BACKENDS
+    if is_paid:
+        if not allow_paid_llm:
+            raise CoreError(f'O backend pago {backend} na descoberta exige --allow-paid-llm.')
+        if provider_store is None:
+            raise CoreError(f'O backend pago {backend} exige cofre de credenciais configurado.')
+        paid_status = provider_store.get_provider(backend)
+        if not paid_status.get('enabled') or paid_status.get('allow_paid_usage') is not True:
+            raise CoreError(
+                f'O backend pago {backend} exige enabled=true e allow_paid_usage=true no cofre de credenciais.'
+            )
+    elif backend == 'openrouter_free' and provider_store is None:
         raise CoreError('O backend openrouter_free exige cofre de credenciais configurado.')
+
     model = args.discovery_model
-    if model is None and args.discovery_backend == 'openrouter_free':
-        provider_status = provider_store.get_provider('openrouter_free')
-        model = provider_status.get('default_model') if provider_status.get('enabled') else None
+    model_resolver = None
+    if model is not None:
+        model = _validate_model_id(backend, model, field='--discovery-model')
+    elif backend in ('openrouter_free', 'opencode_zen_free', *PAID_BACKENDS):
+        if provider_store is None:
+            raise CoreError('O backend de descoberta exige --openspec-cli e --discovery-model.')
+        provider_status = provider_store.get_provider(backend)
+        raw_default = provider_status.get('default_model') if provider_status.get('enabled') else None
+        if raw_default:
+            model = _validate_model_id(backend, raw_default, field='default_model')
+
+            def _resolve_dynamic_model(pid=backend):
+                cur = provider_store.get_provider(pid)
+                if not cur.get('enabled'):
+                    raise CoreError(f'Provedor {pid} desabilitado no cofre.')
+                if pid in PAID_BACKENDS and cur.get('allow_paid_usage') is not True:
+                    raise CoreError(f'Uso pago de {pid} não autorizado no cofre.')
+                cur_model = cur.get('default_model')
+                if not cur_model:
+                    raise CoreError(f'default_model do cofre {pid} ausente.')
+                return _validate_model_id(pid, cur_model, field='default_model')
+
+            model_resolver = _resolve_dynamic_model
     if not model:
         raise CoreError('O backend de descoberta exige --openspec-cli e --discovery-model.')
+
     skill = (_cli_path(args.discovery_skill) if args.discovery_skill is not None else
              skill_catalog._catalog_path(skill_catalog._select_entry('grill-with-docs-udh', phase='DISCOVER')))
     options = dict(skill_path=skill, model=model, trust_store=trust_store,
                    cli_path=cli, node_dir=node if node is not None else cli.parent)
     timeout = args.discovery_timeout
-    if args.discovery_backend == 'local_discovery':
+    if backend == 'local_discovery':
         config = DiscoveryConfig(**options, port=11434 if args.discovery_port is None else args.discovery_port,
                                  timeout_seconds=30 if timeout is None else timeout)
-    elif args.discovery_backend == 'openrouter_free':
+    elif backend == 'openrouter_free':
         config = DiscoveryConfig.for_openrouter_free(
             **options,
             secret_resolver=provider_store.secret_resolver('openrouter_free'),
             timeout_seconds=60 if timeout is None else timeout,
+            model_resolver=model_resolver,
         )
-    else:
+    elif backend == 'opencode_zen_free':
         def resolve_zen():
             if provider_store.get_provider('opencode_zen_free')['availability'] == 'NOT_CONFIGURED':
                 return OPENCODE_ZEN_PUBLIC_TOKEN
             return provider_store.secret_resolver('opencode_zen_free')()
 
         config = DiscoveryConfig.for_opencode_zen_free(
-            **options, secret_resolver=resolve_zen, timeout_seconds=60 if timeout is None else timeout)
+            **options,
+            secret_resolver=resolve_zen,
+            timeout_seconds=60 if timeout is None else timeout,
+            model_resolver=model_resolver,
+        )
+    else:
+        budget = provider_store.runtime_budget(backend)
+        if budget is None:
+            raise CoreError(f'Orçamento do provedor pago {backend} indisponível no cofre.')
+        config = DiscoveryConfig.for_paid_provider(
+            backend=backend,
+            **options,
+            secret_resolver=provider_store.secret_resolver(backend),
+            allow_paid_inference=True,
+            timeout_seconds=60 if timeout is None else timeout,
+            max_output_tokens=budget['max_output_tokens'],
+            max_total_tokens=budget['max_total_tokens_per_run'],
+            max_cost_usd=budget['max_cost_usd_per_run'],
+            model_resolver=model_resolver,
+            budget_resolver=lambda pid=backend: provider_store.runtime_budget(pid),
+        )
     return {'openspec_cli_path': cli, 'openspec_node_dir': options['node_dir'], 'discovery_config': config}
 
 

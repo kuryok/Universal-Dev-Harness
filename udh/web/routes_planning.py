@@ -4,8 +4,9 @@ import re
 
 from ..core.domain import CoreError, require_canonical_uuid, require_sha256, require_text
 from ..core.trust_store import AT_VERSION_RE, TrustStoreError
-from ..execution.gateway import DEFAULT_STUB_MODEL, GatewayConfig
+from ..execution.gateway import DEFAULT_STUB_MODEL, GatewayConfig, PAID_BACKENDS
 from ..execution.handoff import HandoffError
+from ..execution.providers import _validate_model_id
 from ..knowledge.reference_context import ReferenceContextError
 from ..planning.plan_orchestrator import PlanOrchestrationError, PlanOrchestrator
 from ..planning.ticket_plan import TicketPlanError
@@ -67,6 +68,7 @@ class PlanningHttpError(CoreError):
 
 
 _OPENROUTER_FREE_MODEL = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}')
+_REMOTE_PLAN_BACKENDS = ('openrouter_free', *PAID_BACKENDS)
 
 
 def add_planning_flags(parser):
@@ -78,12 +80,12 @@ def add_planning_flags(parser):
     )
     parser.add_argument(
         '--plan-gateway-backend',
-        choices=('stub', 'openrouter_free'),
-        help='Gateway de execução do plano (stub offline ou openrouter_free)',
+        choices=('stub', *_REMOTE_PLAN_BACKENDS),
+        help='Gateway de execução do plano (stub offline, openrouter_free ou provedor pago autorizado)',
     )
     parser.add_argument(
         '--plan-gateway-model',
-        help='modelo gratuito (:free) para --plan-gateway-backend openrouter_free',
+        help='modelo para --plan-gateway-backend remoto (:free para openrouter_free)',
     )
     parser.add_argument('--integrated-at-version', help='versão selada dos testes de integração F-05')
     parser.add_argument('--integrated-at-manifest-sha256', help='SHA-256 do manifesto dos testes F-05')
@@ -135,14 +137,81 @@ def _openrouter_gateway_factory(provider_store, configured_model=None):
     return _factory
 
 
+def _paid_gateway_factory(backend, provider_store, configured_model=None):
+    if provider_store is None:
+        raise CoreError(f'O backend pago {backend} do plano exige cofre de credenciais configurado.')
+    status = provider_store.get_provider(backend)
+    if not status.get('enabled') or status.get('allow_paid_usage') is not True:
+        raise CoreError(
+            f'O backend pago {backend} do plano exige enabled=true e allow_paid_usage=true no cofre.'
+        )
+    if provider_store.runtime_budget(backend) is None:
+        raise CoreError(f'Orçamento do provedor pago {backend} indisponível no cofre.')
+    explicit_model = (
+        _validate_model_id(backend, configured_model, field='--plan-gateway-model')
+        if configured_model is not None
+        else None
+    )
+    if explicit_model is None:
+        fallback = status.get('default_model')
+        if not fallback:
+            raise CoreError(
+                f'Informe --plan-gateway-model ou configure default_model no cofre {backend}.'
+            )
+        _validate_model_id(backend, fallback, field='default_model')
+    secret_resolver = provider_store.secret_resolver(backend)
+
+    def _factory(*, run_id, policy_sha256, audit_path, allowed_tools, **_):
+        cur_status = provider_store.get_provider(backend)
+        if not cur_status.get('enabled') or cur_status.get('allow_paid_usage') is not True:
+            raise CoreError(
+                f'O backend pago {backend} está desabilitado ou sem allow_paid_usage=true no cofre.'
+            )
+        budget = provider_store.runtime_budget(backend)
+        if budget is None:
+            raise CoreError(f'Orçamento do provedor pago {backend} indisponível no cofre.')
+        if explicit_model is not None:
+            model = explicit_model
+        else:
+            fallback = cur_status.get('default_model')
+            if not fallback:
+                raise CoreError(f'default_model do cofre {backend} ausente.')
+            model = _validate_model_id(backend, fallback, field='default_model')
+        tools = tuple(allowed_tools)
+        return GatewayConfig(
+            run_id=run_id,
+            policy_sha256=policy_sha256,
+            audit_path=audit_path,
+            backend=backend,
+            allowed_models=(model,),
+            allow_tools=bool(tools),
+            allowed_tool_names=tools,
+            allow_paid_inference=True,
+            max_calls=budget['max_calls_per_run'],
+            max_output_tokens=budget['max_output_tokens'],
+            max_total_tokens=budget['max_total_tokens_per_run'],
+            max_cost_usd=budget['max_cost_usd_per_run'],
+            call_timeout_seconds=60.0,
+            secret_resolver=secret_resolver,
+        )
+
+    return _factory
+
+
 def planning_cli_options(args, normalize_dir, *, provider_store=None):
+    plan_backend = args.plan_gateway_backend
     plan_model = getattr(args, 'plan_gateway_model', None)
-    if plan_model is not None and args.plan_gateway_backend != 'openrouter_free':
-        raise CoreError('--plan-gateway-model só é aceito com --plan-gateway-backend openrouter_free.')
-    if args.plan_gateway_backend == 'stub':
+    allow_paid_llm = bool(getattr(args, 'allow_paid_llm', False))
+    if plan_model is not None and plan_backend not in _REMOTE_PLAN_BACKENDS:
+        raise CoreError('--plan-gateway-model só é aceito com --plan-gateway-backend remoto.')
+    if plan_backend == 'stub':
         factory = _stub_gateway
-    elif args.plan_gateway_backend == 'openrouter_free':
+    elif plan_backend == 'openrouter_free':
         factory = _openrouter_gateway_factory(provider_store, plan_model)
+    elif plan_backend in PAID_BACKENDS:
+        if not allow_paid_llm:
+            raise CoreError(f'O backend pago {plan_backend} do plano exige --allow-paid-llm.')
+        factory = _paid_gateway_factory(plan_backend, provider_store, plan_model)
     else:
         factory = None
     return {

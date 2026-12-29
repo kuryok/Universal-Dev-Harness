@@ -799,24 +799,100 @@ class DiscoveryFlowTests(unittest.TestCase):
             self.assertEqual(captured_pi['settings']['httpIdleTimeoutMs'], 70000)
             self.assertEqual(captured_pi['env']['UDH_GATEWAY_TIMEOUT_MS'], '70000')
 
-            # Com ferramentas, max_output_tokens permanece limitado a 512 (sem relaxar para 2048)
+            # Em developer_python_stdlib com backend remoto (T1), aceita até min(gateway.config.max_output_tokens, 16384)
+            # e alinha timeouts remotos ao gateway; acima do teto ou em conformance sem discovery_mode falha fechado
             with self.assertRaises(CoreError):
                 PiAdapter(runtime_manager=_CaptureRuntime()).run(
                     workspace=ws_pi, gateway=pi_gw, profile='developer_python_stdlib',
                     prompt='hi', model='acme/coder:free',
-                    allowed_tools=('read', 'write', 'edit'), max_output_tokens=2048,
+                    allowed_tools=('read', 'write', 'edit'), max_output_tokens=4097,
                 )
             with self.assertRaises(CoreError):
                 PiAdapter(runtime_manager=_CaptureRuntime()).run(
-                    workspace=ws_pi, gateway=pi_gw, profile='developer_python_stdlib',
+                    workspace=ws_pi, gateway=pi_gw, profile='conformance',
                     prompt='hi', model='acme/coder:free',
                     allowed_tools=None, max_output_tokens=513,
                 )
             pi_dev = PiAdapter(runtime_manager=_CaptureRuntime()).run(
                 workspace=ws_pi, gateway=pi_gw, profile='developer_python_stdlib',
                 prompt='hi', model='acme/coder:free',
-                allowed_tools=('read', 'write', 'edit'), max_output_tokens=512,
+                allowed_tools=('read', 'write', 'edit'), max_output_tokens=4096,
             )
             self.assertTrue(pi_dev.ok)
-            self.assertEqual(captured_pi['settings']['httpIdleTimeoutMs'], 8000)
-            self.assertEqual(captured_pi['env']['UDH_GATEWAY_TIMEOUT_MS'], '15000')
+            self.assertEqual(captured_pi['settings']['httpIdleTimeoutMs'], 70000)
+            self.assertEqual(captured_pi['env']['UDH_GATEWAY_TIMEOUT_MS'], '70000')
+
+    def test_discovery_flow_paid_provider_and_dynamic_model_resolver(self):
+        self.core.migrate(9)
+        cli = Path(os.environ.get('UDH_TEST_OPENSPEC', '/missing/openspec'))
+        secret = 'SK_OPENAI_DISC_SYNTH_0123456789'
+
+        # 1. Fail-closed sem allow_paid_inference=True ou com parâmetros inválidos
+        with self.assertRaises(DiscoveryFlowError):
+            DiscoveryConfig.for_paid_provider(
+                backend='openai', skill_path=SKILL, model='gpt-4.1-mini', trust_store=self.trust,
+                cli_path=cli, node_dir=cli.parent, secret_resolver=lambda: secret, allow_paid_inference=False,
+            )
+        with self.assertRaises(DiscoveryFlowError):
+            DiscoveryConfig.for_paid_provider(
+                backend='openrouter_free', skill_path=SKILL, model='acme/m:free', trust_store=self.trust,
+                cli_path=cli, node_dir=cli.parent, secret_resolver=lambda: secret, allow_paid_inference=True,
+            )
+
+        # Normalização Gemini models/
+        gem_cfg = DiscoveryConfig.for_paid_provider(
+            backend='gemini', skill_path=SKILL, model='models/gemini-2.5-flash', trust_store=self.trust,
+            cli_path=cli, node_dir=cli.parent, secret_resolver=lambda: secret, allow_paid_inference=True,
+        )
+        self.assertEqual(gem_cfg.model, 'gemini-2.5-flash')
+
+        # 2. Fluxo discovery -> draft com provedor pago e model_resolver dinâmico (MINOR 2)
+        def sse_reply(payload_obj):
+            chunk = {'choices': [{'index': 0, 'delta': {'content': json.dumps(payload_obj)}, 'finish_reason': None}]}
+            end = {'choices': [{'index': 0, 'delta': {}, 'finish_reason': 'stop'}], 'usage': {'total_tokens': 120}}
+            return f'data: {json.dumps(chunk)}\n\ndata: {json.dumps(end)}\n\ndata: [DONE]\n\n'.encode('utf-8')
+
+        responses = [
+            _FakeHTTPResponse(200, sse_reply({'gaps': []}), {'Content-Type': 'text/event-stream'}),
+            _FakeHTTPResponse(200, sse_reply(DRAFT), {'Content-Type': 'text/event-stream'}),
+        ]
+        current_model = ['gpt-4.1-mini']
+        seen_models = []
+
+        def fake_pi(**kwargs):
+            gw = kwargs['gateway']
+            self.assertFalse(gw.config.allow_tools)
+            self.assertTrue(gw.config.allow_paid_inference)
+            self.assertEqual(gw.config.max_total_tokens, 50000)
+            self.assertAlmostEqual(gw.config.max_cost_usd, 1.5)
+            seen_models.append(kwargs['model'])
+            return self.pi_boundary(**kwargs)
+
+        cfg = DiscoveryConfig.for_paid_provider(
+            backend='openai', skill_path=SKILL, model='gpt-4.1-mini', trust_store=self.trust,
+            cli_path=cli, node_dir=cli.parent, secret_resolver=lambda: secret,
+            allow_paid_inference=True, max_output_tokens=1024, max_total_tokens=50000, max_cost_usd=1.5,
+            model_resolver=lambda: current_model[0],
+            connection_factory=lambda: _FakeHTTPSConnection([responses.pop(0)]),
+        )
+        flow = self.core.discovery_flow(cfg)
+        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=fake_pi):
+            s = flow.create('paid-disc', 'Restaurar a última tela ao reiniciar o app.')
+            s = flow.discover(s['session_id'], s['revision'])
+            self.assertTrue(s['ready_for_document_review'])
+            current_model[0] = 'gpt-4.1'
+            s = flow.draft(s['session_id'], s['revision'])
+            self.assertEqual(s['status'], 'DRAFT')
+        self.assertEqual(seen_models, ['gpt-4.1-mini', 'gpt-4.1'])
+
+        # 3. Adulteração de model_resolver em openrouter_free para modelo sem :free falha fechado
+        tampered_cfg = DiscoveryConfig.for_openrouter_free(
+            skill_path=SKILL, model='acme/ok:free', trust_store=self.trust, cli_path=cli, node_dir=cli.parent,
+            secret_resolver=lambda: secret, model_resolver=lambda: 'acme/paid-tampered',
+        )
+        t_flow = self.core.discovery_flow(tampered_cfg)
+        ts = t_flow.create('or-tamper', 'Ideia.')
+        with patch('udh.discovery.discovery_flow.PiAdapter.run') as pi_mock:
+            with self.assertRaises(DiscoveryFlowError):
+                t_flow.discover(ts['session_id'], ts['revision'])
+            pi_mock.assert_not_called()

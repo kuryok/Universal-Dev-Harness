@@ -806,6 +806,8 @@ class PlanOrchestrator:
                     'forbidden_rw_roots': (self.trust_store.root, self.git_dir),
                     'allowed_tools': effective_tools,
                 }
+                if adapter_name == 'pi' and gw_config.backend not in ('stub', 'local_discovery'):
+                    kwargs['max_output_tokens'] = min(gw_config.max_output_tokens, 16384)
                 result = runner(**kwargs)
         except GatewayError as exc:
             return {'status': 'POLICY_VIOLATION', 'summary': f'Gateway recusou execução: {exc}'}

@@ -10,6 +10,7 @@ import unittest
 from udh.adapters.opencode import (
     DEFAULT_OPENCODE_LIMITS,
     OpenCodeAdapter,
+    _base_opencode_env,
     _build_opencode_config,
     parse_opencode_jsonl,
 )
@@ -322,6 +323,115 @@ class TestOpenCodeManifestAndParser(unittest.TestCase):
                     capability_token='tok',
                     allowed_tools=bad_tools,  # type: ignore[arg-type]
                 )
+
+    def test_opencode_remote_timeout_tuning_and_orchestrator_pi_max_tokens(self):
+        from types import SimpleNamespace
+        from udh.execution.runtime import ContainerResult
+        from udh.planning.plan_orchestrator import PlanOrchestrator
+        from udh.adapters import AgentExecutionResult
+
+        self.assertEqual(_base_opencode_env()['UDH_GATEWAY_TIMEOUT_MS'], '15000')
+        self.assertEqual(_base_opencode_env(gateway_timeout_ms=70000)['UDH_GATEWAY_TIMEOUT_MS'], '70000')
+        for bad_ms in (True, 999, 120001, '15000'):
+            with self.assertRaises(CoreError):
+                _base_opencode_env(gateway_timeout_ms=bad_ms)  # type: ignore[arg-type]
+
+        captured_env = {}
+
+        class _FakeOcRuntime:
+            def load_opencode_manifest(self):
+                return SimpleNamespace(
+                    opencode_bin='/opt/udh/bin/opencode',
+                    node_bin='/opt/udh/bin/node',
+                    bridge_path='/opt/udh/bridge.mjs',
+                    image_ref='localhost/udh-runtime-opencode@sha256:' + 'b' * 64,
+                    image_digest='sha256:' + 'b' * 64,
+                    opencode_version='1.18.35',
+                )
+
+            def run_developer(self, *, env, **kwargs):
+                captured_env.clear()
+                captured_env.update(env)
+                return ContainerResult(
+                    container_name='oc-cap', profile='developer', image_ref=kwargs['image_ref'], returncode=0,
+                    stdout='{"type":"text","part":{"type":"text","text":"OK"}}\n{"type":"step_finish","part":{"type":"step-finish","reason":"stop"}}\n',
+                    stderr='', outcome=None, elapsed_seconds=0.01, inspection={}, cleanup_verified=True,
+                )
+
+        with tempfile.TemporaryDirectory(prefix='udh-oc-tune-') as tmp:
+            root = Path(tmp)
+            ws = root / 'ws'
+            ws.mkdir()
+            oc = OpenCodeAdapter(runtime_manager=_FakeOcRuntime())
+
+            # Stub (conformance e developer) mantém 15000
+            with InferenceGateway(GatewayConfig(
+                run_id='oc-stub', policy_sha256=policy_v2_sha256(), audit_path=root / 'oc-stub.jsonl',
+                backend='stub', allowed_models=(DEFAULT_STUB_MODEL,), call_timeout_seconds=60.0,
+            )) as gw_stub:
+                for prof in ('conformance', 'developer_python_stdlib'):
+                    res = oc.run(workspace=ws, gateway=gw_stub, profile=prof, prompt='hi')
+                    self.assertTrue(res.ok)
+                    self.assertEqual(captured_env['UDH_GATEWAY_TIMEOUT_MS'], '15000')
+
+            # Remoto em conformance mantém 15000; em developer_python_stdlib aplica clamp [15000, 120000]
+            for call_t, expected_dev_ms in ((1.0, '15000'), (60.0, '70000'), (150.0, '120000')):
+                with InferenceGateway(GatewayConfig(
+                    run_id=f'oc-rem-{int(call_t)}', policy_sha256=policy_v2_sha256(),
+                    audit_path=root / f'oc-rem-{int(call_t)}.jsonl',
+                    backend='openai', allowed_models=('gpt-4.1-mini',), allow_paid_inference=True,
+                    secret_resolver=lambda: 'SK_OC_OPENAI_123456', call_timeout_seconds=call_t,
+                )) as gw_rem:
+                    res_conf = oc.run(workspace=ws, gateway=gw_rem, profile='conformance', prompt='hi', model='gpt-4.1-mini')
+                    self.assertTrue(res_conf.ok)
+                    self.assertEqual(captured_env['UDH_GATEWAY_TIMEOUT_MS'], '15000')
+
+                    res_dev = oc.run(
+                        workspace=ws, gateway=gw_rem, profile='developer_python_stdlib',
+                        prompt='hi', model='gpt-4.1-mini', allowed_tools=('read',),
+                    )
+                    self.assertTrue(res_dev.ok)
+                    self.assertEqual(captured_env['UDH_GATEWAY_TIMEOUT_MS'], expected_dev_ms)
+
+            # PlanOrchestrator._run_adapter_once propaga max_output_tokens ao PiAdapter apenas para backend remoto
+            trust = TrustStore(root / 'store')
+            svc = CoreService(SQLiteStore(root / 'core.db'))
+            svc.initialize(schema_version=4)
+            git_dir = root / 'git'
+            (ws / 'a.py').write_text('x = 1\n', encoding='utf-8')
+            init_core_worktree(git_dir, ws)
+            seen_kwargs: list[dict] = []
+
+            def fake_pi_runner(**kw):
+                seen_kwargs.append(dict(kw))
+                return AgentExecutionResult(
+                    'pi', '1.2.0', 'developer_python_stdlib', True, 'AGENT_RUN_OK', 'ok', 'stop', 1, True,
+                    ContainerResult('c', 'developer', 'img', 0, '', '', None, 0.01, {}, True), {},
+                )
+
+            orch = PlanOrchestrator(
+                core_service=svc, trust_store=trust, git_dir=git_dir, workspace=ws,
+                adapter_runners={'pi': fake_pi_runner},
+            )
+            orch._run_adapter_once(
+                adapter_name='pi', run_id='r-stub', run_revision=1, ticket_id='T1', attempt=1,
+                prompt='p', effective_tools=('read',), step_limits=DEFAULT_OPENCODE_LIMITS,
+                previous_failure=None, gateway_config_factory=None,
+            )
+            self.assertNotIn('max_output_tokens', seen_kwargs[-1])
+
+            orch._run_adapter_once(
+                adapter_name='pi', run_id='r-paid', run_revision=1, ticket_id='T1', attempt=1,
+                prompt='p', effective_tools=('read',), step_limits=DEFAULT_OPENCODE_LIMITS,
+                previous_failure=None,
+                gateway_config_factory=lambda **kw: GatewayConfig(
+                    run_id=kw['run_id'], policy_sha256=kw['policy_sha256'], audit_path=kw['audit_path'],
+                    backend='openai', allowed_models=('gpt-4.1-mini',), allow_tools=True,
+                    allowed_tool_names=kw['allowed_tools'], allow_paid_inference=True,
+                    max_output_tokens=20000, secret_resolver=lambda: 'SK_ORCH_OPENAI_1234',
+                ),
+            )
+            self.assertEqual(seen_kwargs[-1].get('max_output_tokens'), 16384)
 
 
 class TestAdapterSelectorAndHandoffUnit(unittest.TestCase):

@@ -91,6 +91,14 @@ class WebCoreAndKnowledgeApiTests(unittest.TestCase):
                     200,
                     json.dumps({'data': [{'id': 'qwen/free:free', 'pricing': {'prompt': '0', 'completion': '0'}}]}).encode(),
                 ),
+                'openai': lambda: _FakeCatalogConn(
+                    200,
+                    json.dumps({'data': [{'id': 'gpt-4.1-mini'}, {'id': 'gpt-4.1'}]}).encode(),
+                ),
+                'gemini': lambda: _FakeCatalogConn(
+                    200,
+                    json.dumps({'data': [{'id': 'models/gemini-2.5-flash'}]}).encode(),
+                ),
             },
         )
         self.server.start()
@@ -461,6 +469,39 @@ class WebCoreAndKnowledgeApiTests(unittest.TestCase):
         st, _, b = _http_req(self.server.port, 'GET', '/api/models/free?provider=unknown', headers=self.hdr)
         self.assertEqual(st, 400)
         self.assertEqual(json.loads(b.decode())['reason_code'], 'INVALID_QUERY')
+
+        # /api/models/free permanece restrita aos 3 provedores gratuitos/locais (recusa openai)
+        st, _, b = _http_req(self.server.port, 'GET', '/api/models/free?provider=openai', headers=self.hdr)
+        self.assertEqual(st, 400)
+        self.assertEqual(json.loads(b.decode())['reason_code'], 'INVALID_QUERY')
+
+        # GET /api/models consulta qualquer um dos 7 provedores com campo mode e sem vazar segredo
+        st, _, b = _http_req(self.server.port, 'GET', '/api/models?provider=openai', headers=self.hdr)
+        self.assertEqual(st, 200)
+        oa_unconf = json.loads(b.decode())
+        self.assertEqual((oa_unconf['provider_id'], oa_unconf['mode'], oa_unconf['ok'], oa_unconf['reason_code']),
+                         ('openai', 'cloud_paid', False, 'PROVIDER_NOT_CONFIGURED'))
+
+        self.server.provider_store.configure_provider('openai', {'api_key': 'SK_OPENAI_MODELS_123456'})
+        st, _, b = _http_req(self.server.port, 'GET', '/api/models?provider=openai', headers=self.hdr)
+        self.assertEqual(st, 200, b.decode())
+        oa_models = json.loads(b.decode())
+        self.assertTrue(oa_models['ok'])
+        self.assertEqual(oa_models['mode'], 'cloud_paid')
+        self.assertEqual(oa_models['models'], ['gpt-4.1', 'gpt-4.1-mini'])
+        self.assertNotIn('SK_OPENAI_MODELS_123456', b.decode())
+
+        self.server.provider_store.configure_provider('gemini', {'api_key': 'SK_GEMINI_MODELS_123456'})
+        st, _, b = _http_req(self.server.port, 'GET', '/api/models?provider=gemini', headers=self.hdr)
+        self.assertEqual(st, 200, b.decode())
+        gem_models = json.loads(b.decode())
+        self.assertEqual(gem_models['models'], ['gemini-2.5-flash'])
+
+        st, _, b = _http_req(self.server.port, 'GET', '/api/models?provider=unknown_cloud', headers=self.hdr)
+        self.assertEqual(st, 400)
+        self.assertEqual(json.loads(b.decode())['reason_code'], 'INVALID_QUERY')
+        self.assertEqual(_http_req(self.server.port, 'POST', '/api/models', headers=self.hdr, body=b'{}')[0], 405)
+        self.assertEqual(_http_req(self.server.port, 'GET', '/api/models')[0], 401)
 
     def test_docs_and_skills_endpoints_and_error_mapping(self):
         # GET /api/docs

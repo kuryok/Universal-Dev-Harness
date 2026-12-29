@@ -1177,3 +1177,100 @@ class WebPlanningApiTests(unittest.TestCase):
                 normalize,
                 provider_store=vault,
             )
+
+        # MINOR 3: adulteração pós-inicialização de default_model no cofre para modelo sem :free falha fechado
+        vault.configure_provider('openrouter_free', {'enabled': True, 'default_model': 'acme/default-v3:free'})
+        vault_file = vault.root / 'providers.v1.json'
+        raw_vault = json.loads(vault_file.read_text(encoding='utf-8'))
+        raw_vault['providers']['openrouter_free']['default_model'] = 'acme/paid-tampered'
+        vault_file.write_text(json.dumps(raw_vault), encoding='utf-8')
+        with self.assertRaises(CoreError):
+            fb_factory(
+                run_id='run-fb-tampered', policy_sha256=policy_v2_sha256(),
+                audit_path=audit_path, allowed_tools=('read',),
+            )
+
+    def test_plan_gateway_paid_providers_double_optin_budget_and_dynamic_model(self):
+        import argparse
+        from udh.core.policy import policy_v2_sha256
+        from udh.execution.gateway import GatewayConfig
+        from udh.execution.providers import ProviderCredentialStore
+        from udh.web.routes_planning import add_planning_flags, planning_cli_options
+        from udh.web.routes_providers import add_provider_flags
+
+        def parse_cli(*argv):
+            p = argparse.ArgumentParser()
+            add_provider_flags(p)
+            add_planning_flags(p)
+            return p.parse_args(list(argv))
+
+        vault = ProviderCredentialStore(self.root / 'vault-plan-paid')
+        normalize = lambda raw: Path(raw)
+        audit_path = self.trust.audit_path_for('plan-paid-test')
+
+        vault.configure_provider('anthropic', {
+            'api_key': 'SK_ANTH_PLAN_12345678',
+            'default_model': 'claude-sonnet-4-20250514',
+            'allow_paid_usage': False,
+            'max_calls_per_run': 12,
+            'max_output_tokens': 8192,
+            'max_total_tokens_per_run': 120000,
+            'max_cost_usd_per_run': 3.0,
+        })
+
+        # 1. Sem --allow-paid-llm falha fechado
+        with self.assertRaises(CoreError):
+            planning_cli_options(
+                parse_cli('--plan-gateway-backend', 'anthropic'),
+                normalize, provider_store=vault,
+            )
+
+        # 2. Com --allow-paid-llm mas allow_paid_usage=False no cofre falha fechado
+        with self.assertRaises(CoreError):
+            planning_cli_options(
+                parse_cli('--plan-gateway-backend', 'anthropic', '--allow-paid-llm'),
+                normalize, provider_store=vault,
+            )
+
+        # 3. Duplo opt-in ativo propaga orçamento completo e resolve default_model dinamicamente
+        vault.configure_provider('anthropic', {'allow_paid_usage': True})
+        opts = planning_cli_options(
+            parse_cli('--plan-gateway-backend', 'anthropic', '--allow-paid-llm'),
+            normalize, provider_store=vault,
+        )
+        factory = opts['plan_gateway_config_factory']
+        gw_cfg = factory(
+            run_id='run-paid-1', policy_sha256=policy_v2_sha256(),
+            audit_path=audit_path, allowed_tools=('read', 'write', 'edit'),
+        )
+        self.assertIsInstance(gw_cfg, GatewayConfig)
+        self.assertEqual(gw_cfg.backend, 'anthropic')
+        self.assertTrue(gw_cfg.allow_paid_inference)
+        self.assertEqual(gw_cfg.allowed_models, ('claude-sonnet-4-20250514',))
+        self.assertEqual(gw_cfg.max_calls, 12)
+        self.assertEqual(gw_cfg.max_output_tokens, 8192)
+        self.assertEqual(gw_cfg.max_total_tokens, 120000)
+        self.assertAlmostEqual(gw_cfg.max_cost_usd, 3.0)
+        self.assertEqual(gw_cfg.secret_resolver(), 'SK_ANTH_PLAN_12345678')
+
+        # Troca dinâmica de default_model e orçamento sem reiniciar
+        vault.configure_provider('anthropic', {
+            'default_model': 'claude-opus-4-20250514',
+            'max_calls_per_run': 6,
+            'max_cost_usd_per_run': 5.0,
+        })
+        gw_cfg2 = factory(
+            run_id='run-paid-2', policy_sha256=policy_v2_sha256(),
+            audit_path=audit_path, allowed_tools=('read',),
+        )
+        self.assertEqual(gw_cfg2.allowed_models, ('claude-opus-4-20250514',))
+        self.assertEqual(gw_cfg2.max_calls, 6)
+        self.assertAlmostEqual(gw_cfg2.max_cost_usd, 5.0)
+
+        # Revogar allow_paid_usage após startup falha fechado
+        vault.configure_provider('anthropic', {'allow_paid_usage': False})
+        with self.assertRaises(CoreError):
+            factory(
+                run_id='run-paid-3', policy_sha256=policy_v2_sha256(),
+                audit_path=audit_path, allowed_tools=('read',),
+            )
