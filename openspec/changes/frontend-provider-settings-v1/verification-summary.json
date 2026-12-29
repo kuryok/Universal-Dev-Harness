@@ -1,0 +1,252 @@
+{
+  "schema_version": 1,
+  "change": "frontend-provider-settings-v1",
+  "date": "2026-12-29",
+  "status": "READY_FOR_GATE2",
+  "branch": "feat/frontend-provider-settings-v1",
+  "base_core": "1557a1a2ccead0ff91b7fafd80a25ced8687f3ec",
+  "base_frontend_t0": "5abc6f210e05f7777e0e27bec432eb807ba889d6",
+  "t0_doc_commit": "410652da65d911555b220d2ae901f876b871350a",
+  "candidate": "b2f4126ac591ef15af68fec8774cd8711b55da9a",
+  "approval": {
+    "gate1": "APPROVED",
+    "gate1_date": "2026-12-29",
+    "gate1_operator_statement": "aprovado, tudo em subagentes limpos! quando estiver verde me avise",
+    "gate2": "PENDING_HUMAN_APPROVAL"
+  },
+  "integration": {
+    "branch": "main",
+    "main_intact_at": "1557a1a2ccead0ff91b7fafd80a25ced8687f3ec",
+    "merged": false,
+    "published": false,
+    "preserved_wip_worktree": "feat/frontend-coupled-workspace-v1"
+  },
+  "scope": {
+    "product_and_test_files": 8,
+    "files": [
+      "frontend/src/api/types.ts",
+      "frontend/src/api/endpoints/core.ts",
+      "frontend/src/api/endpoints.test.ts",
+      "frontend/src/features/runtime/RuntimeView.tsx",
+      "frontend/src/features/runtime/ProviderSettings.tsx",
+      "frontend/src/features/runtime/ProviderSettings.test.tsx",
+      "frontend/src/features/views.test.tsx",
+      "frontend/tests/backend-live.test.ts"
+    ],
+    "matches_proposal_allowlist": true,
+    "new_dependencies": false,
+    "changed_core_or_openapi": false,
+    "changed_sealed_files": false
+  },
+  "openapi": {
+    "version": "1.2.0",
+    "paths": 91,
+    "operations": 98,
+    "frontend_parity_covered": 98,
+    "frontend_parity_uncovered": 0
+  },
+  "policy_sha256": "d06d749702fccfa89015fdb807b15667a46e0770188b1259e210c92db7645478",
+  "frontend": {
+    "status": "PASS",
+    "runtime": {
+      "node": "v24.24.0",
+      "npm": "11.20.0",
+      "offline": true
+    },
+    "lint": "PASS",
+    "format_check": "PASS",
+    "typecheck": "PASS",
+    "build": {
+      "status": "PASS",
+      "elapsed_ms": 417
+    },
+    "tests": {
+      "status": "PASS",
+      "files_passed": 10,
+      "files_total": 10,
+      "tests_passed": 48,
+      "tests_total": 48,
+      "skipped": 0,
+      "includes_real_core_backend_live": true,
+      "isolated_temp_home_xdg": true
+    }
+  },
+  "browser_trial_firefox_esr": {
+    "status": "PASS",
+    "elapsed_seconds": 13,
+    "environment": "Firefox ESR headless via WebDriver BiDi em namespace de rede isolado (somente lo via unshare), contra GuidedWebServer real e frontend/dist compilado de b2f4126, com fixture HTTPS loopback e CA temporária.",
+    "providers_verified": [
+      "local_discovery",
+      "openrouter_free",
+      "opencode_zen_free",
+      "openrouter",
+      "openai",
+      "anthropic",
+      "gemini"
+    ],
+    "save_flow": {
+      "separate_model_save": true,
+      "paid_opt_in": true,
+      "paid_opt_out": true,
+      "budget": {
+        "max_calls_per_run": 3,
+        "max_output_tokens": 256,
+        "max_total_tokens_per_run": 4096,
+        "max_cost_usd_per_run": 1.25
+      }
+    },
+    "catalogs_verified": [
+      "opencode_zen_free:free",
+      "openrouter:geral",
+      "openrouter_free:free"
+    ],
+    "oauth_verified": {
+      "openrouter_free": ["PENDING", "COMPLETED"],
+      "openrouter": ["PENDING", "COMPLETED"],
+      "cancellation": "FAILED",
+      "expiry_live_300s": "NAO_EXECUTADA_SEM_FLAG"
+    },
+    "security_verified": {
+      "same_origin_token_only": true,
+      "top_level_callback_without_token_or_cookie": true,
+      "no_auto_navigation": true,
+      "synthetic_secrets_hidden_in_dom": true
+    },
+    "upstream_https_hits": {
+      "catalog_zen": 1,
+      "catalog_paid_api_key": 1,
+      "exchange_openrouter_free": 1,
+      "catalog_free_oauth": 1,
+      "exchange_openrouter": 1
+    }
+  },
+  "structure": {
+    "status": "PASS",
+    "run": 24,
+    "passed": 24,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "elapsed_seconds": 18.393
+  },
+  "conformance": {
+    "status": "READY",
+    "conformant_adapters": ["pi", "opencode"],
+    "entrypoints": {
+      "scripts/dev.py conformance": "READY",
+      "bin/udh doctor --conformance": "READY"
+    }
+  },
+  "pocs": {
+    "status": "PASS",
+    "elapsed_seconds": 21.614,
+    "verdicts": {
+      "POC-01": "PASS",
+      "POC-02": "PASS",
+      "POC-03": "PASS",
+      "POC-04": "PASS"
+    }
+  },
+  "complementary": {
+    "status": "PASS",
+    "modules": 56,
+    "run": 615,
+    "passed": 615,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "elapsed_seconds": 252.141,
+    "environment": "Clone descartável /tmp/udh-fe28-ats-verify (tmpfs) no SHA exato b2f4126ac591ef15af68fec8774cd8711b55da9a; Linux 6.12.118+deb13-amd64, Podman 5.4.2 rootless, TMPDIR=/tmp, UDH_TEST_DISCOVERY_PI=1, CLI OpenSpec existente.",
+    "order": "tests.test_repo_structure e tests.test_app_cli primeiro, seguidos dos demais 54 módulos em ordem alfabética, via scripts/dev.py test."
+  },
+  "sealed_acceptance": {
+    "status": "PASS",
+    "total_tests": 50,
+    "passed": 50,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "total_audit_calls": 714,
+    "total_infra_violations": 0,
+    "all_temporary_removed": true,
+    "environment": "Clone descartável isolado /tmp/udh-fe28-ats-verify (tmpfs) no SHA exato b2f4126ac591ef15af68fec8774cd8711b55da9a, removido ao final; não comprova estabilidade do armazenamento ext4 original sob contenção Podman.",
+    "seals": {
+      "v1": {
+        "at_version": "sha256:e6056d5bec095d4023b1a30286dc978d000e3d0b3e8ab19f4642da8c84bab704",
+        "tests_run": 10,
+        "passed": 10,
+        "audit_calls": 49,
+        "infra": 0,
+        "elapsed_seconds": 19.114
+      },
+      "v2": {
+        "at_version": "sha256:438ce43f70e0137115f2c30920623eabf5bfd042035958951fdaafa151e41f3f",
+        "tests_run": 11,
+        "passed": 11,
+        "audit_calls": 55,
+        "infra": 0,
+        "elapsed_seconds": 27.198
+      },
+      "v5": {
+        "at_version": "sha256:182d2ba72a7b5dfb5648e650577dcc3bbbbd67048c72a3bf959406ce7dd89ac6",
+        "tests_run": 13,
+        "passed": 13,
+        "audit_calls": 171,
+        "infra": 0,
+        "elapsed_seconds": 83.369
+      },
+      "v6": {
+        "at_version": "sha256:7196e5f4eea1fc78806efcdbd2b1e231446b2632937d5aff69c4f2f8bf0d9b37",
+        "tests_run": 16,
+        "passed": 16,
+        "audit_calls": 439,
+        "infra": 0,
+        "elapsed_seconds": 225.064
+      }
+    }
+  },
+  "incidents": [
+    {
+      "candidate": "b2f4126ac591ef15af68fec8774cd8711b55da9a",
+      "gate": "sealed_v5_attempt_1",
+      "status": "INFRASTRUCTURE_FAILURE_RECOVERED",
+      "details": "Na primeira rodada contínua (v1 10/10, v2 11/11 e v6 16/16 com 0 infra), v5 teve 3 erros transitórios de infraestrutura Podman (10/13, infra=3, contêiner residual Initialized removido com podman rm -f). Reexecução sequencial isolada de v5 passou 13/13 (171 auditorias, 0 infra, 83.369s, temporários removidos)."
+    }
+  ],
+  "independent_review_r2_f02": {
+    "session_id": "02fb500f-54f5-4b42-83e8-137c736d1181",
+    "verdict": "PASS",
+    "blocker": 0,
+    "major": 0,
+    "minor": 1,
+    "nit": 3,
+    "independent_frontend_checks": {
+      "lint": "PASS",
+      "format_check": "PASS",
+      "typecheck": "PASS",
+      "tests": "48/48 PASS (10/10 files, 0 skips)"
+    },
+    "findings": [
+      {
+        "severity": "MINOR",
+        "references": ["frontend/src/features/runtime/ProviderSettings.tsx:702-738"],
+        "summary": "submitConfiguration e handleClearLegacyUsdLimit executam setDraft({}) e mensagens de estado sem verificar se selectedProviderIdRef ainda aponta para o provedor da requisição caso o usuário troque de provedor durante o PUT (sem vazamento de segredo nem corrupção de cofre)."
+      },
+      {
+        "severity": "NIT",
+        "references": ["frontend/src/features/runtime/ProviderSettings.tsx:1595"],
+        "summary": "Container OAuth usa aria-label em div sem role=\"region\" (ou <section>)."
+      },
+      {
+        "severity": "NIT",
+        "references": ["frontend/src/api/endpoints/core.ts:59"],
+        "summary": "OAUTH_CODE_CHALLENGE_RE aceita comprimento 43-128; S256 do Core produz exatamente 43 caracteres."
+      },
+      {
+        "severity": "NIT",
+        "references": ["frontend/src/features/runtime/ProviderSettings.tsx:885-896"],
+        "summary": "startOAuthPolling aplica applyProviderUpdate(next.provider) em COMPLETED, podendo opcionalmente aplicar também em FAILED/EXPIRED."
+      }
+    ]
+  }
+}
