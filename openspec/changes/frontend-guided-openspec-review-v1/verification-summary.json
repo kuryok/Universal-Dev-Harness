@@ -3,16 +3,25 @@
   "change": "frontend-guided-openspec-review-v1",
   "feature_id": "FE-25",
   "date": "2026-12-29",
-  "status": "READY_FOR_GATE_2",
+  "status": "MERGED_TO_MAIN",
   "branch": "feat/frontend-guided-openspec-review-v1",
-  "base": "db68785",
+  "base": "db687854fefab709d31060643966326aab3ee253",
   "delta_commit": "8c70a4d",
   "candidate": "5b403608ca21b7a8ae007cbe5ed4ff59e79e46db",
   "approval": {
     "gate1": "APPROVED",
     "gate1_date": "2026-12-29",
-    "gate2": "PENDING",
-    "integrated": false
+    "gate2": "APPROVED",
+    "gate2_date": "2026-12-29",
+    "gate2_operator_statement": "aprovado, atualize o state, memory, commite e push no github!",
+    "integrated": true
+  },
+  "integration": {
+    "branch": "main",
+    "method": "fast-forward",
+    "before": "db687854fefab709d31060643966326aab3ee253",
+    "main_published": true,
+    "change_branch_published": true
   },
   "scope": {
     "candidate_files": 12,

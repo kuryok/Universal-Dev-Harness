@@ -6,4 +6,4 @@
 - [x] **T1.2 — HTTP e contrato.** Expor as ações em `routes_discovery.py`, atualizar o OpenAPI e verificar A2–A4: `PYTHONDONTWRITEBYTECODE=1 python3 scripts/dev.py test tests.test_web_discovery_and_specs_api tests.test_openapi_contract`.
 - [x] **T1.3 — Modo Guiado.** Estender tipos, cliente e Descoberta. Cobrir A1/A4 com testes complementares de API e UI; em `frontend/`, rodar `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm run test` e `npm run build`.
 - [x] **T1.4 — Verificação final.** Verificar A1/A4 no Firefox ESR contra o Core real; executar `structure`, suíte complementar sem skips, `conformance`, `pocs` e 50 aceites selados sem falhas de infraestrutura. Obter R2/F-02 independente `PASS` e registrar o resumo e a retomada.
-- [ ] **Portão 2.** Obter aprovação humana antes de integrar em `main` ou publicar.
+- [x] **Portão 2.** Obter aprovação humana antes de integrar em `main` ou publicar.
