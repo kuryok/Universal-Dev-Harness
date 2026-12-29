@@ -11,5 +11,5 @@ Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). Critérios e e
 
 ## Pendente
 
-- Frontend: preparar change próprio para os provedores e modelos do OpenAPI `1.2.0` (FE-28), com Portão 1 antes de alterar UI. A worktree `feat/frontend-coupled-workspace-v1` contém trabalho local no painel dedicado.
+- Frontend: [FE-28 — provedores, modelos e OAuth](openspec/changes/frontend-provider-settings-v1/proposal.md) em rascunho na branch `feat/frontend-provider-settings-v1`. Portão 1 e commit revisável do painel da worktree `feat/frontend-coupled-workspace-v1` precedem a implementação.
 - Publicação de `main` em `origin/main` aguarda comando explícito do usuário; `UX-04`, terceiro agente, Memorix, Judge e instalador seguem fora do recorte entregue.
