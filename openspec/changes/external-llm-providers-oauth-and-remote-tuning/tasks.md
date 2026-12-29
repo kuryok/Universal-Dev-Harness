@@ -1,0 +1,37 @@
+# Tarefas — `external-llm-providers-oauth-and-remote-tuning`
+
+**Estado:** `IN_PROGRESS` (Portão 1 aprovado em 29/12/2026; implementação em curso em subagente com contexto fresco).
+**Branch de implementação:** `feat/external-llm-providers-oauth-and-remote-tuning` (a partir de `main` `30d99c6`). [Proposta](proposal.md)
+
+## Plano de tarefas (incrementos verificáveis de 30–60 min)
+
+- [x] **T0 — Portão 1 humano:** aprovar escopo, lista fechada de arquivos permitidos (incluindo a alteração cirúrgica em `udh/web/server.py` e OpenAPI `1.2.0`), política de duplo opt-in/orçamentos de provedores pagos e critérios de aceite de [proposal.md](proposal.md) (aprovado em 29/12/2026).
+- [ ] **T1 — Sintonia remota de adaptadores Pi e OpenCode (fecha `MINOR 1` do Change 1):**
+  - *Arquivos:* `udh/adapters/pi.py`, `udh/adapters/opencode.py`, `udh/planning/plan_orchestrator.py`, `tests/test_runtime_and_gateway.py`, `tests/test_opencode_and_handoff.py`.
+  - Alinhar `max_output_tokens`, `contextWindow`, `httpIdleTimeoutMs`, `retry.provider.timeoutMs` e `UDH_GATEWAY_TIMEOUT_MS` (`<= 120000` ms) exclusivamente em `developer_python_stdlib` com backends remotos, mantendo `conformance` e `stub` inalterados (`512` / `8000` / `15000`) e zero alterações em `runtime/*.json`.
+  - *Verificação:* `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests.test_runtime_and_gateway tests.test_opencode_and_handoff`.
+- [ ] **T2 — Cofre B1.5 para 7 provedores (`openrouter`, `openai`, `anthropic`, `gemini`) e orçamento:**
+  - *Arquivos:* `udh/execution/providers.py`, `tests/test_providers_and_credentials.py`.
+  - Expandir `VALID_PROVIDER_IDS` e `VALID_AUTH_MODES` (`oauth_pkce`), manter retrocompatibilidade de `providers.v1.json`, implementar `allow_paid_usage`, limites de orçamento (`runtime_budget`), `store_oauth_pkce_credential`, `list_models` (mantendo `list_free_models` estrita para os 3 provedores gratuitos/locais), normalização `models/` do Gemini e cabeçalhos de catálogo do Anthropic, preservando redação DEF-04.
+  - *Verificação:* `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests.test_providers_and_credentials`.
+- [ ] **T3 — `InferenceGateway` endurecido para provedores externos pagos + orçamento cumulativo:**
+  - *Arquivos:* `udh/execution/gateway.py`, `tests/test_runtime_and_gateway.py`.
+  - Adicionar `allow_paid_inference`, `max_total_tokens`, `max_cost_usd` e `upstream_connection_factory` a `GatewayConfig`; consolidar `build_openai_compatible_payload` e `_serve_openai_compatible_stream` com `SecretWindowScanner`, `_validate_tools_payload` fail-closed, verificação de preço zero para `openrouter_free` e bloqueio cumulativo `429 run_budget_exceeded` por tokens/custo.
+  - *Verificação:* `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests.test_runtime_and_gateway tests.test_providers_and_credentials`.
+- [ ] **T4 — OpenRouter OAuth 2.0 + PKCE (`S256`) e rotas HTTP de provedores/modelos:**
+  - *Arquivos:* `udh/web/routes_providers.py` (novo), `udh/web/routes_core.py`, `udh/web/server.py`, `tests/test_providers_and_credentials.py`, `tests/test_web_core_and_knowledge_api.py`.
+  - Implementar `OpenRouterOAuthManager` (`POST /api/settings/providers/{provider_id}/oauth/start`, `GET /api/settings/providers/{provider_id}/oauth/{session_id}`, `GET /auth/openrouter/callback/{state}`), `GET /api/models` e `add_provider_flags` (`--allow-paid-llm`), com testes offline cobrindo PKCE `S256`, single-use, TTL, anti-CSRF/sub-recurso, cancelamento, erro upstream e ausência de vazamento de segredos.
+  - *Verificação:* `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests.test_providers_and_credentials tests.test_web_core_and_knowledge_api`.
+- [ ] **T5 — Encanamento em Discovery, `PLAN_RUN_NEXT` e CLI (fecha `MINOR 2` e `MINOR 3` do Change 1):**
+  - *Arquivos:* `udh/discovery/discovery_flow.py`, `udh/web/routes_discovery.py`, `udh/web/routes_planning.py`, `udh/app.py`, `tests/test_discovery_flow.py`, `tests/test_web_discovery_and_specs_api.py`, `tests/test_web_planning_api.py`, `tests/test_app_cli.py`.
+  - Conectar os 4 provedores pagos sob duplo opt-in (`--allow-paid-llm` + `allow_paid_usage=True`), propagar orçamento do cofre para `GatewayConfig`, suportar resolução dinâmica de `default_model` em Discovery e adicionar subcaso explícito de adulteração pós-inicialização de `default_model` em `tests/test_web_planning_api.py`.
+  - *Verificação:* `PYTHONDONTWRITEBYTECODE=1 TMPDIR=/tmp UDH_TEST_OPENSPEC=/home/debian/.config/nvm/versions/node/v26.13.0/bin/openspec python3 -m unittest tests.test_discovery_flow tests.test_web_discovery_and_specs_api tests.test_web_planning_api tests.test_app_cli`.
+- [ ] **T6 — Contrato OpenAPI `1.2.0` (`91` rotas / `98` operações) e paridade anti-drift:**
+  - *Arquivos:* `contracts/udh-api.openapi.json`, `tests/test_openapi_contract.py`.
+  - Atualizar schemas (`ProviderId`, `ProviderAuthMode`, `ProviderStatus`, `ConfigureProviderRequest`, `ModelsResponse`, `ProviderOAuthStartRequest`, `ProviderOAuthSessionResponse`), rotas (`91`/`98`) e testes ao vivo de contrato.
+  - *Verificação:* `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests.test_openapi_contract tests.test_repo_structure`.
+- [ ] **T7 — Gates completos, revisão independente R2/F-02 e fechamento:**
+  - Gerar commit candidato isolado aos arquivos permitidos (implementado por subagente com contexto fresco).
+  - Executar `structure`, `conformance` (`scripts/dev.py conformance` + `./bin/udh doctor --conformance`), `pocs` (`4/4`), suíte complementar integral (`0` skips em Linux com Podman + OpenSpec) e regressão dos `50` ATs selados (`v1/v2/v5/v6`, `0` infra, remoção de temporários).
+  - Submeter candidato a revisão independente **R2/F-02** em subagente limpo (`PASS`).
+  - Registrar resumo compacto em `verification-summary.json` (`<= 32 KiB`), aguardar aprovação humana do **Portão 2**, sincronizar `STATE.md`/`MEMORY.md`/`openspec/project.md` e integrar em `main` por fast-forward.
