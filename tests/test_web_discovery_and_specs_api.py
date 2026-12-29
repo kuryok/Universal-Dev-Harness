@@ -628,3 +628,160 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
         vault_file.write_text(json.dumps(raw_vault), encoding='utf-8')
         with self.assertRaises(CoreError):
             or_cfg.model_resolver()
+
+    def test_http_change_requests_lifecycle_guards_and_b17(self):
+        # Sessão legada sem change_requests no payload SQLite retorna []
+        legacy = self.create()
+        with self.core.store._connection('rw') as db:
+            row = db.execute('SELECT payload_json FROM discovery_sessions WHERE session_id = ?',
+                             (legacy['session_id'],)).fetchone()
+            payload = json.loads(row['payload_json'])
+            payload.pop('change_requests', None)
+            db.execute('UPDATE discovery_sessions SET payload_json = ? WHERE session_id = ?',
+                       (json.dumps(payload), legacy['session_id']))
+            db.commit()
+        legacy_detail = self.request('GET', f"{SESSIONS}/{legacy['session_id']}",
+                                     schema='DiscoverySessionResponse')['session']
+        self.assertEqual(legacy_detail['change_requests'], [])
+
+        base, session = self.pending_draft()
+        snap = session['snapshot_sha256']
+        rev = session['revision']
+        cr_path = base + '/change-requests'
+        wd_path = base + '/change-requests/withdraw'
+
+        # Proteção B1.7 (401 sem token, 403 token inválido/Origin/Sec-Fetch-Site), 405 em GET, 413, 404
+        host = f'127.0.0.1:{self.app.port}'
+        for route in (cr_path, wd_path):
+            self.request('POST', route, {}, status=401, token=False)
+            self.request('GET', route, status=405)
+            self.request('POST', route, b' ' * (256 * 1024 + 1), status=413)
+            for label, hdr_override in (
+                ('bad-token', f'X-UDH-Token: wrong-token\r\nOrigin: http://{host}\r\nSec-Fetch-Site: same-origin\r\n'),
+                ('bad-origin', f'X-UDH-Token: {self.app.session_token}\r\nOrigin: http://evil.example\r\nSec-Fetch-Site: same-origin\r\n'),
+                ('cross-site', f'X-UDH-Token: {self.app.session_token}\r\nOrigin: http://{host}\r\nSec-Fetch-Site: cross-site\r\n'),
+            ):
+                with self.subTest(route=route, case=label):
+                    raw_req = (
+                        f'POST {route} HTTP/1.1\r\nHost: {host}\r\n{hdr_override}'
+                        'Content-Length: 2\r\nConnection: close\r\n\r\n{}'
+                    ).encode()
+                    h = _MemoryHandler(raw_req, ('127.0.0.1', 41234), SimpleNamespace(app=self.app))
+                    meta, _, _ = h.response.partition(b'\r\n\r\n')
+                    self.assertEqual(int(meta.split()[1]), 403)
+        missing_base = f'{SESSIONS}/{uuid4()}'
+        self.request('POST', missing_base + '/change-requests', {
+            'request_id': 'miss-cr', 'expected_revision': 0,
+            'snapshot_sha256': snap, 'reason': 'Motivo válido.',
+        }, status=404)
+        self.request('POST', missing_base + '/change-requests/withdraw', {
+            'request_id': 'miss-wd', 'expected_revision': 0,
+            'snapshot_sha256': snap, 'change_request_id': str(uuid4()),
+        }, status=404)
+
+        # Lista resumida permanece sem change_requests
+        listed = self.request('GET', SESSIONS, schema='DiscoverySessionListResponse')
+        self.assertNotIn('change_requests', listed['sessions'][0])
+
+        # Entradas inválidas (400) e não ecoamento de reason / valores privados
+        secret_reason = 'JUSTIFICATIVA_SECRETA_HTTP_998877'
+        for bad_body in (
+            {'request_id': 'b1', 'expected_revision': rev, 'snapshot_sha256': snap, 'reason': '   '},
+            {'request_id': 'b2', 'expected_revision': rev, 'snapshot_sha256': snap,
+             'reason': secret_reason + ('x' * 1001)},
+            {'request_id': 'b3', 'expected_revision': rev, 'snapshot_sha256': snap,
+             'reason': secret_reason + (' ' * 2001)},
+            {'request_id': 'b4', 'expected_revision': rev, 'snapshot_sha256': snap,
+             'reason': secret_reason + '\x00'},
+            {'request_id': 'b5', 'expected_revision': rev, 'snapshot_sha256': snap,
+             'reason': 'Ok.', 'extra': True},
+            {'request_id': 'b6', 'expected_revision': rev, 'snapshot_sha256': 'bad-sha', 'reason': 'Ok.'},
+            {'request_id': 'b7', 'expected_revision': rev, 'snapshot_sha256': snap,
+             'reason': str(self.trust.root)},
+            {'request_id': 'b8', 'expected_revision': rev, 'snapshot_sha256': snap},
+            {'request_id': 'b9', 'expected_revision': '1', 'snapshot_sha256': snap, 'reason': 'Ok.'},
+        ):
+            with self.subTest(bad_req=bad_body.get('request_id')):
+                err = self.request('POST', cr_path, bad_body, status=400)
+                self.assertNotIn(secret_reason, json.dumps(err))
+                self.assertNotIn(str(self.trust.root), json.dumps(err))
+
+        self.request('POST', wd_path, {
+            'request_id': 'bad-wd-uuid', 'expected_revision': rev,
+            'snapshot_sha256': snap, 'change_request_id': 'nao-e-uuid',
+        }, status=400)
+        self.request('POST', wd_path, {
+            'request_id': 'bad-wd-extra', 'expected_revision': rev,
+            'snapshot_sha256': snap, 'change_request_id': str(uuid4()), 'extra': 1,
+        }, status=400)
+
+        # Criação válida (200) com trim de reason e exatamente 4 chaves públicas
+        create_body = {
+            'request_id': 'http-cr-1', 'expected_revision': rev,
+            'snapshot_sha256': snap, 'reason': '  Esclarecer erro offline.  ',
+        }
+        created = self.request('POST', cr_path, create_body,
+                               schema='DiscoverySessionResponse')['session']
+        self.assertEqual(created['revision'], rev + 1)
+        cr = created['change_requests'][0]
+        self.assertEqual(set(cr.keys()), {'change_request_id', 'snapshot_sha256', 'reason', 'status'})
+        self.assertEqual(cr['reason'], 'Esclarecer erro offline.')
+        self.assertEqual(cr['status'], 'OPEN')
+        cr_id = cr['change_request_id']
+
+        # Replay idempotente retorna 200 sem duplicar nem incrementar revisão
+        replayed = self.request('POST', cr_path, {**create_body, 'reason': 'Esclarecer erro offline.'},
+                                schema='DiscoverySessionResponse')['session']
+        self.assertEqual(replayed, created)
+
+        # Enquanto OPEN: approve, answers, confirm e segundo pedido retornam 409
+        self.request('POST', base + '/approve', {
+            'expected_revision': created['revision'], 'snapshot_sha256': snap, 'approval_ref': 'nao-pode',
+        }, status=409)
+        self.request('POST', base + '/answers', {
+            'expected_revision': created['revision'], 'gap_id': GAP['id'], 'answer': 'Outra resposta.',
+        }, status=409)
+        self.request('POST', base + '/confirm', {
+            'expected_revision': created['revision'], 'gap_id': GAP['id'],
+            'answer_sha256': sha256(b'Restaurar a \xc3\xbaltima tela.').hexdigest(),
+        }, status=409)
+        self.request('POST', cr_path, {
+            'request_id': 'http-cr-2', 'expected_revision': created['revision'],
+            'snapshot_sha256': snap, 'reason': 'Outro pedido.',
+        }, status=409)
+
+        # Retirada com UUID válido desconhecido ou reuso de request_id -> 409
+        self.request('POST', wd_path, {
+            'request_id': 'http-wd-wrong', 'expected_revision': created['revision'],
+            'snapshot_sha256': snap, 'change_request_id': str(uuid4()),
+        }, status=409)
+        self.request('POST', wd_path, {
+            'request_id': 'http-cr-1', 'expected_revision': created['revision'],
+            'snapshot_sha256': snap, 'change_request_id': cr_id,
+        }, status=409)
+
+        # Retirada válida (200) + replay idempotente (200) + retirada repetida (409)
+        wd_body = {
+            'request_id': 'http-wd-1', 'expected_revision': created['revision'],
+            'snapshot_sha256': snap, 'change_request_id': cr_id,
+        }
+        withdrawn = self.request('POST', wd_path, wd_body,
+                                 schema='DiscoverySessionResponse')['session']
+        self.assertEqual(withdrawn['change_requests'][0]['status'], 'WITHDRAWN')
+        self.assertEqual(
+            self.request('POST', wd_path, wd_body, schema='DiscoverySessionResponse')['session'],
+            withdrawn,
+        )
+        self.request('POST', wd_path, {**wd_body, 'request_id': 'http-wd-2',
+                                         'expected_revision': withdrawn['revision']}, status=409)
+
+        # Após retirada, aprovar com revisão e hash vigentes funciona e bloqueia novo pedido
+        approved = self.request('POST', base + '/approve', {
+            'expected_revision': withdrawn['revision'], 'snapshot_sha256': snap,
+            'approval_ref': 'aprovado-apos-retirada',
+        }, schema='DiscoverySessionResponse')['session']
+        self.assertIsNotNone(approved['approval'])
+        self.request('POST', cr_path, {
+            'request_id': 'http-cr-after', 'expected_revision': approved['revision'],
+            'snapshot_sha256': snap, 'reason': 'Depois de aprovar.',
+        }, status=409)

@@ -896,3 +896,224 @@ class DiscoveryFlowTests(unittest.TestCase):
             with self.assertRaises(DiscoveryFlowError):
                 t_flow.discover(ts['session_id'], ts['revision'])
             pi_mock.assert_not_called()
+
+    def _draft_session(self, flow, change_id='cr-sample', *, with_gap=False):
+        session = flow.create(change_id, 'Restaurar a última tela ao reiniciar.')
+        sid = session['session_id']
+        gaps = [GAP] if with_gap else []
+        with patch('udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+                ok=True, assistant_text=json.dumps({'gaps': gaps}))):
+            session = flow.discover(sid, session['revision'])
+        if with_gap:
+            answer = 'Restaurar a última tela.'
+            session = flow.answer(sid, session['revision'], GAP['id'], answer)
+            session = flow.confirm(sid, session['revision'], GAP['id'], hashlib.sha256(answer.encode()).hexdigest())
+        with patch('udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+                ok=True, assistant_text=json.dumps(DRAFT))):
+            session = flow.draft(sid, session['revision'])
+        return session
+
+    def test_change_request_lifecycle_guards_and_legacy_session(self):
+        self.core.migrate(9)
+        flow = self.flow()
+
+        # Sessão legada sem chave change_requests no payload_json retorna lista vazia
+        legacy = flow.create('legacy-cr', 'Ideia antiga.')
+        with self.core.store._connection('rw') as db:
+            row = db.execute('SELECT payload_json FROM discovery_sessions WHERE session_id = ?',
+                             (legacy['session_id'],)).fetchone()
+            payload = json.loads(row['payload_json'])
+            payload.pop('change_requests', None)
+            db.execute('UPDATE discovery_sessions SET payload_json = ? WHERE session_id = ?',
+                       (json.dumps(payload), legacy['session_id']))
+            db.commit()
+        self.assertEqual(flow.show(legacy['session_id'])['change_requests'], [])
+        with self.assertRaises(ConflictError):
+            flow.create_change_request(legacy['session_id'], 0, '0' * 64, 'Sem rascunho ainda.', 'cr-no-draft')
+
+        session = self._draft_session(flow, with_gap=True)
+        sid = session['session_id']
+        snap = session['snapshot_sha256']
+        self.assertEqual(session['change_requests'], [])
+        self.assertNotIn('change_requests', flow.list_sessions()['sessions'][0])
+
+        # Criar pedido normaliza espaços e expõe exatamente as 4 chaves públicas fechadas
+        created = flow.create_change_request(sid, session['revision'], snap, '  Ajustar critério de reinício.  ', 'req-cr-1')
+        self.assertEqual(created['revision'], session['revision'] + 1)
+        self.assertEqual(len(created['change_requests']), 1)
+        cr = created['change_requests'][0]
+        self.assertEqual(set(cr.keys()), {'change_request_id', 'snapshot_sha256', 'reason', 'status'})
+        self.assertEqual(cr['snapshot_sha256'], snap)
+        self.assertEqual(cr['reason'], 'Ajustar critério de reinício.')
+        self.assertEqual(cr['status'], 'OPEN')
+        cr_id = cr['change_request_id']
+
+        # Pedido OPEN bloqueia approve, answer, confirm e segundo pedido OPEN
+        with self.assertRaises(ConflictError):
+            flow.approve(sid, created['revision'], snap, 'human-ref')
+        with self.assertRaises(ConflictError):
+            flow.answer(sid, created['revision'], GAP['id'], 'Outra resposta.')
+        with self.assertRaises(ConflictError):
+            flow.confirm(sid, created['revision'], GAP['id'], hashlib.sha256(b'Restaurar a ultima tela.').hexdigest())
+        with self.assertRaises(ConflictError):
+            flow.create_change_request(sid, created['revision'], snap, 'Segundo aberto.', 'req-cr-2')
+
+        # Guarda defensiva em handoff caso exista aprovação + pedido OPEN em estado inconsistente
+        with self.core.store._connection('rw') as db:
+            row = db.execute('SELECT payload_json FROM discovery_sessions WHERE session_id = ?', (sid,)).fetchone()
+            payload = json.loads(row['payload_json'])
+            saved_approval = payload['approval']
+            payload['approval'] = {'ref': 'defensivo', 'revision': payload['draft_revision'], 'sha256': snap}
+            db.execute('UPDATE discovery_sessions SET payload_json = ? WHERE session_id = ?',
+                       (json.dumps(payload), sid))
+            db.commit()
+        try:
+            with patch('udh.discovery.discovery_flow.validate_spec_snapshot') as cli_mock:
+                with self.assertRaises(ConflictError):
+                    flow.handoff(sid, created['revision'], 'req-defensive-handoff')
+                cli_mock.assert_not_called()
+        finally:
+            with self.core.store._connection('rw') as db:
+                row = db.execute('SELECT payload_json FROM discovery_sessions WHERE session_id = ?', (sid,)).fetchone()
+                payload = json.loads(row['payload_json'])
+                payload['approval'] = saved_approval
+                db.execute('UPDATE discovery_sessions SET payload_json = ? WHERE session_id = ?',
+                           (json.dumps(payload), sid))
+                db.commit()
+
+        # Replay idempotente da criação após incremento de revisão retorna detalhe atual sem duplicar
+        replayed = flow.create_change_request(sid, session['revision'], snap, 'Ajustar critério de reinício.', 'req-cr-1')
+        self.assertEqual(replayed, created)
+
+        # Retirada exige UUID válido correspondente ao pedido OPEN e mantém registro WITHDRAWN
+        with self.assertRaises(ConflictError):
+            flow.withdraw_change_request(sid, created['revision'], snap, '00000000-0000-4000-8000-000000000099', 'req-wd-bad')
+        with self.assertRaises(ConflictError):
+            flow.withdraw_change_request(sid, created['revision'], '0' * 64, cr_id, 'req-wd-hash')
+        with self.assertRaises(ConflictError):
+            flow.withdraw_change_request(sid, created['revision'], snap, cr_id, 'req-cr-1')
+
+        withdrawn = flow.withdraw_change_request(sid, created['revision'], snap, cr_id, 'req-wd-1')
+        self.assertEqual(withdrawn['revision'], created['revision'] + 1)
+        self.assertEqual(withdrawn['change_requests'][0]['status'], 'WITHDRAWN')
+        self.assertEqual(withdrawn['change_requests'][0]['change_request_id'], cr_id)
+
+        # Retirar novamente com outro request_id ou reuso divergente falha com ConflictError
+        with self.assertRaises(ConflictError):
+            flow.withdraw_change_request(sid, withdrawn['revision'], snap, cr_id, 'req-wd-2')
+        with self.assertRaises(ConflictError):
+            flow.withdraw_change_request(sid, created['revision'], snap, '00000000-0000-4000-8000-000000000099', 'req-wd-1')
+        with self.assertRaises(ConflictError):
+            flow.create_change_request(sid, created['revision'], snap, 'Reuso cruzado.', 'req-wd-1')
+
+        # Replay idempotente da retirada após incremento de revisão e após aprovação
+        self.assertEqual(
+            flow.withdraw_change_request(sid, created['revision'], snap, cr_id, 'req-wd-1'),
+            withdrawn,
+        )
+
+        # Aprovar com revisão e hash vigentes agora funciona e bloqueia novos pedidos
+        approved = flow.approve(sid, withdrawn['revision'], snap, 'human-approval')
+        self.assertIsNotNone(approved['approval'])
+        with self.assertRaises(ConflictError):
+            flow.create_change_request(sid, approved['revision'], snap, 'Após aprovação.', 'req-cr-after-approve')
+        # Replay idempotente após aprovação continua retornando estado atual sem erro
+        self.assertEqual(
+            flow.create_change_request(sid, session['revision'], snap, 'Ajustar critério de reinício.', 'req-cr-1'),
+            approved,
+        )
+
+        # Handoff também bloqueia novos pedidos após SPEC_READY
+        with patch('udh.discovery.discovery_flow.validate_spec_snapshot', return_value=SpecValidationResult(
+                'cr-sample', approved['approval']['revision'], snap, 'VALIDATED', '2.1.1')):
+            ready = flow.handoff(sid, approved['revision'], 'req-cr-handoff')
+        self.assertEqual(ready['status'], 'SPEC_READY')
+        with self.assertRaises(ConflictError):
+            flow.create_change_request(sid, ready['revision'], snap, 'Após handoff.', 'req-cr-after-handoff')
+
+    def test_change_request_limit_idempotency_and_validation_redaction(self):
+        self.core.migrate(9)
+        flow = self.flow()
+        session = self._draft_session(flow, 'cr-limit')
+        sid = session['session_id']
+        snap = session['snapshot_sha256']
+        rev = session['revision']
+        last_create = None
+        for idx in range(8):
+            create_rev = rev
+            created = flow.create_change_request(sid, create_rev, snap, f'Pedido {idx}', f'c-{idx}')
+            cr_id = created['change_requests'][-1]['change_request_id']
+            last_create = (create_rev, f'Pedido {idx}', f'c-{idx}')
+            withdrawn = flow.withdraw_change_request(sid, created['revision'], snap, cr_id, f'w-{idx}')
+            rev = withdrawn['revision']
+
+        # 9º pedido é recusado com ConflictError; replay do 8º ainda retorna 200 idempotente
+        with self.assertRaises(ConflictError):
+            flow.create_change_request(sid, rev, snap, 'Nono pedido', 'c-8')
+        self.assertEqual(
+            flow.create_change_request(sid, last_create[0], snap, last_create[1], last_create[2])['revision'],
+            rev,
+        )
+        # Reuso com dados divergentes falha com ConflictError
+        with self.assertRaises(ConflictError):
+            flow.create_change_request(sid, last_create[0], snap, 'Texto diferente', last_create[2])
+
+        # Validações de entrada (400 DiscoveryFlowError) nunca ecoam o texto de reason
+        secret_marker = 'TEXTO_CONFIDENCIAL_NAO_ECOAR_12345'
+        for bad_reason in ('', '   \t\n  ', secret_marker + ('a' * 1001), secret_marker + (' ' * 2001),
+                           secret_marker + '\x00fim'):
+            with self.subTest(bad_len=len(bad_reason)), self.assertRaises(DiscoveryFlowError) as ctx:
+                flow.create_change_request(sid, rev, snap, bad_reason, 'bad-reason')
+            self.assertNotIn(secret_marker, str(ctx.exception))
+        for bad_req in ('', '   ', 'com\nlinha', 'com\rlinha', 'com\x00nulo', 'x' * 257):
+            with self.subTest(bad_req=repr(bad_req)[:20]), self.assertRaises(DiscoveryFlowError):
+                flow.create_change_request(sid, rev, snap, 'Motivo ok.', bad_req)
+        for bad_rev in (-1, True, '1'):
+            with self.subTest(bad_rev=bad_rev), self.assertRaises(DiscoveryFlowError):
+                flow.create_change_request(sid, bad_rev, snap, 'Motivo ok.', 'bad-rev')
+        with self.assertRaises(CoreError):
+            flow.withdraw_change_request(sid, rev, snap, 'nao-e-uuid', 'bad-cr-id')
+
+    def test_change_request_and_approve_race_allows_only_one_winner(self):
+        from threading import Barrier, Thread
+        self.core.migrate(9)
+        flow = self.flow()
+        session = self._draft_session(flow, 'cr-race')
+        sid = session['session_id']
+        rev = session['revision']
+        snap = session['snapshot_sha256']
+        barrier = Barrier(2)
+        outcomes = {}
+
+        def do_cr():
+            barrier.wait(timeout=5)
+            try:
+                flow.create_change_request(sid, rev, snap, 'Pedido concorrente.', 'race-cr')
+                outcomes['cr'] = 'ok'
+            except ConflictError:
+                outcomes['cr'] = 'conflict'
+
+        def do_approve():
+            barrier.wait(timeout=5)
+            try:
+                flow.approve(sid, rev, snap, 'race-approval')
+                outcomes['approve'] = 'ok'
+            except ConflictError:
+                outcomes['approve'] = 'conflict'
+
+        t1 = Thread(target=do_cr)
+        t2 = Thread(target=do_approve)
+        t1.start()
+        t2.start()
+        t1.join(timeout=5)
+        t2.join(timeout=5)
+        self.assertCountEqual(outcomes.values(), ['ok', 'conflict'])
+        final = flow.show(sid)
+        self.assertEqual(final['revision'], rev + 1)
+        if outcomes['cr'] == 'ok':
+            self.assertEqual(len(final['change_requests']), 1)
+            self.assertEqual(final['change_requests'][0]['status'], 'OPEN')
+            self.assertIsNone(final['approval'])
+        else:
+            self.assertEqual(final['change_requests'], [])
+            self.assertIsNotNone(final['approval'])

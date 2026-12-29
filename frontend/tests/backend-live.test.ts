@@ -448,8 +448,8 @@ describe("Live Backend <-> Frontend Coupling (real Python GuidedWebServer over l
       }
     }
 
-    expect(spec.info.version).toBe("1.2.0")
-    expect(totalOps).toBe(98)
+    expect(spec.info.version).toBe("1.3.0")
+    expect(totalOps).toBe(100)
     expect(uncovered).toEqual([])
   })
 
@@ -725,6 +725,15 @@ describe("Live Backend <-> Frontend Coupling (real Python GuidedWebServer over l
         createdSession.session.session_id
       )
       expect(shownSession.session.status).toBe("DISCOVERY")
+      expect(shownSession.session.change_requests).toEqual([])
+      await expect(
+        api.discovery.createChangeRequest(
+          createdSession.session.session_id,
+          shownSession.session.revision,
+          "a".repeat(64),
+          "Sem rascunho ainda."
+        )
+      ).rejects.toMatchObject({ status: 409 })
     }
 
     // Fail-closed 404 from real Core

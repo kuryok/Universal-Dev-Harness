@@ -376,6 +376,15 @@ export type DiscoveryDraft = {
   [key: string]: unknown
 }
 
+export type DiscoveryChangeRequestStatus = "OPEN" | "WITHDRAWN"
+
+export type DiscoveryChangeRequest = {
+  change_request_id: string
+  snapshot_sha256: string
+  reason: string
+  status: DiscoveryChangeRequestStatus
+}
+
 export type DiscoverySessionRecord = {
   session_id: string
   change_id: string
@@ -400,6 +409,7 @@ export type DiscoverySessionRecord = {
   } | null
   handoff?: { snapshot_sha256: string; [key: string]: unknown } | null
   draft?: DiscoveryDraft | null
+  change_requests?: DiscoveryChangeRequest[]
 }
 
 export type PlanRunNextResult = {

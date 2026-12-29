@@ -140,6 +140,47 @@ export function createDiscoveryApi(client: Client) {
       )
     },
 
+    createChangeRequest: (
+      sessionId: string,
+      expectedRevision: number,
+      snapshotSha256: string,
+      reason: string,
+      requestId?: string
+    ) => {
+      const safeId = requireUuid(sessionId, "session_id")
+      assertSafeRevision(expectedRevision)
+      return client.post<{ session: DiscoverySessionRecord }>(
+        `/api/discovery/sessions/${safeId}/change-requests`,
+        {
+          request_id: requestId ?? createRequestId("disc-cr"),
+          expected_revision: expectedRevision,
+          snapshot_sha256: snapshotSha256,
+          reason,
+        }
+      )
+    },
+
+    withdrawChangeRequest: (
+      sessionId: string,
+      expectedRevision: number,
+      snapshotSha256: string,
+      changeRequestId: string,
+      requestId?: string
+    ) => {
+      const safeId = requireUuid(sessionId, "session_id")
+      assertSafeRevision(expectedRevision)
+      const safeCrId = requireUuid(changeRequestId, "change_request_id")
+      return client.post<{ session: DiscoverySessionRecord }>(
+        `/api/discovery/sessions/${safeId}/change-requests/withdraw`,
+        {
+          request_id: requestId ?? createRequestId("disc-cr-wd"),
+          expected_revision: expectedRevision,
+          snapshot_sha256: snapshotSha256,
+          change_request_id: safeCrId,
+        }
+      )
+    },
+
     startHandoff: (
       sessionId: string,
       expectedRevision: number,

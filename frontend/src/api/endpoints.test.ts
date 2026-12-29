@@ -395,3 +395,72 @@ it("rejects invalid UUIDs, hex24 preview IDs, traversal segments, and unsafe rev
   }
   expect(request).not.toHaveBeenCalled()
 })
+
+it("maps discovery change-request endpoints and validates UUIDs/revisions before calling fetch", async () => {
+  vi.stubGlobal("fetch", request)
+  request.mockImplementation(() => Promise.resolve(Response.json({})))
+  const api = createUdhApi(createClient(token))
+  const crId = "00000000-0000-4000-8000-000000000090"
+  const snap = "e".repeat(64)
+
+  await api.discovery.createChangeRequest(
+    sessionId,
+    3,
+    snap,
+    "Ajustar requisito.",
+    "req-cr-1"
+  )
+  await api.discovery.withdrawChangeRequest(
+    sessionId,
+    4,
+    snap,
+    crId,
+    "req-wd-1"
+  )
+
+  expect(
+    request.mock.calls.map(([path, init]) => [init?.method, path, init?.body])
+  ).toEqual([
+    [
+      "POST",
+      `/api/discovery/sessions/${sessionId}/change-requests`,
+      JSON.stringify({
+        request_id: "req-cr-1",
+        expected_revision: 3,
+        snapshot_sha256: snap,
+        reason: "Ajustar requisito.",
+      }),
+    ],
+    [
+      "POST",
+      `/api/discovery/sessions/${sessionId}/change-requests/withdraw`,
+      JSON.stringify({
+        request_id: "req-wd-1",
+        expected_revision: 4,
+        snapshot_sha256: snap,
+        change_request_id: crId,
+      }),
+    ],
+  ])
+
+  for (const [, opts] of request.mock.calls) {
+    expect(opts).toMatchObject({
+      mode: "same-origin",
+      credentials: "omit",
+      redirect: "error",
+      headers: { "X-UDH-Token": token },
+    })
+  }
+
+  request.mockReset()
+  expect(() =>
+    api.discovery.createChangeRequest("bad-session", 1, snap, "Motivo")
+  ).toThrow(ApiError)
+  expect(() =>
+    api.discovery.createChangeRequest(sessionId, -1, snap, "Motivo")
+  ).toThrow(ApiError)
+  expect(() =>
+    api.discovery.withdrawChangeRequest(sessionId, 1, snap, "bad-cr-id")
+  ).toThrow(ApiError)
+  expect(request).not.toHaveBeenCalled()
+})

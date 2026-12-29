@@ -28,11 +28,17 @@ DISCOVERY_ROUTE_SPECS = (
     ('/api/discovery/sessions', ('GET', 'POST')),
     ('/api/discovery/sessions/{session_id}', ('GET',)),
     *((f'/api/discovery/sessions/{{session_id}}/{action}', ('POST',))
-      for action in ('discover', 'answers', 'confirm', 'draft', 'approve', 'handoff')),
+      for action in (
+          'discover', 'answers', 'confirm', 'draft', 'approve', 'handoff',
+          'change-requests', 'change-requests/withdraw',
+      )),
     ('/api/specs/validate', ('POST',)),
 )
 _SESSION_ROOT = '/api/discovery/sessions'
-_SESSION_ROUTE = re.compile(r'^/api/discovery/sessions/([0-9a-f-]{36})(?:/(discover|answers|confirm|draft|approve|handoff))?$')
+_SESSION_ROUTE = re.compile(
+    r'^/api/discovery/sessions/([0-9a-f-]{36})'
+    r'(?:/(discover|answers|confirm|draft|approve|handoff|change-requests/withdraw|change-requests))?$'
+)
 _SLUG = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 
 
@@ -414,6 +420,8 @@ def _route_session(handler, sid, action):
         'answers': ('gap_id', 'answer'),
         'confirm': ('gap_id', 'answer_sha256'),
         'approve': ('snapshot_sha256', 'approval_ref'),
+        'change-requests': ('request_id', 'snapshot_sha256', 'reason'),
+        'change-requests/withdraw': ('request_id', 'snapshot_sha256', 'change_request_id'),
     }
     body = _closed_body(handler, ('expected_revision', *fields[action]))
     if body is None:
@@ -424,6 +432,15 @@ def _route_session(handler, sid, action):
         digest = require_sha256(body['snapshot_sha256'], 'Digest do snapshot')
         ref = require_text(body['approval_ref'], 'Referência de aprovação humana')
         session = flow.approve(sid, revision, digest, ref)
+    elif action == 'change-requests':
+        request_id = _validate_request_id(body['request_id'])
+        digest = require_sha256(body['snapshot_sha256'], 'Digest do snapshot')
+        session = flow.create_change_request(sid, revision, digest, body['reason'], request_id)
+    elif action == 'change-requests/withdraw':
+        request_id = _validate_request_id(body['request_id'])
+        digest = require_sha256(body['snapshot_sha256'], 'Digest do snapshot')
+        change_request_id = require_canonical_uuid(body['change_request_id'], 'ID do pedido de alteração')
+        session = flow.withdraw_change_request(sid, revision, digest, change_request_id, request_id)
     else:
         gap_id = body['gap_id']
         if type(gap_id) is not str or not 1 <= len(gap_id) <= 64:

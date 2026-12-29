@@ -13,6 +13,7 @@ import {
 import { ApiError } from "@/api/client"
 import type { UdhApi } from "@/api/endpoints"
 import type {
+  DiscoveryChangeRequest,
   DiscoveryDraft,
   DiscoverySessionRecord,
   JobRecord,
@@ -146,6 +147,17 @@ export function DiscoveryView({
     ref: string
     confirmed: boolean
   }>({ snapshotSha: null, ref: "", confirmed: false })
+  const [changeRequestOpen, setChangeRequestOpen] = useState(false)
+  const [changeRequestDraft, setChangeRequestDraft] = useState<{
+    snapshotSha: string | null
+    reason: string
+  }>({ snapshotSha: null, reason: "" })
+  const [withdrawTarget, setWithdrawTarget] = useState<{
+    sessionId: string
+    snapshotSha: string
+    changeRequest: DiscoveryChangeRequest
+    confirmed: boolean
+  } | null>(null)
 
   const [specOpen, setSpecOpen] = useState(false)
   const [specForm, setSpecForm] = useState({
@@ -184,6 +196,9 @@ export function DiscoveryView({
     setError(null)
     setStatusMsg(null)
     setApprovalDraft({ snapshotSha: null, ref: "", confirmed: false })
+    setChangeRequestOpen(false)
+    setChangeRequestDraft({ snapshotSha: null, reason: "" })
+    setWithdrawTarget(null)
   }, [])
 
   const loadList = useCallback(
@@ -281,6 +296,27 @@ export function DiscoveryView({
     approvalDraft.snapshotSha === detailSnapshotSha
       ? approvalDraft.confirmed
       : false
+  const changeRequestReason =
+    changeRequestDraft.snapshotSha === detailSnapshotSha
+      ? changeRequestDraft.reason
+      : ""
+  const changeRequestTrimmedLen = changeRequestReason.trim().length
+  const changeRequestValid =
+    changeRequestTrimmedLen >= 1 &&
+    changeRequestTrimmedLen <= 1000 &&
+    changeRequestReason.length <= 2000 &&
+    !changeRequestReason.includes("\0")
+  const changeRequests = detail?.change_requests ?? []
+  const openChangeRequest =
+    changeRequests.find((item) => item.status === "OPEN") ?? null
+  const hasOpenChangeRequest = Boolean(openChangeRequest)
+  const activeWithdrawTarget =
+    withdrawTarget &&
+    detail &&
+    withdrawTarget.sessionId === detail.session_id &&
+    withdrawTarget.snapshotSha === detailSnapshotSha
+      ? withdrawTarget
+      : null
 
   async function act(
     label: string,
@@ -669,7 +705,11 @@ export function DiscoveryView({
                           <Button
                             type="button"
                             size="xs"
-                            disabled={busy || !currentAnswer.trim()}
+                            disabled={
+                              busy ||
+                              hasOpenChangeRequest ||
+                              !currentAnswer.trim()
+                            }
                             onClick={() =>
                               void act("Resposta registrada.", async () => {
                                 await api.discovery.answerGap(
@@ -690,6 +730,7 @@ export function DiscoveryView({
                               variant="outline"
                               disabled={
                                 busy ||
+                                hasOpenChangeRequest ||
                                 currentAnswer.trim() !== gap.answer ||
                                 Boolean(gap.confirmed_answer_sha256)
                               }
@@ -720,11 +761,105 @@ export function DiscoveryView({
                 <div className="space-y-3">
                   <UntrustedNotice label="Rascunho gerado para revisão humana (conteúdo não confiável) — revise todos os documentos antes de aprovar." />
                   <DraftDocumentBlocks draft={detail.draft} />
+                  {detail.snapshot_sha256 && (
+                    <div className="space-y-2.5 rounded-lg border p-3 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <h4 className="text-sm font-semibold">
+                            Pedidos de alteração ({changeRequests.length}/8)
+                          </h4>
+                          <p className="text-muted-foreground">
+                            Até 8 pedidos por sessão e 1 aberto por vez.
+                            Registrar um pedido bloqueia a aprovação enquanto
+                            estiver aberto, mas não gera um novo rascunho
+                            automaticamente.
+                          </p>
+                        </div>
+                        {!detail.approval && !hasHandoff && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={
+                              busy ||
+                              hasOpenChangeRequest ||
+                              changeRequests.length >= 8
+                            }
+                            onClick={() => {
+                              setError(null)
+                              setChangeRequestOpen(true)
+                            }}
+                          >
+                            Solicitar alterações
+                          </Button>
+                        )}
+                      </div>
+                      {changeRequests.length > 0 && (
+                        <div className="space-y-2">
+                          <UntrustedNotice label="Justificativas registradas (conteúdo não confiável) — exibidas somente como texto." />
+                          <ul className="space-y-2">
+                            {changeRequests.map((cr) => (
+                              <li
+                                key={cr.change_request_id}
+                                className="space-y-1.5 rounded-md border bg-muted/20 p-2.5"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <StateBadge
+                                    value={
+                                      cr.status === "OPEN"
+                                        ? "STALE"
+                                        : "WITHDRAWN"
+                                    }
+                                    label={
+                                      cr.status === "OPEN"
+                                        ? "Aberto"
+                                        : "Retirado"
+                                    }
+                                  />
+                                  <code className="text-[11px] break-all text-muted-foreground">
+                                    {cr.snapshot_sha256}
+                                  </code>
+                                </div>
+                                <p className="wrap-break-word whitespace-pre-wrap">
+                                  {cr.reason}
+                                </p>
+                                {cr.status === "OPEN" &&
+                                  !detail.approval &&
+                                  !hasHandoff && (
+                                    <div className="flex justify-end">
+                                      <Button
+                                        type="button"
+                                        size="xs"
+                                        variant="outline"
+                                        disabled={busy}
+                                        onClick={() => {
+                                          setError(null)
+                                          setWithdrawTarget({
+                                            sessionId: detail.session_id,
+                                            snapshotSha:
+                                              detail.snapshot_sha256!,
+                                            changeRequest: cr,
+                                            confirmed: false,
+                                          })
+                                        }}
+                                      >
+                                        Retirar pedido
+                                      </Button>
+                                    </div>
+                                  )}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {detail.snapshot_sha256 && !detail.approval && (
                     <form
                       className="space-y-2.5 rounded-lg border p-3 text-xs"
                       onSubmit={(e) => {
                         e.preventDefault()
+                        if (hasOpenChangeRequest) return
                         const cleanRef = approvalRef.trim()
                         if (!cleanRef || !approvalConfirmed) return
                         void act("Rascunho aprovado.", async () => {
@@ -748,10 +883,21 @@ export function DiscoveryView({
                         })
                       }}
                     >
+                      {hasOpenChangeRequest && (
+                        <p
+                          role="status"
+                          className="rounded border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-amber-900 dark:text-amber-200"
+                        >
+                          Aprovação indisponível enquanto houver pedido de
+                          alteração aberto. Retire o pedido explicitamente se
+                          decidir aprovar este rascunho.
+                        </p>
+                      )}
                       <label className="grid gap-1">
                         Referência de aprovação humana
                         <input
                           required
+                          disabled={busy || hasOpenChangeRequest}
                           placeholder="ex.: revisado-por-operador-2026-12-29"
                           value={approvalRef}
                           onChange={(e) =>
@@ -767,6 +913,7 @@ export function DiscoveryView({
                       <label className="flex items-start gap-2">
                         <input
                           type="checkbox"
+                          disabled={busy || hasOpenChangeRequest}
                           checked={approvalConfirmed}
                           onChange={(e) =>
                             setApprovalDraft({
@@ -786,7 +933,10 @@ export function DiscoveryView({
                         type="submit"
                         size="sm"
                         disabled={
-                          busy || !approvalRef.trim() || !approvalConfirmed
+                          busy ||
+                          hasOpenChangeRequest ||
+                          !approvalRef.trim() ||
+                          !approvalConfirmed
                         }
                       >
                         <Check />
@@ -842,6 +992,187 @@ export function DiscoveryView({
           )}
         </section>
       </div>
+
+      <ModalDialog
+        open={
+          changeRequestOpen &&
+          Boolean(detail?.snapshot_sha256) &&
+          !detail?.approval &&
+          !hasHandoff
+        }
+        title="Solicitar alterações no rascunho"
+        onClose={() => setChangeRequestOpen(false)}
+      >
+        <form
+          className="space-y-3 text-sm"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!detail?.snapshot_sha256 || !changeRequestValid) return
+            const targetSessionId = detail.session_id
+            const targetRevision = detail.revision
+            const snap = detail.snapshot_sha256
+            const reason = changeRequestReason
+            void act(
+              "Pedido de alteração registrado.",
+              async () => {
+                await api.discovery.createChangeRequest(
+                  targetSessionId,
+                  targetRevision,
+                  snap,
+                  reason
+                )
+                if (selectedIdRef.current === targetSessionId) {
+                  setChangeRequestOpen(false)
+                  setChangeRequestDraft((current) =>
+                    current.snapshotSha === snap
+                      ? { snapshotSha: null, reason: "" }
+                      : current
+                  )
+                }
+              },
+              targetSessionId
+            )
+          }}
+        >
+          <p className="text-xs text-muted-foreground">
+            O pedido fica salvo na sessão ({changeRequests.length}/8) e bloqueia
+            a aprovação enquanto estiver aberto. Registrar este pedido não gera
+            um novo rascunho automaticamente.
+          </p>
+          {error && <ReadError error={error} />}
+          <label className="grid gap-1 text-xs">
+            O que precisa mudar neste rascunho?
+            <textarea
+              required
+              rows={4}
+              maxLength={2000}
+              placeholder="Descreva os ajustes desejados antes da aprovação…"
+              value={changeRequestReason}
+              onChange={(e) =>
+                setChangeRequestDraft({
+                  snapshotSha: detailSnapshotSha,
+                  reason: e.target.value,
+                })
+              }
+              className="w-full min-w-0 rounded-md border border-input bg-background p-2 text-base sm:text-sm"
+            />
+            <span
+              className={`text-right text-[11px] ${
+                changeRequestTrimmedLen > 1000
+                  ? "text-destructive"
+                  : "text-muted-foreground"
+              }`}
+            >
+              {changeRequestTrimmedLen}/1000 caracteres
+            </span>
+          </label>
+          {changeRequestTrimmedLen > 1000 && (
+            <p role="alert" className="text-xs text-destructive">
+              A justificativa deve ter no máximo 1000 caracteres após remover
+              espaços nas extremidades.
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setChangeRequestOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={busy || !changeRequestValid}>
+              Registrar pedido
+            </Button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      <ModalDialog
+        open={Boolean(activeWithdrawTarget)}
+        title="Retirar pedido de alteração"
+        onClose={() => setWithdrawTarget(null)}
+      >
+        {activeWithdrawTarget && (
+          <form
+            className="space-y-3 text-xs"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (
+                !activeWithdrawTarget.confirmed ||
+                !detail ||
+                detail.session_id !== activeWithdrawTarget.sessionId
+              ) {
+                return
+              }
+              const target = activeWithdrawTarget
+              const targetRevision = detail.revision
+              void act(
+                "Pedido de alteração retirado.",
+                async () => {
+                  await api.discovery.withdrawChangeRequest(
+                    target.sessionId,
+                    targetRevision,
+                    target.snapshotSha,
+                    target.changeRequest.change_request_id
+                  )
+                  setWithdrawTarget((current) =>
+                    current?.sessionId === target.sessionId &&
+                    current.changeRequest.change_request_id ===
+                      target.changeRequest.change_request_id
+                      ? null
+                      : current
+                  )
+                },
+                target.sessionId
+              )
+            }}
+          >
+            <p className="text-muted-foreground">
+              O pedido continuará visível no histórico como{" "}
+              <strong>Retirado</strong> e a aprovação deste rascunho voltará a
+              ficar disponível.
+            </p>
+            {error && <ReadError error={error} />}
+            <div className="rounded-md border bg-muted/20 p-2.5">
+              <p className="wrap-break-word whitespace-pre-wrap">
+                {activeWithdrawTarget.changeRequest.reason}
+              </p>
+            </div>
+            <label className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                checked={activeWithdrawTarget.confirmed}
+                onChange={(e) =>
+                  setWithdrawTarget({
+                    ...activeWithdrawTarget,
+                    confirmed: e.target.checked,
+                  })
+                }
+                className="mt-0.5"
+              />
+              <span>
+                Confirmo que desejo retirar este pedido de alteração e manter o
+                rascunho atual para revisão.
+              </span>
+            </label>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setWithdrawTarget(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={busy || !activeWithdrawTarget.confirmed}
+              >
+                Confirmar retirada
+              </Button>
+            </div>
+          </form>
+        )}
+      </ModalDialog>
 
       <ModalDialog
         open={createOpen}

@@ -165,7 +165,7 @@ class OpenApiContractTests(unittest.TestCase):
         self.assertTrue(OPENAPI_PATH.is_file(), 'contracts/udh-api.openapi.json ausente')
         doc = _load_json_strict(OPENAPI_PATH)
         self.assertEqual(doc.get('openapi'), '3.1.0')
-        self.assertEqual(doc.get('info', {}).get('version'), '1.2.0')
+        self.assertEqual(doc.get('info', {}).get('version'), '1.3.0')
 
         schemes = doc.get('components', {}).get('securitySchemes', {})
         self.assertEqual(
@@ -188,8 +188,8 @@ class OpenApiContractTests(unittest.TestCase):
             for route, methods in API_ROUTE_SPECS
             for method in methods
         }
-        self.assertEqual(len(doc.get('paths', {})), 91)
-        self.assertEqual(len(openapi_pairs), 98)
+        self.assertEqual(len(doc.get('paths', {})), 93)
+        self.assertEqual(len(openapi_pairs), 100)
         self.assertEqual(
             doc['components']['schemas']['SmokeResponse'].get('additionalProperties'),
             False,
@@ -1002,6 +1002,221 @@ class OpenApiContractTests(unittest.TestCase):
                         validate_live(oa_route, 'POST', 400, b_bad)
                 finally:
                     srv.stop()
+
+    def test_discovery_change_request_openapi_schemas_and_live_responses(self):
+        doc = _load_json_strict(OPENAPI_PATH)
+        schemas = doc['components']['schemas']
+        for name in (
+            'DiscoveryChangeRequestStatus',
+            'DiscoveryChangeRequest',
+            'DiscoveryChangeRequestCreateRequest',
+            'DiscoveryChangeRequestWithdrawRequest',
+        ):
+            self.assertIn(name, schemas)
+            if schemas[name].get('type') == 'object':
+                self.assertIs(schemas[name].get('additionalProperties'), False, name)
+
+        self.assertIn('change_requests', schemas['DiscoverySession']['required'])
+        self.assertEqual(schemas['DiscoverySession']['properties']['change_requests']['maxItems'], 8)
+        self.assertNotIn('change_requests', schemas['DiscoverySessionSummary']['properties'])
+        self.assertNotIn('change_requests', schemas['DiscoverySessionSummary']['required'])
+
+        valid_cr = {
+            'change_request_id': str(uuid4()),
+            'snapshot_sha256': 'a' * 64,
+            'reason': 'Ajustar critério.',
+            'status': 'OPEN',
+        }
+        _assert_matches_schema(self, doc, valid_cr, schemas['DiscoveryChangeRequest'])
+        for bad_cr in (
+            {**valid_cr, 'extra': 1},
+            {**valid_cr, 'status': 'CLOSED'},
+            {**valid_cr, 'change_request_id': 'nao-uuid'},
+            {**valid_cr, 'reason': ''},
+            {**valid_cr, 'snapshot_sha256': 'Z' * 64},
+        ):
+            with self.subTest(bad_cr=bad_cr), self.assertRaises(AssertionError):
+                _assert_matches_schema(self, doc, bad_cr, schemas['DiscoveryChangeRequest'])
+
+        valid_create_req = {
+            'request_id': 'req-1',
+            'expected_revision': 1,
+            'snapshot_sha256': 'a' * 64,
+            'reason': 'Ajustar critério.',
+        }
+        _assert_matches_schema(self, doc, valid_create_req, schemas['DiscoveryChangeRequestCreateRequest'])
+        for bad_create in (
+            {**valid_create_req, 'extra': True},
+            {**valid_create_req, 'reason': ''},
+            {**valid_create_req, 'reason': '   '},
+            {**valid_create_req, 'reason': 'ok\x00bad'},
+            {**valid_create_req, 'expected_revision': -1},
+        ):
+            with self.subTest(bad_create=bad_create), self.assertRaises(AssertionError):
+                _assert_matches_schema(self, doc, bad_create, schemas['DiscoveryChangeRequestCreateRequest'])
+
+        valid_withdraw_req = {
+            'request_id': 'req-wd-1',
+            'expected_revision': 2,
+            'snapshot_sha256': 'a' * 64,
+            'change_request_id': valid_cr['change_request_id'],
+        }
+        _assert_matches_schema(self, doc, valid_withdraw_req, schemas['DiscoveryChangeRequestWithdrawRequest'])
+        for bad_wd in (
+            {**valid_withdraw_req, 'extra': True},
+            {**valid_withdraw_req, 'change_request_id': 'nao-uuid'},
+        ):
+            with self.subTest(bad_wd=bad_wd), self.assertRaises(AssertionError):
+                _assert_matches_schema(self, doc, bad_wd, schemas['DiscoveryChangeRequestWithdrawRequest'])
+
+        valid_session_with_9 = {
+            'session_id': str(uuid4()),
+            'change_id': 'cr-max',
+            'revision': 0,
+            'status': 'DRAFT',
+            'rounds': 1,
+            'discovery_attempts': 1,
+            'draft_attempts': 1,
+            'ready_for_document_review': True,
+            'snapshot_sha256': 'a' * 64,
+            'open_gaps': [],
+            'draft': None,
+            'approval': None,
+            'handoff': None,
+            'change_requests': [valid_cr] * 9,
+        }
+        with self.assertRaises(AssertionError):
+            _assert_matches_schema(self, doc, valid_session_with_9, schemas['DiscoverySession'])
+
+        from udh.discovery.discovery_flow import DiscoveryConfig
+        from tests.test_discovery_flow import DRAFT, SKILL
+
+        with tempfile.TemporaryDirectory(prefix='udh-cr-openapi-') as tmpdir:
+            root = Path(tmpdir)
+            trust = TrustStore(root / 'trust')
+            core = CoreService(SQLiteStore(root / 'state.db'))
+            core.initialize(schema_version=13)
+            cli = root / 'tools' / 'openspec'
+            cfg = DiscoveryConfig(SKILL, 11434, 'test-model', trust, cli, cli.parent)
+            token = 'openapi-cr-token-0123456789'
+            srv = GuidedWebServer(
+                core_service=core,
+                trust_store=trust,
+                session_token=token,
+                discovery_config=cfg,
+            )
+            srv.start()
+            try:
+                hdr = {
+                    'X-UDH-Token': token,
+                    'Origin': f'http://127.0.0.1:{srv.port}',
+                    'Sec-Fetch-Site': 'same-origin',
+                }
+
+                def validate_live(oa_route: str, method: str, status: int, body_bytes: bytes):
+                    resp_spec = doc['paths'][oa_route][method.lower()]['responses'][str(status)]
+                    if '$ref' in resp_spec:
+                        resp_spec = _resolve_ref(doc, resp_spec['$ref'])
+                    schema = resp_spec['content']['application/json']['schema']
+                    parsed = json.loads(body_bytes.decode('utf-8'))
+                    _assert_matches_schema(self, doc, parsed, schema, ctx=f'{method} {oa_route} -> {status}')
+                    return parsed
+
+                st, _, b = _http_req(
+                    srv.port, 'POST', '/api/discovery/sessions', headers=hdr,
+                    body=json.dumps({'change_id': 'cr-oa', 'idea': 'Ideia contrato.'}).encode(),
+                )
+                self.assertEqual(st, 201)
+                created_s = validate_live('/api/discovery/sessions', 'POST', 201, b)['session']
+                sid = created_s['session_id']
+                with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=[
+                    SimpleNamespace(ok=True, assistant_text=json.dumps({'gaps': []})),
+                    SimpleNamespace(ok=True, assistant_text=json.dumps(DRAFT)),
+                ]):
+                    flow = srv.discovery_flow
+                    s1 = flow.discover(sid, 0)
+                    s2 = flow.draft(sid, s1['revision'])
+                snap = s2['snapshot_sha256']
+                rev = s2['revision']
+
+                cr_oa = '/api/discovery/sessions/{session_id}/change-requests'
+                wd_oa = '/api/discovery/sessions/{session_id}/change-requests/withdraw'
+                cr_live = f'/api/discovery/sessions/{sid}/change-requests'
+                wd_live = f'/api/discovery/sessions/{sid}/change-requests/withdraw'
+
+                # 200 create
+                st, _, b = _http_req(
+                    srv.port, 'POST', cr_live, headers=hdr,
+                    body=json.dumps({
+                        'request_id': 'oa-cr-1', 'expected_revision': rev,
+                        'snapshot_sha256': snap, 'reason': 'Mudar resumo.',
+                    }).encode(),
+                )
+                self.assertEqual(st, 200, b.decode())
+                cr_res = validate_live(cr_oa, 'POST', 200, b)['session']
+                cr_id = cr_res['change_requests'][0]['change_request_id']
+
+                # 409 second open, 400 invalid, 404 missing
+                st, _, b = _http_req(
+                    srv.port, 'POST', cr_live, headers=hdr,
+                    body=json.dumps({
+                        'request_id': 'oa-cr-2', 'expected_revision': cr_res['revision'],
+                        'snapshot_sha256': snap, 'reason': 'Duplicado.',
+                    }).encode(),
+                )
+                self.assertEqual(st, 409)
+                validate_live(cr_oa, 'POST', 409, b)
+
+                st, _, b = _http_req(srv.port, 'POST', cr_live, headers=hdr, body=b'{}')
+                self.assertEqual(st, 400)
+                validate_live(cr_oa, 'POST', 400, b)
+
+                st, _, b = _http_req(
+                    srv.port, 'POST', f'/api/discovery/sessions/{uuid4()}/change-requests', headers=hdr,
+                    body=json.dumps({
+                        'request_id': 'oa-cr-404', 'expected_revision': 0,
+                        'snapshot_sha256': snap, 'reason': 'Ausente.',
+                    }).encode(),
+                )
+                self.assertEqual(st, 404)
+                validate_live(cr_oa, 'POST', 404, b)
+
+                # 200 withdraw, 409 second withdraw, 400 invalid, 404 missing
+                st, _, b = _http_req(
+                    srv.port, 'POST', wd_live, headers=hdr,
+                    body=json.dumps({
+                        'request_id': 'oa-wd-1', 'expected_revision': cr_res['revision'],
+                        'snapshot_sha256': snap, 'change_request_id': cr_id,
+                    }).encode(),
+                )
+                self.assertEqual(st, 200, b.decode())
+                wd_res = validate_live(wd_oa, 'POST', 200, b)['session']
+
+                st, _, b = _http_req(
+                    srv.port, 'POST', wd_live, headers=hdr,
+                    body=json.dumps({
+                        'request_id': 'oa-wd-2', 'expected_revision': wd_res['revision'],
+                        'snapshot_sha256': snap, 'change_request_id': cr_id,
+                    }).encode(),
+                )
+                self.assertEqual(st, 409)
+                validate_live(wd_oa, 'POST', 409, b)
+
+                st, _, b = _http_req(srv.port, 'POST', wd_live, headers=hdr, body=b'{}')
+                self.assertEqual(st, 400)
+                validate_live(wd_oa, 'POST', 400, b)
+
+                st, _, b = _http_req(
+                    srv.port, 'POST', f'/api/discovery/sessions/{uuid4()}/change-requests/withdraw', headers=hdr,
+                    body=json.dumps({
+                        'request_id': 'oa-wd-404', 'expected_revision': 0,
+                        'snapshot_sha256': snap, 'change_request_id': str(uuid4()),
+                    }).encode(),
+                )
+                self.assertEqual(st, 404)
+                validate_live(wd_oa, 'POST', 404, b)
+            finally:
+                srv.stop()
 
 
 if __name__ == '__main__':

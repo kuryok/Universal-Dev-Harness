@@ -1140,6 +1140,226 @@ describe("Discovery hardening (DiscoveryView)", () => {
       approval_ref: "aprovado-em-revisao",
     })
   })
+
+  it("registers a draft change request, blocks approval across reload, renders untrusted text safely, and withdraws with explicit confirmation", async () => {
+    const crId = "00000000-0000-4000-8000-000000000091"
+    const xssReason =
+      '<script>window.__udhXss=1</script><img src=x onerror="1">'
+    let currentRevision = 2
+    let changeRequests: Array<{
+      change_request_id: string
+      snapshot_sha256: string
+      reason: string
+      status: "OPEN" | "WITHDRAWN"
+    }> = []
+    let failNextChangeRequest409 = true
+    const sentPayloads: Array<{ url: string; body: Record<string, unknown> }> =
+      []
+
+    const buildSession = () => ({
+      session_id: sessionA,
+      change_id: "sessao-revisao",
+      revision: currentRevision,
+      status: "DRAFT",
+      rounds: 1,
+      discovery_attempts: 1,
+      draft_attempts: 1,
+      ready_for_document_review: true,
+      snapshot_sha256: digestA,
+      open_gaps: [],
+      draft: {
+        proposal: "# Proposta revisável",
+        tasks: "- [ ] 1.1 Tarefa",
+        specs: { core: "## ADDED Requirements\nBase." },
+      },
+      approval: null,
+      handoff: null,
+      change_requests: changeRequests,
+    })
+
+    request.mockImplementation((input, init) => {
+      const url = String(input)
+      const method = init?.method ?? "GET"
+      if (url.startsWith("/api/discovery/sessions?")) {
+        return Promise.resolve(
+          ok({
+            sessions: [
+              {
+                session_id: sessionA,
+                change_id: "sessao-revisao",
+                revision: currentRevision,
+                status: "DRAFT",
+                rounds: 1,
+                discovery_attempts: 1,
+                draft_attempts: 1,
+                open_gaps_count: 0,
+              },
+            ],
+            total: 1,
+            limit: 50,
+            offset: 0,
+            has_more: false,
+          })
+        )
+      }
+      if (
+        url === `/api/discovery/sessions/${sessionA}/change-requests` &&
+        method === "POST"
+      ) {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+        if (failNextChangeRequest409) {
+          failNextChangeRequest409 = false
+          return Promise.resolve(
+            ok(
+              {
+                error: "Revisão do rascunho desatualizada.",
+                reason_code: "STATE_CONFLICT",
+              },
+              409
+            )
+          )
+        }
+        sentPayloads.push({ url, body })
+        currentRevision += 1
+        changeRequests = [
+          {
+            change_request_id: crId,
+            snapshot_sha256: digestA,
+            reason: String(body.reason).trim(),
+            status: "OPEN",
+          },
+        ]
+        return Promise.resolve(ok({ session: buildSession() }))
+      }
+      if (
+        url ===
+          `/api/discovery/sessions/${sessionA}/change-requests/withdraw` &&
+        method === "POST"
+      ) {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+        sentPayloads.push({ url, body })
+        currentRevision += 1
+        changeRequests = changeRequests.map((item) =>
+          item.change_request_id === body.change_request_id
+            ? { ...item, status: "WITHDRAWN" }
+            : item
+        )
+        return Promise.resolve(ok({ session: buildSession() }))
+      }
+      if (url === `/api/discovery/sessions/${sessionA}` && method === "GET") {
+        return Promise.resolve(ok({ session: buildSession() }))
+      }
+      return Promise.resolve(ok({}))
+    })
+
+    const api = makeApi()
+    const first = render(
+      <DiscoveryView api={api} uiMode="guided" onTrackJob={vi.fn()} />
+    )
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /sessao-revisao/i })
+    )
+    expect(
+      await screen.findByText(/Pedidos de alteração \(0\/8\)/i)
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/não gera um novo rascunho automaticamente/i)
+    ).toBeInTheDocument()
+
+    // Open modal, test Escape closes it, reopen and submit
+    const openBtn = screen.getByRole("button", {
+      name: /Solicitar alterações/i,
+    })
+    fireEvent.click(openBtn)
+    const dialog = await screen.findByRole("dialog", {
+      name: /Solicitar alterações no rascunho/i,
+    })
+    fireEvent.keyDown(document, { key: "Escape" })
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+
+    fireEvent.click(openBtn)
+    const activeDialog = await screen.findByRole("dialog", {
+      name: /Solicitar alterações no rascunho/i,
+    })
+    const submitBtn = within(activeDialog).getByRole("button", {
+      name: /Registrar pedido/i,
+    })
+    expect(submitBtn).toBeDisabled()
+    const textarea = within(activeDialog).getByLabelText(
+      /O que precisa mudar neste rascunho\?/i
+    )
+    fireEvent.change(textarea, { target: { value: `  ${xssReason}  ` } })
+    expect(submitBtn).toBeEnabled()
+    // First attempt returns 409: alert MUST appear inside the modal and preserve typed reason
+    fireEvent.click(submitBtn)
+    expect(
+      await within(activeDialog).findByText(
+        /Revisão do rascunho desatualizada\./i
+      )
+    ).toBeInTheDocument()
+    expect(textarea).toHaveValue(`  ${xssReason}  `)
+    expect(screen.getByRole("dialog")).toBeInTheDocument()
+    // Retry succeeds
+    fireEvent.click(submitBtn)
+
+    await waitFor(() => expect(sentPayloads).toHaveLength(1))
+    expect(sentPayloads[0].body).toMatchObject({
+      expected_revision: 2,
+      snapshot_sha256: digestA,
+      reason: `  ${xssReason}  `,
+    })
+    expect(typeof sentPayloads[0].body.request_id).toBe("string")
+    expect(await screen.findByText("Aberto")).toBeInTheDocument()
+    expect(screen.getByText(digestA)).toBeInTheDocument()
+    expect(screen.getByText(xssReason)).toBeInTheDocument()
+    expect(document.querySelector("script")).toBeNull()
+    expect(document.querySelector("img")).toBeNull()
+    expect(
+      screen.getByRole("button", { name: /Aprovar rascunho/i })
+    ).toBeDisabled()
+
+    // Simulate reload: remount DiscoveryView and confirm persisted open request still blocks approval
+    first.unmount()
+    render(<DiscoveryView api={api} uiMode="guided" onTrackJob={vi.fn()} />)
+    fireEvent.click(
+      await screen.findByRole("button", { name: /sessao-revisao/i })
+    )
+    expect(await screen.findByText("Aberto")).toBeInTheDocument()
+    expect(screen.getByText(xssReason)).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: /Aprovar rascunho/i })
+    ).toBeDisabled()
+
+    // Withdraw requires explicit checkbox confirmation in modal
+    fireEvent.click(screen.getByRole("button", { name: /Retirar pedido/i }))
+    const wdDialog = await screen.findByRole("dialog", {
+      name: /Retirar pedido de alteração/i,
+    })
+    const confirmWdBtn = within(wdDialog).getByRole("button", {
+      name: /Confirmar retirada/i,
+    })
+    expect(confirmWdBtn).toBeDisabled()
+    fireEvent.click(
+      within(wdDialog).getByRole("checkbox", {
+        name: /Confirmo que desejo retirar este pedido/i,
+      })
+    )
+    expect(confirmWdBtn).toBeEnabled()
+    fireEvent.click(confirmWdBtn)
+
+    await waitFor(() => expect(sentPayloads).toHaveLength(2))
+    expect(sentPayloads[1].body).toMatchObject({
+      expected_revision: 3,
+      snapshot_sha256: digestA,
+      change_request_id: crId,
+    })
+    expect(await screen.findByText("Retirado")).toBeInTheDocument()
+    expect(
+      screen.getByLabelText(/Referência de aprovação humana/i)
+    ).toBeEnabled()
+    expect(dialog).not.toBeInTheDocument()
+  })
 })
 
 describe("PlansView Git confirmations, PlanRunNextResult, and 409 surfacing", () => {
