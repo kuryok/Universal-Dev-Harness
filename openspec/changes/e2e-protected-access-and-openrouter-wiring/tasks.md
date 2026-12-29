@@ -1,6 +1,6 @@
 # Tarefas — `e2e-protected-access-and-openrouter-wiring`
 
-**Estado:** `READY_FOR_GATE_2` (candidato `b0e997b` verificado e aprovado em R2/F-02; aguardando Portão 2 humano para integração em `main`).
+**Estado:** `MERGED_TO_MAIN` (candidato `b0e997b` verificado, R2/F-02 `PASS` e integrado em `main` após aprovação do Portão 2 em 29/12/2026).
 **Branch de implementação:** `fix/e2e-protected-access-and-openrouter-wiring`. [Proposta](proposal.md) · [Resumo de verificação](verification-summary.json)
 
 ## Tarefas
@@ -23,7 +23,7 @@
   - *Verificação:* `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests.test_web_planning_api tests.test_app_cli tests.test_openapi_contract`.
 - [x] **T4 — Gates completos + ensaio Firefox real:**
   - Executados sobre o candidato isolado `b0e997b`: `structure` (`23/23` PASS), `conformance` (`READY` nas duas entradas `pi`, `opencode`), `pocs` (`4/4` PASS), suíte complementar completa (`596/596`, `0` skips em `258.3s`), `50/50` ATs selados (`v1/v2/v5/v6`, `714` auditorias, `0` infra) e validação real no Firefox abrindo `a-<id>.localhost` em nova aba (`0` console errors).
-- [ ] **T5 — Revisão independente R2/F-02 e fechamento:**
+- [x] **T5 — Revisão independente R2/F-02 e fechamento:**
   - [x] Revisão independente R2/F-02 em subagente limpo (`1d4596d5`): **`PASS`** (`0 BLOCKER | 0 MAJOR | 3 MINOR`).
   - [x] Registrar resumo compacto em `verification-summary.json` (`<= 32 KiB`).
-  - [ ] Aprovação humana do **Portão 2**, sincronização de `STATE.md`/`MEMORY.md` e integração em `main`.
+  - [x] Aprovação humana do **Portão 2** (`29/12/2026`), sincronização de `STATE.md`/`MEMORY.md`/`openspec/project.md` e integração em `main` por fast-forward.

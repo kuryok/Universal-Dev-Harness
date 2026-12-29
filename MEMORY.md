@@ -1,11 +1,11 @@
 # UDH — retomada curta
 
-17/12/2026. Ler AGENTS/STATE e conferir Git; memória não aprova requisitos.
+29/12/2026. Ler AGENTS/STATE e conferir Git; memória não aprova requisitos.
 
 ## Confirmado
-- `main` e `origin/main` sincronizados com Changes 1–11, T1–T4 `managed-local-git` (OpenAPI `1.1.0` `88/95`), `frontend-guided-discovery-v1` (FE-13 + jobs) e `frontend-guided-plans-v1` (`d858787`, fechamento `f31dfc3`: aba `"Planos"`, leitura FE-15, FE-16 `PLAN_RUN_NEXT`/`deliver` e `/git*`, `0` deps novas).
-- Gates de `d858787`: frontend `93/93` + lint/formato/tipos/build, estrutura `22/22`, conformance `READY` (`pi`, `opencode`), POCs `4/4`, `591/591` `0` skips, `50/50` ATs selados (`0` infra em clone `/tmp`), Firefox real no Core e R2/F-02 `PASS` (`0/0/1`, `71ff9563`). [Resumo](openspec/changes/frontend-guided-plans-v1/verification-summary.json).
+- `main` local integrada com `e2e-protected-access-and-openrouter-wiring` (candidato `b0e997b`, Portão 2 aprovado em 29/12/2026): correção de navegação top-level em App Protegido B3.8 (`GET /_udh/auth`) e encanamento ponta a ponta de `openrouter_free` em Discovery e `PLAN_RUN_NEXT` (`0` deps novas; OpenAPI `1.1.0` `88/95` e `policy_v2_sha256` intactos).
+- Gates de `b0e997b`: estrutura `23/23`, conformance `READY` (`pi`, `opencode`), POCs `4/4`, `596/596` `0` skips, `50/50` ATs selados (`0` infra em clone `/tmp`), Firefox real em `a-<id>.localhost` e R2/F-02 `PASS` (`0/0/3`, `1d4596d5`). [Resumo](openspec/changes/e2e-protected-access-and-openrouter-wiring/verification-summary.json).
 
 ## Próximo item
-- Portão 2 de `frontend-guided-plans-v1` aprovado e publicado no GitHub (`origin/main`); próximo incremento requer proposta OpenSpec própria e Portão 1 humano.
-- `FE-14`, `FE-17` e `FE-23–FE-27` seguem fora do recorte entregue.
+- Abrir e submeter ao Portão 1 humano a proposta OpenSpec do **Change 2** (provedores LLM externos oficiais, OAuth PKCE OpenRouter e sintonia de timeouts/tokens remotos para adaptadores Pi/OpenCode).
+- `main` local está à frente de `origin/main` (não fazer `git push` sem autorização explícita). Worktree de frontend (`feat/frontend-coupled-workspace-v1`) preserva trabalho local desvinculado.

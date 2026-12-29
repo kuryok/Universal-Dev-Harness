@@ -2,14 +2,14 @@
   "schema_version": 1,
   "change": "e2e-protected-access-and-openrouter-wiring",
   "date": "2026-12-29",
-  "status": "READY_FOR_GATE_2",
+  "status": "MERGED_TO_MAIN",
   "branch": "fix/e2e-protected-access-and-openrouter-wiring",
   "base": "3b6c958",
   "approval_commit": "320e3ca",
   "candidate": "b0e997bd38ca0f7160b5ca49f80712b47377c7da",
   "approval": {
     "gate1": "APPROVED (2026-12-29: 'Vamos para change 1 e depois seguidos para a change 2 quando a primeira estiver valdidada')",
-    "gate2": "PENDING"
+    "gate2": "APPROVED (2026-12-29: 'aprovado')"
   },
   "allowed_product_files": [
     "udh/web/protected_access.py",
