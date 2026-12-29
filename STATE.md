@@ -10,6 +10,6 @@ Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). O hardening co
 - **Hardening `6bf10c4`:** frontend `91/91` (13 arquivos, `0` skips), Firefox ESR offline no Core real e revisão independente R2/F-02 `PASS` (`0/0/1/0`). Emenda aprovada: conclusão exige AT vigente na transação e a raiz React não registra erros brutos.
 - **Gates do Core em `d917cf3`, idêntico a `6bf10c4` fora do frontend:** estrutura `24/24`, conformance `READY`, POCs `4/4`, suíte complementar `616/616` (`0` skips), `50/50` ATs selados (`714` auditorias, `0` falhas de infraestrutura nas rodadas válidas).
 
-## Pendente
+## Próxima tarefa
 
-- Nenhuma pendência de integração ou publicação para este change.
+- [Revisão guiada de rascunhos OpenSpec (FE-25)](openspec/changes/frontend-guided-openspec-review-v1/proposal.md): proposta registrada na branch `feat/frontend-guided-openspec-review-v1`. Aguardar Portão 1; após aprovação, iniciar T1.1 no Core.

@@ -7,4 +7,4 @@
 - Branch `fix/frontend-coupled-hardening-v1`: candidato `6bf10c4`, frontend `91/91`, Firefox ESR no Core real e R2/F-02 `PASS` (`0/0/1/0`). Core `616/616`, `24/24` estrutura, conformance `READY`, POCs `4/4` e `50/50` ATs selados no commit `d917cf3`, idêntico fora do frontend.
 
 ## Próximo item
-- Change encerrado e publicado. [Evidências](openspec/changes/frontend-coupled-hardening-v1/verification-summary.json).
+- FE-25 na branch `feat/frontend-guided-openspec-review-v1`: [proposta](openspec/changes/frontend-guided-openspec-review-v1/proposal.md) pronta para Portão 1. Após aprovação, iniciar [T1.1 — Core](openspec/changes/frontend-guided-openspec-review-v1/tasks.md).
