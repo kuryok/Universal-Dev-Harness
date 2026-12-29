@@ -2,7 +2,7 @@
   "schema_version": 1,
   "change": "frontend-provider-settings-v1",
   "date": "2026-12-29",
-  "status": "READY_FOR_GATE2",
+  "status": "MERGED_TO_MAIN",
   "branch": "feat/frontend-provider-settings-v1",
   "base_core": "1557a1a2ccead0ff91b7fafd80a25ced8687f3ec",
   "base_frontend_t0": "5abc6f210e05f7777e0e27bec432eb807ba889d6",
@@ -12,12 +12,16 @@
     "gate1": "APPROVED",
     "gate1_date": "2026-12-29",
     "gate1_operator_statement": "aprovado, tudo em subagentes limpos! quando estiver verde me avise",
-    "gate2": "PENDING_HUMAN_APPROVAL"
+    "gate2": "APPROVED",
+    "gate2_date": "2026-12-29",
+    "gate2_operator_statement": "Eu acho que a acoplano é a mais atual, certo? se for sim, podemos ir para o gate 2 e integração da main."
   },
   "integration": {
     "branch": "main",
-    "main_intact_at": "1557a1a2ccead0ff91b7fafd80a25ced8687f3ec",
-    "merged": false,
+    "method": "fast-forward",
+    "main_before": "1557a1a2ccead0ff91b7fafd80a25ced8687f3ec",
+    "main_at_integration": "e032d82aa9693f3a93f3320a108d419c8736e150",
+    "merged": true,
     "published": false,
     "preserved_wip_worktree": "feat/frontend-coupled-workspace-v1"
   },

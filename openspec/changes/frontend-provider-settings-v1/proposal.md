@@ -1,6 +1,6 @@
 # Provedores, modelos e OpenRouter OAuth no frontend
 
-**Estado:** `APPROVED` — Portão 1 humano em 29/12/2026: “aprovado, tudo em subagentes limpos! quando estiver verde me avise”. **Branch:** `feat/frontend-provider-settings-v1`.
+**Estado:** `MERGED_TO_MAIN` — Portão 1 humano em 29/12/2026; Portão 2 aprovado em 29/12/2026 e integrado em `main` local por fast-forward (`1557a1a` → `e032d82`, candidato `b2f4126`). **Branch:** `feat/frontend-provider-settings-v1`.
 
 **Base do Core:** `main` local `1557a1a`, candidato `758135d`, [OpenAPI 1.2.0](../../../contracts/udh-api.openapi.json), 91 rotas e 98 operações.
 
