@@ -20,7 +20,8 @@
     "method": "fast-forward",
     "before": "6066224d308a27777811cbee318266506c88eb10",
     "at_integration": "5bfd3b1c15b43bfdc4b3916bf2d28fc7eadf9864",
-    "main_published": false,
+    "main_published": true,
+    "published_commit": "579e7f0",
     "change_branch_published": true
   },
   "scope": {

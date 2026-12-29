@@ -27,7 +27,7 @@ Core Python 3 stdlib, sem instalação de pacotes Python:
 
 A T1 React/TypeScript fica em [frontend/](frontend/), separada de `udh/`, com versões fixadas no lockfile aprovado. O build pode ser servido pelo Core com `--frontend-dist frontend/dist`, junto das demais opções exigidas pelo ambiente; sem a flag, permanece a UI mínima. Consulte `./bin/udh web --help` e [frontend/AGENTS.md](frontend/AGENTS.md).
 
-O workspace acoplado de `main` reúne seis abas: Execuções, Descoberta, Planos, Entregas, Docs e Ambiente. O painel de provedores (FE-28) fica em Ambiente. O [hardening do workspace](openspec/changes/frontend-coupled-hardening-v1/proposal.md) foi integrado à `main` local após aprovação do Portão 2. Consulte [STATE](STATE.md) para o estado da publicação.
+O workspace acoplado de `main` reúne seis abas: Execuções, Descoberta, Planos, Entregas, Docs e Ambiente. O painel de provedores (FE-28) fica em Ambiente. O [hardening do workspace](openspec/changes/frontend-coupled-hardening-v1/proposal.md) foi integrado à `main` e publicado no GitHub após aprovação do Portão 2.
 
 ## Engenharia do frontend
 
