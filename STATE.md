@@ -1,15 +1,15 @@
 # Estado do projeto
 
-29/12/2026. **FE-25 T1 (`frontend-guided-openspec-review-v1`) integrado em `main` e publicado no GitHub** após aprovação do Portão 2. Base anterior `db68785`; delta `8c70a4d`; candidato isolado `5b40360`. [Proposta](openspec/changes/frontend-guided-openspec-review-v1/proposal.md) · [Delta](openspec/changes/frontend-guided-openspec-review-v1/t1-draft-change-request.md) · [Tarefas](openspec/changes/frontend-guided-openspec-review-v1/tasks.md) · [Evidências](openspec/changes/frontend-guided-openspec-review-v1/verification-summary.json).
+30/12/2026. **FE-25 T2 (`frontend-guided-openspec-revision-v1`) proposta na branch `feat/frontend-guided-openspec-revision-v1` — aguardando Portão 1.** [Proposta](openspec/changes/frontend-guided-openspec-revision-v1/proposal.md) · [Delta](openspec/changes/frontend-guided-openspec-revision-v1/t2-draft-revision.md) · [Tarefas](openspec/changes/frontend-guided-openspec-revision-v1/tasks.md).
 
-Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). `main` passa a expor OpenAPI `1.3.0` (`93` rotas / `100` operações).
+Retomada: [AGENTS](AGENTS.md), este estado e [MEMORY](MEMORY.md). `main` permanece sincronizada com `origin/main` em `d6bf0e0` (OpenAPI `1.3.0`, `93` rotas / `100` operações).
 
 ## Confirmado
 
-- **Base anterior `db68785`:** Changes 1–11, Core `758135d`, workspace acoplado `5abc6f2`, FE-28 `b2f4126` e hardening `6bf10c4` (OpenAPI `1.2.0`, `91/98`). [Evidências do hardening](openspec/changes/frontend-coupled-hardening-v1/verification-summary.json).
-- **FE-25 T1 (`5b40360`, OpenAPI `1.3.0`, `93/100`):** pedidos de alteração em `payload_json` da sessão de Descoberta (sem migração SQLite, 0 deps novas), bloqueio `409` enquanto `OPEN` em `approve`/`answers`/`confirm`/`handoff`, retirada explícita com confirmação e UI em Modo Guiado/Engenharia.
-- **Gates de `5b40360`:** estrutura `24/24`, conformance `READY` (`pi`, `opencode`, `policy_sha256` preservado), POCs `4/4`, suíte complementar `621/621` (`0` skips), `50/50` ATs selados (`714` auditorias, `0` infra), frontend `93/93` (`13` arquivos, `100/100` OpenAPI), Firefox `153.8.0esr` `PASS` (`1280/360` px, `0` CSP/404/overflow/XSS; limitação headless de `document.hasFocus()` registrada) e revisão independente R2/F-02 `PASS` (`0/0/6/3`).
+- **`main` (`d6bf0e0`):** Changes 1–11, Core `758135d`, workspace acoplado `5abc6f2`, FE-28 `b2f4126`, hardening `6bf10c4` e **FE-25 T1** (`5b40360`, OpenAPI `1.3.0`, `93/100`). [Evidências FE-25 T1](openspec/changes/frontend-guided-openspec-review-v1/verification-summary.json).
+- **Gates de FE-25 T1 em `5b40360`:** estrutura `24/24`, conformance `READY` (`pi`, `opencode`), POCs `4/4`, suíte complementar `621/621` (`0` skips), `50/50` ATs selados (`714` auditorias, `0` infra), frontend `93/93`, Firefox `153.8.0esr` `PASS` e R2/F-02 `PASS` (`0/0/6/3`).
 
 ## Próxima tarefa
 
-- Definir e aprovar a proposta do próximo incremento (geração de nova revisão de rascunho em `UX-02`, `FE-23`–`FE-27` ou estudo `UX-04`).
+- **Portão 1 de FE-25 T2:** aprovar proposta, delta (`POST .../change-requests/revise`, job `DISCOVERY_DRAFT_REVISION`, OpenAPI `1.4.0` `94/101`) e lista fechada; após aprovação, iniciar T2.1 no Core.
+- **Na sequência (change separado após Portão 2 de T2):** `FE-23` (múltiplos projetos/workspaces no Core).
