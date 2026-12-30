@@ -1031,6 +1031,7 @@ class OpenApiContractTests(unittest.TestCase):
             properties = schemas[name]['properties']
             self.assertEqual(properties['draft_attempts']['maximum'], 2)
             self.assertEqual(properties['draft_retry_allowed']['type'], 'boolean')
+            self.assertIn('draft_retry_allowed', schemas[name]['required'])
         self.assertIn('draft_revision_attempts', schemas['DiscoverySession']['required'])
         self.assertEqual(schemas['DiscoverySession']['properties']['draft_revision_attempts']['maximum'], 3)
         self.assertEqual(schemas['DiscoverySession']['properties']['change_requests']['maxItems'], 8)
@@ -1103,6 +1104,7 @@ class OpenApiContractTests(unittest.TestCase):
             'rounds': 1,
             'discovery_attempts': 1,
             'draft_attempts': 1,
+            'draft_retry_allowed': False,
             'draft_revision_attempts': 0,
             'ready_for_document_review': True,
             'snapshot_sha256': 'a' * 64,

@@ -385,6 +385,39 @@ class DiscoveryFlowTests(unittest.TestCase):
             self.assertEqual(record['result'], 'rejected')
             self.assertIsNone(record['max_output_tokens'])
 
+    def test_draft_transport_budget_and_truncation_never_unlock_retry(self):
+        self.core.migrate(9)
+        flow = self.flow()
+        cases = (
+            ('provider_http_502', 'PROVIDER_UPSTREAM_ERROR'),
+            ('response_budget_exceeded', 'PROVIDER_UPSTREAM_ERROR'),
+            ('nonzero_cost_blocked', None),
+            ('run_budget_exceeded', None),
+            ('real_stream_complete', 'DISCOVERY_OUTPUT_TRUNCATED'),
+        )
+        for index, (verdict, code) in enumerate(cases):
+            with self.subTest(verdict=verdict):
+                session = flow.create(f'case-{index}', 'Ideia.')
+                sid = session['session_id']
+                with mock_pi(return_value=SimpleNamespace(ok=True, assistant_text='{"gaps":[]}')):
+                    session = flow.discover(sid, 0)
+
+                def failed(*, gateway, **kwargs):
+                    gateway._audit(status=200 if verdict == 'real_stream_complete' else 502,
+                                   verdict=verdict, peer_uid=None, finish_reason='length')
+                    return SimpleNamespace(ok=verdict == 'real_stream_complete', assistant_text='{}')
+
+                with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=failed) as pi:
+                    with self.assertRaises(DiscoveryFlowError) as caught:
+                        flow.draft(sid, session['revision'])
+                    self.assertEqual(caught.exception.reason_code, code)
+                    saved = flow.show(sid)
+                    self.assertFalse(saved['draft_retry_allowed'])
+                    self.assertEqual(saved['draft_attempts'], 1)
+                    with self.assertRaises(ConflictError):
+                        flow.draft(sid, saved['revision'])
+                    pi.assert_called_once()
+
     def test_incomplete_pi_does_not_enable_retry(self):
         self.core.migrate(9)
         flow = self.flow()
@@ -909,6 +942,21 @@ class DiscoveryFlowTests(unittest.TestCase):
             self.assertEqual(sent['max_tokens'], 4096)
         for audit_file in (self.trust.root / 'audit').glob('*.jsonl'):
             self.assertNotIn(secret, audit_file.read_text(encoding='utf-8'))
+
+        invocation = f"discovery-{s['session_id']}-3"
+        transport, validation = map(json.loads, self.trust.audit_path_for(invocation).read_text().splitlines())
+        self.assertEqual(transport['run_id'], invocation)
+        self.assertEqual(validation['run_id'], invocation)
+        self.assertEqual(transport['purpose'], 'inference')
+        self.assertEqual(transport['verdict'], 'real_stream_complete')
+        self.assertEqual(transport['content_bytes'], len(json.dumps(DRAFT).encode()))
+        self.assertEqual(validation['purpose'], 'discovery_validation')
+        self.assertEqual(validation['stage'], 'snapshot')
+        self.assertEqual(validation['result'], 'accepted')
+        self.assertIsNone(validation['reason_code'])
+        self.assertEqual(validation['assistant_text_bytes'], transport['content_bytes'])
+        self.assertEqual(validation['max_output_tokens'], transport['max_output_tokens'])
+        self.assertEqual(validation['max_output_tokens'], sent['max_tokens'])
 
         # 3. Falha fechada sem credencial no cofre ou com modelo pago no catálogo
         missing_cfg = DiscoveryConfig.for_openrouter_free(
