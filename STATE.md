@@ -10,4 +10,4 @@
 
 ## Próximo passo
 
-Planos exibe apenas todo-ai-e2e e todo-live-plan. O Core confirma ausência de entrada de plano para todo-restore-view-e2e. Aguardar autorização específica antes de aprovar entrada ou executar plano.
+Entrada de todo-restore-view-e2e aprovada pelo React para r12, revisão 1, com 9 tarefas e 14 critérios. Planos (3) exibe Pendente. Core sem materialização ou execução para esse change. Aguardar autorização para avançar.
