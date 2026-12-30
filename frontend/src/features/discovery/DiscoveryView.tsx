@@ -605,7 +605,8 @@ export function DiscoveryView({
                   disabled={
                     busy ||
                     !detail.ready_for_document_review ||
-                    (detail.draft_attempts ?? 0) >= 1 ||
+                    ((detail.draft_attempts ?? 0) >= 1 &&
+                      !detail.draft_retry_allowed) ||
                     hasHandoff
                   }
                   onClick={() =>
@@ -622,8 +623,13 @@ export function DiscoveryView({
                   }
                 >
                   <Sparkles />
-                  Gerar rascunho (202)
+                  {detail.draft_retry_allowed
+                    ? "Tentar gerar rascunho novamente (202)"
+                    : "Gerar rascunho (202)"}
                 </Button>
+                {detail.draft_retry_allowed && (
+                  <span>Esta ação faz uma nova chamada ao provedor.</span>
+                )}
                 {detail.snapshot_sha256 && (
                   <Button
                     type="button"

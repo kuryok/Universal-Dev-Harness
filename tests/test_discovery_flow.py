@@ -253,6 +253,97 @@ class DiscoveryFlowTests(unittest.TestCase):
                 snapshot_digest('sample', _artifacts(dict(DRAFT, specs=specs)))
             self.assertEqual(caught.exception.reason_code, 'DISCOVERY_' + suffix)
 
+    def test_manual_retry_preserves_answers_and_is_reserved_once(self):
+        self.core.migrate(9)
+        flow = self.flow()
+        session = flow.create('sample', 'Ideia.')
+        sid = session['session_id']
+        answer = 'Restaurar a última tela.'
+        with patch('udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+                ok=True, assistant_text=json.dumps({'gaps': [GAP]}))):
+            session = flow.discover(sid, 0)
+        session = flow.answer(sid, session['revision'], GAP['id'], answer)
+        session = flow.confirm(sid, session['revision'], GAP['id'], hashlib.sha256(answer.encode()).hexdigest())
+        with patch('udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+                ok=True, assistant_text='{}')) as pi, self.assertRaises(DiscoveryFlowError):
+            flow.draft(sid, session['revision'])
+        pi.assert_called_once()
+        flow = self.flow()
+        saved = flow.show(sid)
+        self.assertTrue(saved['draft_retry_allowed'])
+        self.assertTrue(flow.list_sessions()['sessions'][0]['draft_retry_allowed'])
+        self.assertEqual(saved['open_gaps'], [])
+        self.assertTrue(saved['ready_for_document_review'])
+        with self.assertRaises(ConflictError):
+            flow.draft(sid, session['revision'])
+
+        def second(**kwargs):
+            pending = flow.show(sid)
+            self.assertFalse(pending['draft_retry_allowed'])
+            with self.assertRaises(ConflictError):
+                flow.draft(sid, pending['revision'])
+            self.assertEqual(json.loads(kwargs['prompt'])['gaps'][0]['answer'], answer)
+            return SimpleNamespace(ok=True, assistant_text=json.dumps(DRAFT))
+
+        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=second) as pi:
+            result = flow.draft(sid, saved['revision'])
+        pi.assert_called_once()
+        self.assertEqual(result['draft_attempts'], 2)
+        self.assertEqual(result['draft'], DRAFT)
+        with self.assertRaises(ConflictError):
+            flow.draft(sid, result['revision'])
+
+    def test_legacy_recovery_requires_explicit_authorization_and_matching_audit(self):
+        self.core.migrate(9)
+        flow = self.flow()
+        session = flow.create('sample', 'Ideia.')
+        sid = session['session_id']
+        with patch('udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+                ok=True, assistant_text='{"gaps":[]}')):
+            session = flow.discover(sid, 0)
+        with flow._transaction(write=True) as db:
+            row, data = flow._load(db, sid)
+            data['draft_attempts'] = 1
+            session = flow._save(db, row, data)
+        revision = session['revision']
+        self.assertFalse(session['draft_retry_allowed'])
+        with self.assertRaises(ConflictError):
+            flow.draft(sid, revision)
+        invocation = f'discovery-{sid}-{revision}'
+        audit = self.trust.audit_path_for(invocation)
+        record = dict(run_id=invocation, purpose='inference', backend='openrouter_free',
+                      status=200, verdict='real_stream_complete', finish_reason='stop', usage={'cost': 1})
+        audit.write_text(json.dumps(record))
+        with self.assertRaises(ConflictError):
+            flow.authorize_legacy_draft_retry(sid, revision, approval_ref='Revisão humana')
+        record['usage']['cost'] = 0
+        audit.write_text(json.dumps(record))
+        authorized = flow.authorize_legacy_draft_retry(sid, revision, approval_ref='Revisão humana')
+        self.assertTrue(authorized['draft_retry_allowed'])
+        with self.assertRaises(ConflictError):
+            flow.authorize_legacy_draft_retry(sid, authorized['revision'], approval_ref='Revisão humana')
+        with patch('udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+                ok=True, assistant_text='{}')), self.assertRaises(DiscoveryFlowError):
+            flow.draft(sid, authorized['revision'])
+        failed = flow.show(sid)
+        self.assertFalse(failed['draft_retry_allowed'])
+        self.assertEqual(failed['draft_attempts'], 2)
+        with self.assertRaises(ConflictError):
+            flow.draft(sid, failed['revision'])
+
+    def test_incomplete_pi_does_not_enable_retry(self):
+        self.core.migrate(9)
+        flow = self.flow()
+        session = flow.create('sample', 'Ideia.')
+        sid = session['session_id']
+        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=[
+                SimpleNamespace(ok=True, assistant_text='{"gaps":[]}'), SimpleNamespace(ok=False)]):
+            session = flow.discover(sid, 0)
+            with self.assertRaises(DiscoveryFlowError) as caught:
+                flow.draft(sid, session['revision'])
+        self.assertEqual(caught.exception.reason_code, 'DISCOVERY_PI_INCOMPLETE')
+        self.assertFalse(flow.show(sid)['draft_retry_allowed'])
+
     def test_failed_and_stale_invocations_consume_budget(self):
         self.core.migrate(9)
         flow = self.flow()

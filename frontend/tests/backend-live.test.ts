@@ -448,7 +448,7 @@ describe("Live Backend <-> Frontend Coupling (real Python GuidedWebServer over l
       }
     }
 
-    expect(spec.info.version).toBe("1.5.0")
+    expect(spec.info.version).toBe("1.6.0")
     expect(totalOps).toBe(105)
     expect(uncovered).toEqual([])
   })

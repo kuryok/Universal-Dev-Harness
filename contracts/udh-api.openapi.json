@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Universal Dev Harness Core HTTP API",
-    "version": "1.5.0",
-    "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (OpenAPI 1.5.0: registro multi-projeto isolado e troca segura de workspace FE-23 T1, provedores externos oficiais, OAuth 2.0 PKCE OpenRouter, catálogo de modelos, pedidos de alteração e revisão guiada de rascunhos na Descoberta). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
+    "version": "1.6.0",
+    "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (OpenAPI 1.6.0: registro multi-projeto isolado e troca segura de workspace FE-23 T1, provedores externos oficiais, OAuth 2.0 PKCE OpenRouter, catálogo de modelos, pedidos de alteração e revisão guiada de rascunhos na Descoberta). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
   },
   "servers": [
     {
@@ -7805,7 +7805,8 @@
           "status": {"$ref": "#/components/schemas/DiscoveryStatus"},
           "rounds": {"type": "integer", "minimum": 0, "maximum": 3},
           "discovery_attempts": {"type": "integer", "minimum": 0, "maximum": 3},
-          "draft_attempts": {"type": "integer", "minimum": 0, "maximum": 1},
+          "draft_attempts": {"type": "integer", "minimum": 0, "maximum": 2},
+          "draft_retry_allowed": {"type": "boolean"},
           "draft_revision_attempts": {"type": "integer", "minimum": 0, "maximum": 3},
           "ready_for_document_review": {"type": "boolean"},
           "snapshot_sha256": {"anyOf": [{"type": "string", "pattern": "^[a-f0-9]{64}$"}, {"type": "null"}]},
@@ -7854,7 +7855,8 @@
           "status": {"$ref": "#/components/schemas/DiscoveryStatus"},
           "rounds": {"type": "integer", "minimum": 0, "maximum": 3},
           "discovery_attempts": {"type": "integer", "minimum": 0, "maximum": 3},
-          "draft_attempts": {"type": "integer", "minimum": 0, "maximum": 1},
+          "draft_attempts": {"type": "integer", "minimum": 0, "maximum": 2},
+          "draft_retry_allowed": {"type": "boolean"},
           "ready_for_document_review": {"type": "boolean"},
           "snapshot_sha256": {"anyOf": [{"type": "string", "pattern": "^[a-f0-9]{64}$"}, {"type": "null"}]},
           "open_gaps_count": {"type": "integer", "minimum": 0, "maximum": 16},

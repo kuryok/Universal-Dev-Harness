@@ -395,6 +395,7 @@ export type DiscoverySessionRecord = {
   rounds?: number
   discovery_attempts?: number
   draft_attempts?: number
+  draft_retry_allowed?: boolean
   draft_revision_attempts?: number
   open_gaps?: DiscoveryGap[]
   open_gaps_count?: number

@@ -290,6 +290,45 @@ it("DiscoveryView validates spec snapshot using canonical artifacts shape", asyn
   await waitFor(() => expect(onTrackJob).toHaveBeenCalledTimes(1))
 })
 
+it("DiscoveryView oferece uma nova chamada somente quando o Core autoriza", async () => {
+  const session = {
+    session_id: sessionId,
+    change_id: "recuperar",
+    revision: 9,
+    status: "DISCOVERY",
+    rounds: 1,
+    discovery_attempts: 1,
+    draft_attempts: 1,
+    draft_retry_allowed: true,
+    ready_for_document_review: true,
+    open_gaps: [],
+    open_gaps_count: 0,
+  }
+  request.mockImplementation((input) =>
+    Promise.resolve(
+      ok(
+        String(input).includes("?limit=")
+          ? {
+              sessions: [session],
+              total: 1,
+              limit: 50,
+              offset: 0,
+              has_more: false,
+            }
+          : { session }
+      )
+    )
+  )
+  render(<DiscoveryView api={makeApi()} uiMode="guided" onTrackJob={vi.fn()} />)
+  fireEvent.click(await screen.findByRole("button", { name: /recuperar/i }))
+  expect(
+    await screen.findByRole("button", {
+      name: /Tentar gerar rascunho novamente/i,
+    })
+  ).toBeEnabled()
+  expect(screen.getByText(/nova chamada ao provedor/i)).toBeInTheDocument()
+})
+
 it("DiscoveryView disables Gerar perguntas and explains when 3 attempts were used", async () => {
   request.mockImplementation((input) => {
     const url = String(input)

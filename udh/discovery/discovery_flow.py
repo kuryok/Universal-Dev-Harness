@@ -489,6 +489,37 @@ class DiscoveryFlow:
     def _has_open_change_request(cls, data):
         return any(item.get('status') == 'OPEN' for item in cls._change_requests_raw(data))
 
+    @classmethod
+    def _retry_allowed(cls, data):
+        return (data.get('draft_retry_allowed') is True and data['draft_attempts'] == 1
+                and not data['draft'] and not data['approval'] and not data['handoff']
+                and cls._state(data).ready_for_document_review)
+
+    def authorize_legacy_draft_retry(self, sid, revision, *, approval_ref):
+        """Autorização local explícita para uma falha anterior ao diagnóstico estruturado."""
+        require_text(approval_ref, 'Referência de autorização')
+        with self._transaction(write=True) as db:
+            row, data = self._load(db, sid)
+            self._editable(row, data, revision)
+            if ('draft_retry_allowed' in data or data['draft_attempts'] != 1
+                    or data['draft'] or data['approval'] or not self._state(data).ready_for_document_review):
+                raise ConflictError('Sessão incompatível com a recuperação excepcional.')
+            invocation = f'discovery-{sid}-{revision}'
+            path = self._config.trust_store.audit_path_for(invocation)
+            lines = path.read_text(encoding='utf-8').splitlines()
+            if len(lines) != 1:
+                raise ConflictError('A auditoria anterior não identifica uma única chamada.')
+            record = strict_json_loads(lines[0], 'Auditoria de descoberta')
+            if (type(record) is not dict or type(record.get('usage')) is not dict
+                    or type(record['usage'].get('cost')) not in (int, float)
+                    or record.get('run_id') != invocation or record.get('purpose') != 'inference'
+                    or record.get('backend') != 'openrouter_free' or record.get('status') != 200
+                    or record.get('verdict') != 'real_stream_complete' or record.get('finish_reason') != 'stop'
+                    or record.get('usage', {}).get('cost') != 0):
+                raise ConflictError('A auditoria anterior não permite recuperação excepcional.')
+            data.update(draft_retry_allowed=True, legacy_retry_approval=approval_ref)
+            return self._save(db, row, data)
+
     def _public(self, row, data, revision=None):
         state = self._state(data)
         session = {**{key: data[key] for key in ('rounds', 'discovery_attempts', 'draft_attempts', 'draft',
@@ -497,6 +528,7 @@ class DiscoveryFlow:
                 'revision': row['revision'] if revision is None else revision,
                 'open_gaps': [asdict(gap) for gap in state.open_gaps],
                 'ready_for_document_review': state.ready_for_document_review,
+                'draft_retry_allowed': self._retry_allowed(data),
                 'draft_revision_attempts': self._draft_revision_attempts(data),
                 'change_requests': [self._public_change_request(item) for item in self._change_requests_raw(data)],
                 'status': 'SPEC_READY' if data['handoff'] else ('DRAFT' if data['draft'] else 'DISCOVERY')}
@@ -511,6 +543,7 @@ class DiscoveryFlow:
         return {
             'session_id': row['session_id'], 'change_id': row['change_id'], 'revision': row['revision'],
             'status': status, 'rounds': data['rounds'], 'discovery_attempts': data['discovery_attempts'],
+            'draft_retry_allowed': cls._retry_allowed(data),
             'draft_attempts': data['draft_attempts'], 'open_gaps_count': len(state.open_gaps),
             'ready_for_document_review': state.ready_for_document_review,
             'has_draft': bool(data['draft']), 'snapshot_sha256': data['snapshot_sha256'],
@@ -606,6 +639,7 @@ class DiscoveryFlow:
             if after == before:
                 return self._public(row, data)
             self._clear_draft(data)
+            data['draft_retry_allowed'] = False
             data['gaps'] = [asdict(gap) for gap in after.gaps]
             return self._save(db, row, data)
 
@@ -745,14 +779,28 @@ class DiscoveryFlow:
             row, data = self._load(db, sid)
             self._editable(row, data, revision)
             state = self._state(data)
-            if (data[counter] >= (1 if is_draft else 3) or (not is_draft and data['draft_attempts'])
-                    or (is_draft and not state.ready_for_document_review)):
+            if is_draft:
+                allowed = state.ready_for_document_review and (not data[counter] or self._retry_allowed(data))
+            else:
+                allowed = data[counter] < 3 and not data['draft_attempts']
+            if not allowed:
                 raise ConflictError('A fase ou o limite da sessão não permite essa invocação.')
+            if is_draft:
+                data['draft_retry_allowed'] = False
             data[counter] += 1
             attempt = self._save(db, row, data)['revision']
             prompt = json.dumps({'phase': phase, 'idea': data['idea'], 'context': data['context'],
                                  'gaps': data['gaps']}, ensure_ascii=False)
-        output, digest = self._invoke(sid, attempt, phase, prompt, skill.text, row['change_id'])
+        try:
+            output, digest = self._invoke(sid, attempt, phase, prompt, skill.text, row['change_id'])
+        except DraftContractError:
+            if is_draft and data['draft_attempts'] == 1:
+                with self._transaction(write=True) as db:
+                    row, current = self._load(db, sid)
+                    self._editable(row, current, attempt)
+                    current['draft_retry_allowed'] = True
+                    self._save(db, row, current)
+            raise
         with self._transaction(write=True) as db:
             row, data = self._load(db, sid)
             self._editable(row, data, attempt)

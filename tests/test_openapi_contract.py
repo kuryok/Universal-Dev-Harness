@@ -165,7 +165,7 @@ class OpenApiContractTests(unittest.TestCase):
         self.assertTrue(OPENAPI_PATH.is_file(), 'contracts/udh-api.openapi.json ausente')
         doc = _load_json_strict(OPENAPI_PATH)
         self.assertEqual(doc.get('openapi'), '3.1.0')
-        self.assertEqual(doc.get('info', {}).get('version'), '1.5.0')
+        self.assertEqual(doc.get('info', {}).get('version'), '1.6.0')
 
         schemes = doc.get('components', {}).get('securitySchemes', {})
         self.assertEqual(
@@ -1027,6 +1027,10 @@ class OpenApiContractTests(unittest.TestCase):
             )
 
         self.assertIn('change_requests', schemas['DiscoverySession']['required'])
+        for name in ('DiscoverySession', 'DiscoverySessionSummary'):
+            properties = schemas[name]['properties']
+            self.assertEqual(properties['draft_attempts']['maximum'], 2)
+            self.assertEqual(properties['draft_retry_allowed']['type'], 'boolean')
         self.assertIn('draft_revision_attempts', schemas['DiscoverySession']['required'])
         self.assertEqual(schemas['DiscoverySession']['properties']['draft_revision_attempts']['maximum'], 3)
         self.assertEqual(schemas['DiscoverySession']['properties']['change_requests']['maxItems'], 8)
