@@ -48,7 +48,7 @@
 
 - Core, HTTP e contrato: `udh/core/project_registry.py` *(novo)*, `udh/web/routes_projects.py` *(novo)*, `udh/web/server.py` *(protegido — aprovação explícita no Portão 1)*, `udh/web/jobs.py`, `udh/delivery/preview.py`, `udh/delivery/protected_app.py`, `udh/app.py`, `contracts/udh-api.openapi.json`.
 - Frontend: `frontend/src/api/types.ts`, `frontend/src/api/endpoints/projects.ts` *(novo)*, `frontend/src/api/endpoints/index.ts`, `frontend/src/hooks/use-job-tracker.ts`, `frontend/src/features/projects/ProjectSwitcher.tsx` *(novo)*, `frontend/src/App.tsx`.
-- Testes complementares: `tests/test_project_registry.py` *(novo)*, `tests/test_web_projects_api.py` *(novo)*, `tests/test_openapi_contract.py`, `tests/test_app_cli.py`, `frontend/src/api/endpoints.test.ts`, `frontend/src/features/projects/ProjectSwitcher.test.tsx` *(novo)*, `frontend/tests/backend-live.test.ts`.
+- Testes complementares: `tests/test_project_registry.py` *(novo)*, `tests/test_web_projects_api.py` *(novo)*, `tests/test_openapi_contract.py`, `tests/test_app_cli.py`, `frontend/src/App.test.tsx` *(emenda aprovada: stub de `GET /api/projects` em `start()`, espelhando `/api/jobs?` e `/api/events?`)*, `frontend/src/api/endpoints.test.ts`, `frontend/src/features/projects/ProjectSwitcher.test.tsx` *(novo)*, `frontend/tests/backend-live.test.ts`.
 - Fechamento documental: `STATE.md`, `MEMORY.md`, `README.md`, `openspec/project.md`, `docs/architecture/REPO-STRUCTURE.md`, `openspec/changes/frontend-multi-project-v1/tasks.md`, `openspec/changes/frontend-multi-project-v1/verification-summary.json`.
 
 Qualquer arquivo adicional ou mudança de comportamento fora deste delta exige emenda aprovada antes da implementação.
