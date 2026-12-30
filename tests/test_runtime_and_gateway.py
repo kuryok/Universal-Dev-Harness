@@ -1459,8 +1459,8 @@ class RuntimeAndGatewayTests(unittest.TestCase):
         self.assertEqual(rec_429['retry_after_seconds'], 120)
         self.assertNotIn('private upstream body', json.dumps(rec_429))
 
-        # 2. Retry-After inválido ou fora da faixa (ex.: -5, 99999, texto) é descartado
-        for idx, bad_val in enumerate(('-5', '99999', 'Wed, 21 Oct 2026 07:28:00 GMT')):
+        # 2. Retry-After inválido, fora da faixa ou gigante (>4300 dígitos) é descartado sem sobrescrever provider_http_429
+        for idx, bad_val in enumerate(('-5', '86401', '9' * 5000, '٢', 'Wed, 21 Oct 2026 07:28:00 GMT')):
             aud_bad = self.root / f'meta-429-bad-{idx}.jsonl'
             with InferenceGateway(GatewayConfig(
                 run_id=f'meta-429-bad-{idx}', policy_sha256=policy_v2_sha256(), audit_path=aud_bad,
@@ -1477,7 +1477,28 @@ class RuntimeAndGatewayTests(unittest.TestCase):
                 ).encode() + body
                 _raw_uds(gw.socket_path, req)
             rec_bad = json.loads(aud_bad.read_text(encoding='utf-8').strip())
-            self.assertNotIn('retry_after_seconds', rec_bad)
+            self.assertEqual(rec_bad['verdict'], 'provider_http_429', bad_val[:20])
+            self.assertNotIn('retry_after_seconds', rec_bad, bad_val[:20])
+
+        # 2b. Limites exatos 0 e 86400 são aceitos
+        for ok_val in ('0', '86400'):
+            aud_ok = self.root / f'meta-429-ok-{ok_val}.jsonl'
+            with InferenceGateway(GatewayConfig(
+                run_id=f'meta-429-ok-{ok_val}', policy_sha256=policy_v2_sha256(), audit_path=aud_ok,
+                backend='openrouter', allowed_models=('openai/gpt-4.1-mini',), allow_paid_inference=True,
+                secret_resolver=lambda: secret,
+                upstream_connection_factory=lambda ov=ok_val: _FakeHTTPSConnection([
+                    _FakeHTTPResponse(429, b'{}', {'Retry-After': ov}),
+                ]),
+            )) as gw:
+                body = json.dumps({'model': 'openai/gpt-4.1-mini', 'stream': True, 'messages': [{'role': 'user', 'content': 'hi'}]}).encode()
+                req = (
+                    f'POST /v1/chat/completions HTTP/1.1\r\nAuthorization: Bearer {gw.capability_token}\r\n'
+                    f'X-UDH-Purpose: inference\r\nContent-Length: {len(body)}\r\n\r\n'
+                ).encode() + body
+                _raw_uds(gw.socket_path, req)
+            rec_ok = json.loads(aud_ok.read_text(encoding='utf-8').strip())
+            self.assertEqual(rec_ok['retry_after_seconds'], int(ok_val))
 
         # 3. Stream SSE com finish_reason='length' mantém verdict='real_stream_complete' e registra finish_reason
         aud_len = self.root / 'meta-length.jsonl'

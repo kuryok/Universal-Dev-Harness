@@ -869,6 +869,8 @@ class DiscoveryFlowTests(unittest.TestCase):
             self.assertFalse(gw.config.allow_tools)
             self.assertTrue(gw.config.allow_paid_inference)
             self.assertEqual(gw.config.max_total_tokens, 50000)
+            self.assertEqual(gw.config.max_output_tokens, 1024)
+            self.assertEqual(kwargs['max_output_tokens'], 1024)
             self.assertIsNone(gw.config.max_cost_usd)
             seen_models.append(kwargs['model'])
             return self.pi_boundary(**kwargs)
@@ -1303,9 +1305,13 @@ class DiscoveryFlowTests(unittest.TestCase):
         flow = self.flow()
         cases = (
             ({'verdict': 'provider_http_429', 'retry_after_seconds': 45}, False, '', 'PROVIDER_RATE_LIMITED', 429, 45),
+            ({'verdict': 'provider_http_429', 'retry_after_seconds': True}, False, '', 'PROVIDER_RATE_LIMITED', 429, None),
             ({'verdict': 'provider_http_502'}, False, '', 'PROVIDER_UPSTREAM_ERROR', 502, None),
             ({'verdict': 'provider_http_400'}, False, '', 'PROVIDER_REQUEST_REJECTED', 502, None),
             ({'verdict': 'real_stream_complete', 'finish_reason': 'length'}, True, '{"gaps":', 'DISCOVERY_OUTPUT_TRUNCATED', 502, None),
+            # Negação de política / custo NUNCA pode ser mascarada como truncamento mesmo com finish_reason='length'
+            ({'verdict': 'secret_in_response_blocked', 'finish_reason': 'length'}, False, '', None, None, None),
+            ({'verdict': 'nonzero_cost_blocked', 'finish_reason': 'length'}, False, '', None, None, None),
         )
         for idx, (audit_entry, ok, text, exp_code, exp_status, exp_ra) in enumerate(cases):
             with self.subTest(audit_entry=audit_entry):
@@ -1323,3 +1329,5 @@ class DiscoveryFlowTests(unittest.TestCase):
                 self.assertEqual(ctx.exception.reason_code, exp_code)
                 self.assertEqual(ctx.exception.http_status, exp_status)
                 self.assertEqual(ctx.exception.retry_after_seconds, exp_ra)
+                if not ok:
+                    self.assertIn(f"AGENT_STREAM_INTERRUPTED; gateway={audit_entry['verdict']}", str(ctx.exception))

@@ -71,9 +71,15 @@ def _parse_retry_after_seconds(raw: str | None) -> int | None:
     if not isinstance(raw, str):
         return None
     text = raw.strip()
-    if not text.isascii() or not text.isdigit():
+    if not text or not text.isascii() or not text.isdigit():
         return None
-    value = int(text)
+    stripped = text.lstrip('0') or '0'
+    if len(stripped) > 5:
+        return None
+    try:
+        value = int(stripped)
+    except ValueError:
+        return None
     return value if 0 <= value <= _MAX_RETRY_AFTER_SECONDS else None
 
 

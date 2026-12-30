@@ -253,6 +253,9 @@ def _stub_gateway(*, run_id, policy_sha256, audit_path, allowed_tools, **_):
 
 
 def _stub_gateway_with_max_calls(max_calls: int):
+    if type(max_calls) is not int or not 1 <= max_calls <= _MAX_PLAN_GATEWAY_CALLS:
+        raise CoreError(f'--plan-gateway-max-calls deve ser inteiro entre 1 e {_MAX_PLAN_GATEWAY_CALLS}.')
+
     def _factory(*, run_id, policy_sha256, audit_path, allowed_tools, **_):
         return GatewayConfig(run_id=run_id, policy_sha256=policy_sha256, audit_path=audit_path,
                              backend='stub', allowed_models=(DEFAULT_STUB_MODEL,),

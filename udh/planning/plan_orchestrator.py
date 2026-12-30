@@ -390,7 +390,7 @@ def _read_gateway_audit_denial(audit_path: Path) -> str | None:
 
 _MAX_PROMPT_WORKSPACE_FILES = 100
 _GATEWAY_OPERATIONAL_VERDICT_RE = re.compile(
-    r'^(?:run_(?:token_|cost_)?budget_exceeded|provider_http_[45]\d\d|provider_stream_error|'
+    r'^(?:run_(?:token_|cost_)?budget_exceeded|provider_http_[45][0-9][0-9]|provider_stream_error|'
     r'provider_invalid_event|provider_not_streaming|response_budget_exceeded|'
     r'upstream_incomplete|upstream_or_client_error)$'
 )

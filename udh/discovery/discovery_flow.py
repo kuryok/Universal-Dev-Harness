@@ -147,14 +147,14 @@ def _classify_gateway_failure(audit: Mapping[str, object]) -> tuple[str | None, 
         safe_ra = retry_after if type(retry_after) is int and 0 <= retry_after <= 86400 else None
         return 'PROVIDER_RATE_LIMITED', 429, safe_ra
     if isinstance(verdict, str) and (
-        re.fullmatch(r'provider_http_5\d\d', verdict) or verdict in _UPSTREAM_ERROR_VERDICTS
+        re.fullmatch(r'provider_http_5[0-9][0-9]', verdict) or verdict in _UPSTREAM_ERROR_VERDICTS
     ):
         return 'PROVIDER_UPSTREAM_ERROR', 502, None
     if isinstance(verdict, str) and (
-        re.fullmatch(r'provider_http_4\d\d', verdict) or verdict in _REQUEST_REJECTED_VERDICTS
+        re.fullmatch(r'provider_http_4[0-9][0-9]', verdict) or verdict in _REQUEST_REJECTED_VERDICTS
     ):
         return 'PROVIDER_REQUEST_REJECTED', 502, None
-    if finish_reason == 'length' or verdict == 'zen_finish_length':
+    if verdict == 'zen_finish_length' or (verdict == 'real_stream_complete' and finish_reason == 'length'):
         return 'DISCOVERY_OUTPUT_TRUNCATED', 502, None
     return None, None, None
 
@@ -696,7 +696,9 @@ class DiscoveryFlow:
             return _proposal(response.assistant_text)
         except DiscoveryFlowError:
             audit = _read_last_gateway_audit(gateway_config.audit_path)
-            if audit.get('finish_reason') == 'length' or audit.get('verdict') == 'zen_finish_length':
+            if audit.get('verdict') == 'zen_finish_length' or (
+                audit.get('verdict') == 'real_stream_complete' and audit.get('finish_reason') == 'length'
+            ):
                 raise DiscoveryFlowError(
                     'Proposta do agente truncada antes de concluir o JSON.',
                     reason_code='DISCOVERY_OUTPUT_TRUNCATED',
