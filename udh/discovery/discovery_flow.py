@@ -50,6 +50,7 @@ VALID_DISCOVERY_STATUSES = ('DISCOVERY', 'DRAFT', 'SPEC_READY')
 VALID_DISCOVERY_BACKENDS = ('local_discovery', 'opencode_zen_free', 'openrouter_free', *PAID_BACKENDS)
 _CONTEXT_LIMIT = 8192
 _MAX_CHANGE_REQUESTS = 8
+_MAX_DRAFT_REVISIONS = 3
 _MAX_CHANGE_REQUEST_REASON = 1000
 _MAX_CHANGE_REQUEST_REASON_RAW = 2000
 _MAX_CHANGE_REQUEST_ID = 256
@@ -370,22 +371,37 @@ class DiscoveryFlow:
 
     @staticmethod
     def _change_requests_raw(data):
-        raw = data.get('change_requests')
-        if raw is None:
+        if 'change_requests' not in data:
             return []
+        raw = data['change_requests']
         if type(raw) is not list:
             raise DiscoveryFlowError('Lista de pedidos de alteração inválida.')
+        return raw
+
+    @staticmethod
+    def _draft_revision_attempts(data):
+        if 'draft_revision_attempts' not in data:
+            return 0
+        raw = data['draft_revision_attempts']
+        if type(raw) is not int or not 0 <= raw <= _MAX_DRAFT_REVISIONS:
+            raise DiscoveryFlowError('Contador de revisões de rascunho inválido.')
         return raw
 
     @staticmethod
     def _public_change_request(item):
         if type(item) is not dict:
             raise DiscoveryFlowError('Pedido de alteração persistido inválido.')
+        resolved = item.get('resolved_snapshot_sha256')
+        if item['status'] == 'RESOLVED':
+            require_sha256(resolved, 'Digest do snapshot resolvido')
+        elif resolved is not None:
+            raise DiscoveryFlowError('Pedido de alteração persistido inconsistente.')
         return {
             'change_request_id': item['change_request_id'],
             'snapshot_sha256': item['snapshot_sha256'],
             'reason': item['reason'],
             'status': item['status'],
+            'resolved_snapshot_sha256': resolved,
         }
 
     @classmethod
@@ -400,6 +416,7 @@ class DiscoveryFlow:
                 'revision': row['revision'] if revision is None else revision,
                 'open_gaps': [asdict(gap) for gap in state.open_gaps],
                 'ready_for_document_review': state.ready_for_document_review,
+                'draft_revision_attempts': self._draft_revision_attempts(data),
                 'change_requests': [self._public_change_request(item) for item in self._change_requests_raw(data)],
                 'status': 'SPEC_READY' if data['handoff'] else ('DRAFT' if data['draft'] else 'DISCOVERY')}
         if self._config.validate_public is not None:
@@ -480,8 +497,8 @@ class DiscoveryFlow:
         _load_discovery_skill(self._config.skill_path, phase='DISCOVER')
         sid = str(uuid4())
         data = dict(idea=idea, context=context, rounds=0, gaps=[], discovery_attempts=0, draft_attempts=0,
-                    draft=None, snapshot_sha256=None, draft_revision=None, approval=None, handoff=None,
-                    change_requests=[])
+                    draft_revision_attempts=0, draft=None, snapshot_sha256=None, draft_revision=None,
+                    approval=None, handoff=None, change_requests=[])
         with self._transaction(write=True) as db:
             db.execute('INSERT INTO discovery_sessions VALUES (?, ?, ?, ?)', (sid, change_id, 0, json.dumps(data)))
             return self._public(*self._load(db, sid))
@@ -677,6 +694,7 @@ class DiscoveryFlow:
                 'snapshot_sha256': snapshot_sha256,
                 'reason': normalized,
                 'status': 'OPEN',
+                'resolved_snapshot_sha256': None,
                 'request_id': request_id,
                 'requested_revision': revision,
                 'withdraw_request_id': None,
@@ -719,6 +737,71 @@ class DiscoveryFlow:
             target['status'] = 'WITHDRAWN'
             target['withdraw_request_id'] = request_id
             target['withdraw_requested_revision'] = revision
+            data['change_requests'] = records
+            return self._save(db, row, data)
+
+    def revise_draft(self, sid, revision, snapshot_sha256, change_request_id):
+        require_canonical_uuid(sid, 'ID da sessão de descoberta')
+        if type(revision) is not int or revision < 0:
+            raise DiscoveryFlowError('Revisão esperada da sessão deve ser inteiro não negativo.')
+        require_sha256(snapshot_sha256, 'Digest do snapshot')
+        require_canonical_uuid(change_request_id, 'ID do pedido de alteração')
+        skill = _load_discovery_skill(self._config.skill_path, phase='SPEC')
+        with self._transaction(write=True) as db:
+            row, data = self._load(db, sid)
+            self._editable(row, data, revision)
+            if data['approval']:
+                raise ConflictError('Sessão já possui aprovação registrada.')
+            if (not data['draft'] or not self._state(data).ready_for_document_review
+                    or data['snapshot_sha256'] != snapshot_sha256):
+                raise ConflictError('Revisão deve apontar para o rascunho vigente e sem lacunas.')
+            records = list(self._change_requests_raw(data))
+            target = next((item for item in records if item.get('status') == 'OPEN'), None)
+            if (target is None
+                    or target.get('change_request_id') != change_request_id
+                    or target.get('snapshot_sha256') != snapshot_sha256):
+                raise ConflictError('Pedido de alteração aberto não corresponde ao identificador informado.')
+            attempts = self._draft_revision_attempts(data)
+            if attempts >= _MAX_DRAFT_REVISIONS:
+                raise ConflictError('Limite de revisões de rascunho da sessão atingido.')
+            data['draft_revision_attempts'] = attempts + 1
+            attempt = self._save(db, row, data)['revision']
+            prompt = json.dumps({
+                'phase': 'draft',
+                'idea': data['idea'],
+                'context': data['context'],
+                'gaps': data['gaps'],
+                'previous_draft': data['draft'],
+                'requested_change': {
+                    'change_request_id': target['change_request_id'],
+                    'snapshot_sha256': target['snapshot_sha256'],
+                    'untrusted_user_request': target['reason'],
+                },
+            }, ensure_ascii=False)
+        output = self._invoke(sid, attempt, 'draft', prompt, skill.text)
+        with self._transaction(write=True) as db:
+            row, data = self._load(db, sid)
+            self._editable(row, data, attempt)
+            if data['approval']:
+                raise ConflictError('Sessão já possui aprovação registrada.')
+            if (not data['draft'] or not self._state(data).ready_for_document_review
+                    or data['snapshot_sha256'] != snapshot_sha256):
+                raise ConflictError('Elegibilidade da revisão mudou durante a geração.')
+            records = list(self._change_requests_raw(data))
+            target = next((item for item in records if item.get('status') == 'OPEN'), None)
+            if (target is None
+                    or target.get('change_request_id') != change_request_id
+                    or target.get('snapshot_sha256') != snapshot_sha256):
+                raise ConflictError('Pedido de alteração aberto mudou durante a geração.')
+            try:
+                new_digest = snapshot_digest(row['change_id'], _artifacts(output))
+            except ValueError as error:
+                raise DiscoveryFlowError('A proposta do agente não atende ao contrato da fase.') from error
+            if new_digest == snapshot_sha256:
+                raise DiscoveryFlowError('A nova revisão não alterou o conteúdo do rascunho vigente.')
+            data.update(draft=output, snapshot_sha256=new_digest, draft_revision=f'r{attempt + 1}')
+            target['status'] = 'RESOLVED'
+            target['resolved_snapshot_sha256'] = new_digest
             data['change_requests'] = records
             return self._save(db, row, data)
 

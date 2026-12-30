@@ -165,7 +165,7 @@ class OpenApiContractTests(unittest.TestCase):
         self.assertTrue(OPENAPI_PATH.is_file(), 'contracts/udh-api.openapi.json ausente')
         doc = _load_json_strict(OPENAPI_PATH)
         self.assertEqual(doc.get('openapi'), '3.1.0')
-        self.assertEqual(doc.get('info', {}).get('version'), '1.3.0')
+        self.assertEqual(doc.get('info', {}).get('version'), '1.4.0')
 
         schemes = doc.get('components', {}).get('securitySchemes', {})
         self.assertEqual(
@@ -188,8 +188,8 @@ class OpenApiContractTests(unittest.TestCase):
             for route, methods in API_ROUTE_SPECS
             for method in methods
         }
-        self.assertEqual(len(doc.get('paths', {})), 93)
-        self.assertEqual(len(openapi_pairs), 100)
+        self.assertEqual(len(doc.get('paths', {})), 94)
+        self.assertEqual(len(openapi_pairs), 101)
         self.assertEqual(
             doc['components']['schemas']['SmokeResponse'].get('additionalProperties'),
             False,
@@ -1011,26 +1011,48 @@ class OpenApiContractTests(unittest.TestCase):
             'DiscoveryChangeRequest',
             'DiscoveryChangeRequestCreateRequest',
             'DiscoveryChangeRequestWithdrawRequest',
+            'DiscoveryDraftRevisionRequest',
         ):
             self.assertIn(name, schemas)
             if schemas[name].get('type') == 'object':
                 self.assertIs(schemas[name].get('additionalProperties'), False, name)
 
+        from udh.web.jobs import VALID_JOB_KINDS
+        self.assertIn('DISCOVERY_DRAFT_REVISION', VALID_JOB_KINDS)
+        self.assertIn('DISCOVERY_DRAFT_REVISION', schemas['JobKind']['enum'])
+        with self.assertRaises(AssertionError):
+            _assert_matches_schema(
+                self, doc, {'kind': 'DISCOVERY_DRAFT_REVISION', 'request_id': 'dedicated'},
+                schemas['CreateJobRequest'],
+            )
+
         self.assertIn('change_requests', schemas['DiscoverySession']['required'])
+        self.assertIn('draft_revision_attempts', schemas['DiscoverySession']['required'])
+        self.assertEqual(schemas['DiscoverySession']['properties']['draft_revision_attempts']['maximum'], 3)
         self.assertEqual(schemas['DiscoverySession']['properties']['change_requests']['maxItems'], 8)
         self.assertNotIn('change_requests', schemas['DiscoverySessionSummary']['properties'])
         self.assertNotIn('change_requests', schemas['DiscoverySessionSummary']['required'])
+        self.assertNotIn('draft_revision_attempts', schemas['DiscoverySessionSummary']['properties'])
+        self.assertNotIn('draft_revision_attempts', schemas['DiscoverySessionSummary']['required'])
 
         valid_cr = {
             'change_request_id': str(uuid4()),
             'snapshot_sha256': 'a' * 64,
             'reason': 'Ajustar critério.',
             'status': 'OPEN',
+            'resolved_snapshot_sha256': None,
         }
         _assert_matches_schema(self, doc, valid_cr, schemas['DiscoveryChangeRequest'])
+        _assert_matches_schema(
+            self, doc, {**valid_cr, 'status': 'RESOLVED', 'resolved_snapshot_sha256': 'b' * 64},
+            schemas['DiscoveryChangeRequest'],
+        )
         for bad_cr in (
             {**valid_cr, 'extra': 1},
             {**valid_cr, 'status': 'CLOSED'},
+            {**valid_cr, 'status': 'RESOLVED', 'resolved_snapshot_sha256': None},
+            {**valid_cr, 'status': 'OPEN', 'resolved_snapshot_sha256': 'b' * 64},
+            {**valid_cr, 'status': 'WITHDRAWN', 'resolved_snapshot_sha256': 'b' * 64},
             {**valid_cr, 'change_request_id': 'nao-uuid'},
             {**valid_cr, 'reason': ''},
             {**valid_cr, 'snapshot_sha256': 'Z' * 64},
@@ -1077,6 +1099,7 @@ class OpenApiContractTests(unittest.TestCase):
             'rounds': 1,
             'discovery_attempts': 1,
             'draft_attempts': 1,
+            'draft_revision_attempts': 0,
             'ready_for_document_review': True,
             'snapshot_sha256': 'a' * 64,
             'open_gaps': [],
@@ -1087,6 +1110,11 @@ class OpenApiContractTests(unittest.TestCase):
         }
         with self.assertRaises(AssertionError):
             _assert_matches_schema(self, doc, valid_session_with_9, schemas['DiscoverySession'])
+        with self.assertRaises(AssertionError):
+            _assert_matches_schema(
+                self, doc, {**valid_session_with_9, 'draft_revision_attempts': 4, 'change_requests': []},
+                schemas['DiscoverySession'],
+            )
 
         from udh.discovery.discovery_flow import DiscoveryConfig
         from tests.test_discovery_flow import DRAFT, SKILL
@@ -1215,6 +1243,51 @@ class OpenApiContractTests(unittest.TestCase):
                 )
                 self.assertEqual(st, 404)
                 validate_live(wd_oa, 'POST', 404, b)
+
+                # revise route live validation (202, 400, 409)
+                rev_oa = '/api/discovery/sessions/{session_id}/change-requests/revise'
+                rev_live = f'/api/discovery/sessions/{sid}/change-requests/revise'
+                st, _, b = _http_req(
+                    srv.port, 'POST', rev_live, headers=hdr, body=b'{}',
+                )
+                self.assertEqual(st, 400)
+                validate_live(rev_oa, 'POST', 400, b)
+
+                st, _, b = _http_req(
+                    srv.port, 'POST', cr_live, headers=hdr,
+                    body=json.dumps({
+                        'request_id': 'oa-cr-for-rev', 'expected_revision': wd_res['revision'],
+                        'snapshot_sha256': snap, 'reason': 'Revisar contrato.',
+                    }).encode(),
+                )
+                self.assertEqual(st, 200, b.decode())
+                cr_for_rev = validate_live(cr_oa, 'POST', 200, b)['session']
+                rev_cr_id = cr_for_rev['change_requests'][-1]['change_request_id']
+                revised_draft = {**DRAFT, 'proposal': '## Why\nProposta revisada contrato.\n'}
+                with patch('udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+                        ok=True, assistant_text=json.dumps(revised_draft))):
+                    st, _, b = _http_req(
+                        srv.port, 'POST', rev_live, headers=hdr,
+                        body=json.dumps({
+                            'request_id': 'oa-rev-1', 'expected_revision': cr_for_rev['revision'],
+                            'snapshot_sha256': snap, 'change_request_id': rev_cr_id,
+                        }).encode(),
+                    )
+                    self.assertEqual(st, 202, b.decode())
+                    rev_job = validate_live(rev_oa, 'POST', 202, b)['job']
+                    _wait_terminal_http(srv, hdr, rev_job['job_id'])
+                    st, _, b = _http_req(srv.port, 'GET', f"/api/jobs/{rev_job['job_id']}", headers=hdr)
+                    self.assertEqual(st, 200)
+                    validate_live('/api/jobs/{job_id}', 'GET', 200, b)
+                    st, _, b = _http_req(
+                        srv.port, 'POST', rev_live, headers=hdr,
+                        body=json.dumps({
+                            'request_id': 'oa-rev-1', 'expected_revision': cr_for_rev['revision'] + 1,
+                            'snapshot_sha256': snap, 'change_request_id': rev_cr_id,
+                        }).encode(),
+                    )
+                    self.assertEqual(st, 409)
+                    validate_live(rev_oa, 'POST', 409, b)
             finally:
                 srv.stop()
 

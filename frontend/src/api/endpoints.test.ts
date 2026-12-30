@@ -463,4 +463,35 @@ it("maps discovery change-request endpoints and validates UUIDs/revisions before
     api.discovery.withdrawChangeRequest(sessionId, 1, snap, "bad-cr-id")
   ).toThrow(ApiError)
   expect(request).not.toHaveBeenCalled()
+
+  request.mockImplementation(() => Promise.resolve(Response.json({})))
+  await api.discovery.startDraftRevision(sessionId, 5, snap, crId, "req-rev-1")
+  expect(request.mock.calls).toHaveLength(1)
+  expect(request.mock.calls[0][0]).toBe(
+    `/api/discovery/sessions/${sessionId}/change-requests/revise`
+  )
+  expect(request.mock.calls[0][1]).toMatchObject({
+    method: "POST",
+    mode: "same-origin",
+    credentials: "omit",
+    redirect: "error",
+    headers: { "X-UDH-Token": token },
+    body: JSON.stringify({
+      request_id: "req-rev-1",
+      expected_revision: 5,
+      snapshot_sha256: snap,
+      change_request_id: crId,
+    }),
+  })
+  request.mockReset()
+  expect(() => api.discovery.startDraftRevision("bad", 1, snap, crId)).toThrow(
+    ApiError
+  )
+  expect(() =>
+    api.discovery.startDraftRevision(sessionId, -1, snap, crId)
+  ).toThrow(ApiError)
+  expect(() =>
+    api.discovery.startDraftRevision(sessionId, 1, snap, "bad-cr-id")
+  ).toThrow(ApiError)
+  expect(request).not.toHaveBeenCalled()
 })

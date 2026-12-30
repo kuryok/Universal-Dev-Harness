@@ -376,13 +376,14 @@ export type DiscoveryDraft = {
   [key: string]: unknown
 }
 
-export type DiscoveryChangeRequestStatus = "OPEN" | "WITHDRAWN"
+export type DiscoveryChangeRequestStatus = "OPEN" | "WITHDRAWN" | "RESOLVED"
 
 export type DiscoveryChangeRequest = {
   change_request_id: string
   snapshot_sha256: string
   reason: string
   status: DiscoveryChangeRequestStatus
+  resolved_snapshot_sha256?: string | null
 }
 
 export type DiscoverySessionRecord = {
@@ -394,6 +395,7 @@ export type DiscoverySessionRecord = {
   rounds?: number
   discovery_attempts?: number
   draft_attempts?: number
+  draft_revision_attempts?: number
   open_gaps?: DiscoveryGap[]
   open_gaps_count?: number
   ready_for_document_review?: boolean

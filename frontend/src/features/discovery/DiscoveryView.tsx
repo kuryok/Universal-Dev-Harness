@@ -30,6 +30,7 @@ import {
 const DISCOVERY_JOB_KINDS = new Set([
   "DISCOVERY_ROUND",
   "DISCOVERY_DRAFT",
+  "DISCOVERY_DRAFT_REVISION",
   "DISCOVERY_HANDOFF",
   "SPEC_VALIDATE",
 ])
@@ -307,14 +308,20 @@ export function DiscoveryView({
     changeRequestReason.length <= 2000 &&
     !changeRequestReason.includes("\0")
   const changeRequests = detail?.change_requests ?? []
+  const draftRevisionAttempts = detail?.draft_revision_attempts ?? 0
   const openChangeRequest =
     changeRequests.find((item) => item.status === "OPEN") ?? null
   const hasOpenChangeRequest = Boolean(openChangeRequest)
+  const hasHandoff = Boolean(detail?.handoff) || Boolean(detail?.has_handoff)
   const activeWithdrawTarget =
     withdrawTarget &&
     detail &&
+    !detail.approval &&
+    !hasHandoff &&
     withdrawTarget.sessionId === detail.session_id &&
-    withdrawTarget.snapshotSha === detailSnapshotSha
+    withdrawTarget.snapshotSha === detailSnapshotSha &&
+    openChangeRequest?.change_request_id ===
+      withdrawTarget.changeRequest.change_request_id
       ? withdrawTarget
       : null
 
@@ -344,8 +351,6 @@ export function DiscoveryView({
       setBusy(false)
     }
   }
-
-  const hasHandoff = Boolean(detail?.handoff) || Boolean(detail?.has_handoff)
 
   return (
     <div className="min-w-0 space-y-4">
@@ -690,6 +695,7 @@ export function DiscoveryView({
                         )}
                         <textarea
                           rows={2}
+                          disabled={busy || hasOpenChangeRequest}
                           aria-label={`Resposta para: ${gap.question}`}
                           value={currentAnswer}
                           onChange={(e) =>
@@ -766,13 +772,14 @@ export function DiscoveryView({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0">
                           <h4 className="text-sm font-semibold">
-                            Pedidos de alteração ({changeRequests.length}/8)
+                            Pedidos de alteração ({changeRequests.length}/8) ·
+                            Revisões do rascunho: {draftRevisionAttempts}/3
                           </h4>
                           <p className="text-muted-foreground">
                             Até 8 pedidos por sessão e 1 aberto por vez.
-                            Registrar um pedido bloqueia a aprovação enquanto
-                            estiver aberto, mas não gera um novo rascunho
-                            automaticamente.
+                            Registrar um pedido bloqueia a aprovação até gerar
+                            uma nova revisão (até 3 por sessão) ou retirar o
+                            pedido explicitamente.
                           </p>
                         </div>
                         {!detail.approval && !hasHandoff && (
@@ -794,9 +801,23 @@ export function DiscoveryView({
                           </Button>
                         )}
                       </div>
+                      {hasOpenChangeRequest &&
+                        draftRevisionAttempts >= 3 &&
+                        !detail.approval &&
+                        !hasHandoff && (
+                          <p
+                            role="status"
+                            className="rounded border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-amber-900 dark:text-amber-200"
+                          >
+                            Limite de 3 revisões do rascunho atingido nesta
+                            sessão ({draftRevisionAttempts}/3). Retire o pedido
+                            para aprovar o rascunho atual ou crie uma nova
+                            descoberta.
+                          </p>
+                        )}
                       {changeRequests.length > 0 && (
                         <div className="space-y-2">
-                          <UntrustedNotice label="Justificativas registradas (conteúdo não confiável) — exibidas somente como texto." />
+                          <UntrustedNotice label="Justificativas registradas (conteúdo não confiável) — exibidas somente como texto e tratadas como dados ao gerar revisão." />
                           <ul className="space-y-2">
                             {changeRequests.map((cr) => (
                               <li
@@ -808,12 +829,16 @@ export function DiscoveryView({
                                     value={
                                       cr.status === "OPEN"
                                         ? "STALE"
-                                        : "WITHDRAWN"
+                                        : cr.status === "RESOLVED"
+                                          ? "PASS"
+                                          : "WITHDRAWN"
                                     }
                                     label={
                                       cr.status === "OPEN"
                                         ? "Aberto"
-                                        : "Retirado"
+                                        : cr.status === "RESOLVED"
+                                          ? "Resolvido"
+                                          : "Retirado"
                                     }
                                   />
                                   <code className="text-[11px] break-all text-muted-foreground">
@@ -823,10 +848,52 @@ export function DiscoveryView({
                                 <p className="wrap-break-word whitespace-pre-wrap">
                                   {cr.reason}
                                 </p>
+                                {cr.status === "RESOLVED" &&
+                                  cr.resolved_snapshot_sha256 && (
+                                    <p className="text-[11px] text-muted-foreground">
+                                      Novo snapshot:{" "}
+                                      <code className="break-all">
+                                        {cr.resolved_snapshot_sha256}
+                                      </code>
+                                    </p>
+                                  )}
                                 {cr.status === "OPEN" &&
                                   !detail.approval &&
                                   !hasHandoff && (
-                                    <div className="flex justify-end">
+                                    <div className="flex flex-wrap justify-end gap-2">
+                                      <Button
+                                        type="button"
+                                        size="xs"
+                                        disabled={
+                                          busy || draftRevisionAttempts >= 3
+                                        }
+                                        onClick={() => {
+                                          const targetSessionId =
+                                            detail.session_id
+                                          const targetRevision = detail.revision
+                                          const targetSnap =
+                                            detail.snapshot_sha256!
+                                          const targetCrId =
+                                            cr.change_request_id
+                                          void act(
+                                            "Revisão do rascunho enfileirada (202).",
+                                            async () => {
+                                              const res =
+                                                await api.discovery.startDraftRevision(
+                                                  targetSessionId,
+                                                  targetRevision,
+                                                  targetSnap,
+                                                  targetCrId
+                                                )
+                                              onTrackJob(res.job)
+                                            },
+                                            targetSessionId
+                                          )
+                                        }}
+                                      >
+                                        <Sparkles />
+                                        Gerar nova revisão (202)
+                                      </Button>
                                       <Button
                                         type="button"
                                         size="xs"

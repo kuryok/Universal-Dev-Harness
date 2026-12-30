@@ -724,7 +724,10 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
                                schema='DiscoverySessionResponse')['session']
         self.assertEqual(created['revision'], rev + 1)
         cr = created['change_requests'][0]
-        self.assertEqual(set(cr.keys()), {'change_request_id', 'snapshot_sha256', 'reason', 'status'})
+        self.assertEqual(set(cr.keys()), {
+            'change_request_id', 'snapshot_sha256', 'reason', 'status', 'resolved_snapshot_sha256',
+        })
+        self.assertIsNone(cr['resolved_snapshot_sha256'])
         self.assertEqual(cr['reason'], 'Esclarecer erro offline.')
         self.assertEqual(cr['status'], 'OPEN')
         cr_id = cr['change_request_id']
@@ -785,3 +788,140 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
             'request_id': 'http-cr-after', 'expected_revision': approved['revision'],
             'snapshot_sha256': snap, 'reason': 'Depois de aprovar.',
         }, status=409)
+
+    def test_http_revise_draft_job_lifecycle_idempotency_and_b17(self):
+        base, session = self.pending_draft()
+        snap = session['snapshot_sha256']
+        rev_path = base + '/change-requests/revise'
+        secret_reason = 'MOTIVO_PRIVADO_REVISAO_HTTP_554433'
+        created = self.request('POST', base + '/change-requests', {
+            'request_id': 'rev-http-cr-1', 'expected_revision': session['revision'],
+            'snapshot_sha256': snap, 'reason': secret_reason,
+        }, schema='DiscoverySessionResponse')['session']
+        cr_id = created['change_requests'][0]['change_request_id']
+
+        # Proteção B1.7, 405, 413, 400 e recusa em POST /api/jobs
+        host = f'127.0.0.1:{self.app.port}'
+        self.request('POST', rev_path, {}, status=401, token=False)
+        self.request('GET', rev_path, status=405)
+        self.request('POST', rev_path, b' ' * (256 * 1024 + 1), status=413)
+        for hdr_override in (
+            f'X-UDH-Token: wrong-token\r\nOrigin: http://{host}\r\nSec-Fetch-Site: same-origin\r\n',
+            f'X-UDH-Token: {self.app.session_token}\r\nOrigin: http://evil.example\r\nSec-Fetch-Site: same-origin\r\n',
+            f'X-UDH-Token: {self.app.session_token}\r\nOrigin: http://{host}\r\nSec-Fetch-Site: cross-site\r\n',
+        ):
+            raw_req = (
+                f'POST {rev_path} HTTP/1.1\r\nHost: {host}\r\n{hdr_override}'
+                'Content-Length: 2\r\nConnection: close\r\n\r\n{}'
+            ).encode()
+            h = _MemoryHandler(raw_req, ('127.0.0.1', 41234), SimpleNamespace(app=self.app))
+            meta, _, _ = h.response.partition(b'\r\n\r\n')
+            self.assertEqual(int(meta.split()[1]), 403)
+        self.request('POST', '/api/jobs', {'kind': 'DISCOVERY_DRAFT_REVISION', 'request_id': 'gen'}, status=400)
+        self.request('POST', rev_path, {
+            'request_id': 'rev-bad-uuid', 'expected_revision': created['revision'],
+            'snapshot_sha256': snap, 'change_request_id': 'nao-uuid',
+        }, status=400)
+        self.request('POST', rev_path, {
+            'request_id': 'rev-extra', 'expected_revision': created['revision'],
+            'snapshot_sha256': snap, 'change_request_id': cr_id, 'extra': 1,
+        }, status=400)
+
+        # DISCOVERY_UNCONFIGURED -> 409
+        unconf_app = self.make_server()
+        self.assertEqual(self.request('POST', rev_path, {
+            'request_id': 'rev-unconf', 'expected_revision': created['revision'],
+            'snapshot_sha256': snap, 'change_request_id': cr_id,
+        }, app=unconf_app, status=409)['reason_code'], 'DISCOVERY_UNCONFIGURED')
+
+        # Sessão inexistente no worker -> DISCOVERY_SESSION_NOT_FOUND
+        missing_job = self.job(f'{SESSIONS}/{uuid4()}/change-requests/revise', {
+            'request_id': 'rev-missing-sid', 'expected_revision': 0,
+            'snapshot_sha256': snap, 'change_request_id': cr_id,
+        })
+        self.assertEqual(self.terminal(missing_job)['error']['reason_code'], 'DISCOVERY_SESSION_NOT_FOUND')
+
+        # 1ª tentativa: saída com digest idêntico falha fechado sem ecoar reason nem substituir rascunho
+        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), patch(
+                'udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+                    ok=True, assistant_text=json.dumps(DRAFT))):
+            same_job = self.job(rev_path, {
+                'request_id': 'rev-same-digest', 'expected_revision': created['revision'],
+                'snapshot_sha256': snap, 'change_request_id': cr_id,
+            })
+            # Replay idempotente retorna o mesmo job_id; divergente retorna 409
+            replay = self.request('POST', rev_path, {
+                'request_id': 'rev-same-digest', 'expected_revision': created['revision'],
+                'snapshot_sha256': snap, 'change_request_id': cr_id,
+            }, status=202, schema='JobResponse')['job']
+            self.assertEqual(replay['job_id'], same_job['job_id'])
+            self.request('POST', rev_path, {
+                'request_id': 'rev-same-digest', 'expected_revision': created['revision'] + 1,
+                'snapshot_sha256': snap, 'change_request_id': cr_id,
+            }, status=409)
+            same_done = self.terminal(same_job)
+        self.assertEqual(same_done['status'], 'FAILED')
+        self.assertEqual(same_done['error']['reason_code'], 'DISCOVERY_FLOW_ERROR')
+        self.assertNotIn(secret_reason, json.dumps(same_done))
+        after_same = self.request('GET', base, schema='DiscoverySessionResponse')['session']
+        self.assertEqual(after_same['draft_revision_attempts'], 1)
+        self.assertEqual(after_same['change_requests'][0]['status'], 'OPEN')
+
+        # 2ª tentativa: saída com caminho privado é rejeitada sem vazar caminho nem reason
+        private_draft = {**DRAFT, 'proposal': f'## Why\n{self.trust.root}\n'}
+        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), patch(
+                'udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+                    ok=True, assistant_text=json.dumps(private_draft))):
+            priv_done = self.terminal(self.job(rev_path, {
+                'request_id': 'rev-private', 'expected_revision': after_same['revision'],
+                'snapshot_sha256': snap, 'change_request_id': cr_id,
+            }))
+        self.assertEqual(priv_done['status'], 'FAILED')
+        self.assertNotIn(str(self.trust.root), json.dumps(priv_done))
+        self.assertNotIn(secret_reason, json.dumps(priv_done))
+        after_priv = self.request('GET', base, schema='DiscoverySessionResponse')['session']
+        self.assertEqual(after_priv['draft_revision_attempts'], 2)
+        self.assertEqual(after_priv['snapshot_sha256'], snap)
+
+        # 3ª tentativa: revisão válida resolve pedido e permite aprovar apenas o novo snapshot
+        revised_draft = {**DRAFT, 'proposal': '## Why\nPreservar tela e exibir aviso.\n'}
+        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), patch(
+                'udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+                    ok=True, assistant_text=json.dumps(revised_draft))):
+            ok_done = self.terminal(self.job(rev_path, {
+                'request_id': 'rev-ok', 'expected_revision': after_priv['revision'],
+                'snapshot_sha256': snap, 'change_request_id': cr_id,
+            }))
+        self.assertEqual(ok_done['status'], 'SUCCEEDED', ok_done)
+        revised = ok_done['result']['session']
+        new_snap = revised['snapshot_sha256']
+        self.assertNotEqual(new_snap, snap)
+        self.assertEqual(revised['draft_revision_attempts'], 3)
+        self.assertEqual(revised['change_requests'][0]['status'], 'RESOLVED')
+        self.assertEqual(revised['change_requests'][0]['resolved_snapshot_sha256'], new_snap)
+        _assert_matches_schema(self, self.contract, ok_done['result'],
+                               self.contract['components']['schemas']['DiscoverySessionResponse'])
+
+        # 4ª tentativa é recusada com STATE_CONFLICT no worker
+        cr4 = self.request('POST', base + '/change-requests', {
+            'request_id': 'rev-http-cr-4', 'expected_revision': revised['revision'],
+            'snapshot_sha256': new_snap, 'reason': 'Quarta revisão.',
+        }, schema='DiscoverySessionResponse')['session']
+        limit_done = self.terminal(self.job(rev_path, {
+            'request_id': 'rev-limit-4', 'expected_revision': cr4['revision'],
+            'snapshot_sha256': new_snap, 'change_request_id': cr4['change_requests'][-1]['change_request_id'],
+        }))
+        self.assertEqual(limit_done['status'], 'FAILED')
+        self.assertEqual(limit_done['error']['reason_code'], 'STATE_CONFLICT')
+
+        # Retirar cr4, recusar aprovação do hash antigo (409) e aprovar o novo hash (200)
+        wd4 = self.request('POST', base + '/change-requests/withdraw', {
+            'request_id': 'rev-http-wd-4', 'expected_revision': cr4['revision'],
+            'snapshot_sha256': new_snap, 'change_request_id': cr4['change_requests'][-1]['change_request_id'],
+        }, schema='DiscoverySessionResponse')['session']
+        self.request('POST', base + '/approve', {
+            'expected_revision': wd4['revision'], 'snapshot_sha256': snap, 'approval_ref': 'old',
+        }, status=409)
+        self.request('POST', base + '/approve', {
+            'expected_revision': wd4['revision'], 'snapshot_sha256': new_snap, 'approval_ref': 'new',
+        }, schema='DiscoverySessionResponse')

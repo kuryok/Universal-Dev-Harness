@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Universal Dev Harness Core HTTP API",
-    "version": "1.3.0",
-    "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (OpenAPI 1.3.0: provedores externos oficiais, OAuth 2.0 PKCE OpenRouter, catálogo de modelos e pedidos de alteração de rascunho na Descoberta). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
+    "version": "1.4.0",
+    "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (OpenAPI 1.4.0: provedores externos oficiais, OAuth 2.0 PKCE OpenRouter, catálogo de modelos, pedidos de alteração e revisão guiada de rascunhos na Descoberta). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
   },
   "servers": [
     {
@@ -2143,6 +2143,44 @@
           "409": {"$ref": "#/components/responses/Conflict"},
           "413": {"$ref": "#/components/responses/PayloadTooLarge"},
           "421": {"$ref": "#/components/responses/Misdirected"}
+        }
+      }
+    },
+    "/api/discovery/sessions/{session_id}/change-requests/revise": {
+      "parameters": [
+        {
+          "name": "session_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "reviseDiscoveryDraft",
+        "summary": "Enfileira uma nova revisão de rascunho OpenSpec a partir do pedido de alteração aberto.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {"schema": {"$ref": "#/components/schemas/DiscoveryDraftRevisionRequest"}}
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Job de revisão de rascunho enfileirado.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/JobResponse"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "405": {"$ref": "#/components/responses/MethodNotAllowed"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "413": {"$ref": "#/components/responses/PayloadTooLarge"},
+          "421": {"$ref": "#/components/responses/Misdirected"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }
       }
     },
@@ -6269,6 +6307,7 @@
           "DOCTOR_CONFORMANCE",
           "DISCOVERY_ROUND",
           "DISCOVERY_DRAFT",
+          "DISCOVERY_DRAFT_REVISION",
           "DISCOVERY_HANDOFF",
           "SPEC_VALIDATE",
           "PLAN_RUN_NEXT",
@@ -6370,6 +6409,7 @@
                   "enum": [
                     "DISCOVERY_ROUND",
                     "DISCOVERY_DRAFT",
+                    "DISCOVERY_DRAFT_REVISION",
                     "DISCOVERY_HANDOFF"
                   ]
                 }
@@ -7577,11 +7617,11 @@
       },
       "DiscoveryChangeRequestStatus": {
         "type": "string",
-        "enum": ["OPEN", "WITHDRAWN"]
+        "enum": ["OPEN", "WITHDRAWN", "RESOLVED"]
       },
       "DiscoveryChangeRequest": {
         "type": "object",
-        "required": ["change_request_id", "snapshot_sha256", "reason", "status"],
+        "required": ["change_request_id", "snapshot_sha256", "reason", "status", "resolved_snapshot_sha256"],
         "properties": {
           "change_request_id": {
             "type": "string",
@@ -7590,9 +7630,13 @@
           },
           "snapshot_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
           "reason": {"type": "string", "minLength": 1, "maxLength": 1000},
-          "status": {"$ref": "#/components/schemas/DiscoveryChangeRequestStatus"}
+          "status": {"$ref": "#/components/schemas/DiscoveryChangeRequestStatus"},
+          "resolved_snapshot_sha256": {"anyOf": [{"type": "string", "pattern": "^[a-f0-9]{64}$"}, {"type": "null"}]}
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "if": {"properties": {"status": {"const": "RESOLVED"}}},
+        "then": {"properties": {"resolved_snapshot_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}},
+        "else": {"properties": {"resolved_snapshot_sha256": {"type": "null"}}}
       },
       "DiscoverySession": {
         "type": "object",
@@ -7604,6 +7648,7 @@
           "rounds",
           "discovery_attempts",
           "draft_attempts",
+          "draft_revision_attempts",
           "ready_for_document_review",
           "snapshot_sha256",
           "open_gaps",
@@ -7629,6 +7674,7 @@
           "rounds": {"type": "integer", "minimum": 0, "maximum": 3},
           "discovery_attempts": {"type": "integer", "minimum": 0, "maximum": 3},
           "draft_attempts": {"type": "integer", "minimum": 0, "maximum": 1},
+          "draft_revision_attempts": {"type": "integer", "minimum": 0, "maximum": 3},
           "ready_for_document_review": {"type": "boolean"},
           "snapshot_sha256": {"anyOf": [{"type": "string", "pattern": "^[a-f0-9]{64}$"}, {"type": "null"}]},
           "open_gaps": {"type": "array", "items": {"$ref": "#/components/schemas/DiscoveryGap"}},
@@ -7795,6 +7841,29 @@
         "additionalProperties": false
       },
       "DiscoveryChangeRequestWithdrawRequest": {
+        "type": "object",
+        "required": ["request_id", "expected_revision", "snapshot_sha256", "change_request_id"],
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "allOf": [
+              {"pattern": "[^\t-\r\u001c-        -         　]"},
+              {"not": {"pattern": "[\r\n\u0000]"}}
+            ]
+          },
+          "expected_revision": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807},
+          "snapshot_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+          "change_request_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DiscoveryDraftRevisionRequest": {
         "type": "object",
         "required": ["request_id", "expected_revision", "snapshot_sha256", "change_request_id"],
         "properties": {

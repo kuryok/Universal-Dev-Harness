@@ -181,6 +181,27 @@ export function createDiscoveryApi(client: Client) {
       )
     },
 
+    startDraftRevision: (
+      sessionId: string,
+      expectedRevision: number,
+      snapshotSha256: string,
+      changeRequestId: string,
+      requestId?: string
+    ) => {
+      const safeId = requireUuid(sessionId, "session_id")
+      assertSafeRevision(expectedRevision)
+      const safeCrId = requireUuid(changeRequestId, "change_request_id")
+      return client.post<{ job: JobRecord }>(
+        `/api/discovery/sessions/${safeId}/change-requests/revise`,
+        {
+          request_id: requestId ?? createRequestId("disc-cr-rev"),
+          expected_revision: expectedRevision,
+          snapshot_sha256: snapshotSha256,
+          change_request_id: safeCrId,
+        }
+      )
+    },
+
     startHandoff: (
       sessionId: string,
       expectedRevision: number,

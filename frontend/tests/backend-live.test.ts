@@ -448,8 +448,8 @@ describe("Live Backend <-> Frontend Coupling (real Python GuidedWebServer over l
       }
     }
 
-    expect(spec.info.version).toBe("1.3.0")
-    expect(totalOps).toBe(100)
+    expect(spec.info.version).toBe("1.4.0")
+    expect(totalOps).toBe(101)
     expect(uncovered).toEqual([])
   })
 
@@ -726,6 +726,7 @@ describe("Live Backend <-> Frontend Coupling (real Python GuidedWebServer over l
       )
       expect(shownSession.session.status).toBe("DISCOVERY")
       expect(shownSession.session.change_requests).toEqual([])
+      expect(shownSession.session.draft_revision_attempts).toBe(0)
       await expect(
         api.discovery.createChangeRequest(
           createdSession.session.session_id,
@@ -734,6 +735,19 @@ describe("Live Backend <-> Frontend Coupling (real Python GuidedWebServer over l
           "Sem rascunho ainda."
         )
       ).rejects.toMatchObject({ status: 409 })
+      await expect(
+        api.jobs.createJob({
+          kind: "DISCOVERY_DRAFT_REVISION",
+          payload: {},
+        })
+      ).rejects.toMatchObject({ status: 400 })
+      const revJob = await api.discovery.startDraftRevision(
+        createdSession.session.session_id,
+        shownSession.session.revision,
+        "a".repeat(64),
+        "00000000-0000-4000-8000-000000000099"
+      )
+      expect(revJob.job.kind).toBe("DISCOVERY_DRAFT_REVISION")
     }
 
     // Fail-closed 404 from real Core

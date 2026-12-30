@@ -30,14 +30,14 @@ DISCOVERY_ROUTE_SPECS = (
     *((f'/api/discovery/sessions/{{session_id}}/{action}', ('POST',))
       for action in (
           'discover', 'answers', 'confirm', 'draft', 'approve', 'handoff',
-          'change-requests', 'change-requests/withdraw',
+          'change-requests', 'change-requests/withdraw', 'change-requests/revise',
       )),
     ('/api/specs/validate', ('POST',)),
 )
 _SESSION_ROOT = '/api/discovery/sessions'
 _SESSION_ROUTE = re.compile(
     r'^/api/discovery/sessions/([0-9a-f-]{36})'
-    r'(?:/(discover|answers|confirm|draft|approve|handoff|change-requests/withdraw|change-requests))?$'
+    r'(?:/(discover|answers|confirm|draft|approve|handoff|change-requests/withdraw|change-requests/revise|change-requests))?$'
 )
 _SLUG = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 
@@ -319,6 +319,34 @@ def submit_discovery_job(app, *, kind, session_id, expected_revision, request_id
                                   task_fn=task)
 
 
+def submit_draft_revision_job(app, *, session_id, expected_revision, snapshot_sha256, change_request_id, request_id):
+    flow = _require_flow(app)
+    sid = require_canonical_uuid(session_id, 'ID da sessão de descoberta')
+    revision = _strict_revision(expected_revision)
+    digest = require_sha256(snapshot_sha256, 'Digest do snapshot')
+    cr_id = require_canonical_uuid(change_request_id, 'ID do pedido de alteração')
+    req_id = _validate_request_id(request_id)
+    validate_body_text(req_id, private_text=app.discovery_private_text)
+
+    def task(cancel_event):
+        if cancel_event.is_set():
+            raise JobCancelledError('Job de revisão de rascunho cancelado antes da execução.')
+        session = flow.revise_draft(sid, revision, digest, cr_id)
+        return {'session': session}
+
+    return app.job_manager.submit(
+        kind='DISCOVERY_DRAFT_REVISION',
+        request_id=req_id,
+        fingerprint_payload={
+            'session_id': sid,
+            'expected_revision': revision,
+            'snapshot_sha256': digest,
+            'change_request_id': cr_id,
+        },
+        task_fn=task,
+    )
+
+
 def _closed_body(handler, required, optional=(), *, snapshot=False):
     body = handler._read_json_body(max_depth=128)
     if body is None:
@@ -415,6 +443,11 @@ def _route_session(handler, sid, action):
         if body is not None:
             handler._send_job_accepted(submit_discovery_job(
                 app, kind=DISCOVERY_JOB_KINDS[action], session_id=sid, **body))
+        return
+    if action == 'change-requests/revise':
+        body = _closed_body(handler, ('expected_revision', 'request_id', 'snapshot_sha256', 'change_request_id'))
+        if body is not None:
+            handler._send_job_accepted(submit_draft_revision_job(app, session_id=sid, **body))
         return
     fields = {
         'answers': ('gap_id', 'answer'),

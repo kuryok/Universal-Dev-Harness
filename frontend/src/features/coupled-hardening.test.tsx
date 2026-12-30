@@ -1264,7 +1264,9 @@ describe("Discovery hardening (DiscoveryView)", () => {
       await screen.findByText(/Pedidos de alteração \(0\/8\)/i)
     ).toBeInTheDocument()
     expect(
-      screen.getByText(/não gera um novo rascunho automaticamente/i)
+      screen.getByText(
+        /até gerar uma nova revisão \(até 3 por sessão\) ou retirar o pedido explicitamente/i
+      )
     ).toBeInTheDocument()
 
     // Open modal, test Escape closes it, reopen and submit
@@ -1359,6 +1361,224 @@ describe("Discovery hardening (DiscoveryView)", () => {
       screen.getByLabelText(/Referência de aprovação humana/i)
     ).toBeEnabled()
     expect(dialog).not.toBeInTheDocument()
+  })
+
+  it("enqueues DISCOVERY_DRAFT_REVISION, resolves request with new snapshot across reload, enforces 3/3 limit, disables gap textarea while OPEN, and auto-closes withdraw modal", async () => {
+    const crId = "00000000-0000-4000-8000-000000000095"
+    const revisePayloads: Array<Record<string, unknown>> = []
+    let currentRevision = 3
+    let currentSnap = digestA
+    let currentProposal = "# Proposta v1"
+    let revisionAttempts = 0
+    let changeRequests: Array<{
+      change_request_id: string
+      snapshot_sha256: string
+      reason: string
+      status: "OPEN" | "WITHDRAWN" | "RESOLVED"
+      resolved_snapshot_sha256: string | null
+    }> = [
+      {
+        change_request_id: crId,
+        snapshot_sha256: digestA,
+        reason: "Adicionar critério offline.",
+        status: "OPEN",
+        resolved_snapshot_sha256: null,
+      },
+    ]
+
+    const buildSession = () => ({
+      session_id: sessionA,
+      change_id: "sessao-t2",
+      revision: currentRevision,
+      status: "DRAFT",
+      rounds: 1,
+      discovery_attempts: 1,
+      draft_attempts: 1,
+      draft_revision_attempts: revisionAttempts,
+      ready_for_document_review: true,
+      snapshot_sha256: currentSnap,
+      open_gaps: [
+        {
+          id: "gap-t2",
+          question: "Como avisar offline?",
+          answer: "Mostrar banner.",
+          confirmed_answer_sha256: "f".repeat(64),
+        },
+      ],
+      draft: {
+        proposal: currentProposal,
+        tasks: "- [ ] 1.1 Tarefa",
+        specs: { core: "## ADDED Requirements\nBase." },
+      },
+      approval: null,
+      handoff: null,
+      change_requests: changeRequests,
+    })
+
+    request.mockImplementation((input, init) => {
+      const url = String(input)
+      const method = init?.method ?? "GET"
+      if (url.startsWith("/api/discovery/sessions?")) {
+        return Promise.resolve(
+          ok({
+            sessions: [
+              {
+                session_id: sessionA,
+                change_id: "sessao-t2",
+                revision: currentRevision,
+                status: "DRAFT",
+                rounds: 1,
+                discovery_attempts: 1,
+                draft_attempts: 1,
+                open_gaps_count: 1,
+              },
+            ],
+            total: 1,
+            limit: 50,
+            offset: 0,
+            has_more: false,
+          })
+        )
+      }
+      if (
+        url === `/api/discovery/sessions/${sessionA}/change-requests/revise` &&
+        method === "POST"
+      ) {
+        revisePayloads.push(JSON.parse(String(init?.body)))
+        return Promise.resolve(
+          ok(
+            {
+              job: {
+                job_id: jobId,
+                kind: "DISCOVERY_DRAFT_REVISION",
+                status: "QUEUED",
+                request_id: "rev-ui-1",
+                run_id: null,
+                created_at: "2026-12-30T10:00:00Z",
+              },
+            },
+            202
+          )
+        )
+      }
+      if (url === `/api/discovery/sessions/${sessionA}` && method === "GET") {
+        return Promise.resolve(ok({ session: buildSession() }))
+      }
+      return Promise.resolve(ok({}))
+    })
+
+    const api = makeApi()
+    const onTrackJob = vi.fn()
+    const view = render(
+      <DiscoveryView
+        api={api}
+        uiMode="guided"
+        onTrackJob={onTrackJob}
+        settledTick={0}
+      />
+    )
+
+    fireEvent.click(await screen.findByRole("button", { name: /sessao-t2/i }))
+    expect(
+      await screen.findByText(/Revisões do rascunho: 0\/3/i)
+    ).toBeInTheDocument()
+
+    // Saneamento R2 T1: textarea da lacuna fica desabilitado enquanto OPEN
+    expect(
+      screen.getByLabelText(/Resposta para: Como avisar offline\?/i)
+    ).toBeDisabled()
+
+    // Saneamento R2 T1: abrir modal de retirada e atualizar detail para RESOLVED -> modal fecha automaticamente
+    fireEvent.click(screen.getByRole("button", { name: /Retirar pedido/i }))
+    expect(
+      await screen.findByRole("dialog", {
+        name: /Retirar pedido de alteração/i,
+      })
+    ).toBeInTheDocument()
+
+    // Enviar revisão 202 antes de resolver (re-renderizar para simular atualização em segundo plano depois)
+    fireEvent.click(screen.getByRole("button", { name: /Cancelar/i }))
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole("button", { name: /Gerar nova revisão \(202\)/i })
+    )
+    await waitFor(() => expect(revisePayloads).toHaveLength(1))
+    expect(revisePayloads[0]).toMatchObject({
+      expected_revision: 3,
+      snapshot_sha256: digestA,
+      change_request_id: crId,
+    })
+    expect(onTrackJob).toHaveBeenCalledTimes(1)
+
+    // Reabre modal de retirada e simula conclusão do job em segundo plano (settledTick -> 1)
+    fireEvent.click(screen.getByRole("button", { name: /Retirar pedido/i }))
+    expect(
+      await screen.findByRole("dialog", {
+        name: /Retirar pedido de alteração/i,
+      })
+    ).toBeInTheDocument()
+
+    currentRevision = 5
+    currentSnap = digestB
+    currentProposal = "# Proposta v2 revisada"
+    revisionAttempts = 1
+    changeRequests = [
+      {
+        ...changeRequests[0],
+        status: "RESOLVED",
+        resolved_snapshot_sha256: digestB,
+      },
+    ]
+    view.rerender(
+      <DiscoveryView
+        api={api}
+        uiMode="guided"
+        onTrackJob={onTrackJob}
+        settledTick={1}
+      />
+    )
+
+    expect(await screen.findByText("Resolvido")).toBeInTheDocument()
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(screen.getByText("# Proposta v2 revisada")).toBeInTheDocument()
+    expect(screen.getByText(digestB)).toBeInTheDocument()
+    expect(screen.getByText(/Revisões do rascunho: 1\/3/i)).toBeInTheDocument()
+    expect(
+      screen.getByLabelText(/Referência de aprovação humana/i)
+    ).toBeEnabled()
+    expect(
+      screen.getByLabelText(/Resposta para: Como avisar offline\?/i)
+    ).toBeEnabled()
+
+    // Remount simula recarga e confirma persistência
+    view.unmount()
+    const remount = render(
+      <DiscoveryView api={api} uiMode="guided" onTrackJob={onTrackJob} />
+    )
+    fireEvent.click(await screen.findByRole("button", { name: /sessao-t2/i }))
+    expect(await screen.findByText("Resolvido")).toBeInTheDocument()
+    expect(screen.getByText(/Revisões do rascunho: 1\/3/i)).toBeInTheDocument()
+
+    // Limite 3/3 com pedido OPEN desabilita o botão e exibe aviso claro
+    remount.unmount()
+    revisionAttempts = 3
+    changeRequests = [
+      {
+        change_request_id: "00000000-0000-4000-8000-000000000096",
+        snapshot_sha256: digestB,
+        reason: "Novo pedido no limite.",
+        status: "OPEN",
+        resolved_snapshot_sha256: null,
+      },
+    ]
+    render(<DiscoveryView api={api} uiMode="guided" onTrackJob={onTrackJob} />)
+    fireEvent.click(await screen.findByRole("button", { name: /sessao-t2/i }))
+    expect(
+      await screen.findByText(/Limite de 3 revisões do rascunho atingido/i)
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: /Gerar nova revisão \(202\)/i })
+    ).toBeDisabled()
   })
 })
 
