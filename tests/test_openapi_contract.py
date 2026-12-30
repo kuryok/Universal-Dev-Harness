@@ -1121,7 +1121,7 @@ class OpenApiContractTests(unittest.TestCase):
             )
 
         from udh.discovery.discovery_flow import DiscoveryConfig
-        from tests.test_discovery_flow import DRAFT, SKILL
+        from tests.test_discovery_flow import DRAFT, SKILL, mock_pi
 
         with tempfile.TemporaryDirectory(prefix='udh-cr-openapi-') as tmpdir:
             root = Path(tmpdir)
@@ -1161,7 +1161,7 @@ class OpenApiContractTests(unittest.TestCase):
                 self.assertEqual(st, 201)
                 created_s = validate_live('/api/discovery/sessions', 'POST', 201, b)['session']
                 sid = created_s['session_id']
-                with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=[
+                with mock_pi(side_effect=[
                     SimpleNamespace(ok=True, assistant_text=json.dumps({'gaps': []})),
                     SimpleNamespace(ok=True, assistant_text=json.dumps(DRAFT)),
                 ]):
@@ -1268,7 +1268,7 @@ class OpenApiContractTests(unittest.TestCase):
                 cr_for_rev = validate_live(cr_oa, 'POST', 200, b)['session']
                 rev_cr_id = cr_for_rev['change_requests'][-1]['change_request_id']
                 revised_draft = {**DRAFT, 'proposal': '## Why\nProposta revisada contrato.\n'}
-                with patch('udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+                with mock_pi(return_value=SimpleNamespace(
                         ok=True, assistant_text=json.dumps(revised_draft))):
                     st, _, b = _http_req(
                         srv.port, 'POST', rev_live, headers=hdr,

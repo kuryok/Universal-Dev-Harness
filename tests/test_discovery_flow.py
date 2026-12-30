@@ -7,10 +7,11 @@ import os
 from pathlib import Path
 import socket
 import tempfile
-from threading import Thread
+from threading import Thread, Barrier
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
 from udh.discovery.discovery_flow import (
     DiscoveryConfig,
@@ -39,6 +40,23 @@ DRAFT = {'proposal': '## Why\nPreservar a última tela.\n', 'tasks': '## 1. Tela
          'specs': {'view': '## ADDED Requirements\n\n### Requirement: Restore the last view\n'
                            'The app SHALL restore the last view.\n\n#### Scenario: Restart\n'
                            '- **WHEN** the app restarts\n- **THEN** the last view is restored\n'}}
+
+
+def mock_pi(**kwargs):
+    """O dublê de Pi registra a conclusão da chamada que substitui, salvo auditoria explícita."""
+    reply = Mock(**kwargs)
+
+    def run(**call):
+        response = reply(**call)
+        gw = call['gateway']
+        if response.ok is True and not gw.config.audit_path.exists():
+            verdict = {'local_discovery': 'local_stream_complete',
+                       'opencode_zen_free': 'zen_stream_complete'}.get(gw.config.backend, 'real_stream_complete')
+            gw._audit(status=200, verdict=verdict, peer_uid=None, model=call['model'],
+                      max_output_tokens=call['max_output_tokens'])
+        return response
+
+    return patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=run)
 
 
 class _UDSConnection(HTTPConnection):
@@ -173,7 +191,7 @@ class DiscoveryFlowTests(unittest.TestCase):
                     self.assertEqual(kwargs['allowed_tools'], ())
                     return SimpleNamespace(ok=True, assistant_text=json.dumps(next(responses)))
 
-                with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=reply) as pi:
+                with mock_pi(side_effect=reply) as pi:
                     sid = session['session_id']
                     session = flow.discover(sid, session['revision'])
                     flow.draft(sid, session['revision'])
@@ -221,6 +239,9 @@ class DiscoveryFlowTests(unittest.TestCase):
 
         artifacts = _artifacts(_proposal(SKILL.read_text().splitlines()[-1]))
         digest = snapshot_digest('restore-view', artifacts)
+        self.assertEqual(len(digest), 64)
+        if not os.environ.get('UDH_TEST_OPENSPEC'):
+            return
         cli = Path(os.environ['UDH_TEST_OPENSPEC'])
         result = diagnose_spec_snapshot('restore-view', 'r1', artifacts, expected_snapshot_sha256=digest,
                                         cli_path=cli, node_dir=cli.parent)
@@ -234,6 +255,8 @@ class DiscoveryFlowTests(unittest.TestCase):
                              ('{"x":1,"x":2}', 'JSON_INVALID'), ('{"x":NaN}', 'JSON_INVALID'),
                              ('```json\n{}\n```', 'JSON_FENCED'), ('[]', 'JSON_SHAPE'),
                              (json.dumps(dict(DRAFT, extra='privado')), 'ARTIFACT_FIELDS'),
+                             ('~~~json\n{}\n~~~', 'JSON_FENCED'),
+                             (json.dumps(dict(DRAFT, tasks='\ud800')), 'ARTIFACT_TYPE'),
                              (json.dumps(dict(DRAFT, tasks=7)), 'ARTIFACT_TYPE')):
             with self.subTest(suffix=suffix), self.assertRaises(DiscoveryFlowError) as caught:
                 _artifacts(_proposal(text))
@@ -259,12 +282,12 @@ class DiscoveryFlowTests(unittest.TestCase):
         session = flow.create('sample', 'Ideia.')
         sid = session['session_id']
         answer = 'Restaurar a última tela.'
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+        with mock_pi(return_value=SimpleNamespace(
                 ok=True, assistant_text=json.dumps({'gaps': [GAP]}))):
             session = flow.discover(sid, 0)
         session = flow.answer(sid, session['revision'], GAP['id'], answer)
         session = flow.confirm(sid, session['revision'], GAP['id'], hashlib.sha256(answer.encode()).hexdigest())
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+        with mock_pi(return_value=SimpleNamespace(
                 ok=True, assistant_text='{}')) as pi, self.assertRaises(DiscoveryFlowError):
             flow.draft(sid, session['revision'])
         pi.assert_called_once()
@@ -277,6 +300,15 @@ class DiscoveryFlowTests(unittest.TestCase):
         with self.assertRaises(ConflictError):
             flow.draft(sid, session['revision'])
 
+        barrier = Barrier(2)
+
+        def compete():
+            barrier.wait(timeout=5)
+            try:
+                return flow.draft(sid, saved['revision'])
+            except ConflictError:
+                return None
+
         def second(**kwargs):
             pending = flow.show(sid)
             self.assertFalse(pending['draft_retry_allowed'])
@@ -285,8 +317,11 @@ class DiscoveryFlowTests(unittest.TestCase):
             self.assertEqual(json.loads(kwargs['prompt'])['gaps'][0]['answer'], answer)
             return SimpleNamespace(ok=True, assistant_text=json.dumps(DRAFT))
 
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=second) as pi:
-            result = flow.draft(sid, saved['revision'])
+        with mock_pi(side_effect=second) as pi:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(lambda _: compete(), range(2)))
+            self.assertEqual(results.count(None), 1)
+            result = next(item for item in results if item is not None)
         pi.assert_called_once()
         self.assertEqual(result['draft_attempts'], 2)
         self.assertEqual(result['draft'], DRAFT)
@@ -298,7 +333,7 @@ class DiscoveryFlowTests(unittest.TestCase):
         flow = self.flow()
         session = flow.create('sample', 'Ideia.')
         sid = session['session_id']
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+        with mock_pi(return_value=SimpleNamespace(
                 ok=True, assistant_text='{"gaps":[]}')):
             session = flow.discover(sid, 0)
         with flow._transaction(write=True) as db:
@@ -322,7 +357,7 @@ class DiscoveryFlowTests(unittest.TestCase):
         self.assertTrue(authorized['draft_retry_allowed'])
         with self.assertRaises(ConflictError):
             flow.authorize_legacy_draft_retry(sid, authorized['revision'], approval_ref='Revisão humana')
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+        with mock_pi(return_value=SimpleNamespace(
                 ok=True, assistant_text='{}')), self.assertRaises(DiscoveryFlowError):
             flow.draft(sid, authorized['revision'])
         failed = flow.show(sid)
@@ -331,12 +366,31 @@ class DiscoveryFlowTests(unittest.TestCase):
         with self.assertRaises(ConflictError):
             flow.draft(sid, failed['revision'])
 
+    def test_missing_or_invalid_audit_never_authorizes_retry(self):
+        self.core.migrate(9)
+        flow = self.flow()
+        for idx, malformed in enumerate((None, '{}', '{"verdict":"real_stream_complete"}', 'incompleto')):
+            session = flow.create(f'sample-{idx}', 'Ideia.')
+            sid = session['session_id']
+            with mock_pi(return_value=SimpleNamespace(ok=True, assistant_text='{"gaps":[]}')):
+                session = flow.discover(sid, 0)
+            path = self.trust.audit_path_for(f"discovery-{sid}-{session['revision'] + 1}")
+            if malformed is not None:
+                path.write_text(malformed + '\n')
+            with patch('udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+                    ok=True, assistant_text='{}')), self.assertRaises(DiscoveryFlowError):
+                flow.draft(sid, session['revision'])
+            self.assertFalse(flow.show(sid)['draft_retry_allowed'])
+            record = json.loads(path.read_text().splitlines()[-1])
+            self.assertEqual(record['result'], 'rejected')
+            self.assertIsNone(record['max_output_tokens'])
+
     def test_incomplete_pi_does_not_enable_retry(self):
         self.core.migrate(9)
         flow = self.flow()
         session = flow.create('sample', 'Ideia.')
         sid = session['session_id']
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=[
+        with mock_pi(side_effect=[
                 SimpleNamespace(ok=True, assistant_text='{"gaps":[]}'), SimpleNamespace(ok=False)]):
             session = flow.discover(sid, 0)
             with self.assertRaises(DiscoveryFlowError) as caught:
@@ -349,7 +403,7 @@ class DiscoveryFlowTests(unittest.TestCase):
         flow = self.flow()
         session = flow.create('sample', 'Uma ideia.')
         sid = session['session_id']
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(ok=True, assistant_text='impróprio')):
+        with mock_pi(return_value=SimpleNamespace(ok=True, assistant_text='impróprio')):
             for revision in range(3):
                 with self.assertRaises(DiscoveryFlowError):
                     flow.discover(sid, revision)
@@ -362,11 +416,11 @@ class DiscoveryFlowTests(unittest.TestCase):
         sid = session['session_id']
 
         def race(**kwargs):
-            with patch('udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(ok=True, assistant_text='{"gaps":[]}')):
+            with mock_pi(return_value=SimpleNamespace(ok=True, assistant_text='{"gaps":[]}')):
                 flow.discover(sid, 1)
             return SimpleNamespace(ok=True, assistant_text=json.dumps({'gaps': [GAP]}))
 
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=race), self.assertRaises(ConflictError):
+        with mock_pi(side_effect=race), self.assertRaises(ConflictError):
             flow.discover(sid, 0)
         self.assertEqual(flow.show(sid)['open_gaps'], [])
 
@@ -395,13 +449,13 @@ class DiscoveryFlowTests(unittest.TestCase):
         flow = self.flow(cli_path=Path('/missing/openspec'))
         session = flow.create('sample', 'Uma ideia.')
         sid = session['session_id']
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+        with mock_pi(return_value=SimpleNamespace(
                 ok=True, assistant_text=json.dumps({'gaps': [GAP]}))):
             session = flow.discover(sid, 0)
         answer = 'Restaurar a última tela.'
         session = flow.answer(sid, session['revision'], 'restart', answer)
         session = flow.confirm(sid, session['revision'], 'restart', hashlib.sha256(answer.encode()).hexdigest())
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+        with mock_pi(return_value=SimpleNamespace(
                 ok=True, assistant_text=json.dumps(DRAFT))):
             session = flow.draft(sid, session['revision'])
         session = flow.approve(sid, session['revision'], session['snapshot_sha256'], 'human-approval')
@@ -437,8 +491,7 @@ class DiscoveryFlowTests(unittest.TestCase):
     def test_loopback_to_spec_ready_and_replay(self):
         self.core.migrate(9)
         legacy = self.core.create('legacy', '1', 'create')
-        with self.server([{'gaps': [GAP]}, DRAFT]) as (port, calls), patch(
-                'udh.discovery.discovery_flow.PiAdapter.run', side_effect=self.pi_boundary):
+        with self.server([{'gaps': [GAP]}, DRAFT]) as (port, calls), mock_pi(side_effect=self.pi_boundary):
             flow = self.flow(port)
             session = flow.create('sample', 'Reabrir o aplicativo.')
             sid = session['session_id']
@@ -556,7 +609,7 @@ class DiscoveryFlowTests(unittest.TestCase):
             timeout_seconds=60,
         )
         flow = self.core.discovery_flow(cfg)
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=fake_pi):
+        with mock_pi(side_effect=fake_pi):
             s = flow.create('zen-sample', 'Restaurar a última tela ao reiniciar o app.')
             s = flow.discover(s['session_id'], s['revision'])
             self.assertTrue(s['ready_for_document_review'])
@@ -590,7 +643,7 @@ class DiscoveryFlowTests(unittest.TestCase):
         )
         flow_429 = self.core.discovery_flow(cfg_429)
         s_429 = flow_429.create('zen-429', 'Uma ideia qualquer.')
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=lambda **kw: (
+        with mock_pi(side_effect=lambda **kw: (
             self.pi_boundary(**kw),
             SimpleNamespace(ok=False, reason_code='AGENT_STREAM_INTERRUPTED', assistant_text=''),
         )[1]):
@@ -675,7 +728,7 @@ class DiscoveryFlowTests(unittest.TestCase):
         answers = iter(['s', 'Restaurar a última tela ao abrir.', 's'])
         printed_lines = []
         if os.environ.get('UDH_TEST_OPENSPEC'):
-            with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=trial_pi):
+            with mock_pi(side_effect=trial_pi):
                 summary = run_opencode_zen_trial(
                     model='deepseek-v4.1-flash-free',
                     summary_out=summary_path,
@@ -686,7 +739,7 @@ class DiscoveryFlowTests(unittest.TestCase):
                     connection_factory=lambda: _FakeHTTPSConnection([trial_responses.pop(0)]),
                 )
         else:
-            with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=trial_pi), patch(
+            with mock_pi(side_effect=trial_pi), patch(
                 'udh.discovery.discovery_flow.validate_spec_snapshot',
                 side_effect=lambda cid, rev, art, *, approval, **kw: SpecValidationResult(cid, rev, approval[2], 'VALIDATED', '2.1.1'),
             ):
@@ -727,7 +780,7 @@ class DiscoveryFlowTests(unittest.TestCase):
             _FakeHTTPResponse(200, catalog), _FakeHTTPResponse(200, r2),
         ]
         answers_alt = iter(['s', 'Restaurar a última tela ao abrir.', 's'])
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=trial_pi), patch(
+        with mock_pi(side_effect=trial_pi), patch(
             'udh.discovery.discovery_flow.validate_spec_snapshot',
             side_effect=lambda cid, rev, art, *, approval, **kw: SpecValidationResult(cid, rev, approval[2], 'VALIDATED', '2.1.1'),
         ):
@@ -824,7 +877,7 @@ class DiscoveryFlowTests(unittest.TestCase):
             timeout_seconds=60,
         )
         flow = self.core.discovery_flow(cfg)
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=fake_pi):
+        with mock_pi(side_effect=fake_pi):
             s = flow.create('or-sample', 'Restaurar a última tela ao reiniciar o app.')
             s = flow.discover(s['session_id'], s['revision'])
             self.assertTrue(s['ready_for_document_review'])
@@ -1012,7 +1065,7 @@ class DiscoveryFlowTests(unittest.TestCase):
             connection_factory=lambda: _FakeHTTPSConnection([responses.pop(0)]),
         )
         flow = self.core.discovery_flow(cfg)
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=fake_pi):
+        with mock_pi(side_effect=fake_pi):
             s = flow.create('paid-disc', 'Restaurar a última tela ao reiniciar o app.')
             s = flow.discover(s['session_id'], s['revision'])
             self.assertTrue(s['ready_for_document_review'])
@@ -1037,14 +1090,14 @@ class DiscoveryFlowTests(unittest.TestCase):
         session = flow.create(change_id, 'Restaurar a última tela ao reiniciar.')
         sid = session['session_id']
         gaps = [GAP] if with_gap else []
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+        with mock_pi(return_value=SimpleNamespace(
                 ok=True, assistant_text=json.dumps({'gaps': gaps}))):
             session = flow.discover(sid, session['revision'])
         if with_gap:
             answer = 'Restaurar a última tela.'
             session = flow.answer(sid, session['revision'], GAP['id'], answer)
             session = flow.confirm(sid, session['revision'], GAP['id'], hashlib.sha256(answer.encode()).hexdigest())
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+        with mock_pi(return_value=SimpleNamespace(
                 ok=True, assistant_text=json.dumps(DRAFT))):
             session = flow.draft(sid, session['revision'])
         return session
@@ -1328,7 +1381,7 @@ class DiscoveryFlowTests(unittest.TestCase):
                 return SimpleNamespace(ok=True, assistant_text=json.dumps({'gaps': []}))
             return SimpleNamespace(ok=True, assistant_text=json.dumps(DRAFT))
 
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=capture_pi):
+        with mock_pi(side_effect=capture_pi):
             session = flow.discover(sid, session['revision'])
             session = flow.draft(sid, session['revision'])
         for p in seen_prompts:
@@ -1360,7 +1413,7 @@ class DiscoveryFlowTests(unittest.TestCase):
         self.assertEqual(flow.show(sid)['draft_revision_attempts'], 0)
 
         # 3. Digest idêntico ao anterior falha fechado, consome tentativa e preserva pedido OPEN
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+        with mock_pi(return_value=SimpleNamespace(
                 ok=True, assistant_text=json.dumps(DRAFT))):
             with self.assertRaises(DiscoveryFlowError):
                 flow.revise_draft(sid, session['revision'], snap, cr_id)
@@ -1377,7 +1430,7 @@ class DiscoveryFlowTests(unittest.TestCase):
             captured_revise['allowed_tools'] = kwargs['allowed_tools']
             return SimpleNamespace(ok=True, assistant_text=json.dumps(revised_draft))
 
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=revise_ok):
+        with mock_pi(side_effect=revise_ok):
             revised = flow.revise_draft(sid, after_same['revision'], snap, cr_id)
         self.assertEqual(captured_revise['allowed_tools'], ())
         self.assertEqual(captured_revise['prompt']['previous_draft'], DRAFT)
@@ -1410,7 +1463,7 @@ class DiscoveryFlowTests(unittest.TestCase):
             flow.withdraw_change_request(sid, cr2['revision'] + 1, new_snap, cr2_id, 'rev-wd-race')
             return SimpleNamespace(ok=True, assistant_text=json.dumps(draft_v3))
 
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=concurrent_withdraw):
+        with mock_pi(side_effect=concurrent_withdraw):
             with self.assertRaises(ConflictError):
                 flow.revise_draft(sid, cr2['revision'], new_snap, cr2_id)
         after_race = flow.show(sid)
@@ -1450,8 +1503,7 @@ class DiscoveryFlowTests(unittest.TestCase):
                     ap.parent.mkdir(parents=True, exist_ok=True)
                     ap.write_text(json.dumps(_aud) + '\n', encoding='utf-8')
                     return SimpleNamespace(ok=_ok, reason_code='AGENT_STREAM_INTERRUPTED', assistant_text=_text)
-                with patch('udh.discovery.discovery_flow.InferenceGateway.start'), patch(
-                    'udh.discovery.discovery_flow.PiAdapter.run', side_effect=fake_pi,
+                with patch('udh.discovery.discovery_flow.InferenceGateway.start'), mock_pi(side_effect=fake_pi,
                 ):
                     with self.assertRaises(DiscoveryFlowError) as ctx:
                         flow.discover(s['session_id'], s['revision'])

@@ -1,6 +1,6 @@
 # Tarefas após aprovação
 
-Lista fechada por lote. Executar em worktree limpa. Cada lote exige verificação e commit isolado.
+Lista fechada por lote. A revisão R2 exige a atualização dos dublês de Pi em `tests/test_e2e_integration_fixes.py` e nos testes complementares de descoberta e contrato para reproduzir a auditoria do Gateway. Executar em worktree limpa. Cada lote exige verificação e commit isolado.
 
 - [x] T1a — Diagnóstico e prompt. `udh/discovery/discovery_flow.py`, `udh/discovery/spec_handoff.py`, `udh/web/jobs.py`, `udh/knowledge/skill_catalog.py`, `openspec/changes/discover-plan-tickets/skills/grill-with-docs-udh/SKILL.md`, `tests/test_discovery_flow.py`, `tests/test_skill_catalog.py`, `tests/test_web_discovery_and_specs_api.py`. Rodar suíte complementar com OpenSpec CLI.
 - [x] T1b — Recuperação e contrato. `udh/discovery/discovery_flow.py`, `contracts/udh-api.openapi.json`, `frontend/src/api/types.ts`, `frontend/src/features/discovery/DiscoveryView.tsx`, `frontend/src/features/views.test.tsx`, `tests/test_discovery_flow.py`, `tests/test_web_discovery_and_specs_api.py`, `tests/test_openapi_contract.py` e `frontend/tests/backend-live.test.ts` (atualizar expectativa de versão e ampliar cobertura). Rodar suíte complementar e lint, format:check, typecheck, test e build no frontend.

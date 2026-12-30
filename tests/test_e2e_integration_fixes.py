@@ -14,6 +14,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from tests.test_discovery_flow import mock_pi
 from udh.discovery.discovery_flow import DiscoveryConfig, DiscoveryFlowError
 from udh.execution.execution_loop import ExecutionBudget
 from udh.delivery.export_delivery import (
@@ -196,8 +197,7 @@ class E2EIntegrationFixesUnitTests(unittest.TestCase):
             self.assertEqual(reloaded['session_id'], sid_v9)
             created = flow.create(f'sample-v{ver}', f'Ideia criada em v{ver}.')
             self.assertEqual(created['status'], 'DISCOVERY')
-            with patch('udh.discovery.discovery_flow.PiAdapter.run',
-                       return_value=SimpleNamespace(ok=True, assistant_text='{"gaps":[]}')):
+            with mock_pi(return_value=SimpleNamespace(ok=True, assistant_text='{"gaps":[]}')):
                 discovered = flow.discover(created['session_id'], created['revision'])
             self.assertTrue(discovered['ready_for_document_review'])
 

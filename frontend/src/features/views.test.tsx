@@ -290,6 +290,45 @@ it("DiscoveryView validates spec snapshot using canonical artifacts shape", asyn
   await waitFor(() => expect(onTrackJob).toHaveBeenCalledTimes(1))
 })
 
+it.each([
+  "PI_INCOMPLETE",
+  "JSON_MISSING",
+  "JSON_INVALID",
+  "JSON_FENCED",
+  "JSON_SHAPE",
+  "ARTIFACT_FIELDS",
+  "ARTIFACT_TYPE",
+  "SPEC_COUNT",
+  "SPEC_SLUG",
+  "ARTIFACT_SIZE",
+  "SNAPSHOT_SIZE",
+  "DELTA_FORBIDDEN",
+])("DiscoveryView mostra a rejeição %s do job", async (suffix) => {
+  request.mockResolvedValue(
+    ok({ sessions: [], total: 0, limit: 50, offset: 0, has_more: false })
+  )
+  const code = "DISCOVERY_" + suffix
+  render(
+    <DiscoveryView
+      api={makeApi()}
+      uiMode="guided"
+      onTrackJob={vi.fn()}
+      lastSettledJob={{
+        job_id: "00000000-0000-4000-8000-000000000060",
+        kind: "DISCOVERY_DRAFT",
+        status: "FAILED",
+        request_id: "req-fail",
+        run_id: null,
+        created_at: "2026-12-30T10:00:00Z",
+        error: { reason_code: code, error: "Rascunho recusado." },
+      }}
+    />
+  )
+  expect(
+    await screen.findByText(code + ": Rascunho recusado.")
+  ).toBeInTheDocument()
+})
+
 it("DiscoveryView oferece uma nova chamada somente quando o Core autoriza", async () => {
   const session = {
     session_id: sessionId,

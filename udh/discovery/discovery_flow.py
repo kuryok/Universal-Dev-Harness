@@ -121,7 +121,7 @@ _REQUEST_REJECTED_VERDICTS = frozenset({
 })
 
 
-def _read_last_gateway_audit(audit_path: Path) -> dict:
+def _read_last_gateway_audit(audit_path: Path, *, invocation_id: str, backend: str) -> dict:
     info: dict = {}
     try:
         lines = [ln for ln in audit_path.read_text(encoding='utf-8').splitlines() if ln.strip()]
@@ -130,6 +130,9 @@ def _read_last_gateway_audit(audit_path: Path) -> dict:
         last = strict_json_loads(lines[-1], 'Auditoria do gateway')
         if not isinstance(last, dict):
             return info
+        info['confirmed'] = (len(lines) == 1 and last.get('purpose') == 'inference'
+                             and last.get('run_id') == invocation_id and last.get('backend') == backend
+                             and last.get('status') == 200)
         verdict = last.get('verdict')
         if isinstance(verdict, str) and _GATEWAY_VERDICT_RE.fullmatch(verdict):
             info['verdict'] = verdict
@@ -139,7 +142,7 @@ def _read_last_gateway_audit(audit_path: Path) -> dict:
         finish_reason = last.get('finish_reason')
         if isinstance(finish_reason, str) and finish_reason in _ALLOWED_FINISH_REASONS:
             info['finish_reason'] = finish_reason
-        if type(last.get('max_output_tokens')) is int and 1 <= last['max_output_tokens'] <= 16384:
+        if info['confirmed'] and type(last.get('max_output_tokens')) is int and 1 <= last['max_output_tokens'] <= 16384:
             info['max_output_tokens'] = last['max_output_tokens']
     except (OSError, CoreError, UnicodeError):
         return {}
@@ -391,10 +394,12 @@ def _proposal(text):
             raise DraftContractError('Proposta ausente.', reason_code='DISCOVERY_JSON_MISSING')
         if len(text.encode('utf-8')) > 262144:
             raise DraftContractError('Proposta excessiva.', reason_code='DISCOVERY_SNAPSHOT_SIZE')
-        if text.lstrip().startswith('```'):
+        if text.lstrip().startswith(('```', '~~~')):
             raise DraftContractError('JSON entre cercas Markdown.', reason_code='DISCOVERY_JSON_FENCED')
         obj = json.loads(text, object_pairs_hook=_unique_object, parse_constant=_invalid_json_value)
         json.dumps(obj, ensure_ascii=False).encode('utf-8')
+    except UnicodeEncodeError:
+        raise DraftContractError('O conteúdo deve ser UTF-8.', reason_code='DISCOVERY_ARTIFACT_TYPE') from None
     except (ValueError, RecursionError, DiscoveryFlowError) as error:
         if isinstance(error, DraftContractError):
             raise
@@ -731,21 +736,26 @@ class DiscoveryFlow:
         except (CoreError, OSError) as error:
             tag = type(error).__name__
             raise DiscoveryFlowError(f'Não foi possível executar o agente de descoberta ({tag}).') from None
-        audit = _read_last_gateway_audit(gateway_config.audit_path)
+        audit = _read_last_gateway_audit(gateway_config.audit_path, invocation_id=invocation_id,
+                                         backend=config.backend)
         text = getattr(response, 'assistant_text', None)
         stage = 'pi'
         failure = None
         try:
             err_code, err_status, retry_after = _classify_gateway_failure(audit)
-            completed = audit.get('verdict') in (None, 'real_stream_complete', 'zen_stream_complete',
-                                                  'local_stream_complete')
+            expected = {'local_discovery': 'local_stream_complete',
+                        'opencode_zen_free': 'zen_stream_complete'}.get(config.backend, 'real_stream_complete')
+            completed = audit.get('confirmed') and audit.get('verdict') == expected
             if not response.ok or err_code or not completed:
                 code = getattr(response, 'reason_code', None)
                 safe_code = code if isinstance(code, str) and _REASON_CODE_RE.fullmatch(code) else 'AGENT_INCOMPLETE'
                 verdict = audit.get('verdict')
                 detail = f'{safe_code}; gateway={verdict}' if verdict else safe_code
-                if completed:
+                if not response.ok and (completed or not verdict):
                     err_code, err_status = err_code or 'DISCOVERY_PI_INCOMPLETE', err_status or 502
+                elif response.ok and not completed and not err_code:
+                    stage = 'gateway'
+                    err_code, err_status = 'PROVIDER_UPSTREAM_ERROR', 502
                 raise DiscoveryFlowError(
                     f'Execução do agente de descoberta incompleta ({detail}).',
                     reason_code=err_code, http_status=err_status, retry_after_seconds=retry_after,
@@ -771,7 +781,7 @@ class DiscoveryFlow:
                 'purpose': 'discovery_validation', 'phase': phase, 'stage': stage,
                 'result': 'rejected' if failure else 'accepted', 'reason_code': failure,
                 'assistant_text_bytes': len(text.encode('utf-8', errors='replace')) if type(text) is str else None,
-                'max_output_tokens': audit.get('max_output_tokens', max_tokens),
+                'max_output_tokens': audit.get('max_output_tokens'),
             }
             with gateway_config.audit_path.open('a', encoding='utf-8') as handle:
                 handle.write(json.dumps(record, separators=(',', ':')) + '\n')

@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from tests.test_discovery_flow import DRAFT, GAP, SKILL
+from tests.test_discovery_flow import DRAFT, GAP, SKILL, mock_pi
 from tests.test_openapi_contract import OPENAPI_PATH, _assert_matches_schema, _load_json_strict
 from udh.core.domain import CoreError
 from udh.core.service import CoreService
@@ -122,21 +122,39 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
         self.request('GET', f'{SESSIONS}/{session_id}', status=404)
 
     def test_invalid_draft_exposes_sanitized_job_code(self):
-        session = self.create()
-        base = f"{SESSIONS}/{session['session_id']}"
-        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), patch(
-                'udh.discovery.discovery_flow.PiAdapter.run', side_effect=[
-                    SimpleNamespace(ok=True, assistant_text='{"gaps":[]}'),
-                    SimpleNamespace(ok=True, assistant_text='privado')]):
-            round_job = self.terminal(self.job(base + '/discover', {'expected_revision': 0, 'request_id': 'r'}))
-            revision = round_job['result']['session']['revision']
-            job = self.terminal(self.job(base + '/draft', {'expected_revision': revision, 'request_id': 'd'}))
-        self.assertEqual(job['error']['reason_code'], 'DISCOVERY_JSON_INVALID')
-        self.assertNotIn('privado', json.dumps(job))
-        path = self.trust.audit_path_for(f"discovery-{session['session_id']}-{revision + 1}")
-        audit = path.read_text()
-        self.assertNotIn('privado', audit)
-        self.assertEqual(json.loads(audit.splitlines()[-1])['reason_code'], 'DISCOVERY_JSON_INVALID')
+        cases = [
+            ('PI_INCOMPLETE', None), ('JSON_MISSING', ''), ('JSON_INVALID', 'privado'),
+            ('JSON_FENCED', '```json\n{}\n```'), ('JSON_SHAPE', '[]'),
+            ('ARTIFACT_FIELDS', json.dumps(dict(DRAFT, extra='privado'))),
+            ('ARTIFACT_TYPE', json.dumps(dict(DRAFT, tasks='\ud800'))),
+            ('SPEC_COUNT', json.dumps(dict(DRAFT, specs={}))),
+            ('SPEC_SLUG', json.dumps(dict(DRAFT, specs={'X': 'privado'}))),
+            ('ARTIFACT_SIZE', json.dumps(dict(DRAFT, tasks='x' * 65537))),
+            ('SNAPSHOT_SIZE', json.dumps(dict(DRAFT, specs={f'x-{i}': 'x' * 65536 for i in range(4)}))),
+            ('DELTA_FORBIDDEN', json.dumps(dict(DRAFT, specs={'x': '## MODIFIED Requirements'}))),
+        ]
+        for suffix, text in cases:
+            with self.subTest(suffix=suffix):
+                session = self.request('POST', SESSIONS, {'change_id': 'case-' + suffix.lower().replace('_', '-'),
+                                                         'idea': 'Restaurar tela.'}, status=201)['session']
+                base = f"{SESSIONS}/{session['session_id']}"
+                with patch('udh.discovery.discovery_flow.InferenceGateway.start'), mock_pi(side_effect=[
+                        SimpleNamespace(ok=True, assistant_text='{"gaps":[]}'),
+                        SimpleNamespace(ok=text is not None, assistant_text=text)]):
+                    round_job = self.terminal(self.job(base + '/discover', {
+                        'expected_revision': 0, 'request_id': 'r-' + suffix}))
+                    revision = round_job['result']['session']['revision']
+                    job = self.terminal(self.job(base + '/draft', {
+                        'expected_revision': revision, 'request_id': 'd-' + suffix}))
+                code = 'DISCOVERY_' + suffix
+                self.assertEqual(job['error']['reason_code'], code)
+                self.assertNotIn('privado', json.dumps(job))
+                path = self.trust.audit_path_for(f"discovery-{session['session_id']}-{revision + 1}")
+                audit = path.read_text()
+                self.assertNotIn('privado', audit)
+                self.assertEqual(json.loads(audit.splitlines()[-1])['reason_code'], code)
+                current = self.request('GET', base, schema='DiscoverySessionResponse')['session']
+                self.assertEqual(current['draft_retry_allowed'], text is not None)
 
     def pending_draft(self):
         session = self.create()
@@ -144,8 +162,7 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
         self.request('GET', SESSIONS + '?status=DISCOVERY&limit=1', schema='DiscoverySessionListResponse')
         replies = [SimpleNamespace(ok=True, assistant_text=json.dumps(doc)) for doc in
                    ({'gaps': [GAP]}, DRAFT)]
-        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), patch(
-                'udh.discovery.discovery_flow.PiAdapter.run', side_effect=replies):
+        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), mock_pi(side_effect=replies):
             result = self.terminal(self.job(base + '/discover', {'expected_revision': 0, 'request_id': 'round'}))
             session = result['result']['session']
             answer = 'Restaurar a última tela.'
@@ -339,8 +356,7 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
         session = self.create()
         base = f"{SESSIONS}/{session['session_id']}"
         proposal = {'gaps': [{**GAP, 'question': str(self.trust.root)}]}
-        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), patch(
-                'udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), mock_pi(return_value=SimpleNamespace(
                     ok=True, assistant_text=json.dumps(proposal))):
             result = self.terminal(self.job(base + '/discover', {'request_id': 'private', 'expected_revision': 0}))
         self.assertEqual(result['status'], 'FAILED')
@@ -353,8 +369,7 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
     def test_invalid_agent_proposal_has_its_own_job_reason(self):
         session = self.create()
         path = f"{SESSIONS}/{session['session_id']}/discover"
-        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), patch(
-                'udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), mock_pi(return_value=SimpleNamespace(
                     ok=True, assistant_text='{"gaps":[{"id":"incompleta"}]}')):
             result = self.terminal(self.job(path, {'request_id': 'invalid-proposal', 'expected_revision': 0}))
         self.assertEqual(result['status'], 'FAILED')
@@ -370,8 +385,7 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
             path.write_text('{"verdict":"provider_http_429","retry_after_seconds":120}\n', encoding='utf-8')
             return SimpleNamespace(ok=False, reason_code='AGENT_STREAM_INTERRUPTED')
 
-        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), patch(
-                'udh.discovery.discovery_flow.PiAdapter.run', side_effect=interrupted):
+        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), mock_pi(side_effect=interrupted):
             result = self.terminal(self.job(base + '/discover', {'request_id': 'rate-limit', 'expected_revision': 0}))
         self.assertEqual(result['status'], 'FAILED')
         self.assertEqual(result['error']['reason_code'], 'PROVIDER_RATE_LIMITED')
@@ -536,7 +550,7 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
             return SimpleNamespace(ok=resp.status == 200 and '[DONE]' in raw, assistant_text=text)
 
         cur_rev = self.request('GET', base, app=app)['session']['revision']
-        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=fake_pi):
+        with mock_pi(side_effect=fake_pi):
             ok_job = self.terminal(
                 self.request('POST', base + '/discover', {'expected_revision': cur_rev, 'request_id': 'with-secret'},
                              app=app, status=202)['job'],
@@ -860,8 +874,7 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
         self.assertEqual(self.terminal(missing_job)['error']['reason_code'], 'DISCOVERY_SESSION_NOT_FOUND')
 
         # 1ª tentativa: saída com digest idêntico falha fechado sem ecoar reason nem substituir rascunho
-        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), patch(
-                'udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), mock_pi(return_value=SimpleNamespace(
                     ok=True, assistant_text=json.dumps(DRAFT))):
             same_job = self.job(rev_path, {
                 'request_id': 'rev-same-digest', 'expected_revision': created['revision'],
@@ -887,8 +900,7 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
 
         # 2ª tentativa: saída com caminho privado é rejeitada sem vazar caminho nem reason
         private_draft = {**DRAFT, 'proposal': f'## Why\n{self.trust.root}\n'}
-        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), patch(
-                'udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), mock_pi(return_value=SimpleNamespace(
                     ok=True, assistant_text=json.dumps(private_draft))):
             priv_done = self.terminal(self.job(rev_path, {
                 'request_id': 'rev-private', 'expected_revision': after_same['revision'],
@@ -903,8 +915,7 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
 
         # 3ª tentativa: revisão válida resolve pedido e permite aprovar apenas o novo snapshot
         revised_draft = {**DRAFT, 'proposal': '## Why\nPreservar tela e exibir aviso.\n'}
-        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), patch(
-                'udh.discovery.discovery_flow.PiAdapter.run', return_value=SimpleNamespace(
+        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), mock_pi(return_value=SimpleNamespace(
                     ok=True, assistant_text=json.dumps(revised_draft))):
             ok_done = self.terminal(self.job(rev_path, {
                 'request_id': 'rev-ok', 'expected_revision': after_priv['revision'],
@@ -963,8 +974,7 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
                     path.write_text(_line, encoding='utf-8')
                     return SimpleNamespace(ok=_ok, reason_code='AGENT_STREAM_INTERRUPTED', assistant_text=_text)
 
-                with patch('udh.discovery.discovery_flow.InferenceGateway.start'), patch(
-                    'udh.discovery.discovery_flow.PiAdapter.run', side_effect=fake_pi,
+                with patch('udh.discovery.discovery_flow.InferenceGateway.start'), mock_pi(side_effect=fake_pi,
                 ):
                     result = self.terminal(self.job(base + '/discover', {
                         'request_id': f'gw-err-{idx}', 'expected_revision': 0,
