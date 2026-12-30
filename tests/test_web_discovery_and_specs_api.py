@@ -550,7 +550,7 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
             return SimpleNamespace(ok=resp.status == 200 and '[DONE]' in raw, assistant_text=text)
 
         cur_rev = self.request('GET', base, app=app)['session']['revision']
-        with mock_pi(side_effect=fake_pi):
+        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=fake_pi):
             ok_job = self.terminal(
                 self.request('POST', base + '/discover', {'expected_revision': cur_rev, 'request_id': 'with-secret'},
                              app=app, status=202)['job'],

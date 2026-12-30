@@ -491,7 +491,7 @@ class DiscoveryFlowTests(unittest.TestCase):
     def test_loopback_to_spec_ready_and_replay(self):
         self.core.migrate(9)
         legacy = self.core.create('legacy', '1', 'create')
-        with self.server([{'gaps': [GAP]}, DRAFT]) as (port, calls), mock_pi(side_effect=self.pi_boundary):
+        with self.server([{'gaps': [GAP]}, DRAFT]) as (port, calls), patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=self.pi_boundary):
             flow = self.flow(port)
             session = flow.create('sample', 'Reabrir o aplicativo.')
             sid = session['session_id']
@@ -609,7 +609,7 @@ class DiscoveryFlowTests(unittest.TestCase):
             timeout_seconds=60,
         )
         flow = self.core.discovery_flow(cfg)
-        with mock_pi(side_effect=fake_pi):
+        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=fake_pi):
             s = flow.create('zen-sample', 'Restaurar a última tela ao reiniciar o app.')
             s = flow.discover(s['session_id'], s['revision'])
             self.assertTrue(s['ready_for_document_review'])
@@ -643,7 +643,7 @@ class DiscoveryFlowTests(unittest.TestCase):
         )
         flow_429 = self.core.discovery_flow(cfg_429)
         s_429 = flow_429.create('zen-429', 'Uma ideia qualquer.')
-        with mock_pi(side_effect=lambda **kw: (
+        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=lambda **kw: (
             self.pi_boundary(**kw),
             SimpleNamespace(ok=False, reason_code='AGENT_STREAM_INTERRUPTED', assistant_text=''),
         )[1]):
@@ -728,7 +728,7 @@ class DiscoveryFlowTests(unittest.TestCase):
         answers = iter(['s', 'Restaurar a última tela ao abrir.', 's'])
         printed_lines = []
         if os.environ.get('UDH_TEST_OPENSPEC'):
-            with mock_pi(side_effect=trial_pi):
+            with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=trial_pi):
                 summary = run_opencode_zen_trial(
                     model='deepseek-v4.1-flash-free',
                     summary_out=summary_path,
@@ -739,7 +739,7 @@ class DiscoveryFlowTests(unittest.TestCase):
                     connection_factory=lambda: _FakeHTTPSConnection([trial_responses.pop(0)]),
                 )
         else:
-            with mock_pi(side_effect=trial_pi), patch(
+            with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=trial_pi), patch(
                 'udh.discovery.discovery_flow.validate_spec_snapshot',
                 side_effect=lambda cid, rev, art, *, approval, **kw: SpecValidationResult(cid, rev, approval[2], 'VALIDATED', '2.1.1'),
             ):
@@ -780,7 +780,7 @@ class DiscoveryFlowTests(unittest.TestCase):
             _FakeHTTPResponse(200, catalog), _FakeHTTPResponse(200, r2),
         ]
         answers_alt = iter(['s', 'Restaurar a última tela ao abrir.', 's'])
-        with mock_pi(side_effect=trial_pi), patch(
+        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=trial_pi), patch(
             'udh.discovery.discovery_flow.validate_spec_snapshot',
             side_effect=lambda cid, rev, art, *, approval, **kw: SpecValidationResult(cid, rev, approval[2], 'VALIDATED', '2.1.1'),
         ):
@@ -877,7 +877,7 @@ class DiscoveryFlowTests(unittest.TestCase):
             timeout_seconds=60,
         )
         flow = self.core.discovery_flow(cfg)
-        with mock_pi(side_effect=fake_pi):
+        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=fake_pi):
             s = flow.create('or-sample', 'Restaurar a última tela ao reiniciar o app.')
             s = flow.discover(s['session_id'], s['revision'])
             self.assertTrue(s['ready_for_document_review'])
@@ -1065,7 +1065,7 @@ class DiscoveryFlowTests(unittest.TestCase):
             connection_factory=lambda: _FakeHTTPSConnection([responses.pop(0)]),
         )
         flow = self.core.discovery_flow(cfg)
-        with mock_pi(side_effect=fake_pi):
+        with patch('udh.discovery.discovery_flow.PiAdapter.run', side_effect=fake_pi):
             s = flow.create('paid-disc', 'Restaurar a última tela ao reiniciar o app.')
             s = flow.discover(s['session_id'], s['revision'])
             self.assertTrue(s['ready_for_document_review'])

@@ -731,6 +731,7 @@ class DiscoveryFlow:
                     limits=ResourceLimits(memory_mb=512, pids_limit=96, cpus=1, timeout_seconds=container_timeout),
                     forbidden_rw_roots=(config.trust_store.root,),
                 )
+            gw.wait_for_single_handler()
         except ProviderVaultError:
             raise
         except (CoreError, OSError) as error:

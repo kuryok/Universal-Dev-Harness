@@ -978,6 +978,14 @@ class InferenceGateway:
             self._paid_budget = None
         self._secret = None
 
+    def wait_for_single_handler(self) -> None:
+        """Após o encerramento do servidor, aguarda a gravação final do único handler."""
+        if self._server is not None or self.config.max_concurrency != 1:
+            raise GatewayError('A espera exige um gateway encerrado com uma única vaga.')
+        if not self._slots.acquire(timeout=5):
+            raise GatewayError('A auditoria da chamada não foi concluída a tempo.')
+        self._slots.release()
+
     def __enter__(self) -> 'InferenceGateway':
         self.start()
         return self

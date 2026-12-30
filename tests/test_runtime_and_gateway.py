@@ -223,6 +223,31 @@ class RuntimeAndGatewayTests(unittest.TestCase):
             _, response = _raw_uds(gw.socket_path, req)
         return response, json.loads(path.read_text().splitlines()[-1])
 
+    def test_single_handler_waits_for_audit_after_last_chunk(self):
+        from threading import Event, Thread
+        gateway = InferenceGateway(GatewayConfig(
+            run_id='one', policy_sha256=policy_v2_sha256(), audit_path=self.root / 'one.jsonl',
+            max_concurrency=1,
+        ))
+        started = Event()
+        released = Event()
+        self.assertTrue(gateway._slots.acquire(timeout=1))
+
+        def wait():
+            started.set()
+            gateway.wait_for_single_handler()
+            released.set()
+
+        thread = Thread(target=wait)
+        thread.start()
+        try:
+            self.assertTrue(started.wait(1))
+            self.assertFalse(released.is_set())
+        finally:
+            gateway._slots.release()
+            thread.join(2)
+        self.assertTrue(released.is_set())
+
     def test_draft_projects_only_content_and_audits_effective_limit(self):
         frames = []
         for i in range(600):
