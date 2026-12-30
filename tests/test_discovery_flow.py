@@ -215,6 +215,44 @@ class DiscoveryFlowTests(unittest.TestCase):
         finally:
             os.chdir(previous)
 
+    def test_skill_example_is_a_valid_snapshot(self):
+        from udh.discovery.discovery_flow import _proposal, _artifacts
+        from udh.discovery.spec_handoff import snapshot_digest, diagnose_spec_snapshot
+
+        artifacts = _artifacts(_proposal(SKILL.read_text().splitlines()[-1]))
+        digest = snapshot_digest('restore-view', artifacts)
+        cli = Path(os.environ['UDH_TEST_OPENSPEC'])
+        result = diagnose_spec_snapshot('restore-view', 'r1', artifacts, expected_snapshot_sha256=digest,
+                                        cli_path=cli, node_dir=cli.parent)
+        self.assertEqual(result.code, 'VALIDATED')
+
+    def test_rejected_output_has_safe_diagnostic(self):
+        from udh.discovery.discovery_flow import _proposal, _artifacts
+        from udh.web.jobs import discovery_error_details
+
+        for text, suffix in (('', 'JSON_MISSING'), ('{privado', 'JSON_INVALID'),
+                             ('{"x":1,"x":2}', 'JSON_INVALID'), ('{"x":NaN}', 'JSON_INVALID'),
+                             ('```json\n{}\n```', 'JSON_FENCED'), ('[]', 'JSON_SHAPE'),
+                             (json.dumps(dict(DRAFT, extra='privado')), 'ARTIFACT_FIELDS'),
+                             (json.dumps(dict(DRAFT, tasks=7)), 'ARTIFACT_TYPE')):
+            with self.subTest(suffix=suffix), self.assertRaises(DiscoveryFlowError) as caught:
+                _artifacts(_proposal(text))
+            _, code, message = discovery_error_details(caught.exception)
+            self.assertEqual(code, 'DISCOVERY_' + suffix)
+            self.assertNotIn('privado', message)
+
+    def test_snapshot_rejection_codes(self):
+        from udh.discovery.discovery_flow import _artifacts
+        from udh.discovery.spec_handoff import snapshot_digest, SnapshotError
+
+        for specs, suffix in (({}, 'SPEC_COUNT'), ({'X': 'ok'}, 'SPEC_SLUG'),
+                              ({'x': 'x' * 65537}, 'ARTIFACT_SIZE'),
+                              ({f'x-{i}': 'x' * 65536 for i in range(4)}, 'SNAPSHOT_SIZE'),
+                              ({'x': '## MODIFIED Requirements'}, 'DELTA_FORBIDDEN')):
+            with self.subTest(suffix=suffix), self.assertRaises(SnapshotError) as caught:
+                snapshot_digest('sample', _artifacts(dict(DRAFT, specs=specs)))
+            self.assertEqual(caught.exception.reason_code, 'DISCOVERY_' + suffix)
+
     def test_failed_and_stale_invocations_consume_budget(self):
         self.core.migrate(9)
         flow = self.flow()

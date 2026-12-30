@@ -121,6 +121,23 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
         self.assertEqual(conflict['reason_code'], 'STATE_CONFLICT')
         self.request('GET', f'{SESSIONS}/{session_id}', status=404)
 
+    def test_invalid_draft_exposes_sanitized_job_code(self):
+        session = self.create()
+        base = f"{SESSIONS}/{session['session_id']}"
+        with patch('udh.discovery.discovery_flow.InferenceGateway.start'), patch(
+                'udh.discovery.discovery_flow.PiAdapter.run', side_effect=[
+                    SimpleNamespace(ok=True, assistant_text='{"gaps":[]}'),
+                    SimpleNamespace(ok=True, assistant_text='privado')]):
+            round_job = self.terminal(self.job(base + '/discover', {'expected_revision': 0, 'request_id': 'r'}))
+            revision = round_job['result']['session']['revision']
+            job = self.terminal(self.job(base + '/draft', {'expected_revision': revision, 'request_id': 'd'}))
+        self.assertEqual(job['error']['reason_code'], 'DISCOVERY_JSON_INVALID')
+        self.assertNotIn('privado', json.dumps(job))
+        path = self.trust.audit_path_for(f"discovery-{session['session_id']}-{revision + 1}")
+        audit = path.read_text()
+        self.assertNotIn('privado', audit)
+        self.assertEqual(json.loads(audit.splitlines()[-1])['reason_code'], 'DISCOVERY_JSON_INVALID')
+
     def pending_draft(self):
         session = self.create()
         base = f"{SESSIONS}/{session['session_id']}"

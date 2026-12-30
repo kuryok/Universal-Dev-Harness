@@ -12,7 +12,7 @@ from udh.knowledge.skill_catalog import SkillCatalogError, load_skill, select_sk
 
 
 SKILL_ID = 'grill-with-docs-udh'
-PIN = '0013c3849856ad8f629b9b19a9260be26583a7b715b1ba713016739fa4de7f27'
+PIN = 'c2be4224fcb4a474d125c249e167b94f7e07b801ac2b87a4485cd08e7c0eae61'
 RELATIVE_PATH = 'openspec/changes/discover-plan-tickets/skills/grill-with-docs-udh/SKILL.md'
 ASSET = Path(__file__).parent.parent / RELATIVE_PATH
 SECURITY_ID = 'security-best-practices'
@@ -95,7 +95,7 @@ class PosixSkillTests(unittest.TestCase):
         self.root = Path(directory.name).resolve()
         self.target = self.root / 'SKILL.md'
         self.raw = ASSET.read_bytes().replace(b'\r\n', b'\n')
-        self.assertEqual((len(self.raw), sha256(self.raw).hexdigest()), (3042, PIN))
+        self.assertEqual((len(self.raw), sha256(self.raw).hexdigest()), (3941, PIN))
 
     def load(self, path=None):
         return skill_catalog._load_configured_skill(SKILL_ID, path or self.target, phase='DISCOVER')
@@ -114,7 +114,7 @@ class PosixSkillTests(unittest.TestCase):
         finally:
             os.chdir(previous)
         self.assertEqual((loaded.entry.relative_path, loaded.entry.sha256), (RELATIVE_PATH, PIN))
-        self.assertEqual((loaded.size_bytes, loaded.text.encode('utf-8')), (3042, self.raw))
+        self.assertEqual((loaded.size_bytes, loaded.text.encode('utf-8')), (3941, self.raw))
         self.assertEqual(dict(loaded.trust_boundary), dict(
             trust_level='untrusted', source_kind='skill', is_normative=False,
             grants_permissions=False, is_approval_evidence=False,

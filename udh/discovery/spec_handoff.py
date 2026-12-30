@@ -34,6 +34,12 @@ class SnapshotError(ValueError):
     """Os artefatos fornecidos não satisfazem o contrato do snapshot."""
 
 
+class SnapshotContractError(SnapshotError):
+    def __init__(self, message, reason_code):
+        super().__init__(message)
+        self.reason_code = reason_code
+
+
 class _CLIError(Exception):
     pass
 
@@ -60,25 +66,28 @@ def _files(change_id, artifacts):
         raise SnapshotError('Conjunto de artefatos OpenSpec inválido.')
     specs = artifacts['specs']
     if type(specs) is not dict or not 1 <= len(specs) <= 16:
-        raise SnapshotError('O snapshot deve declarar de 1 a 16 capacidades.')
+        raise SnapshotContractError('O snapshot deve declarar de 1 a 16 capacidades.', 'DISCOVERY_SPEC_COUNT')
 
     files = {f'{name}.md': content for name, content in artifacts.items() if name != 'specs'}
     for capability, content in specs.items():
-        _require_slug(capability, 'ID da capacidade')
+        try:
+            _require_slug(capability, 'ID da capacidade')
+        except SnapshotError as error:
+            raise SnapshotContractError('ID da capacidade inválido.', 'DISCOVERY_SPEC_SLUG') from error
         files[f'specs/{capability}/spec.md'] = content
     total = 0
     for path, content in files.items():
         if type(content) is not bytes or not 1 <= len(content) <= _FILE_LIMIT:
-            raise SnapshotError('Cada artefato deve conter de 1 byte a 64 KiB.')
+            raise SnapshotContractError('Cada artefato deve conter de 1 byte a 64 KiB.', 'DISCOVERY_ARTIFACT_SIZE')
         total += len(content)
         if total > _SNAPSHOT_LIMIT:
-            raise SnapshotError('O snapshot excede 256 KiB.')
+            raise SnapshotContractError('O snapshot excede 256 KiB.', 'DISCOVERY_SNAPSHOT_SIZE')
         try:
             text = content.decode('utf-8')
         except UnicodeDecodeError:
             raise SnapshotError('Artefato inválido: exige UTF-8.') from None
         if path.startswith('specs/') and _OTHER_DELTAS.search(text):
-            raise SnapshotError('O snapshot só admite requisitos novos.')
+            raise SnapshotContractError('O snapshot só admite requisitos novos.', 'DISCOVERY_DELTA_FORBIDDEN')
     return files
 
 

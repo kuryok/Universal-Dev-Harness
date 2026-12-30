@@ -4,6 +4,7 @@ import argparse
 from collections.abc import Callable, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
 import hashlib
 import http.client
 import json
@@ -37,7 +38,7 @@ from ..execution.gateway import (
 from ..core.policy import policy_v2_sha256
 from ..execution.providers import ProviderVaultError, _validate_model_id
 from ..execution.runtime import ResourceLimits
-from .spec_handoff import snapshot_digest, validate_spec_snapshot
+from .spec_handoff import SnapshotContractError, snapshot_digest, validate_spec_snapshot
 from ..core.transitions import ConflictError
 from ..core.trust_store import TrustStore
 
@@ -102,6 +103,10 @@ class DiscoveryFlowError(CoreError):
         self.reason_code = reason_code
         self.http_status = http_status
         self.retry_after_seconds = retry_after_seconds
+
+
+class DraftContractError(DiscoveryFlowError):
+    """Rejeição de conteúdo, distinguível de falhas de transporte e política."""
 
 
 _ALLOWED_FINISH_REASONS = frozenset({
@@ -380,29 +385,37 @@ def _invalid_json_value(_):
 
 def _proposal(text):
     try:
-        if type(text) is not str or len(text.encode('utf-8')) > 262144:
-            raise DiscoveryFlowError('Proposta do agente ausente ou excessiva.')
+        if type(text) is not str or not text.strip():
+            raise DraftContractError('Proposta ausente.', reason_code='DISCOVERY_JSON_MISSING')
+        if len(text.encode('utf-8')) > 262144:
+            raise DraftContractError('Proposta excessiva.', reason_code='DISCOVERY_SNAPSHOT_SIZE')
+        if text.lstrip().startswith('```'):
+            raise DraftContractError('JSON entre cercas Markdown.', reason_code='DISCOVERY_JSON_FENCED')
         obj = json.loads(text, object_pairs_hook=_unique_object, parse_constant=_invalid_json_value)
         json.dumps(obj, ensure_ascii=False).encode('utf-8')
-    except (ValueError, RecursionError):
-        raise DiscoveryFlowError('Proposta do agente não é um objeto JSON válido.') from None
+    except (ValueError, RecursionError, DiscoveryFlowError) as error:
+        if isinstance(error, DraftContractError):
+            raise
+        raise DraftContractError('JSON inválido.', reason_code='DISCOVERY_JSON_INVALID') from None
     if type(obj) is not dict:
-        raise DiscoveryFlowError('Proposta do agente deve ser um objeto JSON.')
+        raise DraftContractError('Objeto JSON esperado.', reason_code='DISCOVERY_JSON_SHAPE')
     return obj
 
 
 def _artifacts(draft):
-    if (not {'proposal', 'tasks', 'specs'} <= draft.keys() <= {'proposal', 'tasks', 'specs', 'design'}
-            or type(draft['specs']) is not dict):
-        raise DiscoveryFlowError('Campos inválidos no rascunho documental.')
+    if (not {'proposal', 'tasks', 'specs'} <= draft.keys() <= {'proposal', 'tasks', 'specs', 'design'}):
+        raise DraftContractError('Campos inválidos no rascunho documental.', reason_code='DISCOVERY_ARTIFACT_FIELDS')
+
+    if type(draft['specs']) is not dict:
+        raise DraftContractError('Capacidades inválidas.', reason_code='DISCOVERY_ARTIFACT_TYPE')
 
     def markdown(text):
         if type(text) is not str:
-            raise DiscoveryFlowError('Rascunho documental deve conter textos Markdown.')
+            raise DraftContractError('Rascunho documental deve conter textos Markdown.', reason_code='DISCOVERY_ARTIFACT_TYPE')
         try:
             return text.encode('utf-8')
         except UnicodeError:
-            raise DiscoveryFlowError('Rascunho documental deve ser UTF-8.') from None
+            raise DraftContractError('Rascunho documental deve ser UTF-8.', reason_code='DISCOVERY_ARTIFACT_TYPE') from None
 
     return {**{key: markdown(value) for key, value in draft.items() if key != 'specs'},
             'specs': {key: markdown(value) for key, value in draft['specs'].items()}}
@@ -602,7 +615,7 @@ class DiscoveryFlow:
     def confirm(self, sid, revision, gap_id, digest):
         return self._update_answer(sid, revision, lambda state: state.confirm_resolution(gap_id, digest))
 
-    def _invoke(self, sid, key, phase, prompt, skill):
+    def _invoke(self, sid, key, phase, prompt, skill, change_id):
         config = self._config
         invocation_id = f'discovery-{sid}-{key}'
         is_zen = config.backend == 'opencode_zen_free'
@@ -679,32 +692,50 @@ class DiscoveryFlow:
         except (CoreError, OSError) as error:
             tag = type(error).__name__
             raise DiscoveryFlowError(f'Não foi possível executar o agente de descoberta ({tag}).') from None
-        if not response.ok:
-            code = getattr(response, 'reason_code', None)
-            safe_code = code if isinstance(code, str) and _REASON_CODE_RE.fullmatch(code) else 'AGENT_INCOMPLETE'
-            audit = _read_last_gateway_audit(gateway_config.audit_path)
-            gw_verdict = audit.get('verdict')
-            detail = f'{safe_code}; gateway={gw_verdict}' if gw_verdict else safe_code
-            err_code, err_status, retry_after = _classify_gateway_failure(audit)
-            raise DiscoveryFlowError(
-                f'Execução do agente de descoberta incompleta ({detail}).',
-                reason_code=err_code,
-                http_status=err_status,
-                retry_after_seconds=retry_after,
-            )
+        audit = _read_last_gateway_audit(gateway_config.audit_path)
+        text = getattr(response, 'assistant_text', None)
+        stage = 'pi'
+        failure = None
         try:
-            return _proposal(response.assistant_text)
-        except DiscoveryFlowError:
-            audit = _read_last_gateway_audit(gateway_config.audit_path)
-            if audit.get('verdict') == 'zen_finish_length' or (
-                audit.get('verdict') == 'real_stream_complete' and audit.get('finish_reason') == 'length'
-            ):
+            err_code, err_status, retry_after = _classify_gateway_failure(audit)
+            completed = audit.get('verdict') in (None, 'real_stream_complete', 'zen_stream_complete',
+                                                  'local_stream_complete')
+            if not response.ok or err_code or not completed:
+                code = getattr(response, 'reason_code', None)
+                safe_code = code if isinstance(code, str) and _REASON_CODE_RE.fullmatch(code) else 'AGENT_INCOMPLETE'
+                verdict = audit.get('verdict')
+                detail = f'{safe_code}; gateway={verdict}' if verdict else safe_code
+                if completed:
+                    err_code, err_status = err_code or 'DISCOVERY_PI_INCOMPLETE', err_status or 502
                 raise DiscoveryFlowError(
-                    'Proposta do agente truncada antes de concluir o JSON.',
-                    reason_code='DISCOVERY_OUTPUT_TRUNCATED',
-                    http_status=502,
-                ) from None
+                    f'Execução do agente de descoberta incompleta ({detail}).',
+                    reason_code=err_code, http_status=err_status, retry_after_seconds=retry_after,
+                )
+            stage = 'json'
+            output = _proposal(text)
+            digest = None
+            if phase == 'draft':
+                stage = 'artifacts'
+                artifacts = _artifacts(output)
+                stage = 'snapshot'
+                try:
+                    digest = snapshot_digest(change_id, artifacts)
+                except SnapshotContractError as error:
+                    raise DraftContractError('Snapshot inválido.', reason_code=error.reason_code) from error
+            return output, digest
+        except DiscoveryFlowError as error:
+            failure = error.reason_code or 'DISCOVERY_FLOW_ERROR'
             raise
+        finally:
+            record = {
+                'timestamp': datetime.now(timezone.utc).isoformat(), 'run_id': invocation_id,
+                'purpose': 'discovery_validation', 'phase': phase, 'stage': stage,
+                'result': 'rejected' if failure else 'accepted', 'reason_code': failure,
+                'assistant_text_bytes': len(text.encode('utf-8', errors='replace')) if type(text) is str else None,
+                'max_output_tokens': max_tokens,
+            }
+            with gateway_config.audit_path.open('a', encoding='utf-8') as handle:
+                handle.write(json.dumps(record, separators=(',', ':')) + '\n')
 
     def _generate(self, sid, revision, phase):
         is_draft = phase == 'draft'
@@ -721,13 +752,12 @@ class DiscoveryFlow:
             attempt = self._save(db, row, data)['revision']
             prompt = json.dumps({'phase': phase, 'idea': data['idea'], 'context': data['context'],
                                  'gaps': data['gaps']}, ensure_ascii=False)
-        output = self._invoke(sid, attempt, phase, prompt, skill.text)
+        output, digest = self._invoke(sid, attempt, phase, prompt, skill.text, row['change_id'])
         with self._transaction(write=True) as db:
             row, data = self._load(db, sid)
             self._editable(row, data, attempt)
             try:
                 if is_draft:
-                    digest = snapshot_digest(row['change_id'], _artifacts(output))
                     data.update(draft=output, snapshot_sha256=digest, draft_revision=f'r{attempt + 1}')
                 else:
                     updated = self._state(data).apply_round(output)
@@ -860,7 +890,7 @@ class DiscoveryFlow:
                     'untrusted_user_request': target['reason'],
                 },
             }, ensure_ascii=False)
-        output = self._invoke(sid, attempt, 'draft', prompt, skill.text)
+        output, new_digest = self._invoke(sid, attempt, 'draft', prompt, skill.text, row['change_id'])
         with self._transaction(write=True) as db:
             row, data = self._load(db, sid)
             self._editable(row, data, attempt)
@@ -875,10 +905,6 @@ class DiscoveryFlow:
                     or target.get('change_request_id') != change_request_id
                     or target.get('snapshot_sha256') != snapshot_sha256):
                 raise ConflictError('Pedido de alteração aberto mudou durante a geração.')
-            try:
-                new_digest = snapshot_digest(row['change_id'], _artifacts(output))
-            except ValueError as error:
-                raise DiscoveryFlowError('A proposta do agente não atende ao contrato da fase.') from error
             if new_digest == snapshot_sha256:
                 raise DiscoveryFlowError('A nova revisão não alterou o conteúdo do rascunho vigente.')
             data.update(draft=output, snapshot_sha256=new_digest, draft_revision=f'r{attempt + 1}')

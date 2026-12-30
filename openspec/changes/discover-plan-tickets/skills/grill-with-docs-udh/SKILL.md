@@ -27,3 +27,9 @@ Formato exato, com até 16 lacunas e no máximo 512 caracteres em `reason` e `qu
 Gere um rascunho somente nessa fase. Use as decisões confirmadas fornecidas pelo Core. Cada decisão que afete o comportamento deve ser rastreável a um requisito e a pelo menos um cenário concreto. Não transforme sugestões ou respostas não confirmadas em requisitos. Não invente decisões ausentes.
 
 Devolva os campos `proposal`, `tasks` e `specs`, com `design` opcional. Os valores de `proposal`, `tasks` e `design` são textos Markdown. `specs` é um objeto que associa IDs de capacidade declarados ao respectivo texto Markdown, sem caminhos. Use `## ADDED Requirements` e pelo menos um `#### Scenario:` por requisito, com condições e resultados observáveis. A lista `tasks` é um rascunho declarativo, não tickets nem comandos.
+
+Na fase draft, use somente essas chaves, sem duplicatas. Escreva de 1 a 16 capacidades com IDs ASCII de até 64 caracteres no formato [a-z0-9]+(?:-[a-z0-9]+)*. Cada arquivo Markdown deve ocupar de 1 a 65536 bytes em UTF-8. O conjunto deve ocupar até 262144 bytes. Proibido usar MODIFIED, REMOVED ou RENAMED Requirements. Escape as quebras de linha dentro das strings JSON.
+
+Exemplo completo de saída para o caso ilustrativo de restauração da tela. Adapte ao pedido recebido.
+
+{"proposal": "## Why\nPreservar a tela ao reiniciar.\n\n## What Changes\n- Restaurar a última tela.\n", "tasks": "## 1. Navegação\n- [ ] 1.1 Restaurar a última tela.\n", "specs": {"restore-view": "## ADDED Requirements\n\n### Requirement: Restore the last view\nThe app SHALL restore the last view.\n\n#### Scenario: Restart\n- **WHEN** the app restarts after viewing a task\n- **THEN** it displays that task\n"}}

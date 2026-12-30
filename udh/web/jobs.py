@@ -89,12 +89,30 @@ def handoff_error_details(exc: HandoffError) -> tuple[str, str]:
     return code, 'A operação Git local gerenciada falhou na verificação de integridade.'
 
 
+DISCOVERY_OUTPUT_ERRORS = {
+    'DISCOVERY_PI_INCOMPLETE': 'O agente encerrou sem completar a resposta.',
+    'DISCOVERY_JSON_MISSING': 'O modelo não entregou o JSON esperado.',
+    'DISCOVERY_JSON_INVALID': 'O JSON retornado é inválido.',
+    'DISCOVERY_JSON_FENCED': 'O modelo envolveu o JSON em cercas Markdown.',
+    'DISCOVERY_JSON_SHAPE': 'A resposta deve ser um objeto JSON.',
+    'DISCOVERY_ARTIFACT_FIELDS': 'O rascunho tem campos ausentes ou extras.',
+    'DISCOVERY_ARTIFACT_TYPE': 'O tipo ou a codificação de um documento é inválido.',
+    'DISCOVERY_SPEC_COUNT': 'O rascunho deve conter de 1 a 16 capacidades.',
+    'DISCOVERY_SPEC_SLUG': 'O identificador de uma capacidade é inválido.',
+    'DISCOVERY_ARTIFACT_SIZE': 'Cada documento deve ocupar de 1 byte a 64 KiB.',
+    'DISCOVERY_SNAPSHOT_SIZE': 'O rascunho excede o limite de tamanho.',
+    'DISCOVERY_DELTA_FORBIDDEN': 'A especificação contém alterações proibidas nesta fase.',
+}
+
+
 def discovery_error_details(exc):
     # O fluxo preserva a exceção legada para chamadores diretos e encadeia a causa.
     if type(exc) is DiscoveryFlowError and isinstance(exc.__cause__, (DiscoverySessionError, DiscoveryProposalError)):
         exc = exc.__cause__
-    if type(exc) is DiscoveryFlowError:
+    if isinstance(exc, DiscoveryFlowError):
         code = getattr(exc, 'reason_code', None)
+        if code in DISCOVERY_OUTPUT_ERRORS:
+            return 502, code, DISCOVERY_OUTPUT_ERRORS[code]
         if code == 'PROVIDER_RATE_LIMITED':
             retry_after = getattr(exc, 'retry_after_seconds', None)
             if type(retry_after) is int and 0 <= retry_after <= 86400:

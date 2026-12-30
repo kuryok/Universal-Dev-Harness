@@ -71,7 +71,7 @@ _CATALOG = (
     SkillEntry(
         skill_id=_DISCOVERY_SKILL_ID,
         relative_path='openspec/changes/discover-plan-tickets/skills/grill-with-docs-udh/SKILL.md',
-        sha256='0013c3849856ad8f629b9b19a9260be26583a7b715b1ba713016739fa4de7f27',
+        sha256='c2be4224fcb4a474d125c249e167b94f7e07b801ac2b87a4485cd08e7c0eae61',
         phases=('DISCOVER', 'SPEC'),
         stack_profiles=None,
     ),
