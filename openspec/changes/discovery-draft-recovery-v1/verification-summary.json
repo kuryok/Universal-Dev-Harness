@@ -1,0 +1,90 @@
+{
+  "candidate": "3a0eba2a7b1606cfba6bc886558a73d276ac03f6",
+  "base": "7878e13",
+  "branch": "feat/discovery-draft-recovery-v1-verified",
+  "integration": "PENDING_HUMAN_APPROVAL",
+  "gates": {
+    "structure": {
+      "passed": 27,
+      "total": 27
+    },
+    "complementary": {
+      "passed": 653,
+      "skipped": 0,
+      "modules": 58
+    },
+    "conformance": "READY",
+    "pocs": {
+      "passed": 4,
+      "total": 4
+    },
+    "frontend": {
+      "test": 113,
+      "lint": "PASS",
+      "format:check": "PASS",
+      "typecheck": "PASS",
+      "build": "PASS"
+    },
+    "sealed": {
+      "snapshot": "db70292",
+      "core_and_seals_unchanged_at_candidate": true,
+      "passed": 50,
+      "total": 50,
+      "by_seal": {
+        "v1": 10,
+        "v2": 11,
+        "v5": 13,
+        "v6": 16
+      },
+      "audits": 714,
+      "infra_errors": 0,
+      "temporary_removed": true
+    },
+    "R2/F-02": {
+      "status": "PASS",
+      "blocker": 0,
+      "major": 0,
+      "minor": 0,
+      "nit": 0
+    }
+  },
+  "reruns": [
+    "Falhas intermitentes no v6 com processos simultâneos. Nova execução serial em clone limpo.",
+    "Timeouts do frontend corrigidos com execução isolada. Node no PATH para eliminar skip.",
+    "Arquivo vazio oom produzido durante execução da suíte. Estrutura verificada antes da suíte, com os 58 módulos completos, e novamente após preservar o arquivo fora da raiz.",
+    "Corrigida corrida entre encerramento da transmissão e auditoria do Gateway."
+  ],
+  "live": {
+    "change_id": "todo-restore-view-e2e",
+    "session_id": "04804127-98d8-4276-8f23-1ea5857b9808",
+    "job_id": "66fc107a-f17b-4c15-8681-38dfb4f25964",
+    "job_status": "SUCCEEDED",
+    "session_status": "DRAFT",
+    "approved": false,
+    "handoff": false,
+    "revision": "r12",
+    "snapshot_sha256": "20ab75654cf3d018ba0c01f86410b713b20e8759c1df1e0c62ecc5d310b1ecb7",
+    "openspec": "2.1.1",
+    "diagnosis": "VALIDATED",
+    "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "backend": "openrouter_free",
+    "invocation_count": 3,
+    "manual_retry_count": 1,
+    "limit": 4,
+    "cost_usd": 0,
+    "response_bytes": 119120,
+    "content_bytes": 4641,
+    "stream_events": 363,
+    "max_output_tokens": 4096,
+    "prompt_tokens": 1632,
+    "completion_tokens": 1470,
+    "reasoning_tokens": 230,
+    "total_tokens": 3102,
+    "finish_reason": "stop",
+    "gateway_verdict": "real_stream_complete",
+    "elapsed_seconds": 12.1058,
+    "validation_stage": "snapshot",
+    "validation_result": "accepted",
+    "ui": "proposal.md exibido no Firefox com Core real"
+  }
+}

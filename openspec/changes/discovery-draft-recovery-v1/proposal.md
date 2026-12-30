@@ -1,6 +1,6 @@
 # Diagnóstico e recuperação do rascunho de descoberta
 
-**Status:** aprovada em 30/12/2026, incluindo uma autorização excepcional para a sessão do E2E, sem aprovação de integração. Base `7878e13`, branch `feat/discovery-draft-recovery-v1`. [Delta](t1-draft-recovery.md) · [Tarefas](tasks.md).
+**Status:** implementada e verificada em 30/12/2026 após aprovação humana. Integração pendente. [Evidências](verification-summary.json). Base `7878e13`, branch `feat/discovery-draft-recovery-v1-verified`. [Delta](t1-draft-recovery.md) · [Tarefas](tasks.md).
 
 O E2E relatou HTTP 200, 600 eventos, 206.107 bytes, custo zero e término normal. O job falhou com DISCOVERY_FLOW_ERROR. A etapa exata permanece desconhecida. O código prevê 4096 tokens para OpenRouter antes dos limites efetivos. A comparação entre 2082 tokens de conclusão e 2048 relatados exige registrar o valor enviado e a composição do uso.
 
