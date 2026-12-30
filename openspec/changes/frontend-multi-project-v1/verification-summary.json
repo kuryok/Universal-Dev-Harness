@@ -3,7 +3,7 @@
   "change": "frontend-multi-project-v1",
   "feature_id": "FE-23 T1",
   "date": "2026-12-30",
-  "status": "READY_FOR_GATE2",
+  "status": "MERGED_TO_MAIN",
   "branch": "feat/frontend-multi-project-v1",
   "base": "8ed976c5dfec3a343f56a966b627b5b1c78da72a",
   "proposal_commit": "dc86f7c",
@@ -15,8 +15,17 @@
     "gate1_date": "2026-12-30",
     "gate1_protected_file_authorized": "udh/web/server.py",
     "app_test_amendment_approved": true,
-    "gate2": "PENDING",
-    "integrated": false
+    "gate2": "APPROVED",
+    "gate2_date": "2026-12-30",
+    "gate2_operator_statement": "vamos para o portão 2",
+    "integrated": true
+  },
+  "integration": {
+    "branch": "main",
+    "method": "fast-forward",
+    "before": "8ed976c5dfec3a343f56a966b627b5b1c78da72a",
+    "main_published": true,
+    "change_branch_published": true
   },
   "scope": {
     "candidate_files": 22,
