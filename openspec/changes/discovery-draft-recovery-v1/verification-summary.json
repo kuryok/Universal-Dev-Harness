@@ -2,7 +2,13 @@
   "candidate": "3a0eba2a7b1606cfba6bc886558a73d276ac03f6",
   "base": "7878e13",
   "branch": "feat/discovery-draft-recovery-v1-verified",
-  "integration": "PENDING_HUMAN_APPROVAL",
+  "integration": {
+    "status": "INTEGRATED",
+    "approval": "Portão 2 em 30/12/2026",
+    "method": "fast-forward",
+    "from": "7878e13",
+    "to": "2f2a2d0"
+  },
   "gates": {
     "structure": {
       "passed": 27,

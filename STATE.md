@@ -1,8 +1,8 @@
 # Estado do projeto
 
-30/12/2026. `main` em `7878e13` com hardening LLM integrado e OpenAPI 1.5.0 (97 rotas, 105 operações).
+30/12/2026. `main` com recuperação do rascunho integrada por fast-forward de `7878e13` a `2f2a2d0` após aprovação humana. OpenAPI 1.6.0 (97 rotas, 105 operações).
 
-## Candidato verificado
+## Incremento integrado
 
 - [Recuperação de rascunho](openspec/changes/discovery-draft-recovery-v1/proposal.md) em `3a0eba2`, branch `feat/discovery-draft-recovery-v1-verified`. OpenAPI 1.6.0, sem novas rotas. Rejeição de conteúdo libera uma segunda chamada manual limitada pelo Core.
 - [Evidências](openspec/changes/discovery-draft-recovery-v1/verification-summary.json) com 653 testes complementares, zero skips, 27 de estrutura/CLI, 113 de frontend, conformance READY, quatro POCs e 50 ATs selados (714 auditorias, zero falhas de infraestrutura). R2/F-02 PASS.
@@ -10,4 +10,4 @@
 
 ## Próximo passo
 
-Aguardar aprovação humana do rascunho antes do handoff e da verificação em Planos. A integração em main exige aprovação separada.
+Aguardar aprovação humana do rascunho antes do handoff e da verificação em Planos.
