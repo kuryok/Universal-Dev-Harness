@@ -3,7 +3,7 @@
   "change": "frontend-guided-openspec-revision-v1",
   "feature_id": "FE-25 T2",
   "date": "2026-12-30",
-  "status": "READY_FOR_GATE_2",
+  "status": "MERGED_TO_MAIN",
   "branch": "feat/frontend-guided-openspec-revision-v1",
   "base": "d6bf0e05a80d3b0d4255ad5da516f4851e3e8d55",
   "proposal_commit": "793fae966163d5a62770c55afd6d81d4b30c4082",
@@ -11,8 +11,17 @@
   "approval": {
     "gate1": "APPROVED",
     "gate1_date": "2026-12-30",
-    "gate2": "PENDING",
-    "integrated": false
+    "gate2": "APPROVED",
+    "gate2_date": "2026-12-30",
+    "gate2_operator_statement": "Aprovado!",
+    "integrated": true
+  },
+  "integration": {
+    "branch": "main",
+    "method": "fast-forward",
+    "before": "d6bf0e05a80d3b0d4255ad5da516f4851e3e8d55",
+    "main_published": true,
+    "change_branch_published": true
   },
   "scope": {
     "candidate_files": 13,
