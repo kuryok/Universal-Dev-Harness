@@ -1,0 +1,9 @@
+# Tarefas — Gerenciamento multi-projeto e troca segura de workspace (FE-23 T1)
+
+- [x] **T0 — Preparar a proposta.** Registrar recorte FE-23 T1, fronteiras de isolamento, autorização explícita de `udh/web/server.py`, critérios B1–B4 e lista fechada de arquivos; atualizar `STATE.md` e `MEMORY.md`.
+- [ ] **Portão 1.** Obter aprovação humana da [proposta](proposal.md), do [delta](t1-multi-project-registry-and-switch.md), da alteração do arquivo protegido `udh/web/server.py` e da lista fechada de arquivos.
+- [ ] **T1.1 — Core (`ProjectRegistry` e CLI).** Implementar `udh/core/project_registry.py`, flag `--projects-root` (e exclusão mútua) em `udh/app.py` e testes `tests/test_project_registry.py` / `tests/test_app_cli.py`.
+- [ ] **T1.2 — Servidor HTTP, bloqueio `409` e OpenAPI `1.5.0`.** Implementar `udh/web/routes_projects.py`, contexto trocável + gate de troca atômica em `udh/web/server.py`, `reset_for_project_switch()` em `udh/web/jobs.py`, `has_active_sessions()` em `preview.py` e `protected_app.py`, e atualizar `contracts/udh-api.openapi.json` (`1.5.0`, `97/105`). Verificar com `tests.test_web_projects_api` e `tests.test_openapi_contract`.
+- [ ] **T1.3 — Frontend (`ProjectSwitcher`, `NewProjectDialog` e reset de escopo).** Implementar tipos, cliente `projects.ts`, `scopeKey` em `use-job-tracker.ts`, `ProjectSwitcher.tsx` e integração em `App.tsx`. Cobrir B1–B4 com Vitest e `backend-live.test.ts`; em `frontend/`, rodar `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm run test` e `npm run build`.
+- [ ] **T1.4 — Verificação final.** Ensaio no Firefox ESR contra Core real (`--projects-root`), `structure`, suíte complementar `0` skips, `conformance`, `pocs`, `50` ATs selados (`0` infra), revisão independente R2/F-02 `PASS` e `verification-summary.json <= 32 KiB`.
+- [ ] **Portão 2.** Obter aprovação humana antes de integrar em `main` ou publicar.
