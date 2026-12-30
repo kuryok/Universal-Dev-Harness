@@ -152,7 +152,9 @@ class PiAdapter:
             retry_timeout_ms = remote_timeout_ms
             gateway_timeout_ms = remote_timeout_ms
         elif discovery_mode:
-            max_allowed_tokens = 2048
+            max_allowed_tokens = (
+                2048 if local_or_zen_discovery else min(gateway.config.max_output_tokens, 4096)
+            )
             context_window = 16000
             discovery_timeout_ms = min(
                 120000,

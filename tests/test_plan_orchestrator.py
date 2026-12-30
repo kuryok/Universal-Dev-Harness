@@ -3165,5 +3165,67 @@ if __name__ == '__main__':
             self.assertEqual(db_check['details']['runs_checked'], 3)
 
 
+class RootPromptAndGatewaySummaryTests(unittest.TestCase):
+    def test_root_ticket_prompt_includes_bounded_workspace_inventory(self):
+        from udh.planning.plan_orchestrator import _render_root_ticket_prompt
+        ticket = {'id': 'T1', 'objective': 'Criar app', 'coverage': [], 'checks': ['ok']}
+        contract = {'at_version': 'sha256:' + '0' * 64}
+
+        empty_prompt = _render_root_ticket_prompt(
+            ticket=ticket, contract=contract, context_items=(), workspace_files=(),
+        )
+        empty_json = json.loads(empty_prompt.split('\n\n', 1)[1])
+        self.assertTrue(empty_json['workspace_empty'])
+        self.assertEqual(empty_json['workspace_file_count'], 0)
+        self.assertEqual(empty_json['workspace_files'], [])
+        self.assertFalse(empty_json['workspace_files_truncated'])
+
+        many = [f'dir/file_{i:03d}.py' for i in range(125, -1, -1)]
+        full_prompt = _render_root_ticket_prompt(
+            ticket=ticket, contract=contract, context_items=(), workspace_files=many,
+        )
+        full_json = json.loads(full_prompt.split('\n\n', 1)[1])
+        self.assertFalse(full_json['workspace_empty'])
+        self.assertEqual(full_json['workspace_file_count'], 126)
+        self.assertEqual(len(full_json['workspace_files']), 100)
+        self.assertEqual(full_json['workspace_files'][0], 'dir/file_000.py')
+        self.assertEqual(full_json['workspace_files'][-1], 'dir/file_099.py')
+        self.assertTrue(full_json['workspace_files_truncated'])
+
+    def test_translate_agent_result_surfaces_operational_gateway_verdict_without_weakening_policy(self):
+        from udh.planning.plan_orchestrator import _translate_agent_result
+        with tempfile.TemporaryDirectory() as tmp:
+            audit = Path(tmp) / 'audit.jsonl'
+            res = AgentExecutionResult(
+                adapter_name='pi', adapter_version='1.2.0', profile='developer_python_stdlib',
+                ok=False, reason_code='AGENT_STREAM_INTERRUPTED', assistant_text='',
+                stop_reason='error', events_count=0, config_integrity_ok=True,
+                container_result=ContainerResult('c', 'developer', 'img', 1, '', '', None, 0.1, {}, True),
+                details={},
+            )
+            audit.write_text('{"verdict":"run_budget_exceeded","status":429}\n', encoding='utf-8')
+            out = _translate_agent_result(res, audit_path=audit)
+            self.assertEqual(out['status'], 'ERROR')
+            self.assertIn('gateway=run_budget_exceeded', out['summary'])
+
+            audit.write_text('{"verdict":"provider_http_429","status":502,"retry_after_seconds":30}\n', encoding='utf-8')
+            out429 = _translate_agent_result(res, audit_path=audit)
+            self.assertEqual(out429['status'], 'ERROR')
+            self.assertIn('gateway=provider_http_429; retry_after=30s', out429['summary'])
+
+            audit.write_text('{"verdict":"provider_http_502","status":502}\n', encoding='utf-8')
+            out502 = _translate_agent_result(res, audit_path=audit)
+            self.assertEqual(out502['status'], 'ERROR')
+            self.assertIn('gateway=provider_http_502', out502['summary'])
+
+            audit.write_text(
+                '{"verdict":"tools_denied","status":403}\n'
+                '{"verdict":"run_budget_exceeded","status":429}\n',
+                encoding='utf-8',
+            )
+            denied = _translate_agent_result(res, audit_path=audit)
+            self.assertEqual(denied['status'], 'POLICY_VIOLATION')
+
+
 if __name__ == '__main__':
     unittest.main()

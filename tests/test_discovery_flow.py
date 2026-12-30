@@ -712,8 +712,8 @@ class DiscoveryFlowTests(unittest.TestCase):
                     self.assertEqual(ready['status'], 'SPEC_READY')
 
         self.assertEqual(seen_pi, [
-            (512, 512, 75, 'openrouter_free'),
-            (2048, 2048, 75, 'openrouter_free'),
+            (4096, 4096, 75, 'openrouter_free'),
+            (4096, 4096, 75, 'openrouter_free'),
         ])
         chat_reqs = [req for conn in upstream_conns for req in conn.requests if req[0] == 'POST']
         self.assertEqual(len(chat_reqs), 2)
@@ -724,7 +724,7 @@ class DiscoveryFlowTests(unittest.TestCase):
             self.assertEqual(sent['model'], 'acme/coder:free')
             self.assertEqual(sent['provider'], {'max_price': {'prompt': 0, 'completion': 0}})
             self.assertNotIn('tools', sent)
-            self.assertEqual(sent['max_tokens'], 512 if idx == 0 else 2048)
+            self.assertEqual(sent['max_tokens'], 4096)
         for audit_file in (self.trust.root / 'audit').glob('*.jsonl'):
             self.assertNotIn(secret, audit_file.read_text(encoding='utf-8'))
 
@@ -793,11 +793,16 @@ class DiscoveryFlowTests(unittest.TestCase):
         with InferenceGateway(pi_gw_cfg) as pi_gw:
             pi_res = PiAdapter(runtime_manager=_CaptureRuntime()).run(
                 workspace=ws_pi, gateway=pi_gw, prompt='hi', model='acme/coder:free',
-                allowed_tools=(), max_output_tokens=2048,
+                allowed_tools=(), max_output_tokens=4096,
             )
             self.assertTrue(pi_res.ok)
             self.assertEqual(captured_pi['settings']['httpIdleTimeoutMs'], 70000)
             self.assertEqual(captured_pi['env']['UDH_GATEWAY_TIMEOUT_MS'], '70000')
+            with self.assertRaises(CoreError):
+                PiAdapter(runtime_manager=_CaptureRuntime()).run(
+                    workspace=ws_pi, gateway=pi_gw, prompt='hi', model='acme/coder:free',
+                    allowed_tools=(), max_output_tokens=4097,
+                )
 
             # Em developer_python_stdlib com backend remoto (T1), aceita até min(gateway.config.max_output_tokens, 16384)
             # e alinha timeouts remotos ao gateway; acima do teto ou em conformance sem discovery_mode falha fechado
@@ -1292,3 +1297,29 @@ class DiscoveryFlowTests(unittest.TestCase):
         wd3 = flow.withdraw_change_request(sid, cr3['revision'], new_snap, cr3_id, 'rev-wd-3')
         approved = flow.approve(sid, wd3['revision'], new_snap, 'approved-v2')
         self.assertEqual(approved['approval']['sha256'], new_snap)
+
+    def test_discovery_classifies_gateway_failures_and_truncation(self):
+        self.core.migrate(9)
+        flow = self.flow()
+        cases = (
+            ({'verdict': 'provider_http_429', 'retry_after_seconds': 45}, False, '', 'PROVIDER_RATE_LIMITED', 429, 45),
+            ({'verdict': 'provider_http_502'}, False, '', 'PROVIDER_UPSTREAM_ERROR', 502, None),
+            ({'verdict': 'provider_http_400'}, False, '', 'PROVIDER_REQUEST_REJECTED', 502, None),
+            ({'verdict': 'real_stream_complete', 'finish_reason': 'length'}, True, '{"gaps":', 'DISCOVERY_OUTPUT_TRUNCATED', 502, None),
+        )
+        for idx, (audit_entry, ok, text, exp_code, exp_status, exp_ra) in enumerate(cases):
+            with self.subTest(audit_entry=audit_entry):
+                s = flow.create(f'err-case-{idx}', 'Ideia simples.')
+                def fake_pi(*, gateway, _ok=ok, _text=text, _aud=audit_entry, **_kwargs):
+                    ap = gateway.config.audit_path
+                    ap.parent.mkdir(parents=True, exist_ok=True)
+                    ap.write_text(json.dumps(_aud) + '\n', encoding='utf-8')
+                    return SimpleNamespace(ok=_ok, reason_code='AGENT_STREAM_INTERRUPTED', assistant_text=_text)
+                with patch('udh.discovery.discovery_flow.InferenceGateway.start'), patch(
+                    'udh.discovery.discovery_flow.PiAdapter.run', side_effect=fake_pi,
+                ):
+                    with self.assertRaises(DiscoveryFlowError) as ctx:
+                        flow.discover(s['session_id'], s['revision'])
+                self.assertEqual(ctx.exception.reason_code, exp_code)
+                self.assertEqual(ctx.exception.http_status, exp_status)
+                self.assertEqual(ctx.exception.retry_after_seconds, exp_ra)

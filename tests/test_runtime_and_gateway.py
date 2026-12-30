@@ -1433,6 +1433,102 @@ class RuntimeAndGatewayTests(unittest.TestCase):
         self.assertIn('secret_in_response_blocked', aud_inter_text)
         self.assertNotIn(interleaved_secret, aud_inter_text)
 
+    def test_gateway_audit_records_retry_after_and_finish_reason_safely(self):
+        secret = 'SK_AUDIT_META_SYNTH_99999'
+        # 1. OpenRouter HTTP 429 com Retry-After numérico válido -> gravado sem corpo bruto
+        aud_429 = self.root / 'meta-429.jsonl'
+        with InferenceGateway(GatewayConfig(
+            run_id='meta-429', policy_sha256=policy_v2_sha256(), audit_path=aud_429,
+            backend='openrouter', allowed_models=('openai/gpt-4.1-mini',), allow_paid_inference=True,
+            secret_resolver=lambda: secret,
+            upstream_connection_factory=lambda: _FakeHTTPSConnection([
+                _FakeHTTPResponse(429, b'{"error":"private upstream body"}', {'Retry-After': '120'}),
+            ]),
+        )) as gw:
+            assert gw.socket_path is not None
+            body = json.dumps({'model': 'openai/gpt-4.1-mini', 'stream': True, 'messages': [{'role': 'user', 'content': 'hi'}]}).encode()
+            req = (
+                f'POST /v1/chat/completions HTTP/1.1\r\nAuthorization: Bearer {gw.capability_token}\r\n'
+                f'X-UDH-Purpose: inference\r\nContent-Length: {len(body)}\r\n\r\n'
+            ).encode() + body
+            st, txt = _raw_uds(gw.socket_path, req)
+            self.assertEqual(st, 502)
+            self.assertNotIn('private upstream body', txt)
+        rec_429 = json.loads(aud_429.read_text(encoding='utf-8').strip())
+        self.assertEqual(rec_429['verdict'], 'provider_http_429')
+        self.assertEqual(rec_429['retry_after_seconds'], 120)
+        self.assertNotIn('private upstream body', json.dumps(rec_429))
+
+        # 2. Retry-After inválido ou fora da faixa (ex.: -5, 99999, texto) é descartado
+        for idx, bad_val in enumerate(('-5', '99999', 'Wed, 21 Oct 2026 07:28:00 GMT')):
+            aud_bad = self.root / f'meta-429-bad-{idx}.jsonl'
+            with InferenceGateway(GatewayConfig(
+                run_id=f'meta-429-bad-{idx}', policy_sha256=policy_v2_sha256(), audit_path=aud_bad,
+                backend='openrouter', allowed_models=('openai/gpt-4.1-mini',), allow_paid_inference=True,
+                secret_resolver=lambda: secret,
+                upstream_connection_factory=lambda bv=bad_val: _FakeHTTPSConnection([
+                    _FakeHTTPResponse(429, b'{}', {'Retry-After': bv}),
+                ]),
+            )) as gw:
+                body = json.dumps({'model': 'openai/gpt-4.1-mini', 'stream': True, 'messages': [{'role': 'user', 'content': 'hi'}]}).encode()
+                req = (
+                    f'POST /v1/chat/completions HTTP/1.1\r\nAuthorization: Bearer {gw.capability_token}\r\n'
+                    f'X-UDH-Purpose: inference\r\nContent-Length: {len(body)}\r\n\r\n'
+                ).encode() + body
+                _raw_uds(gw.socket_path, req)
+            rec_bad = json.loads(aud_bad.read_text(encoding='utf-8').strip())
+            self.assertNotIn('retry_after_seconds', rec_bad)
+
+        # 3. Stream SSE com finish_reason='length' mantém verdict='real_stream_complete' e registra finish_reason
+        aud_len = self.root / 'meta-length.jsonl'
+        sse_len = (
+            'data: {"choices":[{"index":0,"delta":{"content":"{\\"gaps\\":"},"finish_reason":"length"}]}\n\n'
+            'data: [DONE]\n\n'
+        ).encode('utf-8')
+        with InferenceGateway(GatewayConfig(
+            run_id='meta-length', policy_sha256=policy_v2_sha256(), audit_path=aud_len,
+            backend='openrouter', allowed_models=('openai/gpt-4.1-mini',), allow_paid_inference=True,
+            secret_resolver=lambda: secret,
+            upstream_connection_factory=lambda: _FakeHTTPSConnection([
+                _FakeHTTPResponse(200, sse_len, {'Content-Type': 'text/event-stream'}),
+            ]),
+        )) as gw:
+            body = json.dumps({'model': 'openai/gpt-4.1-mini', 'stream': True, 'messages': [{'role': 'user', 'content': 'hi'}]}).encode()
+            req = (
+                f'POST /v1/chat/completions HTTP/1.1\r\nAuthorization: Bearer {gw.capability_token}\r\n'
+                f'X-UDH-Purpose: inference\r\nContent-Length: {len(body)}\r\n\r\n'
+            ).encode() + body
+            st_len, _ = _raw_uds(gw.socket_path, req)
+            self.assertEqual(st_len, 200)
+        rec_len = json.loads(aud_len.read_text(encoding='utf-8').strip())
+        self.assertEqual(rec_len['verdict'], 'real_stream_complete')
+        self.assertEqual(rec_len['finish_reason'], 'length')
+
+        # 4. OpenCode Zen HTTP 429 também captura retry_after_seconds sanitizado
+        zen_cat = json.dumps({'data': [{'id': 'demo-free', 'pricing': {'prompt': '0', 'completion': '0'}}]}).encode('utf-8')
+        zen_conns = iter([
+            _FakeHTTPSConnection([_FakeHTTPResponse(200, zen_cat)]),
+            _FakeHTTPSConnection([_FakeHTTPResponse(429, b'{"error":"zen limit"}', {'Retry-After': '3600'})]),
+        ])
+        aud_zen = self.root / 'meta-zen-429.jsonl'
+        with InferenceGateway(GatewayConfig(
+            run_id='meta-zen-429', policy_sha256=policy_v2_sha256(), audit_path=aud_zen,
+            backend='opencode_zen_free', allowed_models=('demo-free',),
+            secret_resolver=lambda: 'public',
+            opencode_zen_connection_factory=lambda: next(zen_conns),
+        )) as gw:
+            body = json.dumps({'model': 'demo-free', 'stream': True, 'messages': [{'role': 'user', 'content': 'hi'}]}).encode()
+            req = (
+                f'POST /v1/chat/completions HTTP/1.1\r\nAuthorization: Bearer {gw.capability_token}\r\n'
+                f'X-UDH-Purpose: inference\r\nContent-Length: {len(body)}\r\n\r\n'
+            ).encode() + body
+            st_z, txt_z = _raw_uds(gw.socket_path, req)
+            self.assertEqual(st_z, 502)
+            self.assertNotIn('zen limit', txt_z)
+        rec_zen = json.loads(aud_zen.read_text(encoding='utf-8').strip())
+        self.assertEqual(rec_zen['verdict'], 'provider_http_429')
+        self.assertEqual(rec_zen['retry_after_seconds'], 3600)
+
 
 if __name__ == '__main__':
     unittest.main()

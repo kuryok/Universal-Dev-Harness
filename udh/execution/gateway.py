@@ -61,6 +61,33 @@ MAX_UNIX_SOCKET_BYTES = 100
 _MAX_SSE_EVENT_BYTES = 65536
 _MAX_SSE_DELTA_STREAMS = 256
 _SECRET_RE = re.compile(r'^[A-Za-z0-9._~+/-]{8,1024}=*$')
+_ALLOWED_FINISH_REASONS = frozenset({
+    'stop', 'length', 'content_filter', 'tool_calls', 'function_call', 'error', 'other',
+})
+_MAX_RETRY_AFTER_SECONDS = 86400
+
+
+def _parse_retry_after_seconds(raw: str | None) -> int | None:
+    if not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    if not text.isascii() or not text.isdigit():
+        return None
+    value = int(text)
+    return value if 0 <= value <= _MAX_RETRY_AFTER_SECONDS else None
+
+
+def _normalize_finish_reason(raw: object) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    text = raw.strip().lower()
+    if not text:
+        return None
+    if text in _ALLOWED_FINISH_REASONS:
+        return text
+    if re.fullmatch(r'[a-z0-9_]{1,24}', text):
+        return 'other'
+    return None
 
 _OPENAI_COMPAT_SPECS: dict[str, dict] = {
     'openrouter_free': {
@@ -962,6 +989,8 @@ class InferenceGateway:
         cumulative_total_tokens: int | None = None,
         cumulative_cost_usd: Decimal | float | None = None,
         elapsed_seconds: float = 0.0,
+        retry_after_seconds: int | None = None,
+        finish_reason: str | None = None,
     ) -> None:
         if cumulative_total_tokens is None or cumulative_cost_usd is None:
             with self._budget_lock:
@@ -991,6 +1020,10 @@ class InferenceGateway:
             'cumulative_cost_usd': round(float(cumulative_cost_usd), 8),
             'elapsed_seconds': round(elapsed_seconds, 4),
         }
+        if type(retry_after_seconds) is int and 0 <= retry_after_seconds <= _MAX_RETRY_AFTER_SECONDS:
+            record['retry_after_seconds'] = retry_after_seconds
+        if isinstance(finish_reason, str) and finish_reason in _ALLOWED_FINISH_REASONS:
+            record['finish_reason'] = finish_reason
         line = json.dumps(record, sort_keys=True, separators=(',', ':'), ensure_ascii=False) + '\n'
         with self._audit_lock:
             with self.config.audit_path.open('a', encoding='utf-8') as handle:
@@ -1165,6 +1198,8 @@ class InferenceGateway:
         timer.daemon = True
         timer.start()
         status, verdict = 502, 'zen_inference_failed'
+        retry_after: int | None = None
+        finish_reason: str | None = None
         try:
             try:
                 upstream.request(
@@ -1182,6 +1217,8 @@ class InferenceGateway:
                 response = upstream.getresponse()
                 if response.status != 200:
                     verdict = f'provider_http_{response.status}'
+                    if response.status == 429:
+                        retry_after = _parse_retry_after_seconds(response.getheader('Retry-After'))
                     _send_json_response(conn, 502, 'Bad Gateway', {'error': verdict})
                     return
                 deadline = started + self.config.call_timeout_seconds
@@ -1242,6 +1279,7 @@ class InferenceGateway:
                     verdict = 'zen_tools_present'
                     _send_json_response(conn, 502, 'Bad Gateway', {'error': verdict})
                     return
+                finish_reason = _normalize_finish_reason(choice.get('finish_reason'))
                 if choice.get('finish_reason') != 'stop':
                     fr = choice.get('finish_reason')
                     safe_fr = fr if isinstance(fr, str) and re.fullmatch(r'[a-z0-9_]{1,24}', fr) else 'other'
@@ -1283,7 +1321,8 @@ class InferenceGateway:
             self._audit(status=status, verdict=verdict, peer_uid=peer_uid, model=model,
                         request_bytes=req_bytes, response_bytes=resp_bytes, usage=usage,
                         cumulative_total_tokens=cum_tokens, cumulative_cost_usd=cum_cost,
-                        elapsed_seconds=time.monotonic() - started)
+                        elapsed_seconds=time.monotonic() - started,
+                        retry_after_seconds=retry_after, finish_reason=finish_reason)
 
     def _serve_local_discovery(self, conn, *, body, peer_uid, model, req_bytes, started):
         status, verdict, resp_bytes = 400, 'local_messages_denied', 0
@@ -1591,6 +1630,8 @@ class InferenceGateway:
         timer = None
         dispatched = False
         settled = False
+        retry_after: int | None = None
+        last_finish_reason: str | None = None
 
         try:
             upstream = (
@@ -1622,6 +1663,8 @@ class InferenceGateway:
             resp = upstream.getresponse()
             if resp.status != 200:
                 verdict = f'provider_http_{resp.status}'
+                if resp.status == 429:
+                    retry_after = _parse_retry_after_seconds(resp.getheader('Retry-After'))
                 return
             if 'text/event-stream' not in resp.getheader('Content-Type', ''):
                 verdict = 'provider_not_streaming'
@@ -1702,6 +1745,11 @@ class InferenceGateway:
                     raise _SSEInspectionError('provider_invalid_event') from None
                 if 'error' in parsed:
                     raise _SSEInspectionError('provider_stream_error')
+                choices = parsed.get('choices')
+                if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+                    norm_fr = _normalize_finish_reason(choices[0].get('finish_reason'))
+                    if norm_fr is not None:
+                        last_finish_reason = norm_fr
                 cand_usage = parsed.get('usage')
                 if budget is not None:
                     # Somente o último evento JSON pode comprovar o uso ao chegar [DONE].
@@ -1770,6 +1818,8 @@ class InferenceGateway:
                 cumulative_total_tokens=cum_tokens,
                 cumulative_cost_usd=cum_cost,
                 elapsed_seconds=time.monotonic() - started,
+                retry_after_seconds=retry_after,
+                finish_reason=last_finish_reason,
             )
             if interrupted:
                 try:

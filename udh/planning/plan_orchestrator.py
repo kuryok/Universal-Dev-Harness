@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 import hashlib
 import json
 from pathlib import Path
+import re
 import time
 from types import MappingProxyType
 
@@ -387,11 +388,38 @@ def _read_gateway_audit_denial(audit_path: Path) -> str | None:
     return None
 
 
+_MAX_PROMPT_WORKSPACE_FILES = 100
+_GATEWAY_OPERATIONAL_VERDICT_RE = re.compile(
+    r'^(?:run_(?:token_|cost_)?budget_exceeded|provider_http_[45]\d\d|provider_stream_error|'
+    r'provider_invalid_event|provider_not_streaming|response_budget_exceeded|'
+    r'upstream_incomplete|upstream_or_client_error)$'
+)
+
+
+def _read_gateway_audit_operational_failure(audit_path: Path) -> tuple[str, int | None] | None:
+    try:
+        lines = [ln.strip() for ln in audit_path.read_text(encoding='utf-8').splitlines() if ln.strip()]
+        if not lines:
+            return None
+        parsed = strict_json_loads(lines[-1], 'Auditoria do gateway')
+        if not isinstance(parsed, dict):
+            return None
+        verdict = parsed.get('verdict')
+        if not isinstance(verdict, str) or not _GATEWAY_OPERATIONAL_VERDICT_RE.fullmatch(verdict):
+            return None
+        retry_after = parsed.get('retry_after_seconds')
+        safe_ra = retry_after if type(retry_after) is int and 0 <= retry_after <= 86400 else None
+        return verdict, safe_ra
+    except (OSError, CoreError, UnicodeError):
+        return None
+
+
 def _render_root_ticket_prompt(
     *,
     ticket: Mapping,
     contract: Mapping,
     context_items: Sequence[Mapping],
+    workspace_files: Sequence[str] | None = None,
 ) -> str:
     payload = {
         'ticket_id': ticket['id'],
@@ -401,6 +429,12 @@ def _render_root_ticket_prompt(
         'at_version': contract['at_version'],
         'authorized_context': list(context_items),
     }
+    if workspace_files is not None:
+        normalized = sorted({str(p) for p in workspace_files if isinstance(p, str) and p})
+        payload['workspace_empty'] = len(normalized) == 0
+        payload['workspace_file_count'] = len(normalized)
+        payload['workspace_files'] = normalized[:_MAX_PROMPT_WORKSPACE_FILES]
+        payload['workspace_files_truncated'] = len(normalized) > _MAX_PROMPT_WORKSPACE_FILES
     serialized = json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=False)
     return (
         'Contrato determinístico de ticket raiz UDH (sem acesso a rede nem fora do workspace).\n'
@@ -473,6 +507,14 @@ def _translate_agent_result(result: AgentExecutionResult, *, audit_path: Path) -
         return {
             'status': 'COMPLETED',
             'summary': f'Execução do adaptador {result.adapter_name} concluída.',
+        }
+    op_failure = _read_gateway_audit_operational_failure(audit_path)
+    if op_failure is not None:
+        gw_verdict, retry_after = op_failure
+        retry_suffix = f'; retry_after={retry_after}s' if retry_after is not None else ''
+        return {
+            'status': 'ERROR',
+            'summary': f'Falha na execução do adaptador ({result.reason_code}; gateway={gw_verdict}{retry_suffix}).',
         }
     return {
         'status': 'ERROR',
@@ -1201,8 +1243,10 @@ class PlanOrchestrator:
         base_commit_sha = clean['head_commit_sha']
 
         if not ticket['depends_on']:
+            ws_files = sorted(scan_worktree_physical(self.workspace).keys())
             base_prompt = _render_root_ticket_prompt(
                 ticket=ticket, contract=contract, context_items=context_items,
+                workspace_files=ws_files,
             )
         else:
             try:

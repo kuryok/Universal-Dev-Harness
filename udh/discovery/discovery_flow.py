@@ -90,6 +90,74 @@ def _normalize_change_request_reason(reason) -> str:
 class DiscoveryFlowError(CoreError):
     """O fluxo não conseguiu produzir ou verificar uma proposta válida."""
 
+    def __init__(
+        self,
+        message: str = '',
+        *,
+        reason_code: str | None = None,
+        http_status: int | None = None,
+        retry_after_seconds: int | None = None,
+    ):
+        super().__init__(message)
+        self.reason_code = reason_code
+        self.http_status = http_status
+        self.retry_after_seconds = retry_after_seconds
+
+
+_ALLOWED_FINISH_REASONS = frozenset({
+    'stop', 'length', 'content_filter', 'tool_calls', 'function_call', 'error', 'other',
+})
+_UPSTREAM_ERROR_VERDICTS = frozenset({
+    'upstream_incomplete', 'upstream_or_client_error', 'zen_inference_failed', 'response_budget_exceeded',
+})
+_REQUEST_REJECTED_VERDICTS = frozenset({
+    'provider_stream_error', 'provider_invalid_event', 'provider_not_streaming',
+    'zen_invalid_response', 'zen_invalid_message', 'zen_empty_content', 'zen_tools_present',
+})
+
+
+def _read_last_gateway_audit(audit_path: Path) -> dict:
+    info: dict = {}
+    try:
+        lines = [ln for ln in audit_path.read_text(encoding='utf-8').splitlines() if ln.strip()]
+        if not lines:
+            return info
+        last = strict_json_loads(lines[-1], 'Auditoria do gateway')
+        if not isinstance(last, dict):
+            return info
+        verdict = last.get('verdict')
+        if isinstance(verdict, str) and _GATEWAY_VERDICT_RE.fullmatch(verdict):
+            info['verdict'] = verdict
+        retry_after = last.get('retry_after_seconds')
+        if type(retry_after) is int and 0 <= retry_after <= 86400:
+            info['retry_after_seconds'] = retry_after
+        finish_reason = last.get('finish_reason')
+        if isinstance(finish_reason, str) and finish_reason in _ALLOWED_FINISH_REASONS:
+            info['finish_reason'] = finish_reason
+    except (OSError, CoreError, UnicodeError):
+        return {}
+    return info
+
+
+def _classify_gateway_failure(audit: Mapping[str, object]) -> tuple[str | None, int | None, int | None]:
+    verdict = audit.get('verdict')
+    retry_after = audit.get('retry_after_seconds')
+    finish_reason = audit.get('finish_reason')
+    if verdict == 'provider_http_429':
+        safe_ra = retry_after if type(retry_after) is int and 0 <= retry_after <= 86400 else None
+        return 'PROVIDER_RATE_LIMITED', 429, safe_ra
+    if isinstance(verdict, str) and (
+        re.fullmatch(r'provider_http_5\d\d', verdict) or verdict in _UPSTREAM_ERROR_VERDICTS
+    ):
+        return 'PROVIDER_UPSTREAM_ERROR', 502, None
+    if isinstance(verdict, str) and (
+        re.fullmatch(r'provider_http_4\d\d', verdict) or verdict in _REQUEST_REJECTED_VERDICTS
+    ):
+        return 'PROVIDER_REQUEST_REJECTED', 502, None
+    if finish_reason == 'length' or verdict == 'zen_finish_length':
+        return 'DISCOVERY_OUTPUT_TRUNCATED', 502, None
+    return None, None, None
+
 
 class DiscoverySessionNotFoundError(DiscoveryFlowError):
     """A sessão solicitada não existe."""
@@ -551,7 +619,12 @@ class DiscoveryFlow:
             except CoreError as error:
                 raise DiscoveryFlowError(f'Não foi possível resolver o modelo de descoberta ({type(error).__name__}).') from None
 
-        base_max_tokens = 2048 if (is_zen or phase == 'draft') else 512
+        if is_remote and not is_zen:
+            base_max_tokens = 4096
+        elif is_zen or phase == 'draft':
+            base_max_tokens = 2048
+        else:
+            base_max_tokens = 512
         eff_max_output = config.max_output_tokens
         eff_max_total = config.max_total_tokens
         eff_max_cost = config.max_cost_usd
@@ -583,7 +656,7 @@ class DiscoveryFlow:
             allowed_models=(active_model,), allow_tools=False,
             local_discovery_port=config.port, max_calls=1, max_concurrency=1,
             call_timeout_seconds=call_timeout, max_response_bytes=262144,
-            local_discovery_max_tokens=max_tokens,
+            local_discovery_max_tokens=min(max_tokens, 2048),
             max_output_tokens=max_tokens,
             allow_paid_inference=config.allow_paid_inference,
             max_total_tokens=eff_max_total if is_paid else None,
@@ -609,20 +682,27 @@ class DiscoveryFlow:
         if not response.ok:
             code = getattr(response, 'reason_code', None)
             safe_code = code if isinstance(code, str) and _REASON_CODE_RE.fullmatch(code) else 'AGENT_INCOMPLETE'
-            gw_verdict = None
-            try:
-                lines = [ln for ln in gateway_config.audit_path.read_text(encoding='utf-8').splitlines() if ln.strip()]
-                if lines:
-                    last = strict_json_loads(lines[-1], 'Auditoria do gateway')
-                    if isinstance(last, dict):
-                        v = last.get('verdict')
-                        if isinstance(v, str) and _GATEWAY_VERDICT_RE.fullmatch(v):
-                            gw_verdict = v
-            except (OSError, CoreError, UnicodeError):
-                gw_verdict = None
+            audit = _read_last_gateway_audit(gateway_config.audit_path)
+            gw_verdict = audit.get('verdict')
             detail = f'{safe_code}; gateway={gw_verdict}' if gw_verdict else safe_code
-            raise DiscoveryFlowError(f'Execução do agente de descoberta incompleta ({detail}).')
-        return _proposal(response.assistant_text)
+            err_code, err_status, retry_after = _classify_gateway_failure(audit)
+            raise DiscoveryFlowError(
+                f'Execução do agente de descoberta incompleta ({detail}).',
+                reason_code=err_code,
+                http_status=err_status,
+                retry_after_seconds=retry_after,
+            )
+        try:
+            return _proposal(response.assistant_text)
+        except DiscoveryFlowError:
+            audit = _read_last_gateway_audit(gateway_config.audit_path)
+            if audit.get('finish_reason') == 'length' or audit.get('verdict') == 'zen_finish_length':
+                raise DiscoveryFlowError(
+                    'Proposta do agente truncada antes de concluir o JSON.',
+                    reason_code='DISCOVERY_OUTPUT_TRUNCATED',
+                    http_status=502,
+                ) from None
+            raise
 
     def _generate(self, sid, revision, phase):
         is_draft = phase == 'draft'

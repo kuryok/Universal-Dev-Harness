@@ -245,7 +245,11 @@ def _cmd_web(args: argparse.Namespace) -> int:
         provider_store = ProviderCredentialStore(default_shared_credentials_dir(projects_root))
         active_trust = None
         if args.discovery_backend is not None:
-            registry = ProjectRegistry(projects_root, forbidden_overlap_paths=(provider_store.root,))
+            registry = ProjectRegistry(
+                projects_root,
+                forbidden_overlap_paths=(provider_store.root,),
+                allowed_shared_credentials_dir=provider_store.root.resolve(),
+            )
             _, active_entry = registry.get_project(registry.active_project_id())
             assert active_entry.paths is not None
             active_trust = TrustStore(active_entry.paths.trust_store_dir)

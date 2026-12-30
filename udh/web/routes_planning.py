@@ -69,6 +69,8 @@ class PlanningHttpError(CoreError):
 
 _OPENROUTER_FREE_MODEL = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}')
 _REMOTE_PLAN_BACKENDS = ('openrouter_free', *PAID_BACKENDS)
+_OPENROUTER_FREE_DEFAULT_MAX_CALLS = 32
+_MAX_PLAN_GATEWAY_CALLS = 64
 
 
 def add_planning_flags(parser):
@@ -87,6 +89,12 @@ def add_planning_flags(parser):
         '--plan-gateway-model',
         help='modelo para --plan-gateway-backend remoto (:free para openrouter_free)',
     )
+    parser.add_argument(
+        '--plan-gateway-max-calls',
+        type=int,
+        default=None,
+        help='limite de chamadas por tentativa do plano (1..64, apenas openrouter_free ou stub)',
+    )
     parser.add_argument('--integrated-at-version', help='versão selada dos testes de integração F-05')
     parser.add_argument('--integrated-at-manifest-sha256', help='SHA-256 do manifesto dos testes F-05')
 
@@ -99,7 +107,14 @@ def _validate_openrouter_free_model(model):
     return model
 
 
-def _openrouter_gateway_factory(provider_store, configured_model=None):
+def _openrouter_gateway_factory(
+    provider_store,
+    configured_model=None,
+    *,
+    max_calls=_OPENROUTER_FREE_DEFAULT_MAX_CALLS,
+):
+    if type(max_calls) is not int or not 1 <= max_calls <= _MAX_PLAN_GATEWAY_CALLS:
+        raise CoreError(f'--plan-gateway-max-calls deve ser inteiro entre 1 e {_MAX_PLAN_GATEWAY_CALLS}.')
     if provider_store is None:
         raise CoreError('O backend openrouter_free do plano exige cofre de credenciais configurado.')
     explicit_model = _validate_openrouter_free_model(configured_model) if configured_model is not None else None
@@ -129,6 +144,7 @@ def _openrouter_gateway_factory(provider_store, configured_model=None):
             allowed_models=(model,),
             allow_tools=bool(tools),
             allowed_tool_names=tools,
+            max_calls=max_calls,
             max_output_tokens=4096,
             call_timeout_seconds=60.0,
             secret_resolver=secret_resolver,
@@ -201,13 +217,20 @@ def _paid_gateway_factory(backend, provider_store, configured_model=None):
 def planning_cli_options(args, normalize_dir, *, provider_store=None):
     plan_backend = args.plan_gateway_backend
     plan_model = getattr(args, 'plan_gateway_model', None)
+    plan_max_calls = getattr(args, 'plan_gateway_max_calls', None)
     allow_paid_llm = bool(getattr(args, 'allow_paid_llm', False))
     if plan_model is not None and plan_backend not in _REMOTE_PLAN_BACKENDS:
         raise CoreError('--plan-gateway-model só é aceito com --plan-gateway-backend remoto.')
+    if plan_max_calls is not None:
+        if plan_backend not in ('openrouter_free', 'stub'):
+            raise CoreError('--plan-gateway-max-calls só é aceito com --plan-gateway-backend openrouter_free ou stub.')
+        if type(plan_max_calls) is not int or not 1 <= plan_max_calls <= _MAX_PLAN_GATEWAY_CALLS:
+            raise CoreError(f'--plan-gateway-max-calls deve ser inteiro entre 1 e {_MAX_PLAN_GATEWAY_CALLS}.')
     if plan_backend == 'stub':
-        factory = _stub_gateway
+        factory = _stub_gateway if plan_max_calls is None else _stub_gateway_with_max_calls(plan_max_calls)
     elif plan_backend == 'openrouter_free':
-        factory = _openrouter_gateway_factory(provider_store, plan_model)
+        eff_calls = _OPENROUTER_FREE_DEFAULT_MAX_CALLS if plan_max_calls is None else plan_max_calls
+        factory = _openrouter_gateway_factory(provider_store, plan_model, max_calls=eff_calls)
     elif plan_backend in PAID_BACKENDS:
         if not allow_paid_llm:
             raise CoreError(f'O backend pago {plan_backend} do plano exige --allow-paid-llm.')
@@ -227,6 +250,16 @@ def _stub_gateway(*, run_id, policy_sha256, audit_path, allowed_tools, **_):
     return GatewayConfig(run_id=run_id, policy_sha256=policy_sha256, audit_path=audit_path,
                          backend='stub', allowed_models=(DEFAULT_STUB_MODEL,),
                          allow_tools=bool(allowed_tools), allowed_tool_names=allowed_tools)
+
+
+def _stub_gateway_with_max_calls(max_calls: int):
+    def _factory(*, run_id, policy_sha256, audit_path, allowed_tools, **_):
+        return GatewayConfig(run_id=run_id, policy_sha256=policy_sha256, audit_path=audit_path,
+                             backend='stub', allowed_models=(DEFAULT_STUB_MODEL,),
+                             allow_tools=bool(allowed_tools), allowed_tool_names=allowed_tools,
+                             max_calls=max_calls)
+
+    return _factory
 
 
 def validate_plan_seal(version, manifest):

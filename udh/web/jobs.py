@@ -93,6 +93,39 @@ def discovery_error_details(exc):
     # O fluxo preserva a exceção legada para chamadores diretos e encadeia a causa.
     if type(exc) is DiscoveryFlowError and isinstance(exc.__cause__, (DiscoverySessionError, DiscoveryProposalError)):
         exc = exc.__cause__
+    if type(exc) is DiscoveryFlowError:
+        code = getattr(exc, 'reason_code', None)
+        if code == 'PROVIDER_RATE_LIMITED':
+            retry_after = getattr(exc, 'retry_after_seconds', None)
+            if type(retry_after) is int and 0 <= retry_after <= 86400:
+                return (
+                    429,
+                    'PROVIDER_RATE_LIMITED',
+                    f'Limite de uso ou taxa do provedor atingido. Tente novamente em aproximadamente {retry_after}s ou troque de provedor/modelo.',
+                )
+            return (
+                429,
+                'PROVIDER_RATE_LIMITED',
+                'Limite de uso ou taxa do provedor atingido. Tente novamente mais tarde ou troque de provedor/modelo.',
+            )
+        if code == 'PROVIDER_UPSTREAM_ERROR':
+            return (
+                502,
+                'PROVIDER_UPSTREAM_ERROR',
+                'Falha temporária no provedor de inferência. Tente novamente em instantes ou troque de modelo.',
+            )
+        if code == 'PROVIDER_REQUEST_REJECTED':
+            return (
+                502,
+                'PROVIDER_REQUEST_REJECTED',
+                'O provedor recusou a requisição ou retornou resposta inválida. Verifique o modelo configurado.',
+            )
+        if code == 'DISCOVERY_OUTPUT_TRUNCATED':
+            return (
+                502,
+                'DISCOVERY_OUTPUT_TRUNCATED',
+                'A resposta do modelo foi truncada antes de concluir o JSON esperado.',
+            )
     return next(details for kind, details in DISCOVERY_ERRORS.items() if isinstance(exc, kind))
 
 

@@ -1273,3 +1273,60 @@ class WebPlanningApiTests(unittest.TestCase):
                 run_id='run-paid-3', policy_sha256=policy_v2_sha256(),
                 audit_path=audit_path, allowed_tools=('read',),
             )
+
+    def test_openrouter_free_default_max_calls_and_plan_gateway_max_calls_flag(self):
+        import argparse
+        from udh.core.policy import policy_v2_sha256
+        from udh.execution.gateway import GatewayConfig
+        from udh.execution.providers import ProviderCredentialStore
+        from udh.web.routes_planning import add_planning_flags, planning_cli_options
+
+        vault = ProviderCredentialStore(self.trust.root / 'credentials-or-calls')
+        vault.configure_provider('openrouter_free', {
+            'api_key': 'SK_OR_FREE_CALLS_123456', 'default_model': 'acme/coder:free', 'enabled': True,
+        })
+        vault.configure_provider('openai', {
+            'api_key': 'SK_OAI_CALLS_123456', 'default_model': 'gpt-4.1-mini', 'enabled': True,
+            'allow_paid_usage': True,
+        })
+
+        def parse(*argv):
+            p = argparse.ArgumentParser()
+            p.add_argument('--allow-paid-llm', action='store_true')
+            add_planning_flags(p)
+            return p.parse_args(argv)
+
+        norm = lambda raw: Path(raw)
+        audit = self.root / 'or-calls.jsonl'
+        opts_default = planning_cli_options(parse('--plan-gateway-backend', 'openrouter_free'), norm, provider_store=vault)
+        cfg_default = opts_default['plan_gateway_config_factory'](
+            run_id='run-or-def', policy_sha256=policy_v2_sha256(), audit_path=audit, allowed_tools=('read',),
+        )
+        self.assertEqual(cfg_default.max_calls, 32)
+
+        opts_custom = planning_cli_options(
+            parse('--plan-gateway-backend', 'openrouter_free', '--plan-gateway-max-calls', '48'),
+            norm, provider_store=vault,
+        )
+        cfg_custom = opts_custom['plan_gateway_config_factory'](
+            run_id='run-or-48', policy_sha256=policy_v2_sha256(), audit_path=audit, allowed_tools=('read',),
+        )
+        self.assertEqual(cfg_custom.max_calls, 48)
+
+        opts_stub = planning_cli_options(
+            parse('--plan-gateway-backend', 'stub', '--plan-gateway-max-calls', '10'),
+            norm, provider_store=vault,
+        )
+        cfg_stub = opts_stub['plan_gateway_config_factory'](
+            run_id='run-stub-10', policy_sha256=policy_v2_sha256(), audit_path=audit, allowed_tools=('read',),
+        )
+        self.assertEqual(cfg_stub.max_calls, 10)
+
+        for bad in (
+            ('--plan-gateway-max-calls', '10'),
+            ('--plan-gateway-backend', 'openrouter_free', '--plan-gateway-max-calls', '0'),
+            ('--plan-gateway-backend', 'openrouter_free', '--plan-gateway-max-calls', '65'),
+            ('--plan-gateway-backend', 'openai', '--allow-paid-llm', '--plan-gateway-max-calls', '20'),
+        ):
+            with self.subTest(bad=bad), self.assertRaises(CoreError):
+                planning_cli_options(parse(*bad), norm, provider_store=vault)

@@ -350,14 +350,15 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
         def interrupted(*, gateway, **_kwargs):
             path = gateway.config.audit_path
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text('{"verdict":"provider_http_429"}\n', encoding='utf-8')
+            path.write_text('{"verdict":"provider_http_429","retry_after_seconds":120}\n', encoding='utf-8')
             return SimpleNamespace(ok=False, reason_code='AGENT_STREAM_INTERRUPTED')
 
         with patch('udh.discovery.discovery_flow.InferenceGateway.start'), patch(
                 'udh.discovery.discovery_flow.PiAdapter.run', side_effect=interrupted):
             result = self.terminal(self.job(base + '/discover', {'request_id': 'rate-limit', 'expected_revision': 0}))
         self.assertEqual(result['status'], 'FAILED')
-        self.assertEqual(result['error']['reason_code'], 'DISCOVERY_FLOW_ERROR')
+        self.assertEqual(result['error']['reason_code'], 'PROVIDER_RATE_LIMITED')
+        self.assertIn('120s', result['error']['error'])
         self.assertNotIn(str(self.trust.root), json.dumps(result))
         self.assertEqual(self.request('GET', base)['session']['rounds'], 0)
 
@@ -925,3 +926,32 @@ class WebDiscoveryAndSpecsApiTests(unittest.TestCase):
         self.request('POST', base + '/approve', {
             'expected_revision': wd4['revision'], 'snapshot_sha256': new_snap, 'approval_ref': 'new',
         }, schema='DiscoverySessionResponse')
+
+    def test_gateway_upstream_rejected_and_truncated_jobs_surface_closed_codes(self):
+        cases = (
+            ('{"verdict":"provider_http_502"}\n', False, '', 'PROVIDER_UPSTREAM_ERROR'),
+            ('{"verdict":"provider_http_400"}\n', False, '', 'PROVIDER_REQUEST_REJECTED'),
+            ('{"verdict":"real_stream_complete","finish_reason":"length"}\n', True, '{"gaps":[', 'DISCOVERY_OUTPUT_TRUNCATED'),
+        )
+        for idx, (audit_line, ok, text, expected_code) in enumerate(cases):
+            with self.subTest(expected_code=expected_code):
+                session = self.request('POST', SESSIONS, {
+                    'change_id': f'gw-err-{idx}', 'idea': 'Restaurar tela.',
+                }, status=201, schema='DiscoverySessionResponse')['session']
+                base = f"{SESSIONS}/{session['session_id']}"
+
+                def fake_pi(*, gateway, _line=audit_line, _ok=ok, _text=text, **_kwargs):
+                    path = gateway.config.audit_path
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(_line, encoding='utf-8')
+                    return SimpleNamespace(ok=_ok, reason_code='AGENT_STREAM_INTERRUPTED', assistant_text=_text)
+
+                with patch('udh.discovery.discovery_flow.InferenceGateway.start'), patch(
+                    'udh.discovery.discovery_flow.PiAdapter.run', side_effect=fake_pi,
+                ):
+                    result = self.terminal(self.job(base + '/discover', {
+                        'request_id': f'gw-err-{idx}', 'expected_revision': 0,
+                    }))
+                self.assertEqual(result['status'], 'FAILED')
+                self.assertEqual(result['error']['reason_code'], expected_code)
+                self.assertNotIn(str(self.trust.root), json.dumps(result))

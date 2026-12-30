@@ -737,6 +737,60 @@ class AppCliTests(unittest.TestCase):
                         proc.kill()
                         proc.communicate(timeout=5)
 
+    def test_projects_root_with_discovery_backend_starts_without_disjoint_crash(self):
+        with tempfile.TemporaryDirectory(prefix='udh-cli-proj-disc-') as tmpdir:
+            root = Path(tmpdir)
+            projects_root = root / 'projects-root'
+            projects_root.mkdir()
+            cli_dir = root / 'cli-bin'
+            cli_dir.mkdir()
+            fake_cli = cli_dir / 'openspec'
+            fake_cli.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+            fake_cli.chmod(0o755)
+            with subprocess.Popen(
+                [
+                    sys.executable, '-m', 'udh.app', 'web',
+                    '--projects-root', str(projects_root),
+                    '--openspec-cli', str(fake_cli),
+                    '--node-dir', str(cli_dir),
+                    '--discovery-backend', 'opencode_zen_free',
+                    '--discovery-model', 'demo-free',
+                    '--port', '0',
+                ],
+                cwd=REPO_ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            ) as proc:
+                try:
+                    line = proc.stdout.readline()
+                    match = _READY_URL_RE.search(line)
+                    if match is None:
+                        _, err_out = proc.communicate(timeout=5)
+                        self.fail(f'URL não emitida: {line!r} err={err_out!r}')
+                    proc.send_signal(signal.SIGTERM)
+                    _, err = proc.communicate(timeout=10)
+                    self.assertEqual(proc.returncode, 0, err)
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+                        proc.communicate(timeout=5)
+
+    def test_plan_gateway_max_calls_cli_bounds_and_backend_guards(self):
+        res_ok = app_cli.parser().parse_args([
+            'web', '--plan-gateway-backend', 'openrouter_free', '--plan-gateway-max-calls', '48',
+        ])
+        self.assertEqual(res_ok.plan_gateway_max_calls, 48)
+        for bad_args in (
+            ['web', '--plan-gateway-max-calls', '32'],
+            ['web', '--plan-gateway-backend', 'openrouter_free', '--plan-gateway-max-calls', '0'],
+            ['web', '--plan-gateway-backend', 'openrouter_free', '--plan-gateway-max-calls', '65'],
+            ['web', '--plan-gateway-backend', 'openai', '--allow-paid-llm', '--plan-gateway-max-calls', '32'],
+        ):
+            with self.subTest(bad_args=bad_args):
+                proc = subprocess.run(
+                    [sys.executable, '-m', 'udh.app', *bad_args],
+                    cwd=REPO_ROOT, text=True, capture_output=True, timeout=5,
+                )
+                self.assertEqual(proc.returncode, 1, proc.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()
