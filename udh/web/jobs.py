@@ -216,6 +216,39 @@ class JobManager:
         with self._lock:
             return self._closed
 
+    def has_active_jobs(self) -> bool:
+        """Retorna True se houver jobs em QUEUED ou RUNNING."""
+        with self._lock:
+            return bool(self._running > 0 or self._queue)
+
+    def reset_for_project_switch(self, *, redact_tokens: Sequence[str] | None = None) -> None:
+        """Limpa jobs e eventos efêmeros ao trocar de projeto (exige fila ociosa)."""
+        new_tokens: tuple[str, ...] | None = None
+        if redact_tokens is not None:
+            if isinstance(redact_tokens, (str, bytes)) or not isinstance(redact_tokens, Sequence):
+                raise CoreError('redact_tokens deve ser uma sequência de strings.')
+            tokens: list[str] = []
+            for token in redact_tokens:
+                if not isinstance(token, str):
+                    raise CoreError('redact_tokens deve conter apenas strings.')
+                if token:
+                    tokens.append(token)
+            new_tokens = tuple(tokens)
+        with self._cond:
+            if self._closed:
+                raise JobManagerClosedError('Gerenciador de jobs em encerramento.')
+            if self._running > 0 or self._queue:
+                raise ConflictError('Não é possível limpar jobs com operações ativas.')
+            self._jobs.clear()
+            self._index.clear()
+            self._queue.clear()
+            self._terminal_order.clear()
+            self._events.clear()
+            self._created_seq = 0
+            self._latest_seq = 0
+            if new_tokens is not None:
+                self._redact_tokens = new_tokens
+
     # ------------------------------------------------------------------ eventos
 
     def _emit_locked(self, event_type: str, rec: _JobRecord, *, reason_code: str | None = None) -> None:

@@ -1,8 +1,9 @@
 """Servidor loopback único do Core: interface guiada mínima (B1.7) + proxy de preview (B3.6)."""
 import argparse
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from copy import deepcopy
+from dataclasses import replace
 import hmac
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
@@ -12,10 +13,12 @@ import re
 import secrets
 import signal
 import socketserver
+import sqlite3
 import stat
 from subprocess import SubprocessError
 import sys
 import threading
+import time
 from urllib.parse import parse_qs, parse_qsl, urlsplit
 
 from ..core.domain import (
@@ -54,6 +57,16 @@ from ..execution.providers import (
 from ..execution.runtime import RuntimeIsolationError, RuntimeManager
 from ..dependencies.package_mediator import PackageMediator
 from ..core.service import CoreService
+from ..core.project_registry import (
+    DEFAULT_PROJECT_ID,
+    DEFAULT_PROJECT_NAME,
+    ProjectEntry,
+    ProjectRegistry,
+    ProjectRegistryError,
+    default_shared_credentials_dir,
+    serialize_project_record,
+)
+from ..delivery.export_delivery import DeliveryModalityManager
 from ..delivery.smoke import SmokeCheck, SmokeRunner, parse_trusted_smoke_checks
 from ..core.store import SQLiteStore
 from ..core.transitions import AuthorizationError, ConflictError, NotFoundError
@@ -111,6 +124,13 @@ from .routes_providers import (
     add_provider_flags,
     handle_openrouter_oauth_callback,
     route_providers_api,
+)
+from .routes_projects import (
+    PROJECT_ROUTE_SPECS,
+    add_project_flags,
+    is_project_select_path,
+    is_projects_path,
+    route_projects_api,
 )
 from .protected_access import handle_protected_request, ProtectedAccessError
 from .ui import APP_CSS, APP_JS, INDEX_HTML
@@ -170,6 +190,7 @@ API_ROUTE_SPECS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ('/api/jobs/{job_id}', ('GET',)),
     ('/api/jobs/{job_id}/cancel', ('POST',)),
     ('/api/events', ('GET',)),
+    *PROJECT_ROUTE_SPECS,
     *PROVIDER_ROUTE_SPECS,
     *CORE_EXTRA_ROUTE_SPECS,
     *KNOWLEDGE_ROUTE_SPECS,
@@ -473,6 +494,84 @@ def _assert_disjoint_from_core_paths(
             raise CoreError(f'{label} deve ser estritamente disjunto de {target_label}.')
 
 
+class _ProjectContextGate:
+    """Coordena leases de requisições HTTP e troca atômica fail-closed de projeto."""
+
+    def __init__(self):
+        self._cond = threading.Condition()
+        self._switching = False
+        self._active_readers = 0
+        self._active_mutators = 0
+
+    @contextmanager
+    def request_lease(self, *, is_mutating: bool):
+        with self._cond:
+            if self._switching:
+                raise ProjectRegistryError(
+                    'Troca de projeto em andamento; tente novamente.',
+                    reason_code='PROJECT_SWITCH_IN_PROGRESS',
+                    status_code=409,
+                )
+            if is_mutating:
+                self._active_mutators += 1
+            else:
+                self._active_readers += 1
+        try:
+            yield
+        finally:
+            with self._cond:
+                if is_mutating:
+                    self._active_mutators -= 1
+                else:
+                    self._active_readers -= 1
+                if self._active_readers == 0 and self._active_mutators == 0:
+                    self._cond.notify_all()
+
+    def assert_not_switching(self) -> None:
+        with self._cond:
+            if self._switching:
+                raise ProjectRegistryError(
+                    'Troca de projeto em andamento; tente novamente.',
+                    reason_code='PROJECT_SWITCH_IN_PROGRESS',
+                    status_code=409,
+                )
+
+    @contextmanager
+    def exclusive_switch(self, *, drain_timeout: float = 1.5):
+        deadline = time.monotonic() + float(drain_timeout)
+        with self._cond:
+            if self._switching:
+                raise ProjectRegistryError(
+                    'Outra troca de projeto já está em andamento.',
+                    reason_code='PROJECT_SWITCH_IN_PROGRESS',
+                    status_code=409,
+                )
+            if self._active_mutators > 0:
+                raise ProjectRegistryError(
+                    'Há uma operação em andamento no projeto atual; aguarde concluir antes de trocar.',
+                    reason_code='PROJECT_SWITCH_BUSY',
+                    status_code=409,
+                )
+            self._switching = True
+            while self._active_readers > 0:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    self._switching = False
+                    self._cond.notify_all()
+                    raise ProjectRegistryError(
+                        'Leituras em andamento no projeto atual impediram a troca agora.',
+                        reason_code='PROJECT_SWITCH_BUSY',
+                        status_code=409,
+                    )
+                self._cond.wait(timeout=remaining)
+        try:
+            yield
+        finally:
+            with self._cond:
+                self._switching = False
+                self._cond.notify_all()
+
+
 class _HardenedThreadingHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
@@ -580,10 +679,22 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def _send_json(self, status: int, payload: dict, *, reason: str = '') -> None:
-        if status >= 400 and (getattr(self, '_planning_request', False) or getattr(self, '_delivery_request', False)):
+        if status >= 400 and (
+            getattr(self, '_planning_request', False)
+            or getattr(self, '_delivery_request', False)
+            or getattr(self, '_project_request', False)
+        ):
+            private_text = (
+                self.app.projects_private_text
+                if getattr(self, '_project_request', False)
+                else (
+                    self.app.delivery_private_text
+                    if getattr(self, '_delivery_request', False)
+                    else self.app.planning_private_text
+                )
+            )
             try:
-                validate_body_text(payload, private_text=(self.app.delivery_private_text if getattr(self, '_delivery_request', False)
-                                                         else self.app.planning_private_text))
+                validate_body_text(payload, private_text=private_text)
             except CoreError:
                 code = payload['reason_code']
                 message = 'A operação solicitada falhou.'
@@ -679,7 +790,23 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
 
         protected_match = re.fullmatch(r'a-[0-9a-f]{24}\.localhost:([0-9]{1,5})', raw_host)
         if protected_match and int(protected_match[1]) == self.app.port:
-            handle_protected_request(self, raw_host)
+            try:
+                with self.app._project_gate.request_lease(is_mutating=True):
+                    handle_protected_request(self, raw_host)
+            except ProjectRegistryError:
+                self._send_bytes(
+                    409,
+                    'Conflict',
+                    b'Troca de projeto em andamento.',
+                    content_type='text/plain; charset=utf-8',
+                    extra_headers=(
+                        ('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'"),
+                        ('X-Content-Type-Options', 'nosniff'),
+                        ('Referrer-Policy', 'no-referrer'),
+                        ('Cache-Control', 'no-store'),
+                        ('Connection', 'close'),
+                    ),
+                )
             return
 
         match = PREVIEW_HOST_RE.fullmatch(raw_host)
@@ -709,6 +836,7 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
     def _handle_ui(self) -> None:
         self._planning_request = False
         self._delivery_request = False
+        self._project_request = False
         ui_origin = f'http://127.0.0.1:{self.app.port}'
         origin = self.headers.get('Origin')
         if origin is not None and origin.strip() != ui_origin:
@@ -720,6 +848,7 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
         self._planning_request = is_planning_path(route)
         self._delivery_request = (route.startswith(('/api/protected-apps', '/api/deliveries'))
                                   or '/deliveries/' in route)
+        self._project_request = is_projects_path(route)
 
         if self.command == 'OPTIONS':
             self._send_ui_error(405, 'METHOD_NOT_ALLOWED', 'Método OPTIONS não habilitado.')
@@ -784,7 +913,18 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
             return
 
         try:
-            self._route_api(route, parsed.query)
+            if self.command == 'POST' and is_project_select_path(route):
+                self._route_api(route, parsed.query)
+            elif is_projects_path(route):
+                with self.app._project_gate.request_lease(is_mutating=False):
+                    self._route_api(route, parsed.query)
+            else:
+                with self.app._project_gate.request_lease(
+                    is_mutating=(self.command in MUTATING_HTTP_METHODS)
+                ):
+                    self._route_api(route, parsed.query)
+        except ProjectRegistryError as exc:
+            self._send_ui_error(exc.status_code, exc.reason_code, str(exc), category=exc.category)
         except (DeliveryHttpError, ProtectedAppError, ExportDeliveryError, ProtectedAccessError) as exc:
             self._send_ui_error(status_for_delivery_error(exc), exc.reason_code,
                                 'A operação de entrega não pôde ser concluída.', category=exc.category)
@@ -1158,6 +1298,8 @@ class _GuidedRequestHandler(BaseHTTPRequestHandler):
         return False
 
     def _route_api(self, route: str, query: str = '') -> None:
+        if route_projects_api(self, route, query):
+            return
         if route_dependencies_api(self, route, query):
             return
         if route_delivery_api(self, route, query):
@@ -1579,8 +1721,8 @@ class GuidedWebServer:
     def __init__(
         self,
         *,
-        core_service: CoreService,
-        trust_store: TrustStore,
+        core_service: CoreService | None = None,
+        trust_store: TrustStore | None = None,
         runtime_manager: RuntimeManager | None = None,
         host: str = '127.0.0.1',
         port: int = 0,
@@ -1613,6 +1755,7 @@ class GuidedWebServer:
         exports_root: str | Path | None = None,
         enable_dependency_packages: bool = False,
         package_mediator: PackageMediator | None = None,
+        projects_root: str | Path | None = None,
     ):
         if host != '127.0.0.1':
             raise CoreError('Interface web local (B1.7) permite bind exclusivamente em 127.0.0.1.')
@@ -1627,46 +1770,109 @@ class GuidedWebServer:
             self.session_token = session_token
         else:
             self.session_token = secrets.token_urlsafe(32)
+        if type(managed_local_git) is not bool:
+            raise CoreError('managed_local_git deve ser booleano estrito.')
 
         self.frontend_dist_dir: Path | None = (
             _validate_frontend_dist_dir(frontend_dist_dir) if frontend_dist_dir is not None else None
         )
 
         self.host = host
-        self.core_service = core_service
-        self.trust_store = trust_store
+        self._require_isolated_netns = require_isolated_netns
         self.runtime_manager = runtime_manager or RuntimeManager()
-        self.executor = TrustedExecutor(
-            core_service=core_service,
-            trust_store=trust_store,
-            runtime_manager=self.runtime_manager,
-        )
-        self.smoke_runner = SmokeRunner(
-            core_service=core_service,
-            trust_store=trust_store,
-            runtime_manager=self.runtime_manager,
-            require_isolated_netns=require_isolated_netns,
-        )
-        self.preview_manager = PreviewManager(
-            trust_store=trust_store,
-            runtime_manager=self.runtime_manager,
-            require_isolated_netns=require_isolated_netns,
-        )
         self.default_at_version = default_at_version
         self.trusted_smoke_checks = (
             parse_trusted_smoke_checks(trusted_smoke_checks) if trusted_smoke_checks is not None else None
         )
         self.doctor_env_probes = doctor_env_probes
+        self._raw_openspec_cli_path = openspec_cli_path
+        self._raw_openspec_node_dir = openspec_node_dir
+        self._base_discovery_config = discovery_config
+        self._enable_dependency_packages = enable_dependency_packages
+        self._project_gate = _ProjectContextGate()
+        self._projects_lock = threading.RLock()
+        self.workspace_operation_lock = threading.Lock()
+
+        validate_plan_seal(integrated_at_version, integrated_at_manifest_sha256)
+        if plan_gateway_config_factory is not None and not callable(plan_gateway_config_factory):
+            raise CoreError('A fábrica de Gateway do plano deve ser chamável.')
+        if plan_context_refs is not None and not isinstance(plan_context_refs, Mapping):
+            raise CoreError('As referências de contexto do plano devem ser um mapeamento.')
+        self.plan_gateway_config_factory = plan_gateway_config_factory
+        self.integrated_at_version = integrated_at_version
+        self.integrated_at_manifest_sha256 = integrated_at_manifest_sha256
+        self.plan_context_refs = deepcopy(dict(plan_context_refs or {}))
+
         if provider_store is not None and credentials_dir is not None:
             raise CoreError('Informe no máximo um entre provider_store e credentials_dir em GuidedWebServer.')
-        if provider_store is not None:
-            if not isinstance(provider_store, ProviderCredentialStore):
-                raise CoreError('provider_store deve ser uma instância de ProviderCredentialStore.')
-            self.provider_store = provider_store
-        else:
-            self.provider_store = ProviderCredentialStore(
-                credentials_dir if credentials_dir is not None else (trust_store.root / 'credentials')
+
+        self.project_registry: ProjectRegistry | None = None
+        self.active_project_id: str = DEFAULT_PROJECT_ID
+        if projects_root is not None:
+            if any(
+                val is not None
+                for val in (
+                    core_service,
+                    trust_store,
+                    workspace_dir,
+                    git_dir,
+                    docs_root,
+                    protected_data_root,
+                    exports_root,
+                    package_mediator,
+                )
+            ) or managed_local_git:
+                raise CoreError('projects_root não pode ser combinado com opções single-project.')
+            resolved_projects_root = _validate_absolute_real_dir(projects_root, 'projects_root')
+            if provider_store is not None:
+                if not isinstance(provider_store, ProviderCredentialStore):
+                    raise CoreError('provider_store deve ser uma instância de ProviderCredentialStore.')
+                self.provider_store = provider_store
+            else:
+                effective_creds = (
+                    credentials_dir
+                    if credentials_dir is not None
+                    else default_shared_credentials_dir(resolved_projects_root)
+                )
+                self.provider_store = ProviderCredentialStore(effective_creds)
+            overlaps = [
+                p for p in (
+                    self.provider_store.root,
+                    self.frontend_dist_dir,
+                    Path(openspec_cli_path) if openspec_cli_path is not None else None,
+                    Path(openspec_node_dir) if openspec_node_dir is not None else None,
+                )
+                if p is not None
+            ]
+            shared_creds = default_shared_credentials_dir(resolved_projects_root).resolve()
+            self.project_registry = ProjectRegistry(
+                resolved_projects_root,
+                forbidden_overlap_paths=overlaps,
+                allowed_shared_credentials_dir=(
+                    shared_creds if self.provider_store.root.resolve() == shared_creds else None
+                ),
             )
+            active_id = self.project_registry.active_project_id()
+            _, active_entry = self.project_registry.get_project(active_id)
+            assert active_entry.paths is not None
+            self.active_project_id = active_id
+            core_service = CoreService(SQLiteStore(str(active_entry.paths.db_path)))
+            trust_store = TrustStore(active_entry.paths.trust_store_dir)
+            workspace_dir = active_entry.paths.workspace_dir
+            if discovery_config is not None:
+                discovery_config = replace(discovery_config, trust_store=trust_store)
+        else:
+            if core_service is None or trust_store is None:
+                raise CoreError('GuidedWebServer exige core_service e trust_store quando projects_root não é informado.')
+            if provider_store is not None:
+                if not isinstance(provider_store, ProviderCredentialStore):
+                    raise CoreError('provider_store deve ser uma instância de ProviderCredentialStore.')
+                self.provider_store = provider_store
+            else:
+                self.provider_store = ProviderCredentialStore(
+                    credentials_dir if credentials_dir is not None else (trust_store.root / 'credentials')
+                )
+
         factories: dict[str, Callable[[], object]] = {}
         if provider_connection_factories is not None:
             if not isinstance(provider_connection_factories, Mapping):
@@ -1680,6 +1886,64 @@ class GuidedWebServer:
             provider_store=self.provider_store,
             connection_factory=openrouter_oauth_connection_factory,
         )
+
+        self.delivery_private_text: tuple[str, ...] = ()
+        self.projects_private_text: tuple[str, ...] = ()
+
+        self._bind_project_context(
+            core_service=core_service,
+            trust_store=trust_store,
+            workspace_dir=workspace_dir,
+            git_dir=git_dir,
+            managed_local_git=managed_local_git,
+            docs_root=docs_root,
+            openspec_cli_path=openspec_cli_path,
+            openspec_node_dir=openspec_node_dir,
+            discovery_config=discovery_config,
+            protected_data_root=protected_data_root,
+            exports_root=exports_root,
+            enable_dependency_packages=enable_dependency_packages,
+            package_mediator=package_mediator,
+            initial=True,
+        )
+
+        self.job_manager = JobManager(
+            max_workers=job_max_workers,
+            max_queued=job_max_queued,
+            max_retained_jobs=job_max_retained,
+            max_events=job_max_events,
+            redact_tokens=(self.session_token, *self.projects_private_text),
+        )
+
+        self._httpd: _HardenedThreadingHTTPServer | None = None
+        self._thread: threading.Thread | None = None
+        self.port: int = port
+
+    def _refresh_projects_private_text(self) -> None:
+        items: list[str] = [self.session_token, *self.delivery_private_text]
+        if self.project_registry is not None:
+            items.extend(self.project_registry.private_paths())
+        self.projects_private_text = tuple(dict.fromkeys(p for p in items if p))
+
+    def _bind_project_context(
+        self,
+        *,
+        core_service: CoreService,
+        trust_store: TrustStore,
+        workspace_dir: str | Path | None,
+        git_dir: str | Path | None,
+        managed_local_git: bool,
+        docs_root: str | Path | None,
+        openspec_cli_path: str | Path | None,
+        openspec_node_dir: str | Path | None,
+        discovery_config,
+        protected_data_root: str | Path | None,
+        exports_root: str | Path | None,
+        enable_dependency_packages: bool,
+        package_mediator: PackageMediator | None,
+        initial: bool = False,
+    ) -> None:
+        resolved_ws: Path | None = None
         if workspace_dir is not None:
             resolved_ws = _validate_absolute_real_dir(workspace_dir, 'workspace_dir')
             _assert_disjoint_from_core_paths(
@@ -1689,29 +1953,12 @@ class GuidedWebServer:
                 provider_store=self.provider_store,
                 db_path=core_service.store.path,
             )
-            self.workspace_dir: Path | None = resolved_ws
-        else:
-            self.workspace_dir = None
 
-        if type(managed_local_git) is not bool:
-            raise CoreError('managed_local_git deve ser booleano estrito.')
-        self.workspace_operation_lock = threading.Lock()
-        self.git_dir = None if git_dir is None else _validate_absolute_real_dir(git_dir, 'git_dir')
-        if managed_local_git and (self.workspace_dir is None or self.git_dir is None):
+        resolved_git_dir = None if git_dir is None else _validate_absolute_real_dir(git_dir, 'git_dir')
+        if managed_local_git and (resolved_ws is None or resolved_git_dir is None):
             raise CoreError('managed_local_git exige workspace_dir e git_dir configurados e válidos.')
-        if self.git_dir is not None:
-            self.validate_plan_paths()
-        self.managed_local_git = managed_local_git
-        validate_plan_seal(integrated_at_version, integrated_at_manifest_sha256)
-        if plan_gateway_config_factory is not None and not callable(plan_gateway_config_factory):
-            raise CoreError('A fábrica de Gateway do plano deve ser chamável.')
-        if plan_context_refs is not None and not isinstance(plan_context_refs, Mapping):
-            raise CoreError('As referências de contexto do plano devem ser um mapeamento.')
-        self.plan_gateway_config_factory = plan_gateway_config_factory
-        self.integrated_at_version = integrated_at_version
-        self.integrated_at_manifest_sha256 = integrated_at_manifest_sha256
-        self.plan_context_refs = deepcopy(dict(plan_context_refs or {}))
 
+        resolved_docs: Path | None = None
         if docs_root is not None:
             try:
                 validated_docs = validate_docs_root(docs_root)
@@ -1725,21 +1972,51 @@ class GuidedWebServer:
                 provider_store=self.provider_store,
                 db_path=core_service.store.path,
             )
-            self.docs_root: Path | None = resolved_docs
-        else:
-            self.docs_root = None
 
         protected = (trust_store.root, self.provider_store.root, core_service.store.path)
 
         def check_disjoint(path, label):
-            _assert_disjoint_from_core_paths(path, label=label, trust_store=trust_store,
-                                             provider_store=self.provider_store, db_path=core_service.store.path)
+            _assert_disjoint_from_core_paths(
+                path,
+                label=label,
+                trust_store=trust_store,
+                provider_store=self.provider_store,
+                db_path=core_service.store.path,
+            )
 
         protected = tuple(path.resolve() for path in protected) if openspec_cli_path or discovery_config else ()
-        self.openspec_cli_path, self.openspec_node_dir, self.openspec_guard = configure_discovery_paths(
-            openspec_cli_path, openspec_node_dir, protected=protected, check_disjoint=check_disjoint)
+        cli_path, node_dir, cli_guard = configure_discovery_paths(
+            openspec_cli_path, openspec_node_dir, protected=protected, check_disjoint=check_disjoint,
+        )
+
+        self.core_service = core_service
+        self.trust_store = trust_store
+        self.executor = TrustedExecutor(
+            core_service=core_service,
+            trust_store=trust_store,
+            runtime_manager=self.runtime_manager,
+        )
+        self.smoke_runner = SmokeRunner(
+            core_service=core_service,
+            trust_store=trust_store,
+            runtime_manager=self.runtime_manager,
+            require_isolated_netns=self._require_isolated_netns,
+        )
+        self.preview_manager = PreviewManager(
+            trust_store=trust_store,
+            runtime_manager=self.runtime_manager,
+            require_isolated_netns=self._require_isolated_netns,
+        )
+        self.workspace_dir = resolved_ws
+        self.git_dir = resolved_git_dir
+        self.managed_local_git = managed_local_git
+        if self.git_dir is not None:
+            self.validate_plan_paths()
+        self.docs_root = resolved_docs
+        self.openspec_cli_path, self.openspec_node_dir, self.openspec_guard = cli_path, node_dir, cli_guard
         self.discovery_config, self.discovery_flow = configure_discovery_flow(
-            self, discovery_config, protected=protected, check_disjoint=check_disjoint)
+            self, discovery_config, protected=protected, check_disjoint=check_disjoint,
+        )
         self.discovery_private_text = tuple(str(value) for value in (
             self.session_token, *protected, openspec_cli_path, openspec_node_dir,
             self.openspec_cli_path, self.openspec_node_dir,
@@ -1754,20 +2031,312 @@ class GuidedWebServer:
             ) if path is not None and path.parent != path),
         )))
 
-        configure_dependencies(self, enable_dependency_packages, package_mediator)
-        configure_delivery(self, protected_data_root, exports_root)
+        if initial:
+            configure_dependencies(self, enable_dependency_packages, package_mediator)
+            configure_delivery(self, protected_data_root, exports_root)
+        else:
+            if type(enable_dependency_packages) is not bool:
+                raise CoreError('enable_dependency_packages deve ser booleano.')
+            self.enable_dependency_packages = enable_dependency_packages
+            self.package_mediator = (
+                PackageMediator(self.trust_store) if enable_dependency_packages else None
+            )
+            self.protected_app_manager = None
+            self.delivery_manager = DeliveryModalityManager(
+                core_service=self.core_service,
+                trust_store=self.trust_store,
+                protected_data_root=self.protected_data_root,
+            )
+            self.delivery_private_text = (
+                *self.planning_private_text,
+                *(str(path) for path in (self.protected_data_root, self.exports_root) if path is not None),
+            )
+        self._refresh_projects_private_text()
 
-        self.job_manager = JobManager(
-            max_workers=job_max_workers,
-            max_queued=job_max_queued,
-            max_retained_jobs=job_max_retained,
-            max_events=job_max_events,
-            redact_tokens=(self.session_token,),
+    def _capture_project_context(self) -> dict:
+        return {
+            'active_project_id': self.active_project_id,
+            'core_service': self.core_service,
+            'trust_store': self.trust_store,
+            'executor': self.executor,
+            'smoke_runner': self.smoke_runner,
+            'preview_manager': self.preview_manager,
+            'workspace_dir': self.workspace_dir,
+            'git_dir': self.git_dir,
+            'managed_local_git': self.managed_local_git,
+            'docs_root': self.docs_root,
+            'openspec_cli_path': self.openspec_cli_path,
+            'openspec_node_dir': self.openspec_node_dir,
+            'openspec_guard': self.openspec_guard,
+            'discovery_config': self.discovery_config,
+            'discovery_flow': self.discovery_flow,
+            'discovery_private_text': self.discovery_private_text,
+            'planning_private_text': self.planning_private_text,
+            'delivery_private_text': self.delivery_private_text,
+            'projects_private_text': self.projects_private_text,
+            'enable_dependency_packages': self.enable_dependency_packages,
+            'package_mediator': self.package_mediator,
+            'protected_app_manager': self.protected_app_manager,
+            'delivery_manager': self.delivery_manager,
+        }
+
+    def _restore_project_context(self, snapshot: dict) -> None:
+        for key, value in snapshot.items():
+            setattr(self, key, value)
+
+    def _project_capabilities(self) -> dict[str, bool]:
+        if self.project_registry is None:
+            return {
+                'has_workspace': self.workspace_dir is not None,
+                'has_git_dir': self.git_dir is not None,
+                'has_docs_root': self.docs_root is not None,
+                'has_protected_data_root': self.protected_data_root is not None,
+                'has_exports_root': self.exports_root is not None,
+                'discovery_enabled': self.discovery_flow is not None,
+            }
+        return {
+            'has_workspace': True,
+            'has_git_dir': False,
+            'has_docs_root': False,
+            'has_protected_data_root': False,
+            'has_exports_root': False,
+            'discovery_enabled': self._base_discovery_config is not None,
+        }
+
+    def _legacy_schema_version(self) -> int | None:
+        db_path = self.core_service.store.path
+        if not db_path.is_file():
+            return None
+        conn = None
+        try:
+            uri = db_path.absolute().as_uri() + '?mode=ro'
+            conn = sqlite3.connect(uri, uri=True, timeout=1)
+            row = conn.execute('PRAGMA user_version').fetchone()
+            return int(row[0]) if row is not None else None
+        except (sqlite3.Error, OSError, ValueError):
+            return None
+        finally:
+            if conn is not None:
+                conn.close()
+
+    def _legacy_project_entry(self) -> ProjectEntry:
+        return ProjectEntry(
+            project_id=DEFAULT_PROJECT_ID,
+            name=DEFAULT_PROJECT_NAME,
+            description='',
+            managed=False,
+            created_at=None,
+            schema_version=self._legacy_schema_version(),
         )
 
-        self._httpd: _HardenedThreadingHTTPServer | None = None
-        self._thread: threading.Thread | None = None
-        self.port: int = port
+    def list_projects_payload(self) -> dict:
+        if self.project_registry is None:
+            record = serialize_project_record(
+                self._legacy_project_entry(),
+                active=True,
+                capabilities=self._project_capabilities(),
+            )
+            return {
+                'multi_project_enabled': False,
+                'active_project_id': DEFAULT_PROJECT_ID,
+                'projects': [record],
+                'total': 1,
+            }
+        active_id, entries = self.project_registry.list_projects()
+        caps = self._project_capabilities()
+        records = [
+            serialize_project_record(entry, active=(entry.project_id == active_id), capabilities=caps)
+            for entry in entries
+        ]
+        return {
+            'multi_project_enabled': True,
+            'active_project_id': active_id,
+            'projects': records,
+            'total': len(records),
+        }
+
+    def get_project_payload(self, project_id: str) -> dict:
+        if self.project_registry is None:
+            if project_id != DEFAULT_PROJECT_ID:
+                raise ProjectRegistryError(
+                    'Projeto não encontrado.',
+                    reason_code='PROJECT_NOT_FOUND',
+                    status_code=404,
+                )
+            record = serialize_project_record(
+                self._legacy_project_entry(),
+                active=True,
+                capabilities=self._project_capabilities(),
+            )
+            return {
+                'project': record,
+                'multi_project_enabled': False,
+                'active_project_id': DEFAULT_PROJECT_ID,
+            }
+        active_id, entry = self.project_registry.get_project(project_id)
+        record = serialize_project_record(
+            entry,
+            active=(entry.project_id == active_id),
+            capabilities=self._project_capabilities(),
+        )
+        return {
+            'project': record,
+            'multi_project_enabled': True,
+            'active_project_id': active_id,
+        }
+
+    def create_project_payload(self, *, name, description, request_id) -> dict:
+        if self.project_registry is None:
+            raise ProjectRegistryError(
+                'Modo multi-projeto não habilitado neste servidor (--projects-root ausente).',
+                reason_code='PROJECTS_ROOT_UNCONFIGURED',
+                status_code=409,
+            )
+        with self._projects_lock:
+            entry, active_id = self.project_registry.create_project(
+                name=name,
+                description=description,
+                request_id=request_id,
+            )
+            self._refresh_projects_private_text()
+        record = serialize_project_record(
+            entry,
+            active=(entry.project_id == active_id),
+            capabilities=self._project_capabilities(),
+        )
+        return {
+            'project': record,
+            'active_project_id': active_id,
+        }
+
+    def select_project_payload(self, project_id: str) -> dict:
+        if self.project_registry is None:
+            raise ProjectRegistryError(
+                'Modo multi-projeto não habilitado neste servidor (--projects-root ausente).',
+                reason_code='PROJECTS_ROOT_UNCONFIGURED',
+                status_code=409,
+            )
+        self._project_gate.assert_not_switching()
+        active_id, target_entry = self.project_registry.get_project(project_id)
+        if project_id == active_id:
+            record = serialize_project_record(
+                target_entry,
+                active=True,
+                capabilities=self._project_capabilities(),
+            )
+            return {
+                'project': record,
+                'active_project_id': active_id,
+                'switched': False,
+            }
+        with self._project_gate.exclusive_switch():
+            current_active_id, target_entry = self.project_registry.get_project(project_id)
+            if project_id == current_active_id:
+                record = serialize_project_record(
+                    target_entry,
+                    active=True,
+                    capabilities=self._project_capabilities(),
+                )
+                return {
+                    'project': record,
+                    'active_project_id': current_active_id,
+                    'switched': False,
+                }
+            if self.job_manager.closed:
+                raise JobManagerClosedError('Gerenciador de jobs em encerramento.')
+            if self.job_manager.has_active_jobs():
+                raise ProjectRegistryError(
+                    'Há jobs ativos no projeto atual; aguarde a conclusão antes de trocar.',
+                    reason_code='PROJECT_SWITCH_BUSY',
+                    status_code=409,
+                )
+            if self.preview_manager.has_active_sessions():
+                raise ProjectRegistryError(
+                    'Há previews ativos no projeto atual; encerre antes de trocar.',
+                    reason_code='PROJECT_SWITCH_BUSY',
+                    status_code=409,
+                )
+            with self.delivery_lock:
+                if self.protected_app_manager is not None and self.protected_app_manager.has_active_sessions():
+                    raise ProjectRegistryError(
+                        'Há apps protegidos ativos no projeto atual; encerre antes de trocar.',
+                        reason_code='PROJECT_SWITCH_BUSY',
+                        status_code=409,
+                    )
+                with self.protected_access._lock:
+                    self.protected_access._prune()
+                    has_active_protected_hosts = bool(self.protected_access._hosts)
+                if has_active_protected_hosts:
+                    raise ProjectRegistryError(
+                        'Há acessos protegidos ativos no projeto atual; encerre antes de trocar.',
+                        reason_code='PROJECT_SWITCH_BUSY',
+                        status_code=409,
+                    )
+            with self.dependency_condition:
+                if self.dependency_active > 0:
+                    raise ProjectRegistryError(
+                        'Há uma operação de dependências ativa; aguarde concluir antes de trocar.',
+                        reason_code='PROJECT_SWITCH_BUSY',
+                        status_code=409,
+                    )
+            if not self.workspace_operation_lock.acquire(blocking=False):
+                raise ProjectRegistryError(
+                    'O workspace atual está ocupado por outra operação; aguarde concluir antes de trocar.',
+                    reason_code='PROJECT_SWITCH_BUSY',
+                    status_code=409,
+                )
+            try:
+                paths = self.project_registry.validate_project_paths(project_id)
+                new_core = CoreService(SQLiteStore(str(paths.db_path)))
+                new_trust = TrustStore(paths.trust_store_dir)
+                new_discovery_config = (
+                    replace(self._base_discovery_config, trust_store=new_trust)
+                    if self._base_discovery_config is not None
+                    else None
+                )
+                snapshot = self._capture_project_context()
+                persisted = False
+                try:
+                    self._bind_project_context(
+                        core_service=new_core,
+                        trust_store=new_trust,
+                        workspace_dir=paths.workspace_dir,
+                        git_dir=None,
+                        managed_local_git=False,
+                        docs_root=None,
+                        openspec_cli_path=self._raw_openspec_cli_path,
+                        openspec_node_dir=self._raw_openspec_node_dir,
+                        discovery_config=new_discovery_config,
+                        protected_data_root=None,
+                        exports_root=None,
+                        enable_dependency_packages=self._enable_dependency_packages,
+                        package_mediator=None,
+                        initial=False,
+                    )
+                    updated_entry = self.project_registry.set_active_project(project_id)
+                    persisted = True
+                    self.active_project_id = project_id
+                    self.job_manager.reset_for_project_switch(
+                        redact_tokens=(self.session_token, *self.projects_private_text),
+                    )
+                    self.protected_access.clear()
+                except BaseException:
+                    self._restore_project_context(snapshot)
+                    if persisted:
+                        self.project_registry.set_active_project(current_active_id)
+                    raise
+            finally:
+                self.workspace_operation_lock.release()
+            record = serialize_project_record(
+                updated_entry,
+                active=True,
+                capabilities=self._project_capabilities(),
+            )
+            return {
+                'project': record,
+                'active_project_id': project_id,
+                'switched': True,
+            }
 
     def validate_plan_paths(self) -> None:
         if self.workspace_dir is None or self.git_dir is None:
@@ -1853,7 +2422,7 @@ class GuidedWebServer:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description='Iniciar interface web guiada local do UDH (B1.7 + B3.6).')
-    parser.add_argument('--db', required=True, help='caminho do banco SQLite (v4 ou v13 ao criar)')
+    parser.add_argument('--db', default=None, help='caminho do banco SQLite (v4 ou v13 ao criar)')
     parser.add_argument('--store', default=None, help='caminho da TrustStore (padrão XDG)')
     parser.add_argument('--port', type=int, default=0, help='porta local em 127.0.0.1 (padrão: 0 efêmera)')
     parser.add_argument(
@@ -1867,6 +2436,7 @@ def main(argv=None) -> int:
     parser.add_argument('--frontend-dist', default=None, help='diretório estático compilado do frontend')
     parser.add_argument('--workspace', default=None, help='diretório do workspace do projeto')
     parser.add_argument('--docs-root', default=None, help='diretório docs/ do projeto')
+    add_project_flags(parser)
     add_provider_flags(parser)
     add_discovery_flags(parser)
     add_planning_flags(parser)
@@ -1875,36 +2445,75 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        db_file = Path(args.db)
-        db_file.parent.mkdir(parents=True, exist_ok=True)
-        store = SQLiteStore(args.db)
-        core = CoreService(store)
-        if not db_file.exists():
-            core.initialize(schema_version=int(args.schema_version))
-        trust = TrustStore(args.store or default_store_dir())
-        provider_store = ProviderCredentialStore(trust.root / 'credentials')
-        discovery_options = build_cli_discovery_config(args, trust, provider_store)
         trusted_smoke_checks = (
             load_smoke_checks_file(args.smoke_checks_file)
             if args.smoke_checks_file is not None
             else None
         )
-        server = GuidedWebServer(
-            core_service=core,
-            trust_store=trust,
-            host='127.0.0.1',
-            port=args.port,
-            default_at_version=args.at_version,
-            trusted_smoke_checks=trusted_smoke_checks,
-            frontend_dist_dir=args.frontend_dist,
-            workspace_dir=_normalize_cli_dir_path(args.workspace) if args.workspace is not None else None,
-            docs_root=_normalize_cli_dir_path(args.docs_root) if args.docs_root is not None else None,
-            provider_store=provider_store,
-            **discovery_options,
-            **planning_cli_options(args, _normalize_cli_dir_path, provider_store=provider_store),
-            **delivery_cli_options(args, _normalize_cli_dir_path),
-            enable_dependency_packages=args.enable_dependency_packages,
-        )
+        if args.projects_root is not None:
+            if any(
+                val is not None
+                for val in (
+                    args.db,
+                    args.store,
+                    args.workspace,
+                    args.git_dir,
+                    args.docs_root,
+                    args.protected_data_root,
+                    args.exports_root,
+                )
+            ) or args.managed_local_git:
+                raise CoreError('--projects-root não pode ser combinado com flags single-project.')
+            projects_root = _normalize_cli_dir_path(args.projects_root)
+            provider_store = ProviderCredentialStore(default_shared_credentials_dir(projects_root))
+            active_trust = None
+            if args.discovery_backend is not None:
+                registry = ProjectRegistry(projects_root, forbidden_overlap_paths=(provider_store.root,))
+                _, active_entry = registry.get_project(registry.active_project_id())
+                assert active_entry.paths is not None
+                active_trust = TrustStore(active_entry.paths.trust_store_dir)
+            discovery_options = build_cli_discovery_config(args, active_trust, provider_store)
+            server = GuidedWebServer(
+                projects_root=projects_root,
+                host='127.0.0.1',
+                port=args.port,
+                default_at_version=args.at_version,
+                trusted_smoke_checks=trusted_smoke_checks,
+                frontend_dist_dir=args.frontend_dist,
+                provider_store=provider_store,
+                **discovery_options,
+                **planning_cli_options(args, _normalize_cli_dir_path, provider_store=provider_store),
+                **delivery_cli_options(args, _normalize_cli_dir_path),
+                enable_dependency_packages=args.enable_dependency_packages,
+            )
+        else:
+            if args.db is None:
+                raise CoreError('Informe --db ou --projects-root.')
+            db_file = Path(args.db)
+            db_file.parent.mkdir(parents=True, exist_ok=True)
+            store = SQLiteStore(args.db)
+            core = CoreService(store)
+            if not db_file.exists():
+                core.initialize(schema_version=int(args.schema_version))
+            trust = TrustStore(args.store or default_store_dir())
+            provider_store = ProviderCredentialStore(trust.root / 'credentials')
+            discovery_options = build_cli_discovery_config(args, trust, provider_store)
+            server = GuidedWebServer(
+                core_service=core,
+                trust_store=trust,
+                host='127.0.0.1',
+                port=args.port,
+                default_at_version=args.at_version,
+                trusted_smoke_checks=trusted_smoke_checks,
+                frontend_dist_dir=args.frontend_dist,
+                workspace_dir=_normalize_cli_dir_path(args.workspace) if args.workspace is not None else None,
+                docs_root=_normalize_cli_dir_path(args.docs_root) if args.docs_root is not None else None,
+                provider_store=provider_store,
+                **discovery_options,
+                **planning_cli_options(args, _normalize_cli_dir_path, provider_store=provider_store),
+                **delivery_cli_options(args, _normalize_cli_dir_path),
+                enable_dependency_packages=args.enable_dependency_packages,
+            )
     except (CoreError, OSError, ValueError) as error:
         print('Não foi possível iniciar o servidor web: ' + str(error), file=sys.stderr)
         return 1

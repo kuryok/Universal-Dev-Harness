@@ -688,6 +688,55 @@ class AppCliTests(unittest.TestCase):
                                 proc.kill()
                                 proc.communicate(timeout=5)
 
+    def test_projects_root_cli_flag_mutual_exclusion_and_startup(self):
+        with tempfile.TemporaryDirectory(prefix='udh-cli-proj-') as tmpdir:
+            root = Path(tmpdir)
+            projects_root = root / 'projects-root'
+            projects_root.mkdir()
+            db_path = root / 'single.sqlite'
+
+            for module in ('udh.app', 'udh.web.server'):
+                with self.subTest(module=module):
+                    base_cmd = [sys.executable, '-m', module]
+                    if module == 'udh.app':
+                        base_cmd.append('web')
+
+                    help_res = subprocess.run([*base_cmd, '--help'], cwd=REPO_ROOT, text=True, capture_output=True)
+                    self.assertEqual(help_res.returncode, 0, help_res.stderr)
+                    self.assertIn('--projects-root', help_res.stdout)
+
+                    bad_res = subprocess.run(
+                        [*base_cmd, '--projects-root', str(projects_root), '--db', str(db_path)],
+                        cwd=REPO_ROOT, text=True, capture_output=True, timeout=5,
+                    )
+                    self.assertEqual(bad_res.returncode, 1)
+
+            with subprocess.Popen(
+                [sys.executable, '-m', 'udh.app', 'web', '--projects-root', str(projects_root), '--port', '0'],
+                cwd=REPO_ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            ) as proc:
+                try:
+                    line = proc.stdout.readline()
+                    match = _READY_URL_RE.search(line)
+                    self.assertIsNotNone(match, f'URL não emitida: {line!r}')
+                    port, token = match.group(1), match.group(2)
+                    req = urllib.request.Request(
+                        f'http://127.0.0.1:{port}/api/projects',
+                        headers={'X-UDH-Token': token, 'Origin': f'http://127.0.0.1:{port}', 'Sec-Fetch-Site': 'same-origin'},
+                    )
+                    with urllib.request.urlopen(req, timeout=5) as resp:
+                        self.assertEqual(resp.status, 200)
+                        body = json.loads(resp.read().decode('utf-8'))
+                        self.assertTrue(body['multi_project_enabled'])
+                        self.assertEqual(body['total'], 1)
+                    proc.send_signal(signal.SIGTERM)
+                    _, err = proc.communicate(timeout=10)
+                    self.assertEqual(proc.returncode, 0, err)
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+                        proc.communicate(timeout=5)
+
 
 if __name__ == '__main__':
     unittest.main()

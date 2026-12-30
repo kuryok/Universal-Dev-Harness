@@ -165,7 +165,7 @@ class OpenApiContractTests(unittest.TestCase):
         self.assertTrue(OPENAPI_PATH.is_file(), 'contracts/udh-api.openapi.json ausente')
         doc = _load_json_strict(OPENAPI_PATH)
         self.assertEqual(doc.get('openapi'), '3.1.0')
-        self.assertEqual(doc.get('info', {}).get('version'), '1.4.0')
+        self.assertEqual(doc.get('info', {}).get('version'), '1.5.0')
 
         schemes = doc.get('components', {}).get('securitySchemes', {})
         self.assertEqual(
@@ -188,8 +188,8 @@ class OpenApiContractTests(unittest.TestCase):
             for route, methods in API_ROUTE_SPECS
             for method in methods
         }
-        self.assertEqual(len(doc.get('paths', {})), 94)
-        self.assertEqual(len(openapi_pairs), 101)
+        self.assertEqual(len(doc.get('paths', {})), 97)
+        self.assertEqual(len(openapi_pairs), 105)
         self.assertEqual(
             doc['components']['schemas']['SmokeResponse'].get('additionalProperties'),
             False,
@@ -1288,6 +1288,68 @@ class OpenApiContractTests(unittest.TestCase):
                     )
                     self.assertEqual(st, 409)
                     validate_live(rev_oa, 'POST', 409, b)
+
+                # Legacy projects endpoints contract validation
+                st, _, b = _http_req(srv.port, 'GET', '/api/projects', headers=hdr)
+                self.assertEqual(st, 200)
+                validate_live('/api/projects', 'GET', 200, b)
+                st, _, b = _http_req(srv.port, 'GET', '/api/projects/default', headers=hdr)
+                self.assertEqual(st, 200)
+                validate_live('/api/projects/{project_id}', 'GET', 200, b)
+                st, _, b = _http_req(
+                    srv.port, 'POST', '/api/projects', headers=hdr,
+                    body=json.dumps({'name': 'Legacy', 'request_id': 'oa-proj-legacy'}).encode(),
+                )
+                self.assertEqual(st, 409)
+                validate_live('/api/projects', 'POST', 409, b)
+                st, _, b = _http_req(srv.port, 'POST', '/api/projects/default/select', headers=hdr, body=b'{}')
+                self.assertEqual(st, 409)
+                validate_live('/api/projects/{project_id}/select', 'POST', 409, b)
+            finally:
+                srv.stop()
+
+    def test_multi_project_endpoints_match_openapi_contract(self):
+        doc = _load_json_strict(OPENAPI_PATH)
+        with tempfile.TemporaryDirectory(prefix='udh-oa-proj-') as tmpdir:
+            projects_root = Path(tmpdir) / 'projects-root'
+            projects_root.mkdir()
+            token = 'oa-proj-token-0123456789'
+            srv = GuidedWebServer(projects_root=projects_root, session_token=token)
+            srv.start()
+            try:
+                hdr = {
+                    'X-UDH-Token': token,
+                    'Origin': f'http://127.0.0.1:{srv.port}',
+                    'Sec-Fetch-Site': 'same-origin',
+                }
+
+                def validate_live(oa_route: str, method: str, status: int, body_bytes: bytes):
+                    resp_spec = doc['paths'][oa_route][method.lower()]['responses'][str(status)]
+                    if '$ref' in resp_spec:
+                        resp_spec = _resolve_ref(doc, resp_spec['$ref'])
+                    schema = resp_spec['content']['application/json']['schema']
+                    parsed = json.loads(body_bytes.decode('utf-8'))
+                    _assert_matches_schema(self, doc, parsed, schema, ctx=f'{method} {oa_route} -> {status}')
+                    return parsed
+
+                st, _, b = _http_req(srv.port, 'GET', '/api/projects', headers=hdr)
+                self.assertEqual(st, 200)
+                validate_live('/api/projects', 'GET', 200, b)
+
+                st, _, b = _http_req(
+                    srv.port, 'POST', '/api/projects', headers=hdr,
+                    body=json.dumps({'name': 'Projeto OA', 'description': 'Desc', 'request_id': 'oa-p1'}).encode(),
+                )
+                self.assertEqual(st, 201)
+                pid = validate_live('/api/projects', 'POST', 201, b)['project']['project_id']
+
+                st, _, b = _http_req(srv.port, 'GET', f'/api/projects/{pid}', headers=hdr)
+                self.assertEqual(st, 200)
+                validate_live('/api/projects/{project_id}', 'GET', 200, b)
+
+                st, _, b = _http_req(srv.port, 'POST', f'/api/projects/{pid}/select', headers=hdr, body=b'{}')
+                self.assertEqual(st, 200)
+                validate_live('/api/projects/{project_id}/select', 'POST', 200, b)
             finally:
                 srv.stop()
 

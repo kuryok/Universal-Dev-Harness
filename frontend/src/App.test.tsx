@@ -77,6 +77,34 @@ function start(session: string | null = token) {
     init?: RequestInit
   ) => {
     const url = String(input)
+    if (url === "/api/projects") {
+      return Promise.resolve(
+        response({
+          multi_project_enabled: false,
+          active_project_id: "default",
+          total: 1,
+          projects: [
+            {
+              project_id: "default",
+              name: "Projeto padrão",
+              description: "",
+              managed: false,
+              active: true,
+              created_at: null,
+              schema_version: 13,
+              capabilities: {
+                has_workspace: false,
+                has_git_dir: false,
+                has_docs_root: false,
+                has_protected_data_root: false,
+                has_exports_root: false,
+                discovery_enabled: false,
+              },
+            },
+          ],
+        })
+      )
+    }
     if (url.startsWith("/api/jobs?")) {
       return Promise.resolve(
         response({ jobs: [], total: 0, limit: 30, offset: 0, has_more: false })

@@ -6,6 +6,7 @@ import { createDiscoveryApi } from "./discovery"
 import { createJobsApi } from "./jobs"
 import { createKnowledgeApi } from "./knowledge"
 import { createPlansApi } from "./plans"
+import { createProjectsApi } from "./projects"
 
 export function createUdhApi(client: Client) {
   return {
@@ -17,6 +18,7 @@ export function createUdhApi(client: Client) {
     dependencies: createDependenciesApi(client),
     knowledge: createKnowledgeApi(client),
     jobs: createJobsApi(client),
+    projects: createProjectsApi(client),
   }
 }
 

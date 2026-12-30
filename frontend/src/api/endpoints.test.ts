@@ -495,3 +495,54 @@ it("maps discovery change-request endpoints and validates UUIDs/revisions before
   ).toThrow(ApiError)
   expect(request).not.toHaveBeenCalled()
 })
+
+it("maps project endpoints with same-origin headers and rejects invalid project IDs locally", async () => {
+  vi.stubGlobal("fetch", request)
+  request.mockImplementation(() => Promise.resolve(Response.json({})))
+  const projId = "00000000-0000-4000-8000-000000000077"
+  const api = createUdhApi(createClient(token))
+
+  await api.projects.list()
+  await api.projects.create({
+    name: "Projeto B",
+    description: "Isolado",
+    request_id: "req-proj-b",
+  })
+  await api.projects.get("default")
+  await api.projects.get(projId)
+  await api.projects.select(projId)
+
+  expect(
+    request.mock.calls.map(([path, init]) => [init?.method, path, init?.body])
+  ).toEqual([
+    ["GET", "/api/projects", undefined],
+    [
+      "POST",
+      "/api/projects",
+      JSON.stringify({
+        name: "Projeto B",
+        description: "Isolado",
+        request_id: "req-proj-b",
+      }),
+    ],
+    ["GET", "/api/projects/default", undefined],
+    ["GET", `/api/projects/${projId}`, undefined],
+    ["POST", `/api/projects/${projId}/select`, "{}"],
+  ])
+
+  for (const [, opts] of request.mock.calls) {
+    expect(opts).toMatchObject({
+      mode: "same-origin",
+      credentials: "omit",
+      redirect: "error",
+      headers: { "X-UDH-Token": token },
+    })
+  }
+
+  request.mockReset()
+  for (const badId of ["../etc", "bad-id", "DEFAULT", "a/b"]) {
+    expect(() => api.projects.get(badId)).toThrow(ApiError)
+    expect(() => api.projects.select(badId)).toThrow(ApiError)
+  }
+  expect(request).not.toHaveBeenCalled()
+})

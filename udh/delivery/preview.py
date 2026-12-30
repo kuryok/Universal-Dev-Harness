@@ -776,6 +776,12 @@ class PreviewManager:
             'ttl_seconds': ttl_seconds,
         }
 
+    def has_active_sessions(self) -> bool:
+        """Retorna True se houver sessão de preview ativa (não expirada)."""
+        self.cleanup_expired()
+        with self._lock:
+            return bool(self._sessions)
+
     def list_sessions_for_run(self, run_id: str) -> list[dict]:
         self.cleanup_expired()
         with self._lock:

@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Universal Dev Harness Core HTTP API",
-    "version": "1.4.0",
-    "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (OpenAPI 1.4.0: provedores externos oficiais, OAuth 2.0 PKCE OpenRouter, catálogo de modelos, pedidos de alteração e revisão guiada de rascunhos na Descoberta). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
+    "version": "1.5.0",
+    "description": "Contrato HTTP loopback (127.0.0.1) do Core determinístico UDH (OpenAPI 1.5.0: registro multi-projeto isolado e troca segura de workspace FE-23 T1, provedores externos oficiais, OAuth 2.0 PKCE OpenRouter, catálogo de modelos, pedidos de alteração e revisão guiada de rascunhos na Descoberta). Todas as rotas /api/* exigem cabeçalho X-UDH-Token, Host 127.0.0.1:<port> e validação de origem B1.7."
   },
   "servers": [
     {
@@ -1082,6 +1082,138 @@
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" },
           "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/projects": {
+      "get": {
+        "operationId": "listProjects",
+        "summary": "Lista os projetos registrados no Core (ou o projeto padrão implícito no modo legado).",
+        "responses": {
+          "200": {
+            "description": "Lista de projetos e projeto ativo.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ProjectsListResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      },
+      "post": {
+        "operationId": "createProject",
+        "summary": "Cria um novo projeto isolado sob --projects-root (sem trocar o projeto ativo automaticamente).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateProjectRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Projeto criado (ou replay idempotente exato por request_id).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CreateProjectResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/projects/{project_id}": {
+      "get": {
+        "operationId": "getProject",
+        "summary": "Consulta metadados seguros de um projeto (UUID canônico ou 'default' no modo legado).",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:default|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalhes do projeto.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ProjectDetailResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "421": { "$ref": "#/components/responses/Misdirected" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/projects/{project_id}/select": {
+      "post": {
+        "operationId": "selectProject",
+        "summary": "Troca atomicamente o projeto ativo com bloqueio fail-closed 409 em operações ativas.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:default|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SelectProjectRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Projeto ativo selecionado (switched=true ou false em no-op idempotente).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SelectProjectResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
           "421": { "$ref": "#/components/responses/Misdirected" },
           "503": { "$ref": "#/components/responses/ServiceUnavailable" }
         }
@@ -11789,6 +11921,127 @@
         "required": ["abandonment"],
         "properties": {
           "abandonment": { "$ref": "#/components/schemas/PlanGitAbandonment" }
+        },
+        "additionalProperties": false
+      },
+      "ProjectCapabilities": {
+        "type": "object",
+        "required": [
+          "has_workspace",
+          "has_git_dir",
+          "has_docs_root",
+          "has_protected_data_root",
+          "has_exports_root",
+          "discovery_enabled"
+        ],
+        "properties": {
+          "has_workspace": { "type": "boolean" },
+          "has_git_dir": { "type": "boolean" },
+          "has_docs_root": { "type": "boolean" },
+          "has_protected_data_root": { "type": "boolean" },
+          "has_exports_root": { "type": "boolean" },
+          "discovery_enabled": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      },
+      "ProjectRecord": {
+        "type": "object",
+        "required": [
+          "project_id",
+          "name",
+          "description",
+          "managed",
+          "active",
+          "created_at",
+          "schema_version",
+          "capabilities"
+        ],
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "pattern": "^(?:default|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+          },
+          "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "description": { "type": "string", "maxLength": 280 },
+          "managed": { "type": "boolean" },
+          "active": { "type": "boolean" },
+          "created_at": {
+            "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }]
+          },
+          "schema_version": {
+            "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }]
+          },
+          "capabilities": { "$ref": "#/components/schemas/ProjectCapabilities" }
+        },
+        "additionalProperties": false
+      },
+      "ProjectsListResponse": {
+        "type": "object",
+        "required": ["multi_project_enabled", "active_project_id", "projects", "total"],
+        "properties": {
+          "multi_project_enabled": { "type": "boolean" },
+          "active_project_id": {
+            "type": "string",
+            "pattern": "^(?:default|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+          },
+          "projects": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ProjectRecord" }
+          },
+          "total": { "type": "integer", "minimum": 0 }
+        },
+        "additionalProperties": false
+      },
+      "CreateProjectRequest": {
+        "type": "object",
+        "required": ["name", "request_id"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "description": { "type": "string", "maxLength": 280 },
+          "request_id": { "type": "string", "minLength": 1, "maxLength": 256 }
+        },
+        "additionalProperties": false
+      },
+      "CreateProjectResponse": {
+        "type": "object",
+        "required": ["project", "active_project_id"],
+        "properties": {
+          "project": { "$ref": "#/components/schemas/ProjectRecord" },
+          "active_project_id": {
+            "type": "string",
+            "pattern": "^(?:default|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProjectDetailResponse": {
+        "type": "object",
+        "required": ["project", "multi_project_enabled", "active_project_id"],
+        "properties": {
+          "project": { "$ref": "#/components/schemas/ProjectRecord" },
+          "multi_project_enabled": { "type": "boolean" },
+          "active_project_id": {
+            "type": "string",
+            "pattern": "^(?:default|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SelectProjectRequest": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "SelectProjectResponse": {
+        "type": "object",
+        "required": ["project", "active_project_id", "switched"],
+        "properties": {
+          "project": { "$ref": "#/components/schemas/ProjectRecord" },
+          "active_project_id": {
+            "type": "string",
+            "pattern": "^(?:default|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+          },
+          "switched": { "type": "boolean" }
         },
         "additionalProperties": false
       }

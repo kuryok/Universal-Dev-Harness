@@ -1121,6 +1121,11 @@ class ProtectedAppManager:
             shutil.rmtree(session.ipc_dir, ignore_errors=True)
         return cleanup_ok
 
+    def has_active_sessions(self) -> bool:
+        """Retorna True se houver app protegido em execução neste processo."""
+        with self._lock:
+            return any(sess.process.is_running() for sess in self._sessions.values())
+
     def _stop_session_if_active_locked(self, app_id: str) -> bool:
         session = self._sessions.pop(app_id, None)
         if session is None:

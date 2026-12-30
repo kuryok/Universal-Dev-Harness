@@ -12,9 +12,11 @@ function isTerminal(job: JobRecord) {
 
 export function useJobTracker(
   api: UdhApi | null,
-  onJobSettled?: (job: JobRecord) => void
+  onJobSettled?: (job: JobRecord) => void,
+  scopeKey?: string
 ) {
   const [prevApi, setPrevApi] = useState(api)
+  const [prevScopeKey, setPrevScopeKey] = useState(scopeKey)
   const [jobs, setJobs] = useState<JobRecord[]>([])
   const [events, setEvents] = useState<JobEventRecord[]>([])
   const [pollError, setPollError] = useState<ApiError | null>(null)
@@ -22,8 +24,9 @@ export function useJobTracker(
   const [unknownJobIds, setUnknownJobIds] = useState<string[]>([])
   const [trackerNotice, setTrackerNotice] = useState<string | null>(null)
 
-  if (prevApi !== api) {
+  if (prevApi !== api || prevScopeKey !== scopeKey) {
     setPrevApi(api)
+    setPrevScopeKey(scopeKey)
     setJobs([])
     setEvents([])
     setPollError(null)
@@ -42,15 +45,17 @@ export function useJobTracker(
   const abortRef = useRef<AbortController | null>(null)
   const pollStoppedRef = useRef(false)
   const apiRef = useRef(api)
+  const scopeKeyRef = useRef(scopeKey)
   const onSettledRef = useRef(onJobSettled)
 
   useEffect(() => {
     onSettledRef.current = onJobSettled
   }, [onJobSettled])
 
-  // Reset tracker refs whenever the API client instance changes
+  // Reset tracker refs whenever the API client instance or project scope changes
   useEffect(() => {
     apiRef.current = api
+    scopeKeyRef.current = scopeKey
     abortRef.current?.abort()
     abortRef.current = null
     inFlightRef.current = null
@@ -61,7 +66,7 @@ export function useJobTracker(
     seqRef.current = 0
     initialEventSeqRef.current = 0
     pollStoppedRef.current = false
-  }, [api])
+  }, [api, scopeKey])
 
   const trackJob = useCallback((job: JobRecord) => {
     localUpdatesRef.current.set(job.job_id, { ...job })
@@ -98,6 +103,11 @@ export function useJobTracker(
     const controller = new AbortController()
     abortRef.current = controller
     const currentApi = api
+    const currentScopeKey = scopeKey
+    const isStale = () =>
+      controller.signal.aborted ||
+      apiRef.current !== currentApi ||
+      scopeKeyRef.current !== currentScopeKey
     const activeAtStart = [...activeSeenRef.current]
     const updatesAtStart = new Map(localUpdatesRef.current)
     const isNewLocalUpdate = (id: string) =>
@@ -116,7 +126,7 @@ export function useJobTracker(
           listEvents(seqRef.current),
         ])
 
-        if (controller.signal.aborted || apiRef.current !== currentApi) return
+        if (isStale()) return
 
         const firstSync = !syncedOnceRef.current
         const initialEventBoundary = firstSync
@@ -131,8 +141,7 @@ export function useJobTracker(
               { status, limit: 200 },
               controller.signal
             )
-            if (controller.signal.aborted || apiRef.current !== currentApi)
-              return
+            if (isStale()) return
             for (const job of page.jobs) jobsById.set(job.job_id, job)
           }
         }
@@ -176,7 +185,7 @@ export function useJobTracker(
           eventPage = await readNextEvents()
           if (cursor === previousCursor) break
         }
-        if (controller.signal.aborted || apiRef.current !== currentApi) return
+        if (isStale()) return
 
         const newTerminalIds = new Set(
           polledEvents
@@ -213,7 +222,7 @@ export function useJobTracker(
             }
           })
         )
-        if (controller.signal.aborted || apiRef.current !== currentApi) return
+        if (isStale()) return
 
         if (firstSync) initialEventSeqRef.current = initialEventBoundary
         syncedOnceRef.current = true
@@ -285,11 +294,7 @@ export function useJobTracker(
           })
         }
       } catch (err) {
-        if (
-          controller.signal.aborted ||
-          apiRef.current !== currentApi ||
-          (err instanceof ApiError && err.isAbort)
-        ) {
+        if (isStale() || (err instanceof ApiError && err.isAbort)) {
           return
         }
         controller.abort()
@@ -312,9 +317,9 @@ export function useJobTracker(
     runPromise = run
     inFlightRef.current = run
     return run
-  }, [api])
+  }, [api, scopeKey])
 
-  // Sync active jobs on mount (and whenever api changes)
+  // Sync active jobs on mount (and whenever api or project scope changes)
   useEffect(() => {
     if (!api) return
     void refreshJobs()
@@ -322,7 +327,7 @@ export function useJobTracker(
       abortRef.current?.abort()
       abortRef.current = null
     }
-  }, [api, refreshJobs])
+  }, [api, scopeKey, refreshJobs])
 
   // Re-sync when tab regains visibility
   useEffect(() => {
@@ -357,10 +362,13 @@ export function useJobTracker(
   const cancelJob = useCallback(
     async (jobId: string) => {
       if (!api) return
+      const currentScopeKey = scopeKey
       const res = await api.jobs.cancelJob(jobId)
-      if (apiRef.current === api) trackJob(res.job)
+      if (apiRef.current === api && scopeKeyRef.current === currentScopeKey) {
+        trackJob(res.job)
+      }
     },
-    [api, trackJob]
+    [api, scopeKey, trackJob]
   )
 
   return {

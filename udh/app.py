@@ -9,6 +9,7 @@ import sys
 import threading
 
 from .core.domain import CoreError
+from .core.project_registry import ProjectRegistry, default_shared_credentials_dir
 from .core.service import CoreService
 from .core.store import SQLiteStore
 from .core.trust_store import TrustStore
@@ -17,6 +18,7 @@ from .web.routes_discovery import add_discovery_flags, build_cli_discovery_confi
 from .web.routes_delivery import add_delivery_flags, delivery_cli_options
 from .web.routes_dependencies import add_dependency_flags
 from .web.routes_planning import add_planning_flags, planning_cli_options
+from .web.routes_projects import add_project_flags
 from .web.routes_providers import add_provider_flags
 from .web.server import GuidedWebServer, _normalize_cli_dir_path, load_smoke_checks_file
 
@@ -147,6 +149,7 @@ def parser() -> argparse.ArgumentParser:
         help='diretório docs/ do projeto',
     )
 
+    add_project_flags(web_cmd)
     add_provider_flags(web_cmd)
     add_discovery_flags(web_cmd)
     add_planning_flags(web_cmd)
@@ -218,35 +221,73 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 
 
 def _cmd_web(args: argparse.Namespace) -> int:
-    db_path, store_path = resolve_paths(data_dir=args.data_dir, db=args.db, store=args.store)
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    core = CoreService(SQLiteStore(str(db_path)))
-    if not db_path.exists():
-        core.initialize(schema_version=int(args.schema_version))
-    trust = TrustStore(store_path)
-    provider_store = ProviderCredentialStore(trust.root / 'credentials')
-    discovery_options = build_cli_discovery_config(args, trust, provider_store)
     trusted_smoke_checks = (
         load_smoke_checks_file(args.smoke_checks_file)
         if args.smoke_checks_file is not None
         else None
     )
-    server = GuidedWebServer(
-        core_service=core,
-        trust_store=trust,
-        host='127.0.0.1',
-        port=args.port,
-        default_at_version=args.at_version,
-        trusted_smoke_checks=trusted_smoke_checks,
-        frontend_dist_dir=args.frontend_dist,
-        workspace_dir=_normalize_cli_dir_path(args.workspace) if args.workspace is not None else None,
-        docs_root=_normalize_cli_dir_path(args.docs_root) if args.docs_root is not None else None,
-        provider_store=provider_store,
-        **discovery_options,
-        **planning_cli_options(args, _normalize_cli_dir_path, provider_store=provider_store),
-        **delivery_cli_options(args, _normalize_cli_dir_path),
-        enable_dependency_packages=args.enable_dependency_packages,
-    )
+    if args.projects_root is not None:
+        if any(
+            val is not None
+            for val in (
+                args.data_dir,
+                args.db,
+                args.store,
+                args.workspace,
+                args.git_dir,
+                args.docs_root,
+                args.protected_data_root,
+                args.exports_root,
+            )
+        ) or args.managed_local_git:
+            raise CoreError('--projects-root não pode ser combinado com flags single-project.')
+        projects_root = _normalize_cli_dir_path(args.projects_root)
+        provider_store = ProviderCredentialStore(default_shared_credentials_dir(projects_root))
+        active_trust = None
+        if args.discovery_backend is not None:
+            registry = ProjectRegistry(projects_root, forbidden_overlap_paths=(provider_store.root,))
+            _, active_entry = registry.get_project(registry.active_project_id())
+            assert active_entry.paths is not None
+            active_trust = TrustStore(active_entry.paths.trust_store_dir)
+        discovery_options = build_cli_discovery_config(args, active_trust, provider_store)
+        server = GuidedWebServer(
+            projects_root=projects_root,
+            host='127.0.0.1',
+            port=args.port,
+            default_at_version=args.at_version,
+            trusted_smoke_checks=trusted_smoke_checks,
+            frontend_dist_dir=args.frontend_dist,
+            provider_store=provider_store,
+            **discovery_options,
+            **planning_cli_options(args, _normalize_cli_dir_path, provider_store=provider_store),
+            **delivery_cli_options(args, _normalize_cli_dir_path),
+            enable_dependency_packages=args.enable_dependency_packages,
+        )
+    else:
+        db_path, store_path = resolve_paths(data_dir=args.data_dir, db=args.db, store=args.store)
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        core = CoreService(SQLiteStore(str(db_path)))
+        if not db_path.exists():
+            core.initialize(schema_version=int(args.schema_version))
+        trust = TrustStore(store_path)
+        provider_store = ProviderCredentialStore(trust.root / 'credentials')
+        discovery_options = build_cli_discovery_config(args, trust, provider_store)
+        server = GuidedWebServer(
+            core_service=core,
+            trust_store=trust,
+            host='127.0.0.1',
+            port=args.port,
+            default_at_version=args.at_version,
+            trusted_smoke_checks=trusted_smoke_checks,
+            frontend_dist_dir=args.frontend_dist,
+            workspace_dir=_normalize_cli_dir_path(args.workspace) if args.workspace is not None else None,
+            docs_root=_normalize_cli_dir_path(args.docs_root) if args.docs_root is not None else None,
+            provider_store=provider_store,
+            **discovery_options,
+            **planning_cli_options(args, _normalize_cli_dir_path, provider_store=provider_store),
+            **delivery_cli_options(args, _normalize_cli_dir_path),
+            enable_dependency_packages=args.enable_dependency_packages,
+        )
     stop_event = threading.Event()
     previous_handlers: dict[int, object] = {}
 

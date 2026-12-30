@@ -448,8 +448,8 @@ describe("Live Backend <-> Frontend Coupling (real Python GuidedWebServer over l
       }
     }
 
-    expect(spec.info.version).toBe("1.4.0")
-    expect(totalOps).toBe(101)
+    expect(spec.info.version).toBe("1.5.0")
+    expect(totalOps).toBe(105)
     expect(uncovered).toEqual([])
   })
 
@@ -750,9 +750,119 @@ describe("Live Backend <-> Frontend Coupling (real Python GuidedWebServer over l
       expect(revJob.job.kind).toBe("DISCOVERY_DRAFT_REVISION")
     }
 
+    // Legacy projects endpoints
+    const legacyProjects = await api.projects.list()
+    expect(legacyProjects.multi_project_enabled).toBe(false)
+    expect(legacyProjects.active_project_id).toBe("default")
+    expect(legacyProjects.total).toBe(1)
+    const legacyProjectDetail = await api.projects.get("default")
+    expect(legacyProjectDetail.project.managed).toBe(false)
+    await expect(
+      api.projects.create({ name: "Sem raiz", request_id: "live-legacy-p" })
+    ).rejects.toMatchObject({ status: 409 })
+    await expect(api.projects.select("default")).rejects.toMatchObject({
+      status: 409,
+    })
+
     // Fail-closed 404 from real Core
     await expect(
       api.client.detail("00000000-0000-4000-8000-000000000099")
     ).rejects.toBeInstanceOf(ApiError)
+  })
+
+  it("isolates projects and switches safely against real udh web --projects-root", async () => {
+    const rootDir = mkdtempSync(path.join(tmpdir(), "udh-fe-projects-"))
+    const projectsRoot = path.join(rootDir, "projects_root")
+    mkdirSync(projectsRoot)
+    const proc = spawn(
+      "python3",
+      ["-m", "udh.app", "web", "--projects-root", projectsRoot, "--port", "0"],
+      {
+        cwd: REPO_ROOT,
+        env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
+      }
+    )
+    try {
+      const readyUrl = await new Promise<string>((resolve, reject) => {
+        let out = ""
+        let err = ""
+        const timer = setTimeout(
+          () => reject(new Error(`Timeout starting projects server: ${err}`)),
+          10000
+        )
+        proc.stdout.on("data", (d: Buffer) => {
+          out += d.toString("utf-8")
+          const m = /http:\/\/127\.0\.0\.1:\d+\/#token=[^\s]+/.exec(out)
+          if (m) {
+            clearTimeout(timer)
+            resolve(m[0])
+          }
+        })
+        proc.stderr.on("data", (d: Buffer) => {
+          err += d.toString("utf-8")
+        })
+        proc.on("exit", (code) => {
+          clearTimeout(timer)
+          reject(new Error(`Server exited early (${code}): ${err}`))
+        })
+      })
+      const [baseUrl, token] = readyUrl.split("/#token=")
+      const prevFetch = globalThis.fetch
+      globalThis.fetch = ((input, init) => {
+        const rawUrl = typeof input === "string" ? input : String(input)
+        const fullUrl = rawUrl.startsWith("/") ? `${baseUrl}${rawUrl}` : rawUrl
+        const headers = new Headers(init?.headers)
+        headers.set("Origin", baseUrl)
+        headers.set("Sec-Fetch-Site", "same-origin")
+        return origFetch(fullUrl, { ...init, headers })
+      }) as typeof fetch
+      const projClient = createClient(token)
+      const projApi = createUdhApi(projClient)
+
+      try {
+        const initial = await projApi.projects.list()
+        expect(initial.multi_project_enabled).toBe(true)
+        expect(initial.total).toBe(1)
+        const projA = initial.active_project_id
+
+        const created = await projApi.projects.create({
+          name: "Projeto Live B",
+          description: "Segundo projeto isolado",
+          request_id: "live-proj-b",
+        })
+        const projB = created.project.project_id
+        expect(created.active_project_id).toBe(projA)
+
+        await projApi.core.createRun({
+          spec_id: "spec-a",
+          spec_version: "1",
+          request_id: "live-run-a",
+        })
+
+        const swB = await projApi.projects.select(projB)
+        expect(swB.switched).toBe(true)
+        expect(swB.active_project_id).toBe(projB)
+        const runsB = await projClient.runs(10, 0)
+        expect(runsB.total).toBe(0)
+
+        await projApi.core.createRun({
+          spec_id: "spec-b",
+          spec_version: "1",
+          request_id: "live-run-b",
+        })
+
+        const swA = await projApi.projects.select(projA)
+        expect(swA.switched).toBe(true)
+        const runsA = await projClient.runs(10, 0)
+        expect(runsA.total).toBe(1)
+        expect(runsA.runs[0]?.spec_id).toBe("spec-a")
+      } finally {
+        globalThis.fetch = prevFetch
+      }
+    } finally {
+      proc.kill("SIGTERM")
+      await new Promise((resolve) => proc.once("exit", resolve))
+      rmSync(rootDir, { recursive: true, force: true })
+    }
   })
 })

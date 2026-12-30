@@ -650,3 +650,47 @@ export type SkillCatalogEntry = {
   stack_profiles: string[] | null
   reference_pins: Array<{ relative_path: string; sha256: string }>
 }
+
+export type ProjectCapabilities = {
+  has_workspace: boolean
+  has_git_dir: boolean
+  has_docs_root: boolean
+  has_protected_data_root: boolean
+  has_exports_root: boolean
+  discovery_enabled: boolean
+}
+
+export type ProjectRecord = {
+  project_id: string
+  name: string
+  description: string
+  managed: boolean
+  active: boolean
+  created_at: string | null
+  schema_version: number | null
+  capabilities: ProjectCapabilities
+}
+
+export type ProjectsListResponse = {
+  multi_project_enabled: boolean
+  active_project_id: string
+  projects: ProjectRecord[]
+  total: number
+}
+
+export type ProjectDetailResponse = {
+  project: ProjectRecord
+  multi_project_enabled: boolean
+  active_project_id: string
+}
+
+export type CreateProjectResponse = {
+  project: ProjectRecord
+  active_project_id: string
+}
+
+export type SelectProjectResponse = {
+  project: ProjectRecord
+  active_project_id: string
+  switched: boolean
+}

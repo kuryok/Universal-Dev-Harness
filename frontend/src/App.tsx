@@ -38,6 +38,7 @@ import {
   ReadError,
   StateBadge,
 } from "@/components/udh/shared"
+import { ProjectSwitcher } from "@/features/projects/ProjectSwitcher"
 import { RunsWorkspace } from "@/features/runs/RunsWorkspace"
 import { useJobTracker } from "@/hooks/use-job-tracker"
 import { cn } from "@/lib/utils"
@@ -203,6 +204,11 @@ export default function App({ token }: { token: string | null }) {
 
   const [section, setSection] = useState<SectionId>("runs")
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
+  const [projectScope, setProjectScope] = useState({
+    projectId: "initial",
+    epoch: 0,
+  })
+  const projectScopeKey = `${projectScope.projectId}:${projectScope.epoch}`
   const [uiMode, setUiMode] = useState<"guided" | "engineering">(readUiMode)
   const [appearanceOpen, setAppearanceOpen] = useState(false)
   const [commandsOpen, setCommandsOpen] = useState(false)
@@ -253,6 +259,18 @@ export default function App({ token }: { token: string | null }) {
     [api]
   )
 
+  const handleProjectSwitched = useCallback((nextProjectId: string) => {
+    submittedPlanJobs.current.clear()
+    setSelectedRunId(null)
+    setLastSettledJob(null)
+    setSettledTick(0)
+    setPlanResults(null)
+    setProjectScope((prev) => ({
+      projectId: nextProjectId,
+      epoch: prev.epoch + 1,
+    }))
+  }, [])
+
   const {
     jobs,
     events,
@@ -262,7 +280,7 @@ export default function App({ token }: { token: string | null }) {
     trackJob,
     refreshJobs,
     cancelJob,
-  } = useJobTracker(api, handleSettled)
+  } = useJobTracker(api, handleSettled, projectScopeKey)
 
   const trackPlanJob = useCallback(
     (job: JobRecord, generation: string) => {
@@ -380,6 +398,11 @@ export default function App({ token }: { token: string | null }) {
             <h1 className="truncate text-base font-semibold tracking-tight sm:text-lg">
               Universal Dev Harness
             </h1>
+            <ProjectSwitcher
+              api={api}
+              uiMode={uiMode}
+              onProjectSwitched={handleProjectSwitched}
+            />
             <span className="hidden rounded-full border bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-muted-foreground sm:inline-flex">
               {uiMode === "guided" ? "Modo Guiado" : "Modo Engenharia"}
             </span>
@@ -548,12 +571,13 @@ export default function App({ token }: { token: string | null }) {
             )}
 
           <SectionErrorBoundary
-            resetKey={section}
+            resetKey={`${projectScopeKey}:${section}`}
             redact={api.client.redact}
             onBack={() => setSection("runs")}
           >
             {section === "runs" && (
               <RunsWorkspace
+                key={projectScopeKey}
                 api={api}
                 uiMode={uiMode}
                 jobs={jobs}
@@ -577,6 +601,7 @@ export default function App({ token }: { token: string | null }) {
               >
                 {section === "discovery" && (
                   <DiscoveryView
+                    key={projectScopeKey}
                     api={api}
                     uiMode={uiMode}
                     onTrackJob={trackJob}
@@ -586,6 +611,7 @@ export default function App({ token }: { token: string | null }) {
                 )}
                 {section === "plans" && (
                   <PlansView
+                    key={projectScopeKey}
                     api={api}
                     uiMode={uiMode}
                     onTrackJob={trackPlanJob}
@@ -598,6 +624,7 @@ export default function App({ token }: { token: string | null }) {
                 )}
                 {section === "delivery" && (
                   <DeliveryView
+                    key={projectScopeKey}
                     api={api}
                     uiMode={uiMode}
                     onTrackJob={trackJob}
@@ -605,10 +632,15 @@ export default function App({ token }: { token: string | null }) {
                   />
                 )}
                 {section === "knowledge" && (
-                  <KnowledgeView api={api} uiMode={uiMode} />
+                  <KnowledgeView
+                    key={projectScopeKey}
+                    api={api}
+                    uiMode={uiMode}
+                  />
                 )}
                 {section === "runtime" && (
                   <RuntimeView
+                    key={projectScopeKey}
                     api={api}
                     uiMode={uiMode}
                     jobs={jobs}
