@@ -6,8 +6,8 @@
 
 - [Recuperação de rascunho](openspec/changes/discovery-draft-recovery-v1/proposal.md) em `3a0eba2`, branch `feat/discovery-draft-recovery-v1-verified`. OpenAPI 1.6.0, sem novas rotas. Rejeição de conteúdo libera uma segunda chamada manual limitada pelo Core.
 - [Evidências](openspec/changes/discovery-draft-recovery-v1/verification-summary.json) com 653 testes complementares, zero skips, 27 de estrutura/CLI, 113 de frontend, conformance READY, quatro POCs e 50 ATs selados (714 auditorias, zero falhas de infraestrutura). R2/F-02 PASS.
-- E2E em `/tmp/udh-live` com React e Core na porta 8765. O rascunho `todo-restore-view-e2e` passou na tentativa excepcional autorizada. Estado DRAFT, revisão r12, OpenSpec VALIDATED. Três chamadas de quatro, custo zero.
+- E2E em `/tmp/udh-live` com React e Core na porta 8765. O rascunho `todo-restore-view-e2e` passou na tentativa excepcional autorizada. Aprovação humana de r12 registrada pelo React. Handoff SUCCEEDED, SPEC_READY na revisão 14 com o mesmo SHA-256 e OpenSpec 2.1.1. Três chamadas de quatro, custo zero.
 
 ## Próximo passo
 
-Aguardar aprovação humana do rascunho antes do handoff e da verificação em Planos.
+Planos exibe apenas todo-ai-e2e e todo-live-plan. O Core confirma ausência de entrada de plano para todo-restore-view-e2e. Aguardar autorização específica antes de aprovar entrada ou executar plano.
