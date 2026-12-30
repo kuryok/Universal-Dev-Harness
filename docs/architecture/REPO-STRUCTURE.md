@@ -52,7 +52,7 @@ O primeiro nível de `udh/` (ignorado `__pycache__/`) é fechado por `test_udh_t
 | Domínio / Subpacote | Módulos canônicos | Caminho histórico anterior |
 |---|---|---|
 | **Topo `udh/`** | `__init__.py`, `__main__.py`, `app.py`, `operator.py` | *(mantidos no topo)* |
-| **`udh/core/`** | `domain.py`, `store.py`, `migrations.py`, `transitions.py`, `lifecycle.py`, `policy.py`, `service.py`, `explanations.py`, `trust_store.py` | `udh/<modulo>.py` |
+| **`udh/core/`** | `domain.py`, `store.py`, `migrations.py`, `transitions.py`, `lifecycle.py`, `policy.py`, `service.py`, `explanations.py`, `trust_store.py`, `project_registry.py` | `udh/<modulo>.py` |
 | **`udh/discovery/`** | `discovery.py`, `discovery_flow.py`, `discovery_session.py`, `spec_handoff.py` | `udh/<modulo>.py` |
 | **`udh/planning/`** | `ticket_plan.py`, `ticket_store.py`, `ticket_contract.py`, `ticket_handoff.py`, `ticket_acceptance.py`, `plan_orchestrator.py` | `udh/<modulo>.py` |
 | **`udh/execution/`** | `runtime.py`, `gateway.py`, `executor.py`, `execution_loop.py`, `handoff.py`, `providers.py`, `doctor.py`, `poc.py` | `udh/<modulo>.py` |
@@ -60,7 +60,7 @@ O primeiro nível de `udh/` (ignorado `__pycache__/`) é fechado por `test_udh_t
 | **`udh/dependencies/`** | `dependency_policy.py`, `dependency_workflow.py`, `package_mediator.py`, `package_store.py`, `provision.py` | `udh/<modulo>.py` |
 | **`udh/delivery/`** | `preview.py`, `smoke.py`, `protected_app.py`, `export_delivery.py` | `udh/<modulo>.py` |
 | **`udh/knowledge/`** | `project_docs.py`, `pdf_extract.py`, `skill_catalog.py`, `reference_context.py` | `udh/<modulo>.py` |
-| **`udh/web/`** | `server.py`, `jobs.py`, `ui.py`, `__main__.py`, `routes_core.py`, `routes_discovery.py`, `routes_knowledge.py`, `routes_planning.py`, `routes_delivery.py`, `routes_dependencies.py`, `protected_access.py` | `udh/web.py`, `udh/web_ui.py` |
+| **`udh/web/`** | `server.py`, `jobs.py`, `ui.py`, `__main__.py`, `routes_core.py`, `routes_discovery.py`, `routes_knowledge.py`, `routes_planning.py`, `routes_delivery.py`, `routes_dependencies.py`, `routes_projects.py`, `protected_access.py` | `udh/web.py`, `udh/web_ui.py` |
 
 ## 4. Regras arquiteturais permanentes
 

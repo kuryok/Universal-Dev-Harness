@@ -3,8 +3,9 @@
 30/12/2026. Ler AGENTS/STATE e conferir Git; memória não aprova requisitos.
 
 ## Confirmado
-- **`main` / `origin/main`:** `8ed976c` com **FE-25 T2** (`b8ffaf4`, OpenAPI **`1.4.0`** `94/101`) integrada via fast-forward e publicada após Portão 2. [Resumo](openspec/changes/frontend-guided-openspec-revision-v1/verification-summary.json).
-- **Gates em `b8ffaf4`:** estrutura `24/24`, frontend `94/94` (`13/13`), conformance `READY`, POCs `4/4`, complementar `623/623` (`0` skips), `50/50` ATs selados (`0` infra), Firefox `153.8.0esr` `PASS` e R2/F-02 `PASS` (`0/0/3/4`).
+- **`main` / `origin/main`:** `8ed976c` (**FE-25 T2**, OpenAPI `1.4.0` `94/101`).
+- **FE-23 T1 (`feat/frontend-multi-project-v1`, candidato `383e9b6`, OpenAPI `1.5.0` `97/105`):** `ProjectRegistry`, `--projects-root`, troca `409` fail-closed (`ProtectedAccess` incluído) e `ProjectSwitcher`/`NewProjectDialog`, `0` deps novas. [Resumo](openspec/changes/frontend-multi-project-v1/verification-summary.json).
+- **Gates em `383e9b6`:** estrutura `25/25`, frontend `100/100` (`14/14`), conformance `READY`, POCs `4/4`, complementar `633/633` (`0` skips), `50/50` ATs selados (`0` infra), Firefox `153.8.0esr` `PASS` e R2/F-02 Pass 2 `PASS` (`0/0/3/3`).
 
 ## Próximo item
-- **FE-23 T1** em `feat/frontend-multi-project-v1`: [proposta](openspec/changes/frontend-multi-project-v1/proposal.md) aguardando **Portão 1** (inclui alteração cirúrgica do arquivo protegido `udh/web/server.py`). Após aprovação, iniciar T1.1.
+- **Portão 2 de FE-23 T1:** aguardar aprovação humana antes de integrar `feat/frontend-multi-project-v1` em `main` ou publicar.
