@@ -655,7 +655,9 @@ class DiscoveryFlow:
             audit_path=config.trust_store.audit_path_for(invocation_id), backend=config.backend,
             allowed_models=(active_model,), allow_tools=False,
             local_discovery_port=config.port, max_calls=1, max_concurrency=1,
-            call_timeout_seconds=call_timeout, max_response_bytes=262144,
+            call_timeout_seconds=call_timeout,
+            # O SSE inclui metadados por evento além do texto do rascunho.
+            max_response_bytes=512 * 1024 if phase == 'draft' else 256 * 1024,
             local_discovery_max_tokens=min(max_tokens, 2048),
             max_output_tokens=max_tokens,
             allow_paid_inference=config.allow_paid_inference,
