@@ -10,4 +10,4 @@
 
 ## Próximo passo
 
-Entrada de todo-restore-view-e2e aprovada pelo React para r12, revisão 1, com 9 tarefas e 14 critérios. Planos (3) exibe Pendente. Core sem materialização ou execução para esse change. Aguardar autorização para avançar.
+Entrada de todo-restore-view-e2e aprovada pelo React para r12, revisão 1, com 9 tarefas e 14 critérios. Plano materializado pelo React. Planos exibe os 9 tickets com cobertura dos 14 critérios. SHA-256 735e8092be52f50f5337e7d735ae7e9e3be54dd7ad73d5f6c0fe66d73d4ba8a8. Sem reconciliação ou execução. Aguardar autorização para avançar.
