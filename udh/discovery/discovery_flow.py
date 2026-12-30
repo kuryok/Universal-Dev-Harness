@@ -139,6 +139,8 @@ def _read_last_gateway_audit(audit_path: Path) -> dict:
         finish_reason = last.get('finish_reason')
         if isinstance(finish_reason, str) and finish_reason in _ALLOWED_FINISH_REASONS:
             info['finish_reason'] = finish_reason
+        if type(last.get('max_output_tokens')) is int and 1 <= last['max_output_tokens'] <= 16384:
+            info['max_output_tokens'] = last['max_output_tokens']
     except (OSError, CoreError, UnicodeError):
         return {}
     return info
@@ -697,12 +699,15 @@ class DiscoveryFlow:
         )
         call_timeout = config.timeout_seconds if is_remote else max(1, config.timeout_seconds - 1)
         container_timeout = (config.timeout_seconds + 15) if is_remote else config.timeout_seconds
+        project_content = phase == 'draft' and config.backend == 'openrouter_free'
         gateway_config = GatewayConfig(
             run_id=invocation_id, policy_sha256=policy_v2_sha256(),
             audit_path=config.trust_store.audit_path_for(invocation_id), backend=config.backend,
             allowed_models=(active_model,), allow_tools=False,
             local_discovery_port=config.port, max_calls=1, max_concurrency=1,
-            call_timeout_seconds=call_timeout, max_response_bytes=262144,
+            call_timeout_seconds=call_timeout,
+            max_response_bytes=512 * 1024 if project_content else 256 * 1024,
+            discovery_content_limit=256 * 1024 if project_content else None,
             local_discovery_max_tokens=min(max_tokens, 2048),
             max_output_tokens=max_tokens,
             allow_paid_inference=config.allow_paid_inference,
@@ -766,7 +771,7 @@ class DiscoveryFlow:
                 'purpose': 'discovery_validation', 'phase': phase, 'stage': stage,
                 'result': 'rejected' if failure else 'accepted', 'reason_code': failure,
                 'assistant_text_bytes': len(text.encode('utf-8', errors='replace')) if type(text) is str else None,
-                'max_output_tokens': max_tokens,
+                'max_output_tokens': audit.get('max_output_tokens', max_tokens),
             }
             with gateway_config.audit_path.open('a', encoding='utf-8') as handle:
                 handle.write(json.dumps(record, separators=(',', ':')) + '\n')

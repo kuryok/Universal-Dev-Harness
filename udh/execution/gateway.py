@@ -538,8 +538,14 @@ class GatewayConfig:
     max_cost_usd: float | None = None
     upstream_connection_factory: Callable[[], http.client.HTTPConnection] | None = None
     budget_path: Path | None = None
+    discovery_content_limit: int | None = None
 
     def __post_init__(self):
+        if self.discovery_content_limit is not None and (
+                self.backend != 'openrouter_free' or self.allow_tools
+                or type(self.discovery_content_limit) is not int
+                or not 1 <= self.discovery_content_limit <= self.max_response_bytes):
+            raise GatewayError('Limite de conteúdo de descoberta inválido.')
         if type(self.max_output_tokens) is not int or not 1 <= self.max_output_tokens <= MAX_OUTPUT_TOKENS_LIMIT:
             raise GatewayError(f'max_output_tokens deve ser inteiro entre 1 e {MAX_OUTPUT_TOKENS_LIMIT}.')
         if type(self.max_calls) is not int or self.max_calls < 1:
@@ -997,6 +1003,8 @@ class InferenceGateway:
         elapsed_seconds: float = 0.0,
         retry_after_seconds: int | None = None,
         finish_reason: str | None = None,
+        content_bytes: int | None = None,
+        max_output_tokens: int | None = None,
     ) -> None:
         if cumulative_total_tokens is None or cumulative_cost_usd is None:
             with self._budget_lock:
@@ -1026,6 +1034,13 @@ class InferenceGateway:
             'cumulative_cost_usd': round(float(cumulative_cost_usd), 8),
             'elapsed_seconds': round(elapsed_seconds, 4),
         }
+        if content_bytes is not None:
+            record['content_bytes'] = content_bytes
+        if max_output_tokens is not None:
+            record['max_output_tokens'] = max_output_tokens
+            completion = record['usage'].get('completion_tokens')
+            if completion is not None:
+                record['completion_tokens_exceeded'] = completion > max_output_tokens
         if type(retry_after_seconds) is int and 0 <= retry_after_seconds <= _MAX_RETRY_AFTER_SECONDS:
             record['retry_after_seconds'] = retry_after_seconds
         if isinstance(finish_reason, str) and finish_reason in _ALLOWED_FINISH_REASONS:
@@ -1567,6 +1582,31 @@ class InferenceGateway:
                 if scanner.contains_secret(text.encode('utf-8')):
                     raise _SSEInspectionError('secret_in_response_blocked')
 
+    @staticmethod
+    def _discovery_frame(parsed, model, finish_reason):
+        """Emite somente a escolha textual do rascunho após a inspeção do evento integral."""
+        choices = parsed.get('choices', [])
+        if not choices:
+            return b'', 0
+        if len(choices) != 1 or choices[0].get('index', 0) != 0:
+            raise _SSEInspectionError('provider_invalid_event')
+        choice = choices[0]
+        delta = choice.get('delta') or {}
+        if choice.get('error') or delta.get('tool_calls') or delta.get('function_call'):
+            raise _SSEInspectionError('provider_invalid_event')
+        content = delta.get('content')
+        if content is not None and type(content) is not str:
+            raise _SSEInspectionError('provider_invalid_event')
+        stop = finish_reason if choice.get('finish_reason') is not None else None
+        if not content and not stop:
+            return b'', 0
+        chunk = {
+            'id': 'udh-discovery', 'object': 'chat.completion.chunk', 'created': 1, 'model': model,
+            'choices': [{'index': 0, 'delta': {'content': content} if content else {}, 'finish_reason': stop}],
+        }
+        frame = json.dumps(chunk, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+        return b'data: ' + frame + b'\n\n', len((content or '').encode('utf-8'))
+
     def _serve_openai_compatible_stream(
         self,
         conn: socket.socket,
@@ -1581,17 +1621,17 @@ class InferenceGateway:
     ) -> None:
         backend = self.config.backend
         spec = _OPENAI_COMPAT_SPECS[backend]
-        upstream_payload = json.dumps(
-            build_openai_compatible_payload(
-                body,
-                backend=backend,
-                allowed_model=model,
-                max_tokens_cap=self.config.max_output_tokens,
-                allow_tools=self.config.allow_tools,
-                allowed_tool_names=self.config.allowed_tool_names,
-            ),
-            separators=(',', ':'), ensure_ascii=False,
-        ).encode('utf-8')
+        payload = build_openai_compatible_payload(
+            body,
+            backend=backend,
+            allowed_model=model,
+            max_tokens_cap=self.config.max_output_tokens,
+            allow_tools=self.config.allow_tools,
+            allowed_tool_names=self.config.allowed_tool_names,
+        )
+        upstream_payload = json.dumps(payload, separators=(',', ':'), ensure_ascii=False).encode('utf-8')
+        content_limit = self.config.discovery_content_limit
+        content_bytes = 0
         conn_factory = self.config.upstream_connection_factory
         if conn_factory is None and backend in ('openrouter_free', 'openrouter'):
             conn_factory = self.config.openrouter_connection_factory
@@ -1775,10 +1815,21 @@ class InferenceGateway:
                         if cv is not None:
                             call_cost_dec = cv
                             extracted['cost'] = round(float(cv), 8)
+                    details = cand_usage.get('completion_tokens_details')
+                    if isinstance(details, dict):
+                        reasoning = _parse_nonneg_int(details.get('reasoning_tokens'))
+                        if reasoning is not None:
+                            extracted['reasoning_tokens'] = reasoning
                     if extracted:
                         usage.update(extracted)
                 events += 1
-                self._write_chunk(conn, frame)
+                if content_limit is not None:
+                    frame, size = self._discovery_frame(parsed, model, last_finish_reason)
+                    content_bytes += size
+                    if content_bytes > content_limit:
+                        raise _SSEInspectionError('response_budget_exceeded')
+                if frame:
+                    self._write_chunk(conn, frame)
         except _SSEInspectionError as exc:
             verdict = str(exc)
         except (sqlite3.Error, InvalidOperation):
@@ -1826,6 +1877,8 @@ class InferenceGateway:
                 elapsed_seconds=time.monotonic() - started,
                 retry_after_seconds=retry_after,
                 finish_reason=last_finish_reason,
+                content_bytes=content_bytes if content_limit is not None else None,
+                max_output_tokens=payload[spec['token_param']] if dispatched else None,
             )
             if interrupted:
                 try:

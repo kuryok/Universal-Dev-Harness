@@ -202,6 +202,73 @@ class RuntimeAndGatewayTests(unittest.TestCase):
             self.assertIn('RMANCE_OK', text_ok)
             self.assertIn('data: [DONE]', text_ok)
 
+    def _draft_sse(self, payload):
+        model = 'acme/test:free'
+        catalog = json.dumps({'data': [{'id': model, 'pricing': {'prompt': '0', 'completion': '0'}}]}).encode()
+        responses = [_FakeHTTPResponse(200, catalog),
+                     _FakeHTTPResponse(200, payload, {'Content-Type': 'text/event-stream'})]
+        path = self.root / 'draft.jsonl'
+        config = GatewayConfig(
+            run_id='draft', policy_sha256=policy_v2_sha256(), audit_path=path,
+            backend='openrouter_free', allowed_models=(model,), max_output_tokens=4096,
+            max_response_bytes=512 * 1024, discovery_content_limit=256 * 1024,
+            secret_resolver=lambda: 'MARCADOR_DE_TESTE_123',
+            openrouter_connection_factory=lambda: _FakeHTTPSConnection([responses.pop(0)]),
+        )
+        with InferenceGateway(config) as gw:
+            body = json.dumps({'model': model, 'stream': True, 'max_tokens': 2048,
+                               'messages': [{'role': 'user', 'content': 'oi'}]}).encode()
+            req = (f'POST /v1/chat/completions HTTP/1.1\r\nAuthorization: Bearer {gw.capability_token}\r\n'
+                   f'X-UDH-Purpose: inference\r\nContent-Length: {len(body)}\r\n\r\n').encode() + body
+            _, response = _raw_uds(gw.socket_path, req)
+        return response, json.loads(path.read_text().splitlines()[-1])
+
+    def test_draft_projects_only_content_and_audits_effective_limit(self):
+        frames = []
+        for i in range(600):
+            event = {'choices': [{'index': 0, 'delta': {'content': 'á', 'reasoning': 'privado' * 42},
+                                  'finish_reason': 'stop' if i == 599 else None}]}
+            if i == 599:
+                event['usage'] = {'completion_tokens': 2082, 'completion_tokens_details': {'reasoning_tokens': 1000},
+                                  'cost': 0}
+            frames.append(b'data: ' + json.dumps(event).encode() + b'\n\n')
+        stream = b''.join(frames) + b'data: [DONE]\n\n'
+        self.assertLess(len(stream), 262373)
+        stream = b':' + b'x' * (262373 - len(stream) - 3) + b'\n\n' + stream
+        response, audit = self._draft_sse(stream)
+        self.assertEqual(audit['response_bytes'], 262373)
+        self.assertEqual(audit['stream_events'], 600)
+        self.assertEqual(audit['content_bytes'], 1200)
+        self.assertEqual(audit['max_output_tokens'], 2048)
+        self.assertTrue(audit['completion_tokens_exceeded'])
+        self.assertEqual(audit['usage']['reasoning_tokens'], 1000)
+        self.assertEqual(audit['finish_reason'], 'stop')
+        self.assertEqual(audit['verdict'], 'real_stream_complete')
+        self.assertEqual(response.count('á'), 600)
+        self.assertNotIn('privado', response)
+        self.assertNotIn('reasoning', response)
+        _, without_details = self._draft_sse(
+            b'data: {"choices":[],"usage":{"completion_tokens":3,"cost":0}}\n\ndata: [DONE]\n\n')
+        self.assertNotIn('reasoning_tokens', without_details['usage'])
+        self.assertFalse(without_details['completion_tokens_exceeded'])
+
+    def test_draft_inspects_discarded_fields_and_both_byte_limits(self):
+        def event(delta):
+            return b'data: ' + json.dumps({'choices': [{'delta': delta}]}).encode() + b'\n\n'
+
+        for payload, verdict in (
+                (event({'reasoning': 'MARCADOR_DE'}) + event({'reasoning': '_TESTE_123'}),
+                 'secret_in_response_blocked'),
+                (event({'content': 'x' * 60000}) * 5, 'response_budget_exceeded'),
+                (event({'reasoning': 'x' * 60000}) * 9, 'response_budget_exceeded'),
+                (b'data: {"choices":[],"usage":{"cost":1}}\n\n', 'nonzero_cost_blocked')):
+            with self.subTest(verdict=verdict):
+                response, audit = self._draft_sse(payload + b'data: [DONE]\n\n')
+                self.assertEqual(audit['verdict'], verdict)
+                self.assertNotIn('MARCADOR_DE', response)
+                self.assertNotIn('reasoning', response)
+                self.assertNotIn('[DONE]', response)
+
     def test_openrouter_free_hardening_allowlist_pricing_and_sliding_secret_scan(self):
         # 1. Payload reconstruído por allowlist descarta provider/route/models do contêiner
         rebuilt = build_openrouter_payload(
