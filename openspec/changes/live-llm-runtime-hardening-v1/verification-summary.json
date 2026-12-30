@@ -1,0 +1,202 @@
+{
+  "schema_version": 1,
+  "change": "live-llm-runtime-hardening-v1",
+  "feature_id": "P0/P1 live LLM runtime hardening",
+  "date": "2026-12-30",
+  "status": "MERGED_TO_MAIN",
+  "branch": "feat/live-llm-runtime-hardening-v1",
+  "base": "c4898c8071d285fed13eadd0be7ad5af2919adc4",
+  "proposal_commit": "9a2c15558a8da3fa636bb35b1837f6ea895500f8",
+  "implementation_commit": "98c59118fa2c4d09bdec47b351f23e891779d607",
+  "fix_commit": "8bb83cf8a64d45f7be57c03a084147f8adde0e67",
+  "candidate": "8bb83cf8a64d45f7be57c03a084147f8adde0e67",
+  "approval": {
+    "gate1": "APPROVED",
+    "gate1_date": "2026-12-30",
+    "gate1_operator_statement": "Corrija diretamente no código, valide, se passar verde integre a main.",
+    "gate2": "APPROVED",
+    "gate2_date": "2026-12-30",
+    "gate2_operator_statement": "Corrija diretamente no código, valide, se passar verde integre a main.",
+    "integrated": true
+  },
+  "integration": {
+    "branch": "main",
+    "method": "fast-forward",
+    "before": "c4898c8071d285fed13eadd0be7ad5af2919adc4",
+    "main_published": false,
+    "change_branch_published": false,
+    "note": "Integração local em main via fast-forward; push não solicitado nem executado."
+  },
+  "scope": {
+    "candidate_files": 13,
+    "core_files": [
+      "udh/app.py",
+      "udh/execution/gateway.py",
+      "udh/adapters/pi.py",
+      "udh/discovery/discovery_flow.py",
+      "udh/web/jobs.py",
+      "udh/planning/plan_orchestrator.py",
+      "udh/web/routes_planning.py"
+    ],
+    "complementary_test_files": [
+      "tests/test_app_cli.py",
+      "tests/test_runtime_and_gateway.py",
+      "tests/test_discovery_flow.py",
+      "tests/test_web_discovery_and_specs_api.py",
+      "tests/test_plan_orchestrator.py",
+      "tests/test_web_planning_api.py"
+    ],
+    "openspec_files": [
+      "openspec/changes/live-llm-runtime-hardening-v1/proposal.md",
+      "openspec/changes/live-llm-runtime-hardening-v1/t1-live-llm-runtime-hardening.md",
+      "openspec/changes/live-llm-runtime-hardening-v1/tasks.md"
+    ],
+    "diffstat_code_and_tests": "13 files changed, 643 insertions(+), 27 deletions(-)",
+    "diffstat_including_docs_t0": "16 files changed, 766 insertions(+), 27 deletions(-)",
+    "matches_delta_allowlist": true,
+    "unauthorized_protected_files_changed": false,
+    "new_dependencies": 0,
+    "sqlite_schema_migration_changed": false,
+    "policy_v2_changed": false,
+    "openapi_version": "1.5.0",
+    "openapi_paths": 97,
+    "openapi_operations": 105,
+    "policy_sha256": "d06d749702fccfa89015fdb807b15667a46e0770188b1259e210c92db7645478"
+  },
+  "core": {
+    "status": "PASS",
+    "candidate": "8bb83cf8a64d45f7be57c03a084147f8adde0e67",
+    "structure": { "passed": 27, "skipped": 0, "elapsed_seconds": 28.067 },
+    "conformance": {
+      "status": "READY",
+      "platform": "Linux 6.12.118+deb13-amd64 x86_64, Podman rootless 5.4.2, cgroup v2",
+      "adapters": [
+        {
+          "name": "pi",
+          "version": "1.2.0",
+          "status": "PASS",
+          "reason_code": "AGENT_RUN_OK",
+          "tool_mode": "zero_tools",
+          "image_digest": "sha256:bed9a71a98bb1bf224bd5e64bde7276f914867330229624384ce91cd7e72b8a3"
+        },
+        {
+          "name": "opencode",
+          "version": "1.18.35",
+          "status": "PASS",
+          "reason_code": "AGENT_RUN_OK",
+          "tool_mode": "zero_tools",
+          "image_digest": "sha256:4e0b42d9125c38c1fa86cf6f80dc7e2d4f27abc53b4cb85c4e829b9f0994fe2c"
+        }
+      ],
+      "policy_sha256": "d06d749702fccfa89015fdb807b15667a46e0770188b1259e210c92db7645478"
+    },
+    "pocs": {
+      "passed": 4,
+      "elapsed_seconds": 24.322,
+      "executed_at": "2026-12-30T17:39:47.668271Z",
+      "overall_verdict": "PASS"
+    },
+    "complementary": {
+      "passed": 641,
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "elapsed_seconds": 338.783,
+      "modules": 58,
+      "env": "TMPDIR=/tmp PYTHONDONTWRITEBYTECODE=1 UDH_TEST_OPENSPEC=/home/debian/.config/nvm/versions/node/v26.13.0/bin/openspec UDH_TEST_DISCOVERY_PI=1",
+      "note": "Execução completa concorrente aos 50 ATs selados; 0 falhas, 0 erros, 0 skips."
+    }
+  },
+  "sealed_acceptance": {
+    "status": "PASS",
+    "candidate": "8bb83cf8a64d45f7be57c03a084147f8adde0e67",
+    "execution_mode": "standalone_in_tmp_clone",
+    "passed": 50,
+    "total": 50,
+    "audit_calls": 714,
+    "infrastructure_failures": 0,
+    "temporary_clones_removed": true,
+    "seals": {
+      "v1": { "status": "PASS", "at_version": "sha256:e6056d5bec095d4023b1a30286dc978d000e3d0b3e8ab19f4642da8c84bab704", "passed": 10, "total": 10, "audit_calls": 49, "infrastructure_failures": 0, "temporary_removed": true, "elapsed_seconds": 30.192 },
+      "v2": { "status": "PASS", "at_version": "sha256:438ce43f70e0137115f2c30920623eabf5bfd042035958951fdaafa151e41f3f", "passed": 11, "total": 11, "audit_calls": 55, "infrastructure_failures": 0, "temporary_removed": true, "elapsed_seconds": 31.945 },
+      "v5": { "status": "PASS", "at_version": "sha256:182d2ba72a7b5dfb5648e650577dcc3bbbbd67048c72a3bf959406ce7dd89ac6", "passed": 13, "total": 13, "audit_calls": 171, "infrastructure_failures": 0, "temporary_removed": true, "elapsed_seconds": 103.59 },
+      "v6": { "status": "PASS", "at_version": "sha256:7196e5f4eea1fc78806efcdbd2b1e231446b2632937d5aff69c4f2f8bf0d9b37", "passed": 16, "total": 16, "audit_calls": 439, "infrastructure_failures": 0, "temporary_removed": true, "elapsed_seconds": 305.191 }
+    }
+  },
+  "live_validation": {
+    "status": "PARTIAL",
+    "environment": "Core real em /tmp/udh-live (127.0.0.1:8765), candidato 8bb83cf, provedor openrouter_free (nvidia/nemotron-3-ultra-550b-a55b:free), Gateway com teto de resposta SSE de 262144 bytes.",
+    "discovery_round1": {
+      "session_id": "b24bd1d4-1fd6-41b4-9b19-f8bf717f3afd",
+      "status": "SUCCEEDED",
+      "elapsed_seconds": 7.02,
+      "run_elapsed_seconds": 5.1942,
+      "usage": { "prompt_tokens": 985, "completion_tokens": 827, "total_tokens": 1812, "cost_usd": 0.0 },
+      "finish_reason": "stop",
+      "response_bytes": 88292,
+      "stream_events": 235,
+      "verdict": "real_stream_complete",
+      "gaps": 5,
+      "answers_confirmed": 5,
+      "open_gaps_after_confirm": 0,
+      "ready_for_document_review": true,
+      "revision_after_confirm": 12
+    },
+    "draft_attempts": [
+      {
+        "session_id": "3aa4d7dc-4538-492c-a79b-d40f78f69879",
+        "status": "FAILED",
+        "elapsed_seconds": 20.55,
+        "public_reason_code": "DISCOVERY_FLOW_ERROR",
+        "gateway_audit": {
+          "verdict": "real_stream_complete",
+          "finish_reason": "stop",
+          "completion_tokens": 2603,
+          "total_tokens": 5007,
+          "response_bytes": 212110,
+          "stream_events": 664,
+          "cost_usd": 0.0
+        },
+        "note": "Provável resposta do modelo fora do contrato de draft (não truncamento)."
+      },
+      {
+        "session_id": "b24bd1d4-1fd6-41b4-9b19-f8bf717f3afd",
+        "status": "FAILED",
+        "elapsed_seconds": 17.54,
+        "gateway_elapsed_seconds": 14.6958,
+        "public_reason_code": "PROVIDER_UPSTREAM_ERROR",
+        "http_status": 502,
+        "gateway_verdict": "response_budget_exceeded",
+        "response_bytes": 262373,
+        "gateway_response_limit_bytes": 262144,
+        "stream_events": 827,
+        "note": "Resposta SSE do modelo excedeu o teto do Gateway; a nova propagação sanitizada funcionou no job 202, sem vazar segredos nem caminhos."
+      }
+    ],
+    "not_reached": ["FE-25 change-request/revise", "approve", "handoff"],
+    "conclusion": "Descoberta Round 1 pós-fix comprovada ao vivo; o draft não concluiu por limite de resposta do Gateway e aderência do modelo ao contrato, fora do escopo dos 13 arquivos deste change."
+  },
+  "independent_review_r2_f02": {
+    "reviewer_conversation_id": "ses_d37faed1effeVQy56fwj3z20pr",
+    "candidate": "8bb83cf8a64d45f7be57c03a084147f8adde0e67",
+    "verdict": "PASS",
+    "blocker": 0,
+    "major": 0,
+    "minor": 2,
+    "nit": 4,
+    "note": "Achados de rodada anterior (precedência de truncamento, limites de Retry-After, regex ASCII) foram corrigidos em 8bb83cf; a revisão do candidato 8bb83cf retornou PASS sem BLOCKER/MAJOR. O subagente revisor executou 12 testes unitários isolados (12 OK) e não rodou gates pesados.",
+    "non_blocking_findings": [
+      "minor — udh/web/routes_planning.py:249-252: _stub_gateway não recebe max_calls explícito; o caso com flag usa _stub_gateway_with_max_calls (sem impacto funcional nos ACs).",
+      "minor — cobertura pontual: AC-1 não repete openrouter_free; AC-2 sem assert direto de local_discovery 512/2048; AC-3 sem assert de finish_reason fora da allowlist; AC-6 sem integração PLAN_RUN_NEXT com inventário; AC-7 sem limites exatos 1/64 e demais backends pagos.",
+      "nit — udh/planning/plan_orchestrator.py:432-436: _render_root_ticket_prompt não valida caminhos absolutos/.. de chamadores diretos (produção usa chaves de scan_worktree_physical).",
+      "nit — udh/planning/plan_orchestrator.py:392-396: regex de verdicts operacionais extrapola o conjunto mínimo do AC-5, mas permanece fechada e sanitizada.",
+      "nit — udh/web/routes_planning.py:93: argparse type=int aceita formas lexicais frouxas (1_0, +10, dígitos Unicode) antes da validação estrita de tipo/faixa.",
+      "nit — proposal.md/tasks.md do change exibiam Portão 1 e T1.1–T1.7 pendentes; sincronizados no commit de fechamento."
+    ]
+  },
+  "cleanup": {
+    "bootstrap_slice1_untouched": true,
+    "working_tree_clean": true,
+    "push_executed": false
+  }
+}

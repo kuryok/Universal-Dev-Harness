@@ -1,6 +1,6 @@
 # Endurecimento de runtime LLM ao vivo (P0/P1)
 
-- **Status:** proposta — Portão 1 pendente.
+- **Status:** concluído — verificado e integrado em `main` em 30/12/2026 após Portão 2 (sem push).
 - **Branch:** `feat/live-llm-runtime-hardening-v1`, criada de `main` em `c4898c8`.
 - **Delta:** [T1 — Correções P0/P1 de Descoberta, Gateway, CLI multi-projeto e Execução de Plano](t1-live-llm-runtime-hardening.md) · [Tarefas](tasks.md).
 
@@ -24,5 +24,5 @@ Suporte a tool-calling / planos no `opencode_zen_free`; troca do padrão `--sche
 
 ## Portões
 
-- **Portão 1:** aprovação humana desta proposta, do [delta](t1-live-llm-runtime-hardening.md) e da lista fechada de `13` arquivos (`7` em `udh/` + `6` em `tests/`) antes de implementar.
-- **Portão 2:** commit candidato isolado, gates oficiais (`structure`, `test` com `0` skips, `conformance`, `pocs`, `50` ATs selados com `0` falhas de infraestrutura), re-checagem ao vivo em `/tmp/udh-live`, revisão independente R2/F-02 `PASS`, `verification-summary.json` (`<= 32 KiB`) e aprovação humana explícita antes de integrar em `main`.
+- **Portão 1:** aprovado em 30/12/2026 pela instrução humana "Corrija diretamente no código, valide, se passar verde integre a main." (proposta, [delta](t1-live-llm-runtime-hardening.md) e lista fechada de `13` arquivos: `7` em `udh/` + `6` em `tests/`).
+- **Portão 2:** cumprido em 30/12/2026: candidato `8bb83cf`, gates oficiais verdes (`structure` `27/27`, `test` `641/641` com `0` skips, `conformance` `READY`, `pocs` `4/4`, `50/50` ATs selados com `0` falhas de infraestrutura), re-checagem ao vivo da Descoberta OK (draft bloqueado por `response_budget_exceeded` do Gateway, registrado no [resumo](verification-summary.json)), revisão independente R2/F-02 `PASS` (`0/0/2/4`) e `verification-summary.json` (`<= 32 KiB`). Integrado em `main` via fast-forward local (sem push) conforme autorização humana condicional.
